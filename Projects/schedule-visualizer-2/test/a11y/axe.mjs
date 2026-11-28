@@ -43,7 +43,20 @@ const DEVICE_KEY = 'sv2:device';
 
 // { rule, screen (optional, an id from screens.mjs), where (optional:
 // 'print' for the document inside the print preview; the page otherwise), reason }
-const ALLOW = [];
+const ALLOW = [
+  // SV2-156b: two defects of the Grid's field that the screens of SV2-155's states found. Each is in
+  // ui/schedule/grid/sheet.js, which SV2-156b may change only for the teacher link; the fix is in its report.
+  ...['w8b-grid-refusal-inline', 'w8b-grid-refusal-inline-phone'].map((screen) => ({
+    rule: 'aria-required-children',
+    screen,
+    reason: 'a name no group has opens the picker\'s list with only "No group matches", a listbox with no option in it (sheet.js, the empty case of the list)',
+  })),
+  ...['w8b-grid-teacher-in-field', 'w8b-grid-teacher-in-field-phone'].map((screen) => ({
+    rule: 'label-content-name-mismatch',
+    screen,
+    reason: 'a slot with its In field open keeps the aria-label it has when closed, which leaves out the field\'s text (sheet.js, fillAcross)',
+  })),
+];
 
 const used = new Set();
 let browser;

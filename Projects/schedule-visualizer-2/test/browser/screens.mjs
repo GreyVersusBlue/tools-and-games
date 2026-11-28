@@ -2086,6 +2086,12 @@ const w8bUnfold = async (page) => {
   if (await page.$('.mov-top[data-folded="true"]')) {
     await page.click('.mov-top [data-action="change"]');
     await page.waitForSelector('.mov-top[data-folded="false"]', { timeout: 30000 });
+    // the choice is this screen's alone: the screens after it open as a new device does
+    await page.evaluate(() => {
+      const device = JSON.parse(localStorage.getItem('sv2:device') || '{}');
+      delete device.movement;
+      localStorage.setItem('sv2:device', JSON.stringify(device));
+    });
   }
 };
 
