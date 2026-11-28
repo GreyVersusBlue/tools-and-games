@@ -1819,15 +1819,9 @@ test('(MER-164, 1) one road, two counts: a trip the years settle says so in its 
   ok(short >= 5 && whole >= 20, `${short} roads the years settle gave their reason, ${whole} read whole (${unsettledShort} waited and said that instead)`);
 });
 
-test('(MER-164, 2) the sheet\'s wage sentence is whole: no clause is tacked on after the words\' own reason', () => {
-  for (const words of ['8 dinars a season for three seasons', R.wageWords(C, C.agents.find(a => a.id === 'yusuf'), 2, { away: 3, years: true })]) {
-    // outfit.js prints `${name}'s wage is ${words}. The house pays it when the trip comes home, about N dinars in all.`; the words end a sentence, never a comma
-    const line = `Yusuf's wage is ${words}. The house pays it when the trip comes home, about 24 dinars in all.`;
-    ok(!/, is paid when/.test(line) && /\. The house pays it/.test(line), line);
-  }
-});
+// (MER-164, 2) the sheet's wage sentence is whole: guarded in test/journey.mjs (MER-72's case reads the sheet's later-costs line from the page).
 
-test('(MER-164, 3) a price hint is not printed once its news is from before the years passed or over twelve seasons old', () => {
+test('(MER-164, 2) a price hint is not printed once its news is from before the years passed or over twelve seasons old', () => {
   const calendar = C.calendar, played = playedSeasons(calendar, 'acts');
   const s = newGame(C, { seed: 1, length: 'acts', house: 'spice' });
   const at = k => ({ ...s, t: k });
