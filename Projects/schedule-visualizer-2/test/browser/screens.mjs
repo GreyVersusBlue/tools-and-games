@@ -2180,6 +2180,35 @@ async function w8bCard(page) {
   await page.waitForSelector('.mov-card:not([hidden])', { timeout: 30000 });
 }
 
+// the Grid, on its rows, with a change made to the project the way a person's edit elsewhere would
+async function w8bGridChange(page, name, payload) {
+  await loadModule(page, 'actions', 'engine/actions.js');
+  await page.evaluate((action, given) => globalThis.sv2.store.apply(globalThis.sv2modules.actions[action], given), name, payload);
+  await scheduleDrawn(page);
+}
+
+// The Grid's rows chosen and a slot's field opened by typing: the focus on the slot, the words typed
+const w8bGridType = (rows, key, words, wait) => async (page) => {
+  await gridRows(rows)(page);
+  await page.waitForFunction(() => Boolean(document.querySelector('.grd-sheet:not([hidden]) .grd-cell')), { timeout: 30000 });
+  await page.focus('[data-key="grid:' + key + '"]');
+  await page.keyboard.type(words);
+  await page.waitForSelector('.grd-input', { timeout: 30000 });
+  if (wait) await page.waitForFunction(wait, { timeout: 30000 });
+};
+
+// what the Grid's line under the table says, once it says it
+const w8bStatus = (pattern) => (page) => page.waitForFunction((source) => new RegExp(source).test(document.querySelector('.grd-status')?.textContent || ''), { timeout: 30000 }, pattern.source);
+
+// the beforeunload question of a page holding staged edits is answered for the sweep's next load
+function w8bLeaves(page) {
+  if (page.sv2LeavesStagedEdits) return;
+  page.sv2LeavesStagedEdits = true;
+  page.on('dialog', (dialog) => {
+    if (dialog.type() === 'beforeunload') dialog.accept();
+  });
+}
+
 const SV2_156B = [
   ...w8Both('w8b-teacher-picker', '#movement', async (page) => {
     await movementDrawn(page);
@@ -2243,6 +2272,89 @@ const SV2_156B = [
       return Boolean(link) && link.getClientRects().length > 0;
     }, { timeout: 30000 });
   } },
+  // SV2-155 and its fixes: the Grid's Teachers and Rooms rows
+  ...w8Both('w8b-grid-refusal-inline', '#schedule/grid', async (page) => {
+    await w8bGridType('rooms', 'rsample101:' + W8_DAY_A + ':1', '7-9')(page);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.grd-sheet:not([hidden]) .grd-refusal:not([hidden])', { timeout: 30000 });
+    await page.waitForSelector('.grd-input', { timeout: 30000 });
+  }),
+  ...w8Both('w8b-grid-picker-now-in', '#schedule/grid', async (page) => {
+    await w8bGridType('rooms', 'rsample101:' + W8_DAY_A + ':1', '7')(page);
+    await page.waitForFunction(() => /now in/.test(document.querySelector('.grd-list:not([hidden])')?.textContent || ''), { timeout: 30000 });
+  }),
+  ...w8Both('w8b-grid-teacher-in-field', '#schedule/grid', async (page) => {
+    await gridRows('teachers')(page);
+    await w8bGridChange(page, 'setRoomTeachers', { roomId: 'rsample201', teacherIds: ['tsample005', 'tsample008'] });
+    await page.focus('[data-key="grid:tsample008:' + W8_DAY_A + ':1"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.grd-in', { timeout: 30000 });
+  }),
+  ...w8Both('w8b-grid-followers-greyed', '#schedule/grid', async (page) => {
+    await gridRows('teachers')(page);
+    await w8bGridChange(page, 'setDayTypeKind', { dayTypeId: 'dsample00b', own: false, sameAs: W8_DAY_A });
+    await page.waitForSelector('.grd-sheet:not([hidden]) .grd-head--day.is-follower', { timeout: 30000 });
+  }),
+  ...w8Both('w8b-grid-draft-refused', '#schedule/grid', async (page) => {
+    w8bLeaves(page);
+    await gridDrawn(page);
+    await page.waitForFunction(() => Boolean(document.querySelector('.grd-sheet:not([hidden]) .grd-cell')), { timeout: 30000 });
+    // 6A is to be called Zed in the draft; then 6B is called Zed in the schedule, and the draft cannot be applied
+    await page.focus('[data-key="grid:gsample06a:name"]');
+    await page.keyboard.type('Zed');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.sch')?.dataset.pending !== 'true' && document.querySelector('.grd')?.dataset.staged === 'true', { timeout: 30000 });
+    await w8bGridChange(page, 'editGroup', { id: 'gsample06b', name: 'Zed' });
+    await gridRows('rooms')(page);
+    await page.waitForFunction(() => /changes that cannot be applied as they stand/.test(document.querySelector('.grd-bar__text')?.textContent || ''), { timeout: 30000 });
+  }),
+  ...w8Both('w8b-grid-fill-down-line', '#schedule/grid', async (page) => {
+    await gridRows('teachers')(page);
+    await page.waitForFunction(() => Boolean(document.querySelector('.grd-sheet:not([hidden]) .grd-cell--slot, .grd-sheet:not([hidden]) .grd-cell--across')), { timeout: 30000 });
+    await page.focus('[data-key="grid:tsample001:' + W8_DAY_A + ':1"]');
+    await page.keyboard.down('Control');
+    await page.keyboard.press('d');
+    await page.keyboard.up('Control');
+    await w8bStatus(/^Fill down is for Groups rows\./)(page);
+  }),
+  ...w8Both('w8b-grid-dropped-teacher', '#schedule/grid', async (page) => {
+    w8bLeaves(page);
+    await gridRows('rooms')(page);
+    // 6A's first period names a teacher who is not based in Room 101, so moving 6A there takes that teacher off it
+    await page.evaluate(() => {
+      const { store } = globalThis.sv2;
+      const next = JSON.parse(JSON.stringify(store.project));
+      next.groups.find((group) => group.id === 'gsample06a').days.dsample00a[0].teacherIds = ['tsample005'];
+      next.settings.theme = store.project.settings.theme;
+      store.replace(next);
+    });
+    await scheduleDrawn(page);
+    await w8bGridType('rooms', 'rsample101:' + W8_DAY_A + ':0', '6A')(page);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.grd')?.dataset.staged === 'true' && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 30000 });
+    await w8bStatus(/no longer named on/)(page);
+  }),
+  ...w8Both('w8b-grid-follower-left', '#schedule/grid', async (page) => {
+    w8bLeaves(page);
+    await gridRows('rooms')(page);
+    await w8bGridChange(page, 'setDayTypeKind', { dayTypeId: 'dsample00b', own: false, sameAs: W8_DAY_A });
+    await page.waitForSelector('.grd-sheet:not([hidden]) .grd-head--day.is-follower', { timeout: 30000 });
+    await page.focus('[data-key="grid:rsample101:' + W8_DAY_A + ':7"]');
+    await page.evaluate(() => {
+      const data = new DataTransfer();
+      data.setData('text/plain', '7A\t7B');
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await w8bStatus(/left as (it is|they are): B Day is the same as A Day\./)(page);
+  }),
+  ...w8Both('w8b-grid-discard-confirm', '#schedule/grid', async (page) => {
+    await w8Grid('teachers', 'tsample011:' + W8_DAY_A + ':0', '6A')(page);
+    await page.evaluate(() => {
+      document.querySelector('.toast__close')?.click();
+      document.querySelector('.grd-bar [data-action="discard"]').click();
+    });
+    await page.waitForSelector('dialog[open]', { timeout: 30000 });
+  }),
   ...w8Both('w8b-absolute-scale', '#movement', async (page) => {
     await w8Movement(null, { toRoomId: 'rsample204' }, /Showing walks into/)(page);
     await page.evaluate(() => (document.querySelector('[data-action="use-absolute"]:not([hidden])') || document.querySelector('[data-action="use-absolute-docked"]:not([hidden])')).click());

@@ -274,6 +274,25 @@ test('the sweep visits W8\'s screens: a teacher\'s day, Going to, Rooms of subje
   assert.ok(ids.includes('w8-crowd-try-link-phone'), 'the phone\'s Try crowd-aware routes link is not visited');
 });
 
+// SV2-156b: the states of W8 that SV2-156 left out, at 1280 and at 390 with touch, are visited by the
+// four passes above: Movement's pickers, the phone's room card, Hotspots with a filter and in teacher
+// mode, the second empty state, the absolute scale, Crowd-aware's sentence with late rising, Hotspots,
+// card, Playback and Summary, Routes at 390, the Try link at 768, and the Grid's refusals, pickers, In
+// field, greyed followers, refused bar, Ctrl+D line, result sentences and Discard confirmation.
+test('the sweep visits the W8 states of SV2-153, 154 and 155 that SV2-156 left out, at 1280 and 390', () => {
+  const ids = SCREENS.map((screen) => screen.id);
+  for (const id of ['w8b-teacher-picker', 'w8b-going-to-picker', 'w8b-hotspots-filtered', 'w8b-hotspots-teacher', 'w8b-filter-nobody-walks', 'w8b-absolute-scale',
+    'w8b-crowd-late-rising', 'w8b-crowd-hotspots', 'w8b-crowd-cell-card', 'w8b-crowd-playback', 'w8b-crowd-summary',
+    'w8b-grid-refusal-inline', 'w8b-grid-picker-now-in', 'w8b-grid-teacher-in-field', 'w8b-grid-followers-greyed', 'w8b-grid-draft-refused', 'w8b-grid-fill-down-line',
+    'w8b-grid-dropped-teacher', 'w8b-grid-follower-left', 'w8b-grid-discard-confirm']) {
+    assert.ok(ids.includes(id), 'screens.mjs has no ' + id + ', so axe does not check it');
+    const phone = SCREENS.find((screen) => screen.id === id + '-phone');
+    assert.ok(phone && phone.viewport.width === 390 && phone.viewport.mobile === true, id + ' has no screen at 390 with touch');
+  }
+  for (const id of ['w8b-room-card-phone', 'w8b-routes-controls-phone']) assert.equal(SCREENS.find((screen) => screen.id === id)?.viewport.width, 390, id + ' is not visited at 390');
+  assert.equal(SCREENS.find((screen) => screen.id === 'w8b-crowd-try-link-768')?.viewport.width, 768, 'the Try link is not visited at 768');
+});
+
 test('every entry in the allow-list still matches something', () => {
   assert.deepEqual(ALLOW.filter((entry) => !used.has(entry)).map((entry) => entry.rule + (entry.screen ? ' on ' + entry.screen : '') + (entry.where ? ' (' + entry.where + ')' : '')), []);
 });
