@@ -610,6 +610,18 @@
   min-width: 6.5rem;
 }
 
+/* The Movement button under the teacher's name (SV2-156): a line of its own
+   with room above it, and never a target under 24 px either way, whatever
+   the pointer, so a finger or a mouse at 390 px lands on it. */
+.sch-teachers__movement {
+  margin: var(--s-1) 0 0;
+}
+
+.sch-teachers__movement .sch-btn--small {
+  min-height: 30px;
+  min-width: 24px;
+}
+
 .sch-teachers__marks {
   display: flex;
   gap: var(--s-2);

@@ -127,6 +127,13 @@ for (const { size, mode } of CASES) {
         const row = '.sch-teachers tr[data-teacher="' + HALLORAN + '"]';
         const button = row + ' [data-action="movement"]';
         assert.equal(await page.$eval(button, (el) => el.textContent.replace(/\s+/g, ' ').trim()), 'Movement for Ms. Halloran', 'the button’s name does not say whose movement it opens');
+        // its own line under the name, with room above it, and a target of at least 24 px each way (DESIGN 17.7 item 10)
+        const target = await page.$eval(button, (el) => {
+          const box = el.getBoundingClientRect();
+          return { width: box.width, height: box.height, above: parseFloat(getComputedStyle(el.closest('.sch-teachers__movement')).marginTop) };
+        });
+        assert.ok(target.width >= 24 && target.height >= 24, 'the Movement button is ' + Math.round(target.width) + ' by ' + Math.round(target.height) + ' px');
+        assert.ok(target.above > 0, 'the Movement button has no room above it');
         assert.equal(await page.$$eval('.sch-teachers [data-action="movement"]', (all) => all.length), await page.$$eval('.sch-teachers tr[data-teacher]', (all) => all.length), 'a row has no Movement button');
         await press(page, mode, button);
         await movementShows(page, { who: 'teacher', teacherId: HALLORAN });
