@@ -1036,6 +1036,47 @@ test('at 390 px a day type that follows another says so in a header that fits, w
 
 // ---------------------------------------------------------------- the budget
 
+// A teacher's name in the Teachers rows (DESIGN 17.7 item 10) is a link to that teacher's walks in Movement
+// and is still the row header: the cursor, its one Tab stop and the keys are the sheet's.
+test('a teacher’s name in the Teachers rows is a link to that teacher in Movement, still the row header, by click and by Enter, and Back returns', async () => {
+  const { page } = desk;
+  const name = 'th[data-key="grid:tsample001:name"]';
+  const link = name + ' a[href="#movement/teacher/tsample001"]';
+  const movementShows = () => page.waitForFunction(() => {
+    const section = document.querySelector('.mov');
+    return location.hash === '#movement/teacher/tsample001' && Boolean(section) && section.dataset.pending !== 'true' && Boolean(section.movement) && section.movement.choice.who === 'teacher' && section.movement.choice.teacherId === 'tsample001';
+  }, { timeout: 30000 });
+  const gridBack = async () => {
+    await page.goBack();
+    await page.waitForFunction(() => location.hash === '#schedule/grid', { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('link[data-sheet="grid"]')?.sheet && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 30000 });
+    await rowsAre(page, 'teachers');
+  };
+  await rowsAre(page, 'teachers');
+  // the name is still the row header, now holding a link that is not a Tab stop of its own
+  assert.equal(await page.$eval(name, (el) => el.getAttribute('role') + '|' + el.getAttribute('scope') + '|' + el.textContent), 'rowheader|row|Ms. Halloran');
+  assert.equal(await page.$eval(link, (el) => el.getAttribute('tabindex') + '|' + el.textContent), '-1|Ms. Halloran');
+  assert.equal(await page.$$eval('.grd-sheet[data-role="teachers"] .grd-table [tabindex="0"]', (all) => all.length), 1, 'one Tab stop');
+  assert.equal(await page.$$eval('.grd-sheet[data-role="teachers"] .grd-table tbody tr th a', (all) => all.length), await page.$$eval('.grd-sheet[data-role="teachers"] .grd-table tbody tr th', (all) => all.length), 'every teacher’s name is a link');
+  // a click on the link goes to Movement and leaves nothing staged; Back returns to the table
+  await reach(page, link);
+  await page.click(link);
+  await movementShows();
+  assert.equal(await page.evaluate(() => document.querySelector('.mov').movement.picture.mode), 'teacher');
+  await gridBack();
+  assert.equal(await page.$eval('.grd', (el) => el.dataset.staged), 'false');
+  // the keyboard: Enter on the name cell follows the link
+  await page.focus(name);
+  assert.equal(await activeKey(page), 'grid:tsample001:name');
+  await page.keyboard.press('Enter');
+  await movementShows();
+  await gridBack();
+  // the Rooms rows' names are not links
+  await rowsAre(page, 'rooms');
+  assert.equal(await page.$$eval('.grd-sheet[data-role="rooms"] .grd-table tbody tr th a', (all) => all.length), 0);
+  await rowsAre(page, 'groups');
+});
+
 test('a large school\u2019s Rooms rows are drawn a window at a time: the keys reach every row, the scroll bar is the whole table\u2019s, and the grid is still one Tab stop', async () => {
   const page = await bigPage();
   await rowsAre(page, 'rooms');

@@ -21,6 +21,7 @@
 // returns { element, draw(model), copy() (text, null, or false for nothing copied on purpose), paste(text), clear(), fillDown(), keyOfCursor(), has(node) }
 
 import { h, uid } from '../../components/dom.js';
+import { movementHash } from '../../movement/address.js';
 import { SEVERITY_WORDS } from '../common.js';
 import { cellState as groupState, cellText as groupText, readCell, planPaste, namesOf } from './model.js';
 import { cellState as acrossState, cellText as acrossText, namesUnknown, acrossOptions, teacherRooms, defaultRoom, cellRequest, cellsOf, followersLeft, copiedAs, withoutDuties } from './across.js';
@@ -443,7 +444,9 @@ export function sheet(options) {
     setAttr(cell, 'data-severity', marked ? state.findings[0].severity : null);
     setAttr(cell, 'data-why', marked ? words : null);
     const parts = [];
-    if (name) parts.push(h('span', { class: 'grd-cell__text' }, row.name));
+    // a teacher's name is still the row header; it is also a link to that teacher's walks in Movement
+    // (tabindex -1 keeps it out of the Tab order: the cursor model is the sheet's, and Enter follows it)
+    if (name) parts.push(model.kind === 'teacher' ? h('a', { class: 'grd-cell__text grd-teacher-link', href: movementHash({ who: 'teacher', teacherId: row.id }), tabindex: '-1', data: { action: 'movement' } }, row.name) : h('span', { class: 'grd-cell__text' }, row.name));
     // (a free slot says so as plain text that grid.css draws at no size: an
     // element for each of the three thousand would double what the browser
     // lays out at every edit)
@@ -737,6 +740,12 @@ export function sheet(options) {
     const row = model.rows[r];
     const column = model.columns[c];
     const cell = cellAt(r, c);
+    if (column.kind === 'name' && model.kind === 'teacher') {
+      // the name is a link to the teacher's walks: Enter follows it
+      const link = cell.querySelector('a');
+      if (link) link.click();
+      return;
+    }
     if (column.kind !== 'slot') {
       options.say(notTyped(column));
       return;
@@ -1289,7 +1298,7 @@ export function sheet(options) {
     if (!at) return;
     lastPointer = { type: event.pointerType, onCursor: Boolean(view.at) && view.at.row === cell.dataset.row && view.at.col === cell.dataset.col && document.activeElement === cell };
     // the button or the colour box in a cell does its own thing; the cursor comes along
-    const inner = event.target.closest('button, input');
+    const inner = event.target.closest('button, input, a');
     goTo(at.r, at.c, event.shiftKey, !inner);
     if (!inner && event.pointerType !== 'touch') drag = { id: event.pointerId };
   });
@@ -1311,7 +1320,7 @@ export function sheet(options) {
   // A double click edits; so does a second tap on the cell the cursor is on.
   table.addEventListener('click', (event) => {
     const cell = cellOf(event.target);
-    if (!cell || editor || event.target.closest('button, input')) return;
+    if (!cell || editor || event.target.closest('button, input, a')) return;
     if (event.detail < 2 && !(lastPointer.type === 'touch' && lastPointer.onCursor)) return;
     const at = place({ row: cell.dataset.row, col: cell.dataset.col });
     if (at && model.columns[at.c].kind !== 'actions') openEditor(at.r, at.c);

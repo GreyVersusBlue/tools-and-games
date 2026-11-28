@@ -151,6 +151,15 @@
   z-index: 3;
 }
 
+/* A teacher's name in the Teachers rows is a link to that teacher's walks. It
+   keeps the row header's weight and colour, and says it is a link by the line
+   under it. */
+.grd-teacher-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .grd-grade th {
   position: sticky;
   left: 0;
