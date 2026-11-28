@@ -2080,6 +2080,177 @@ const SV2_156 = [
   ...w8Both('w8-help-going-to', '#movement', w8Help('going to')),
 ];
 
+// SV2-156b: the states of W8 that SV2-156 left out (SV2-153, 154, 155 and their fixes), each at 1280 and
+// at 390 with touch unless it is a phone's or a width's own. Every wait is on a state the page sets.
+const w8bUnfold = async (page) => {
+  if (await page.$('.mov-top[data-folded="true"]')) {
+    await page.click('.mov-top [data-action="change"]');
+    await page.waitForSelector('.mov-top[data-folded="false"]', { timeout: 30000 });
+  }
+};
+
+// a picker's list open: its field pressed, the list drawn
+const w8bPicker = (control) => async (page) => {
+  await w8bUnfold(page);
+  await page.click('[data-control="' + control + '"]');
+  await page.waitForSelector('[data-control="' + control + '"][aria-expanded="true"]', { timeout: 30000 });
+  await page.waitForSelector('.mov-ctl .picker__list:not([hidden]) li', { timeout: 30000 });
+};
+
+// the sample, with one group in Room 301 all day and nobody else ever there: a room with a class that nobody walks into
+async function w8bStays(page) {
+  await page.evaluate(async () => {
+    const { store } = globalThis.sv2;
+    const next = JSON.parse(JSON.stringify(store.project));
+    const room = 'rsample301';
+    next.groups.forEach((group, index) => {
+      for (const day of Object.keys(group.days)) {
+        group.days[day] = group.days[day].map((slot) => (index === 0 ? { ...slot, room } : slot.room === room ? { ...slot, room: 'rsample302' } : slot));
+      }
+    });
+    next.settings.theme = store.project.settings.theme;
+    store.replace(next);
+    await store.derived.results().catch(() => null);
+  });
+  await movementDrawn(page);
+}
+
+// a tap on a room of the map, as a finger does it, and the card it brings
+async function w8bTapRoom(page, number) {
+  await movementDrawn(page);
+  const room = await page.evaluate((wanted) => {
+    const movement = document.querySelector('.mov').movement;
+    const found = movement.state.project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room').map((space) => ({ floor, space }))).find((each) => each.space.number === wanted);
+    movement.canvas.scrollIntoView({ block: 'center' });
+    movement.fit();
+    movement.env.show(found.floor.id, found.space.cells);
+    return { floorId: found.floor.id, cell: found.space.cells[Math.floor(found.space.cells.length / 2)] };
+  }, number);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const at = await page.evaluate((where) => {
+    const movement = document.querySelector('.mov').movement;
+    const box = movement.canvas.getBoundingClientRect();
+    const place = movement.cellAt(where.floorId, where.cell);
+    return { x: box.left + place.x, y: box.top + place.y };
+  }, room);
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForSelector('.mov-card:not([hidden]) [data-action="show-into"]:not([hidden])', { timeout: 30000 });
+}
+
+// the two-halls building with Crowd-aware chosen and answered (the lane's answer as it is)
+async function w8bCrowd(page, patch) {
+  await w8School(page, 'halls');
+  await page.evaluate((next) => document.querySelector('.mov').movement.change({ routes: 'crowd', ...next }), patch || {});
+  await w8Crowd('ready')(page);
+}
+
+// the same, with the lane's answer made to leave one more group late than the usual routes do, so the first line says "groups late 0 → 1"
+async function w8bLateRising(page) {
+  await w8School(page, 'halls');
+  await page.evaluate(() => {
+    const derived = globalThis.sv2.store.derived;
+    const real = derived.crowd;
+    derived.crowd = (options) => real.call(derived, options).then((answer) => {
+      const run = answer && answer.run;
+      if (!run || !run.walks || !Array.isArray(run.walks.groups) || !Array.isArray(run.changed) || run.changed.length === 0) return answer;
+      const late = run.changed[0].groupId;
+      return { ...answer, run: { ...run, walks: { ...run.walks, groups: run.walks.groups.map((walk) => (walk.groupId === late ? { ...walk, late: true } : walk)) } } };
+    });
+    document.querySelector('.mov').movement.change({ routes: 'crowd' });
+  });
+  await w8Crowd('ready')(page);
+  await page.waitForFunction(() => {
+    const found = /groups late (\d+) → (\d+)/.exec(document.querySelector('#movement-line .mov-line__words')?.textContent || '');
+    return found !== null && Number(found[2]) > Number(found[1]);
+  }, { timeout: 30000 });
+}
+
+// the busiest cell's card, brought up by the keyboard cursor as a person would
+async function w8bCard(page) {
+  await movementDrawn(page);
+  const steps = await page.evaluate(() => {
+    const movement = document.querySelector('.mov').movement;
+    const busiest = movement.picture.busiest;
+    const slot = movement.world.slots.find((each) => each.floor.id === busiest.floorId);
+    return { right: slot.x + (busiest.cell % slot.floor.width) - slot.box.x, down: slot.y + Math.floor(busiest.cell / slot.floor.width) - slot.box.y };
+  });
+  await page.focus('#movement-plan');
+  for (let i = 0; i < steps.down; i += 1) await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < steps.right; i += 1) await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('.mov-card:not([hidden])', { timeout: 30000 });
+}
+
+const SV2_156B = [
+  ...w8Both('w8b-teacher-picker', '#movement', async (page) => {
+    await movementDrawn(page);
+    await page.evaluate(() => document.querySelector('.mov').movement.change({ who: 'teacher' }));
+    await movementDrawn(page);
+    await w8bPicker('teacher')(page);
+  }),
+  ...w8Both('w8b-going-to-picker', '#movement', async (page) => {
+    await movementDrawn(page);
+    await w8bPicker('going-to')(page);
+  }),
+  { id: 'w8b-room-card-phone', hash: '#movement', viewport: PHONE, open: (page) => w8bTapRoom(page, '204') },
+  ...w8Both('w8b-hotspots-filtered', '#movement', async (page) => {
+    await w8Movement(null, { toRoomId: 'rsample204' }, /Showing walks into/)(page);
+    await w8Tab('hotspots', '#inspector [data-panel="hotspots"]')(page);
+  }),
+  ...w8Both('w8b-hotspots-teacher', '#movement', async (page) => {
+    await w8Movement('walkers', { who: 'teacher', teacherId: 'tsample001' }, /day on/)(page);
+    await w8Tab('hotspots', '#inspector [data-panel="hotspots"]')(page);
+  }),
+  ...w8Both('w8b-filter-nobody-walks', '#movement', async (page) => {
+    await w8bStays(page);
+    await page.evaluate(() => document.querySelector('.mov').movement.change({ toRoomId: 'rsample301' }));
+    await movementDrawn(page);
+    await w8LineSays(/Nobody walks into/)(page);
+  }),
+  ...w8Both('w8b-crowd-late-rising', '#movement', w8bLateRising),
+  ...w8Both('w8b-crowd-hotspots', '#movement', async (page) => {
+    await w8bCrowd(page);
+    await w8Tab('hotspots', '#inspector [data-panel="hotspots"] table')(page);
+  }),
+  ...w8Both('w8b-crowd-cell-card', '#movement', async (page) => {
+    await w8bCrowd(page);
+    await w8bCard(page);
+  }),
+  ...w8Both('w8b-crowd-playback', '#movement', async (page) => {
+    await w8bCrowd(page, { transition: 0 });
+    await page.$eval('[data-bar="playback"] [data-control="scrubber"]', (el) => {
+      el.value = String(Math.min(60, Number(el.max)));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForFunction(() => document.querySelector('[data-bar="playback"]').dataset.started === 'true', { timeout: 30000 });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }),
+  ...w8Both('w8b-crowd-summary', '#movement', async (page) => {
+    await w8bCrowd(page);
+    await w8Tab('summary', '#inspector [data-summary="late"], #inspector [data-panel="summary"]')(page);
+  }),
+  // the Routes control and its note, with Change open, at 390
+  { id: 'w8b-routes-controls-phone', hash: '#movement', viewport: PHONE, open: async (page) => {
+    await w8School(page, 'halls');
+    await w8bUnfold(page);
+    await page.$eval('.mov-ctl--routes', (el) => el.scrollIntoView({ block: 'center' }));
+    await page.waitForFunction(() => { const box = document.querySelector('.mov-ctl--routes'); return Boolean(box) && !box.hidden; }, { timeout: 30000 });
+  } },
+  // the Try link at 768: folded by itself under 900 px, so the first line ends with it
+  { id: 'w8b-crowd-try-link-768', hash: '#movement', viewport: { width: 768, height: 1024, mobile: false }, open: async (page) => {
+    await w8School(page, 'halls');
+    await page.waitForFunction(() => {
+      const link = document.querySelector('.mov [data-action="try-crowd"]');
+      return Boolean(link) && link.getClientRects().length > 0;
+    }, { timeout: 30000 });
+  } },
+  ...w8Both('w8b-absolute-scale', '#movement', async (page) => {
+    await w8Movement(null, { toRoomId: 'rsample204' }, /Showing walks into/)(page);
+    await page.evaluate(() => (document.querySelector('[data-action="use-absolute"]:not([hidden])') || document.querySelector('[data-action="use-absolute-docked"]:not([hidden])')).click());
+    await page.waitForFunction(() => document.querySelector('.mov').movement.picture.load.mode === 'absolute', { timeout: 30000 });
+    await movementDrawn(page);
+  }),
+];
+
 export const SCREENS = [
   { id: 'building', hash: '#building' },
   { id: 'schedule-groups', hash: '#schedule/groups' },
@@ -2631,4 +2802,5 @@ export const SCREENS = [
   ...SV2_124,
   ...SV2_136,
   ...SV2_156,
+  ...SV2_156B,
 ];
