@@ -979,7 +979,7 @@ test('Help\'s Movement part names Who\'s A teacher, Going to, Rooms of subject a
     assert.ok(labels.radios.includes('Usual (quickest)') && labels.radios.includes('Crowd-aware'), 'Movement\'s Routes labels changed: ' + labels.radios.join(' | '));
     assert.ok(labels.going.includes('Going to') && labels.going.includes('Rooms of subject'), 'Movement\'s Going to and Rooms of subject labels changed: ' + labels.going.join(' | '));
     const said = await helpPart(page, 'movement');
-    for (const phrase of ['A teacher', 'Going to', 'Rooms of subject', 'Any room', 'Any subject', 'No subject', 'Usual (quickest)', 'Crowd-aware', 'a what-if', 'Try crowd-aware routes', 'Try again', 'Use the absolute scale', 'Clear the filter', 'with a free period between', 'another way', 'Usual column', 'Show me', 'Movement for', 'checks use the usual routes', 'Playback']) {
+    for (const phrase of ['A teacher', 'Going to', 'Rooms of subject', 'Any room', 'Any subject', 'No subject', 'Usual (quickest)', 'Crowd-aware', 'a what-if', 'Try crowd-aware routes', 'Try again', 'Use the absolute scale', 'Clear the filter', 'with a free period between', 'another way', 'Summary marks a group on another way', 'Usual column', 'Show me', 'Movement for', 'checks use the usual routes', 'Playback']) {
       assert.ok(said.includes(phrase), 'Help\'s Movement part lacks "' + phrase + '"');
     }
     assert.doesNotMatch(said, /\boptimal\b|\bbest route\b|\bsmart\b/i, 'Help calls a route optimal, best or smart');
@@ -1004,7 +1004,7 @@ test('Help\'s Schedule part says the Grid reads Rows as Groups, Teachers and Roo
     assert.ok(grid.labels.includes('Rows:'), 'the Grid has no Rows: choice: ' + grid.labels.join(' | '));
     for (const word of ['Groups', 'Teachers', 'Rooms']) assert.ok(grid.rows.some((text) => text.includes(word)), 'the Grid\'s Rows choice has no ' + word + ': ' + grid.rows.join(' | '));
     const said = await helpPart(page, 'schedule');
-    for (const phrase of ['Rows choice', 'Groups, Teachers or Rooms', 'Not applied yet', 'Apply and Discard', 'Typing replaces who is there', '7-3, 7-1', 'Delete takes the class out of the room', 'now has no room', 'names one group twice in one period', 'Fill down, Ctrl+D', 'is for Groups rows', 'Ctrl+Shift+Z or Ctrl+Y', 'link to that teacher’s walks in Movement']) {
+    for (const phrase of ['Rows choice', 'Groups, Teachers or Rooms', 'Not applied yet', 'Apply and Discard', 'Typing replaces who is there', '7-3, 7-1', 'Delete takes the class out of the room', 'now has no room', 'puts a group in two rooms in one period', 'Fill down, Ctrl+D', 'is for Groups rows', 'Ctrl+Shift+Z or Ctrl+Y', 'link to that teacher’s walks in Movement']) {
       assert.ok(said.includes(phrase), 'Help\'s Schedule part lacks "' + phrase + '"');
     }
     await blurAll(page);
