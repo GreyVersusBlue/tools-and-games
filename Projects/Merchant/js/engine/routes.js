@@ -495,14 +495,18 @@ const tripWage = (agent, count) => count.seasons * (agent.wage ?? 0);
     for; `away` the seasons the trip is headed with. When the wage is for fewer, the string says that the others, the season the trip was
     sent in and any it waited, are not paid, without a number: the sheet counts the seasons it expects and the paper those that passed, and the
     words must not differ because the two counts do. */
-export function wageWords(content, agent, paid, { prepaid = false, away = null, past = false } = {}) {
+export function wageWords(content, agent, paid, { prepaid = false, away = null, past = false, years = false } = {}) {
   // The wage is for the seasons after the one the trip set out in, and for none it waited (the count of DECISIONS 2026-11-21 12:03 and 2026-11-24 23:19). When the
   // trip is away longer than the wage runs, the words give both numbers and the reason in plain terms, so a child reading "for four seasons" under a trip of five
   // is told which one is not paid, and why (MER-148, M4f play problem 9). The sheet says it in the present ("is away") and the paper in the past ("was away").
   const gap = away !== null && away > paid ? away - paid : 0;
   const n = agent.name, was = past ? 'was' : 'is', set = past ? 'set' : 'sets';
-  const why = gap === 1 ? `the house does not pay for the season ${n} ${set} out`
+  // `years` (MER-164): the years between the acts pass before the trip is home, and then the house pays for the road itself, with no season for sending and none for
+  // waiting; a trip that comes home inside its act is paid its seasons away. So one road can read "three seasons" in one game and "two of the three" in another, and
+  // the line says which it is and why, in the words the sheet's other pins already know.
+  const why0 = gap === 1 ? `the house does not pay for the season ${n} ${set} out`
     : `the house does not pay for the season ${n} ${set} out, or for the ${words(gap - 1)} ${plural(gap - 1, 'season', 'seasons')} the trip waits`.replace(' waits', past ? ' waited' : ' waits');
+  const why = years ? `${why0}, since the years ${past ? 'passed' : 'pass'} before ${n} ${was} home` : why0;
   const span = gap ? `${words(paid)} of the ${words(away)} seasons ${n} ${was} away: ${why}` : `${words(paid)} ${plural(paid, 'season', 'seasons')}`;
   return `${coins(content, agent.wage)} a season for ${span}${prepaid ? ', paid before the trip' : ''}`;
 }
@@ -628,7 +632,7 @@ function build(s, content, plan) {
       tolls: route.legs.reduce((n, l) => n + (l.toll ?? 0), 0),
       wage: kind === 'own' && !prepay && agent ? tripWage(agent, wageCount(s, content, route, agent, proj)) : 0,   // the one count the estimate and the prepay use (MER-133b, DECISIONS 2026-11-21 11:41 and 12:03)
       wagePerSeason: agent?.wage ?? 0,
-      wageWords: kind === 'own' && !prepay && agent ? wageWords(content, agent, wageCount(s, content, route, agent, proj).seasons, { away: proj.seasons }) : null,   // the same string the estimate and the return give (MER-146)
+      wageWords: kind === 'own' && !prepay && agent ? (c => wageWords(content, agent, c.seasons, { away: proj.seasons, years: c.settled }))(wageCount(s, content, route, agent, proj)) : null,   // the same string the estimate and the return give (MER-146)
     } : null,
   };
   if (!problems.length && s.money < houseMoney) no(`The house has ${coins(content, s.money)} and this costs ${coins(content, houseMoney)}${wagePaid ? `, with ${coins(content, wagePaid)} of it ${agent.name}'s wage paid first` : ''}.`);
@@ -840,6 +844,18 @@ export function roadRisk(content, agent, route, startIdx) {
 }
 /** The one word for a chance of loss on a road: safe, uncertain, risky or dangerous. */
 export const riskWord = p => RISK_WORDS.find(([top]) => p < top)[1];
+
+/** True when a price the house heard in season `at` is too old to print as a hint (MER-164): it is more than twelve seasons old, or the years between the
+    acts passed since (the markets were reset to the new act's prices, so the old figure says nothing about what a stop pays now). Read from the state's own
+    record: `at` is the season index the news is dated, the played seasons say whether a gap came after it. A jump writes fresh news in the season before the
+    first of the new act (`jump` step 4b), so news from then is not too old. */
+export function newsTooOld(s, content, at) {
+  if (at === null || at === undefined) return false;
+  const played = playedSeasons(content.calendar, s.length), now = seasonIndex(s, content);
+  if (now - at > 12) return true;
+  for (let i = 1; i < played.length && played[i] <= now; i++) if (played[i] - played[i - 1] > 1 && played[i - 1] >= at) return true;
+  return false;
+}
 
 /** What the house expects `good` to fetch at `stop`, from its news: { p, age, ageWords } or null with none. */
 function farPrice(s, content, stop, good) {
@@ -1403,7 +1419,7 @@ export function estimate(state, content, plan, memo = null, { lean = false } = {
   const old = guessed || age === null ? 'The house has no news of the prices there' : `The news of the prices is ${ageWords === 'this season' ? 'from this season' : ageWords}`;
   return {
     ok: true, net, gross, stake: stakedHouse, tolls: tollsAll, wage, upkeep, shares: { agent: shares.agent, partners: shares.partners }, seasons: proj.seasons, wageSeasons: count.seasons,
-    wageWords: kind === 'own' ? wageWords(content, agent, count.seasons, { prepaid: plan.prepay === true, away: proj.seasons }) : null,   // the one string for the wage (MER-146)
+    wageWords: kind === 'own' ? wageWords(content, agent, count.seasons, { prepaid: plan.prepay === true, away: proj.seasons, years: count.settled }) : null,   // the one string for the wage (MER-146)
     settledAtJump: count.settled, ...(count.settled ? { jumpAt: count.at } : {}),
     yearsFirst: count.settled && !count.home,   // the years pass while the party is still on the road: the one a sheet may say as "the years pass before X is home" (MER-146; settledAtJump is also true for a party that is home as the years begin)
     age, ageWords, ageOf, news: old, risk: chance, riskWord: riskWord(chance),
@@ -1890,7 +1906,8 @@ export function whyLine(s, content, x, r) {
   if (Math.abs(gap) <= small) return 'The trip went about as hoped.';
   const news = named.news;
   const guessed = x.hope.ageWords === 'no news';
-  const aged = `the news, ${x.hope.ageWords}, led us to expect`;
+  // the news is as old as it was when the trip set out (MER-164): by the time the party reaches the far stop it is older, and a paper that said "one season old" ten years into a game read as news
+  const aged = x.hope.ageWords === 'this season' ? `the news from the season ${agent.name} set out in led us to expect` : `the news, ${x.hope.ageWords} when ${agent.name} set out, led us to expect`;
   // one price that was not the one hoped for: `rel` is "not" for a worse one and "more than"/"less than" for a better one
   const priceWords = (n, better) => {
     const good = goodName(content, n.good), place = stopName(content, n.stop);
@@ -1979,7 +1996,7 @@ function returnPaper(s, content, r) {
   } else if (r.wage) {
     // the seasons the wage was paid for: what the trip was away (a prepaid wage was fixed at sending)
     const paid = agent.wage ? Math.round(r.wage / agent.wage) : x.out;
-    rows.push({ label: `${agent.name}'s wage`, text: wageWords(content, agent, paid, { prepaid: !!x.contract.prepaid, away: r.elapsed, past: true }), amount: -r.wage });
+    rows.push({ label: `${agent.name}'s wage`, text: wageWords(content, agent, paid, { prepaid: !!x.contract.prepaid, away: r.elapsed, past: true, years: !!r.jump }), amount: -r.wage });
   }
   if (r.short) rows.push({ label: 'Not paid', text: `the house could not pay ${coins(content, r.short)} of what it owed, and its good name suffers` });
   rows.push({ label: n < 0 ? 'Loss' : 'Profit', text: n === 0 ? 'none, the house came out even' : `${Object.keys(r.goodsBack).length ? 'about ' : ''}${coins(content, Math.abs(n))}`, amount: n });
@@ -2081,7 +2098,7 @@ function settledLine(s, content, x, out, r) {
   // what came back, goods and money, and the seasons the account counts (MER-125)
   const back = { goods: Object.fromEntries(Object.entries(r.goodsBack ?? {}).filter(([, q]) => q > 0)), money: r.moneyBack ?? 0 };
   const paid = agent.wage ? Math.round(r.wage / agent.wage) : 0;
-  return { expedition: x.id, agent: x.agent, result: 'home', cargo: { ...x.book?.cargo }, back, seasons: r.elapsed, ...(r.wage && paid ? { wage: wageWords(content, agent, paid, { prepaid: !!x.contract.prepaid, away: r.elapsed, past: true }) } : {}), text: `${agent.name} came home from ${dest}. ${n > 0 ? `The house made ${coins(content, n)}.` : n < 0 ? `The house lost ${coins(content, -n)}.` : 'The house came out even.'}`, houseNet: n };
+  return { expedition: x.id, agent: x.agent, result: 'home', cargo: { ...x.book?.cargo }, back, seasons: r.elapsed, ...(r.wage && paid ? { wage: wageWords(content, agent, paid, { prepaid: !!x.contract.prepaid, away: r.elapsed, past: true, years: !!r.jump }) } : {}), text: `${agent.name} came home from ${dest}. ${n > 0 ? `The house made ${coins(content, n)}.` : n < 0 ? `The house lost ${coins(content, -n)}.` : 'The house came out even.'}`, houseNet: n };
 }
 
 /** Settles `x` (settle, then bring it home or write it off). Returns its line. */
@@ -2098,11 +2115,11 @@ function settleAndClose(s, content, x, elapsed, { papers = null, at = null, coun
   // the wage is for `elapsed` (the one count the sheet's estimate and the prepay use, DECISIONS 2026-11-21 12:03); the page, the paper's road
   // line and its card words give the trip's length as the trip counted it, the sheet's `seasons` (MER-140, play problem 11)
   if (counted) r.elapsed = Math.max(elapsed, counted);
+  if (papers) r.jump = { quoted: !wasHome, at };   // before the line below: its wage words say the years passed (MER-164)
   // a trip that came home while the years passed leaves its paper for the first desk after the interlude (MER-98), with
   // what the sheet hoped and one sentence for the gap, which the interlude page carries too (MER-119)
   const line = { ...settledLine(s, content, x, out, r), quoted: !wasHome };   // `quoted`: settled by the prices it left with, not home before the years passed
   if (papers) {
-    r.jump = { quoted: !wasHome, at };
     const paper = returnPaper(s, content, r);
     papers.push(paper);
     if (paper.data.why) Object.assign(line, { hoped: paper.data.hoped, why: paper.data.why });

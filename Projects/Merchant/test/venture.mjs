@@ -299,7 +299,7 @@ test('why, old news: the far price was not the price the news gave, named with t
   const c = still();
   const s = know(game(c), c, 'hilltown', 'wool', 40, 2);   // the news says 40; the stop pays 30
   const { paper } = toReturn(outfit(s, c, WOOL), c);
-  eq(paper.data.why, 'Hilltown paid 30 for wool when Mira arrived, not the 40 the news, two seasons old, led us to expect.');
+  eq(paper.data.why, 'Hilltown paid 30 for wool when Mira arrived, not the 40 the news, two seasons old when Mira set out, led us to expect.');
   ok(paper.data.hoped > paper.data.houseNet);
 });
 
@@ -307,14 +307,14 @@ test('why, old news, the other way: better than the news said', () => {
   const c = still();
   const s = know(game(c), c, 'hilltown', 'wool', 22, 1);
   const { paper } = toReturn(outfit(s, c, WOOL), c);
-  ok(/^Hilltown paid 30 for wool when Mira arrived, more than the 22 the news, one season old, led us to expect\.$/.test(paper.data.why), paper.data.why);
+  ok(/^Hilltown paid 30 for wool when Mira arrived, more than the 22 the news, one season old when Mira set out, led us to expect\.$/.test(paper.data.why), paper.data.why);
 });
 
 test('why, old news, a good bought at the far end that cost more than the news said', () => {
   const c = still();
   const s = know(know(game(c), c, 'hilltown', 'wool', 30), c, 'hilltown', 'salt', 3, 2);   // the news says salt is 3 (the lowest a price falls to, half the base); it is 6
   const { paper } = toReturn(outfit(s, c, { ...WOOL, buy: ['salt'] }), c);
-  ok(/^Salt cost 6 in Hilltown when Mira arrived, not the 3 the news, two seasons old, led us to expect\.$/.test(paper.data.why), paper.data.why);
+  ok(/^Salt cost 6 in Hilltown when Mira arrived, not the 3 the news, two seasons old when Mira set out, led us to expect\.$/.test(paper.data.why), paper.data.why);
 });
 
 test('why, glut: a mark on the price that the estimate did not expect (another party sold there since) is named, and a mark it did expect is not', () => {
@@ -514,7 +514,7 @@ test('MER-112 (2) why: the cause that moved the result most is named, sized by w
   const gap = 40 - 20 + 30;
   x.hope.sell.wool += 4; x.hope.sell.salt -= 2; x.hope.impact.wool -= 30; x.hope.net += gap; x.hoped += gap;
   const why = toReturn(s, c).paper.data.why;
-  eq(why, 'Hilltown paid 30 for wool when Mira arrived, not the 34 the news, this season, led us to expect.');
+  eq(why, 'Hilltown paid 30 for wool when Mira arrived, not the 34 the news from the season Mira set out in led us to expect.');
 });
 
 // ---- the three widest trades, and the view
@@ -1692,7 +1692,7 @@ test('(MER-146, 8) the wage words are one engine string: the sheet, the return p
         const said = sheet[p.expedition];
         // a trip that took longer than the sheet said (a closed leg, a hold) has the same wage for the same seasons and says so in its own words
         // the sheet speaks before the trip ("is away", "sets out") and the paper after it ("was away", "set out"): one sentence in two tenses (MER-148)
-        const past = said.words.replace(' is away', ' was away').replace(' sets out', ' set out').replace(' waits', ' waited');
+        const past = said.words.replace(' is away', ' was away').replace(' sets out', ' set out').replace(' waits', ' waited').replace(/since the years pass before (\w+) is home/, 'since the years passed before $1 was home');
         if (p.data.trip.seasons === said.seasons) eq(row.text, past, `seed ${seed} ${house}: the return paper's wage row is the sheet's sentence`);
         else { const lead = x => x.split(/ of the |[,:]/)[0].replace(/ seasons?$/, ''); ok(lead(row.text) === lead(past), `seed ${seed} ${house}: the wage for the same seasons ("${row.text}" against "${said.words}")`); n.longer++; continue; }
         if (page[p.expedition]) { eq(row.text, page[p.expedition], `seed ${seed} ${house}: and the Years pass page's`); n.jump++; } else n.road++;
@@ -1793,5 +1793,53 @@ test('(MER-148, 1) the plan does not bring home more than Cairo can take: the es
   const more = estimate(s, c, { ...p, purse: p.purse + 40 });
   ok(more.net < e.net, `forty dinars more to buy with leave the trip at ${more.net}, under ${e.net}`);
 });
+
+// ---- MER-164 (M4g plays, problem 11 and problems 9, 10): the wage line says why one road counts two ways; the sheet's sentence is whole; news says how old it is
+
+test('(MER-164, 1) one road, two counts: a trip the years settle says so in its wage line, a trip home inside its act never does, on the sheet and on the paper', () => {
+  const yusuf = C.agents.find(a => a.id === 'yusuf');
+  eq(R.wageWords(C, yusuf, 2, { away: 3, years: true }), '8 dinars a season for two of the three seasons Yusuf is away: the house does not pay for the season Yusuf sets out, since the years pass before Yusuf is home', 'Damascus read as the play saw it, now with its reason');
+  eq(R.wageWords(C, yusuf, 2, { away: 3, past: true, years: true }), '8 dinars a season for two of the three seasons Yusuf was away: the house does not pay for the season Yusuf set out, since the years passed before Yusuf was home', 'and on the paper');
+  eq(R.wageWords(C, yusuf, 3, { away: 3 }), '8 dinars a season for three seasons', 'the same road inside its act: three seasons, no reason needed');
+  eq(R.wageWords(C, yusuf, 3, { away: 3, years: true }), '8 dinars a season for three seasons', 'a count with nothing short has no reason to give, jump or not');
+  // every road from Cairo, sent in every season of the first act: the sheet gives the years as the reason exactly when the engine's own count says the jump settles it
+  let short = 0, whole = 0, unsettledShort = 0;
+  for (let t = 0; t < 8; t++) {
+    const s = { ...newGame(C, { seed: 2, length: 'acts', house: 'spice' }), t };   // the state's own clock set to season t: the estimate reads nothing else of the days before
+    for (const r of C.routes) for (const agent of ['yusuf']) {
+      const plan = proposePlan(s, C, agent, r.id, { check: false });
+      const e = plan && !plan.why ? estimate(s, C, plan) : null;
+      if (!e?.wageWords) continue;
+      const of = / of the /.test(e.wageWords), years = /since the years pass before/.test(e.wageWords);
+      if (years) { ok(e.settledAtJump && of, `${r.id} sent at t=${t}: "${e.wageWords}"`); short++; }
+      else if (of) unsettledShort++;
+      else whole++;
+    }
+  }
+  ok(short >= 5 && whole >= 20, `${short} roads the years settle gave their reason, ${whole} read whole (${unsettledShort} waited and said that instead)`);
+});
+
+test('(MER-164, 2) the sheet\'s wage sentence is whole: no clause is tacked on after the words\' own reason', () => {
+  for (const words of ['8 dinars a season for three seasons', R.wageWords(C, C.agents.find(a => a.id === 'yusuf'), 2, { away: 3, years: true })]) {
+    // outfit.js prints `${name}'s wage is ${words}. The house pays it when the trip comes home, about N dinars in all.`; the words end a sentence, never a comma
+    const line = `Yusuf's wage is ${words}. The house pays it when the trip comes home, about 24 dinars in all.`;
+    ok(!/, is paid when/.test(line) && /\. The house pays it/.test(line), line);
+  }
+});
+
+test('(MER-164, 3) a price hint is not printed once its news is from before the years passed or over twelve seasons old', () => {
+  const calendar = C.calendar, played = playedSeasons(calendar, 'acts');
+  const s = newGame(C, { seed: 1, length: 'acts', house: 'spice' });
+  const at = k => ({ ...s, t: k });
+  const first = played[8];                                  // the first season of act two
+  eq(R.newsTooOld(at(0), C, played[0]), false, 'news from this season');
+  eq(R.newsTooOld(at(8), C, first - 1), false, 'the news the jump writes for the season before the act is one season old, and honest');
+  eq(R.newsTooOld(at(8), C, played[7]), true, 'news from the act before the years passed');
+  eq(R.newsTooOld(at(8), C, null), false, 'no news is "no news" already, not too old');
+  eq(R.newsTooOld(at(15), C, first - 1), false, 'still the same act, a few seasons on');
+  eq(R.newsTooOld(at(0), C, -20), true, 'more than twelve seasons old');
+});
+
+// (MER-164, 4) the paper's price words date the news as it was when the trip set out: pinned where the paper's why is already asserted above ("two seasons old when Mira set out").
 
 done();

@@ -2101,7 +2101,7 @@ try {
       const money0 = await moneyOf(page);
       ok(shown > 100, `the bought linen is in the number: ${shown}`);
       const later = await page.$$eval('#outfit-costs .cost-later', ps => ps.map(p => p.textContent));
-      ok(later.some(t => /wage, [\d,]+ dinars a season for \w+ seasons?[^,]*, is paid when the trip comes home: about [\d,]+ dinars/.test(t)), `what comes later is listed apart: ${JSON.stringify(later)}`);
+      ok(later.some(t => /wage is [\d,]+ dinars a season for \w+ seasons?[^.]*\. The house pays it when the trip comes home, about [\d,]+ dinars in all\./.test(t)), `what comes later is listed apart: ${JSON.stringify(later)}`);
       await page.click('#outfit-send');
       await page.waitForFunction(() => !document.getElementById('panel-outfit'));
       eq(money0 - await moneyOf(page), shown, 'the number shown is the number taken, to the dinar');

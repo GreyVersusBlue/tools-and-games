@@ -6,6 +6,7 @@ import { h, qs, qsa } from '../dom.js';
 import * as engine from '../../engine/index.js';
 import { refusesOwn } from '../../engine/agents.js';
 import { expectedPrice } from '../../engine/market.js';
+import { newsTooOld } from '../../engine/routes.js';
 import { num, dinars, seal } from './paper.js';
 
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
@@ -297,7 +298,7 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
       // MER-132 (play a073): the engine counts the loads the house can pay for, each past the warehouse dearer than the last, with the
       // purse and the other goods already set; money divided by today's price allowed 9 sugar at 396 with 395 in hand
       const max = engine.mostLoads(app.state, content, plan(), g);
-      const far = there[g], guess = expectedPrice(app.state, content, stopId, g);
+      const far = newsTooOld(app.state, content, there[g]?.at) ? null : there[g], guess = expectedPrice(app.state, content, stopId, g);   // too-old news is not shown (MER-164)
       const farText = far?.p == null ? `No news of what ${goodName(content, g)} fetches in ${stop.name}.`
         : `${stop.name} paid ${num(far.p)} (${far.written}, ${far.ageWords}).`;
       const mightText = far?.p == null || !guess ? null : `${cap(goodName(content, g))} might sell for about ${num(guess.p)} there.`;
@@ -356,7 +357,7 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     // the sheet's own default is only the fallback when the line names none of this stop's goods (a059: the button said pepper, the line porcelain).
     const def = namedBy(refusal, goods) ?? defaultBack();
     const rows = goods.map(g => {
-      const on = draft.buy.includes(g), far = there[g], homeP = homePrice(g);
+      const on = draft.buy.includes(g), far = newsTooOld(app.state, content, there[g]?.at) ? null : there[g], homeP = homePrice(g);
       const farText = far?.p == null ? `No news of what ${goodName(content, g)} costs in ${stop.name}.` : `${stop.name} sold it for ${num(far.p)} (${far.written}, ${far.ageWords}).`;
       return h('li', { class: 'good back-good' },
         h('button', { class: 'back-pick', type: 'button', role: 'checkbox', id: `back-${g}`, dataset: { key: `back-${g}`, good: g }, 'aria-checked': on ? 'true' : 'false',
@@ -393,7 +394,7 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     if (cost.wagePaid) rows.push([`${agent()?.name ?? 'The agent'}'s wage, paid first`, cost.wagePaid]);
     const later = [];
     // MER-145 (MER-146's wageWords, play problem 10): the engine's own string says the seasons the wage is for, the one the return paper and the Years pass print
-    if (cost.later?.wage) later.push(`${agent()?.name ?? 'The agent'}'s wage, ${cost.later.wageWords ?? `${dinars(cost.later.wagePerSeason)} a season out`}, is paid when the trip comes home: about ${dinars(cost.later.wage)}.`);
+    if (cost.later?.wage) later.push(`${agent()?.name ?? 'The agent'}'s wage is ${cost.later.wageWords ?? `${dinars(cost.later.wagePerSeason)} a season out`}. The house pays it when the trip comes home, about ${dinars(cost.later.wage)} in all.`);   // two sentences (MER-164): the words carry a colon and a reason, so a clause tacked on after them read as garbage
     if (cost.later?.tolls) later.push(`Tolls along the road come to about ${dinars(cost.later.tolls)}, paid from the money and goods sent.`);
     return h('div', { class: 'costs', id: 'outfit-costs' },
       h('p', { class: 'total', id: 'outfit-costs-h' }, h('strong', null, 'What Send takes from the house')),

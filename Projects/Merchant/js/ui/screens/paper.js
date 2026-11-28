@@ -3,6 +3,7 @@
 // "Can the player afford it" is asked of the engine itself, by trying `choose` on a copy.
 import { h, qs } from '../dom.js';
 import * as engine from '../../engine/index.js';
+import { newsTooOld } from '../../engine/routes.js';
 
 export const num = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 export const dinars = n => `${num(n)} ${Math.abs(n) === 1 ? 'dinar' : 'dinars'}`;
@@ -90,7 +91,7 @@ export function priceLine(app) {
   const here = prices[home]?.[good], there = prices[stopId]?.[good];
   const parts = [];
   if (here?.p != null) parts.push(`${stopName(content, home)} pays ${num(here.p)} a load of ${name}.`);
-  if (there?.p != null) {
+  if (there?.p != null && !newsTooOld(state, content, there.at)) {   // news from before the years passed, or over twelve seasons old, is no help (MER-164)
     const ago = there.age === 0 ? 'this season' : there.ageWords.replace(/ old$/, ' ago');
     parts.push(`${stop.name} paid ${num(there.p)}, ${ago}.`);
   }
