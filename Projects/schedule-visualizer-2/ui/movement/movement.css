@@ -186,10 +186,11 @@
 }
 
 .mov-ctl__hint.mov-ctl__hint--filters {
-  /* under Rooms of subject, which it is about, not under both (a line across both read as Going to's) */
-  grid-column: 2;
-  width: max-content;
-  max-width: 100%;
+  /* a line of its own across both blocks (it does not widen the second, which would push the row's other controls down), right-aligned so
+     that it ends under Rooms of subject, which it is about, and not at the left edge under Going to (SV2-157) */
+  grid-column: 1 / -1;
+  max-width: none;
+  text-align: right;
 }
 
 .mov-ctl__hint {

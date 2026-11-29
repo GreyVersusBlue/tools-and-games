@@ -307,15 +307,16 @@ describe('the crowd-aware lens at 1440', () => {
     assert.equal(seen.sameRow, true, 'the Routes line is not on the label’s row');
   });
 
-  test('the Going-to hint is under Rooms of subject, which it is about', async () => {
+  test('the Going-to hint ends under Rooms of subject, which it is about, and is one line', async () => {
     const seen = await page.evaluate(() => {
       const hint = document.querySelector('.mov-ctl__hint--filters');
       const subject = document.querySelector('[data-control="subject"]');
-      const going = document.querySelector('[data-control="going-to"]');
-      return { hint: hint.getBoundingClientRect().left, subject: subject.getBoundingClientRect().left, going: going.getBoundingClientRect().left };
+      const style = getComputedStyle(hint);
+      return { hint: hint.getBoundingClientRect().right, subject: subject.getBoundingClientRect().right, align: style.textAlign, lines: Math.round(hint.getBoundingClientRect().height / parseFloat(style.lineHeight)) };
     });
-    assert.ok(Math.abs(seen.hint - seen.subject) <= 2, 'the hint starts at ' + seen.hint + ', Rooms of subject at ' + seen.subject);
-    assert.ok(seen.hint > seen.going + 20, 'the hint is under Going to');
+    assert.ok(Math.abs(seen.hint - seen.subject) <= 4, 'the hint ends at ' + seen.hint + ', Rooms of subject at ' + seen.subject);
+    assert.equal(seen.align, 'right');
+    assert.equal(seen.lines, 1);
   });
 
   test('the cell card gives the busiest count on each routes, and it falls', async () => {
