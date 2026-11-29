@@ -2471,12 +2471,12 @@
         ]
       }
     ],
-    "note": "A note of Gibb's calls Quseir the port nearest the Nile valley, five days from Qus. Another note, citing Ibn Jubayr, gives 19 days from Qus to Aydhab.",
+    "note": "A note of Gibb's calls Quseir the port nearest the Nile valley. It was five days from Qus.",
     "unlocks": [],
     "sources": [
       {
         "src": "ibn-battuta-1958",
-        "at": "vol. 2, p. 413 n. 3, Quseir five days from Qus; vol. 1, p. 59 n. 185, continued on p. 60, 19 days from Qus to Aydhab"
+        "at": "vol. 2, p. 413 n. 3; the port of Quseir, five days from Qus"
       }
     ]
   },
@@ -2529,12 +2529,12 @@
         ]
       }
     ],
-    "note": "A note of Gibb's calls Quseir the port nearest the Nile valley, five days from Qus. Another note, citing Ibn Jubayr, gives 19 days from Qus to Aydhab.",
+    "note": "A note citing Ibn Jubayr gives 19 days for the road from Qus to Aydhab.",
     "unlocks": [],
     "sources": [
       {
         "src": "ibn-battuta-1958",
-        "at": "vol. 2, p. 413 n. 3, Quseir five days from Qus; vol. 1, p. 59 n. 185, continued on p. 60, 19 days from Qus to Aydhab"
+        "at": "vol. 1, p. 59 n. 185, continued on p. 60; the road from Qus to Aydhab in 19 days"
       }
     ]
   },
@@ -2547,7 +2547,7 @@
       "role": "On the road"
     },
     "title": "The customs men, in person",
-    "body": "I am at Alexandria. The customs men have told me what they take on goods that come in. A letter would reach you the season I come home, so I will tell you myself, and show you the paper they gave me.",
+    "body": "I am at Alexandria. The customs men have told me what they take on goods that come in. A letter would reach you the season I come home. I will tell you myself, and show you the paper they gave me.",
     "when": {
       "at": "alexandria"
     },
@@ -2587,12 +2587,14 @@
         ]
       }
     ],
-    "note": "A handbook for merchants from about 1340 says goods put in at Alexandria paid 20 in every hundred. Goods going out paid nothing. What a merchant really paid could be less than the list.",
-    "unlocks": [],
+    "note": "A handbook for merchants from about 1340 lists the duty at Alexandria. Goods put in paid it, and goods taken out did not.",
+    "unlocks": [
+      "term-customs"
+    ],
     "sources": [
       {
         "src": "pegolotti-1936",
-        "at": "1766 printing p. 58, the duty at Alexandria, 20 percent on entry and nothing on leaving; the figure is small type in the print and a modern reading agrees on 20; the 1936 Evans page (p. 72) not seen"
+        "at": "1766 printing p. 58; the duty at Alexandria, on goods entering and leaving"
       }
     ]
   },
@@ -2645,12 +2647,12 @@
         ]
       }
     ],
-    "note": "A handbook for merchants from about 1340 says goods put in at Alexandria paid 20 in every hundred. Goods going out paid nothing. What a merchant really paid could be less than the list.",
+    "note": "One historian finds no sign that the Genoese or the Catalans stopped trading with Alexandria.",
     "unlocks": [],
     "sources": [
       {
-        "src": "pegolotti-1936",
-        "at": "1766 printing p. 58, the duty at Alexandria, 20 percent on entry and nothing on leaving; the figure is small type in the print and a modern reading agrees on 20; the 1936 Evans page (p. 72) not seen"
+        "src": "hill-2017",
+        "at": "p. 49; no evidence that Catalans or Genoese suspended trade with Alexandria"
       }
     ]
   },
@@ -2663,7 +2665,7 @@
       "role": "Damascus"
     },
     "title": "The money-changer, in person",
-    "body": "I am at Damascus. The money-changers here have given me their rate. The road is long and a letter would arrive with me, so I will tell you the figures myself when I am home.",
+    "body": "I am at Damascus. The money-changers here have given me their rate. A letter would arrive with me. I will tell you the figures myself when I am home.",
     "when": {
       "at": "damascus"
     },
@@ -2703,20 +2705,15 @@
         ]
       }
     ],
-    "note": "The dirham was a silver coin, only about two thirds to three quarters of it silver. In the account books 20 dirhams made a dinar. In the market in the 1320s and 1330s, 22 to 25 dirhams bought a dinar of gold.",
-    "unlocks": [],
+    "note": "In the account books 20 dirhams made a dinar. In the market, 22 to 25 dirhams bought a dinar of gold.",
+    "unlocks": [
+      "term-dirham",
+      "term-dinar"
+    ],
     "sources": [
       {
         "src": "jacoby-2018",
-        "at": "pp. 121 to 123"
-      },
-      {
-        "src": "pegolotti-1936",
-        "at": "print p. 72; 23 to 25 dirhams to the bezant"
-      },
-      {
-        "src": "levtzion-hopkins-1981",
-        "at": "pp. 269 to 273; 25 and 22 dirhams to the mithqal"
+        "at": "pp. 121 to 123; the dirham in the account books and in the market"
       }
     ]
   },
@@ -2769,12 +2766,14 @@
         ]
       }
     ],
-    "note": "A caravan was a group that travelled together, to share water and guard each other. In 1326 Ibn Battuta crossed the desert from Edfu to Aydhab in 15 days. He hired camels and went with a party of Arabs.",
-    "unlocks": [],
+    "note": "In 1326 Ibn Battuta went from Cairo to Damascus in about 22 days, by Gibb's count from his dates.",
+    "unlocks": [
+      "term-caravan"
+    ],
     "sources": [
       {
         "src": "ibn-battuta-1958",
-        "at": "vol. 1, p. 67; the desert crossing from Edfu to Aydhab in 15 days, with camels hired and a party of Arabs"
+        "at": "vol. 1, p. 71 n. 1; the days counted by Gibb from the dates"
       }
     ]
   }
