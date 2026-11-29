@@ -484,7 +484,12 @@
         "src": "ibn-battuta-1958",
         "at": "vol. 1, p. 69"
       }
-    ]
+    ],
+    "when": {
+      "road": [
+        "aydhab"
+      ]
+    }
   },
   {
     "id": "jeddah-musa-posts",

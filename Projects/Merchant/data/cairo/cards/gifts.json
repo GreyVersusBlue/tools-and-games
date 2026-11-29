@@ -573,7 +573,13 @@
         "src": "ibn-battuta-1958",
         "at": "vol. 3, p. 568"
       }
-    ]
+    ],
+    "when": {
+      "year": [
+        1333,
+        1346
+      ]
+    }
   },
   {
     "id": "aden-room-for-kamal",

@@ -2127,22 +2127,25 @@
     "choices": [
       {
         "id": "load",
-        "label": "Send a load",
-        "hint": "It costs 12 dinars now. If the letter is true, foreign houses hear of it.",
+        "label": "Send a load of glass",
+        "hint": "It sends 2 loads of glass to Tabriz now. If the letter is true, they sell there for 94 dinars in three seasons, and foreign houses hear of it.",
         "requires": {
-          "money": {
-            "gte": 12
-          }
+          "stock": "glass",
+          "gte": 2
         },
         "now": [
           {
-            "money": -12
+            "stock": "glass",
+            "by": -2
           }
         ],
         "later": [
           {
-            "in": 2,
+            "in": 3,
             "do": [
+              {
+                "money": 94
+              },
               {
                 "rep": "foreign",
                 "by": 1
@@ -2153,22 +2156,25 @@
       },
       {
         "id": "test",
-        "label": "Send a small test load",
-        "hint": "It costs 4 dinars now. It is a careful start, and partners like that.",
+        "label": "Send a small test load of glass",
+        "hint": "It sends 1 load of glass to Tabriz now. It is a careful start, and it sells there for 51 dinars in two seasons. Partners like that.",
         "requires": {
-          "money": {
-            "gte": 4
-          }
+          "stock": "glass",
+          "gte": 1
         },
         "now": [
           {
-            "money": -4
+            "stock": "glass",
+            "by": -1
           }
         ],
         "later": [
           {
             "in": 2,
             "do": [
+              {
+                "money": 51
+              },
               {
                 "rep": "partners",
                 "by": 1

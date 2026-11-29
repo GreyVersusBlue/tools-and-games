@@ -16,7 +16,7 @@
       {
         "id": "lend",
         "label": "Lend him the money",
-        "hint": "It costs 5 now and pays 4 in two seasons. Ships are often late. Some never come.",
+        "hint": "You lend 5 now. In two seasons 4 come back, and Farid asks you about the rest. Ships are often late. Some never come.",
         "requires": {
           "money": {
             "gte": 5
@@ -95,7 +95,7 @@
       {
         "id": "lend",
         "label": "Lend him 7 dinars",
-        "hint": "It costs 7 dinars now and 4 come back in three seasons. He may not repay it all. He will remember.",
+        "hint": "You lend 7 dinars now. In three seasons 4 come back, for Murad repays what he can. He will remember.",
         "requires": {
           "money": {
             "gte": 7
@@ -812,8 +812,19 @@
     "title": "Pay when the goods sell",
     "body": "An Egyptian dealer wants to buy gold from your house. He promises to pay when his own goods are sold.",
     "when": {
-      "stock": "gold",
-      "gte": 1
+      "any": [
+        {
+          "stock": "gold",
+          "gte": 1
+        },
+        {
+          "road": [
+            "tuat",
+            "walata",
+            "gao"
+          ]
+        }
+      ]
     },
     "weight": 3,
     "repeat": false,
@@ -911,6 +922,28 @@
           "stock": "gold",
           "gte": 1
         }
+      },
+      {
+        "id": "wait",
+        "label": "Tell him your gold is still on the road",
+        "hint": "It costs nothing now. He buys elsewhere, and partners think less of a house with no gold in hand.",
+        "now": [
+          {
+            "flag": "alexandria-gold-wait",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
       }
     ],
     "note": "Gold and silver sold in Egypt were often paid for late. Treaties in 1238, 1254, 1290, 1302 and 1345 ordered buyers to pay at once.",
