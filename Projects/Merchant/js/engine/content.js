@@ -251,9 +251,10 @@ export function validateContent(raw, { art } = {}) {
   function letters(items) {
     items.forEach((c, i) => {
       const p = `letters[${i}]${isObj(c) && typeof c.id === 'string' ? ` (${c.id})` : ''}`;
-      obj(c, p, { ...common(true), kind: (x, q) => oneOf(['question', 'report'], x, q), happened: effects('do'), default: str }, ['id', 'kind', 'title', 'body', 'choices', 'note']);
+      obj(c, p, { ...common(true), kind: (x, q) => oneOf(['question', 'report'], x, q), happened: effects('do'), default: str, withHim: bool }, ['id', 'kind', 'title', 'body', 'choices', 'note']);
       resultRules(c, p);
       if (isObj(c) && c.kind === 'question' && 'happened' in c) schema(p, 'only a report has "happened"');
+      if (isObj(c) && 'withHim' in c && c.kind !== 'report') schema(p, 'only a report has "withHim" (a letter that says the agent brings the news himself)');
       if (isObj(c) && 'default' in c) {
         if (c.kind !== 'question') schema(p, 'only a question has a "default"');
         else if (Array.isArray(c.choices) && !c.choices.some(ch => isObj(ch) && ch.id === c.default)) schema(`${p}.default`, `no choice "${c.default}" to act as the default`);

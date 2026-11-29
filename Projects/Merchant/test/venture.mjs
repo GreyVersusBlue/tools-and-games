@@ -1598,15 +1598,17 @@ test('MER-144 (2) the half case: with a second agent at home the plan stakes at 
   ok(more >= 5, `${more} of them stake more once the second agent is away`);
 });
 
-test('MER-144 (3) the first sheet (suggestPlan, the opening card) obeys the same ceiling for what it buys, and the opening good\'s ten linen from the warehouse still go', () => {
+test('MER-144 (3) the first sheet (suggestPlan, the opening card) obeys the same ceiling for what it buys, or the opening card\'s own load where that is more (MER-148), and the opening good\'s ten linen from the warehouse still go', () => {
   let cards = 0, bought = 0, linen = 0;
   played(C, (s, at) => {
     for (const d of R.destinations(s, C)) {
       const plan = R.suggestPlan(s, C, d.stop);
       if (!plan) continue;
       ok(checkPlan(s, C, plan).ok, `${at} ${d.stop}: the card's plan is one the engine takes`);
-      const out = staked(s, C, plan), cap = ceilingOf(s, C, plan.agent);
-      ok(out <= cap, `${at} ${d.stop} ${plan.agent}: the first sheet stakes ${out} of ${s.money}, the ceiling is ${cap}`);
+      // MER-148: the card's own load of the opening good may pass the ceiling, the same bound as (MER-148, 2); the bound here had no card term and held only while no played state had one above the ceiling
+      const og = R.openingGood(s, C, d.stop), card = og ? staked(s, C, { cargo: { [og]: Math.max(1, Math.floor(s.stock[og] / 2)) } }) : 0;
+      const out = staked(s, C, plan), cap = Math.max(ceilingOf(s, C, plan.agent), card);
+      ok(out <= cap, `${at} ${d.stop} ${plan.agent}: the first sheet stakes ${out} of ${s.money}, the ceiling or the card's load is ${cap}`);
       cards++; if (out > 0) bought++;
     }
   });
@@ -1762,6 +1764,23 @@ test('(MER-148, 2) the first sheet may stake past the ceiling only by the openin
     ok(plan.cargo.linen >= 10, `${house}: the card's ten loads stand (${plan.cargo.linen})`);
     ok(R.planStake(s, REAL, plan) <= most, `${house}, ${money}: the first sheet stakes ${R.planStake(s, REAL, plan)}, and ${most} is the ceiling or the card's ten loads`);
   }
+});
+
+test('(MER-166) a first sheet whose card load is past the ceiling stands: the opening good\'s half of the warehouse costs more than 60 percent of the money, samir at home, alexandria: the card\'s 3 pepper stay', () => {
+  const s = game(REAL, { house: 'spice' });
+  s.stock = { pepper: 7 };
+  for (const a of ['yusuf', 'ali']) { s.agents[a].hired = true; s.agents[a].where = 'road'; }
+  s.agents.samir.hired = true; s.agents.samir.where = 'cairo';
+  const card = R.planStake(s, REAL, { cargo: { pepper: 3 } });
+  s.money = Math.ceil(card / 0.6) - 1;   // built directly, not by seed: the ceiling is one dinar under the card's load
+  const ceil = R.stakeCeiling(s, REAL, 'samir');
+  ok(ceil < card, `the ceiling ${ceil} is under the card's load ${card}`);
+  const plan = suggestPlan(s, REAL, 'alexandria');
+  ok(plan && plan.agent === 'samir', `a first sheet for samir: ${JSON.stringify(plan)}`);
+  eq(plan.cargo.pepper, 3, 'the card load, half of 7, stands');
+  ok(R.planStake(s, REAL, plan) > ceil, `the card's load is allowed past the ceiling: the sheet stakes ${R.planStake(s, REAL, plan)} over ${ceil}`);
+  ok(R.planStake(s, REAL, plan) <= Math.max(ceil, card), `the sheet stakes ${R.planStake(s, REAL, plan)}, the card's load ${card}, the ceiling ${ceil}`);
+  ok(checkPlan(s, REAL, plan).ok, 'the engine takes it');
 });
 
 test('(MER-148, 12) the plan carries goods the warehouse already holds where the far stop pays more than Sell in Cairo would, not only where it pays more than Cairo\'s price', () => {
