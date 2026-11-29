@@ -23,6 +23,17 @@ export function figuresWords(card) {
   return 'Walks ' + card.filter.words.map((part) => part.text).join('') + ': ' + card.load + ' \u00b7 everyone: ' + card.everyone;
 }
 
+// "Crowd-aware: 8 → 6 students at its busiest (usual routes → crowd-aware)": the card's own figure on the usual routes and on the
+// crowd-aware ones (DESIGN 17.4); the same figure says "as on the usual routes" when it did not move; '' with the lens off.
+export function crowdWords(card, picture, settings) {
+  const crowd = card && card.crowd;
+  if (!crowd || crowd.usualLoad === null || crowd.usualLoad === undefined) return '';
+  const unit = unitWord(card.unit, crowd.awareLoad);
+  const when = card.measure === 'transition' ? 'in ' + picture.transition.name : card.measure === 'total' ? 'over the day' : 'at its busiest';
+  if (crowd.usualLoad === crowd.awareLoad) return 'Crowd-aware: ' + crowd.awareLoad + ' ' + unit + ' ' + when + ', as on the usual routes.';
+  return 'Crowd-aware: ' + crowd.usualLoad + ' \u2192 ' + crowd.awareLoad + ' ' + unit + ' ' + when + ' (usual routes \u2192 crowd-aware).';
+}
+
 // What a teacher's card says: which of the teacher's walks cross the cell.
 export function teacherWords(card, settings) {
   const teacher = card.teacher && card.teacher.teacher ? card.teacher.teacher.name : 'The teacher';

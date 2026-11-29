@@ -16,8 +16,8 @@ import { buildGraph } from '../../engine/graph.js';
 import { loads } from '../../engine/load.js';
 import { createPipeline, runResults } from '../../engine/worker.js';
 import { emptySlot, findRoom } from '../../engine/schema.js';
-import { routesOfRun } from '../../ui/movement/model.js';
-import { walkMatches, filteredRoutes, destinationWords } from '../../ui/movement/filters.js';
+import { routesOfRun, pictureOf, sentenceOf, defaultChoice, settleChoice } from '../../ui/movement/model.js';
+import { walkMatches, filteredRoutes, destinationWords, articleFor } from '../../ui/movement/filters.js';
 import { readMovementAddress, movementHash, movementRest, MOVEMENT_HASH } from '../../ui/movement/address.js';
 import { assertValid } from '../engine/helpers.mjs';
 import { roomId } from '../fixtures/buildings/plans.mjs';
@@ -345,6 +345,13 @@ test('address: the bell schedule is the fifth part, read only after a period wit
   assert.equal(movementRest(movementHash(readMovementAddress(project, base + '/bplan000as'))), base + '/bplan000as');
   assert.equal(movementHash(readMovementAddress(project, base + '/bgone000000')), '#movement/teacher/tplan00001/' + day + '/2', 'null is not written');
   assert.equal(movementHash({ who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: null, bellsId: 'bplan000as' }), '#movement/teacher/tplan00001/' + day, 'bells need the period before them');
+  // `regular` says the regular bells outright (SV2-157): bellsId null, round trips, and a 4-part address still names none
+  assert.deepEqual(readMovementAddress(project, base + '/regular'), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2, bellsId: null });
+  assert.equal(movementHash(readMovementAddress(project, base + '/regular')), '#movement/teacher/tplan00001/' + day + '/2/regular');
+  assert.deepEqual(readMovementAddress(project, movementRest(movementHash(readMovementAddress(project, base + '/regular')))), readMovementAddress(project, base + '/regular'));
+  assert.equal('bellsId' in readMovementAddress(project, base), false, 'a 4-part address still names no bells');
+  assert.equal('bellsId' in readMovementAddress(project, 'teacher/tplan00001/' + day + '/3/regular'), false, 'no walk out of the last period, so regular is not read');
+  assert.equal(movementHash({ who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2 }), '#movement/teacher/tplan00001/' + day + '/2', 'a choice that names no bells writes none');
 });
 
 test('Show on a teacher-walk finding keeps the first bell schedule its walk is on', async () => {
@@ -358,8 +365,8 @@ test('Show on a teacher-walk finding keeps the first bell schedule its walk is o
   };
   assert.equal(shown({ bellsIds: [null, 'bplan000as', 'bplan000bs'] }), '#movement/teacher/tplan00001/' + day + '/1/bplan000as', 'the first that is not the regular one');
   assert.equal(shown({ bellsIds: ['bplan000as'] }), '#movement/teacher/tplan00001/' + day + '/1/bplan000as');
-  assert.equal(shown({ bellsIds: [null] }), '#movement/teacher/tplan00001/' + day + '/1');
-  assert.equal(shown({}), '#movement/teacher/tplan00001/' + day + '/1', 'a finding with no bells run says none');
+  assert.equal(shown({ bellsIds: [null] }), '#movement/teacher/tplan00001/' + day + '/1/regular', 'a finding on the regular bells says so, since other bells may be remembered');
+  assert.equal(shown({}), '#movement/teacher/tplan00001/' + day + '/1/regular', 'a finding with no bellsIds is on the regular bells (the check leaves them out then), and says so');
 });
 
 test('address: nothing else is an address of the view', () => {
@@ -420,4 +427,54 @@ test('address: movementRest tells the section\'s addresses from the others', () 
   assert.equal(movementRest('#schedule/groups'), null);
   assert.equal(movementRest('#movements'), null);
   assert.equal(movementRest(''), null);
+});
+
+// ---- the first line when a filter matches nothing (SV2-157; DESIGN 17.7 item 15)
+
+function lineFor(project, patch) {
+  const { results } = runOf(project);
+  const graph = buildGraph(project);
+  const choice = settleChoice(project, { ...defaultChoice(project), ...patch });
+  const picture = pictureOf(project, results, graph, choice);
+  return { picture, text: textOf(sentenceOf(project, picture, []).parts) };
+}
+
+test('articleFor: an before a vowel, a before the rest', () => {
+  assert.equal(articleFor('English'), 'an');
+  assert.equal(articleFor('Art'), 'an');
+  assert.equal(articleFor('Science'), 'a');
+  assert.equal(articleFor('  World Languages'), 'a');
+});
+
+test('destinationWords: "an English room", never "a English room"', () => {
+  const { project, art } = plan();
+  art.name = 'English';
+  assert.equal(textOf(destinationWords(project, { toRoomId: roomId('1A'), subjectId: art.id })), 'into Room 1A, if it is an English room');
+});
+
+test('a room asked for as a subject it is not says so, and names nobody as being there (the sample case: Room 204 as an English room)', () => {
+  const { project, art } = plan();
+  art.name = 'English';
+  const { picture, text } = lineFor(project, { toRoomId: roomId('1A'), subjectId: art.id });
+  assert.equal(picture.emptyBecause, 'filter');
+  assert.equal(text, 'Room 1A is not an English room, so no walk into it counts here.');
+  assert.ok(!/ is there /.test(text) && !/Nobody walks/.test(text), 'nobody is said to be in the room, and the filter is not said to be nobody\'s walk');
+});
+
+test('"is there from Period 1 and stays" is said only of a group that does stay, and a group that leaves is said to be there for its periods only', () => {
+  const { project } = plan();
+  const day = project.dayTypes[0].id;
+  // every group in 1H all day, except the first, which is in 1B in the first period and then in 1H too
+  for (const group of project.groups) group.days[day] = group.days[day].map((slot) => ({ ...slot, room: roomId('1H') }));
+  const first = project.groups[0];
+  first.days[day] = first.days[day].map((slot, i) => (i === 0 ? { ...slot, room: roomId('1B') } : slot));
+  const left = lineFor(project, { toRoomId: roomId('1B') });
+  assert.equal(left.picture.emptyBecause, 'filter');
+  assert.equal(left.text, 'Nobody walks into Room 1B on A Day: ' + first.name + ' is there in Period 1.', 'a group that leaves does not "stay"');
+  const stays = lineFor(project, { toRoomId: roomId('1H'), groupIds: [first.id] });
+  assert.ok(!/stays/.test(stays.text) || stays.picture.emptyBecause !== 'filter' || /from Period 1 and stays/.test(stays.text));
+  // 1H is the one room every group is in from the first period to the last
+  for (const group of project.groups) group.days[day] = group.days[day].map((slot) => ({ ...slot, room: roomId('1H') }));
+  const all = lineFor(project, { toRoomId: roomId('1H') });
+  assert.equal(all.text, 'Nobody walks into Room 1H on A Day: ' + project.groups[0].name + ' is there from Period 1 and stays.');
 });

@@ -17,7 +17,7 @@
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { openPlanner, atRest, launch, startServer } from './harness.mjs';
+import { openPlanner, atRest, launch, startServer, loadModule } from './harness.mjs';
 import { plainSchool } from '../engine/helpers.mjs';
 
 const HALLORAN = 'tsample001';
@@ -171,7 +171,8 @@ for (const { size, mode } of CASES) {
         assert.ok(Number.isInteger(period), 'the finding’s id has no period: ' + id);
         await press(page, mode, finding + ' [data-action="show"]');
         await movementShows(page, { who: 'teacher', teacherId: HALLORAN, dayTypeId: DAY_A, transition: period });
-        assert.equal(await hashOf(page), '#movement/teacher/' + HALLORAN + '/' + DAY_A + '/' + period);
+        // the regular bells said outright (SV2-157): other bells the view remembers must not carry over
+        assert.equal(await hashOf(page), '#movement/teacher/' + HALLORAN + '/' + DAY_A + '/' + period + '/regular');
         const choice = await choiceOf(page);
         assert.equal(choice.who, 'teacher');
         // one transition: the walk out of that period, or the sentence that the teacher stays put
@@ -218,6 +219,114 @@ for (const { size, mode } of CASES) {
         await back(page, '#schedule/checks');
         await scheduleSettled(page);
         await page.waitForSelector(finding);
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('Show of a walk on the regular bells opens the regular bells after another finding’s Show left Testing remembered (SV2-157)', async () => {
+      const session = await open('#schedule/checks', size, lateWithBells([]));
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        const finding = '.sch-findings tr[data-finding="teacher-walk:' + DAY_A + ':2:' + HALLORAN + '"]';
+        await page.waitForSelector(finding, { timeout: 30000 });
+        // 1. the Show of a finding on the Testing bells: Movement is on them, and remembers them
+        await press(page, mode, finding + ' [data-action="show"]');
+        await movementShows(page, { who: 'teacher', teacherId: HALLORAN, dayTypeId: DAY_A, transition: 2, bellsId: TESTING });
+        // 2. Back to Checks
+        await back(page, '#schedule/checks');
+        await scheduleSettled(page);
+        await page.waitForSelector(finding);
+        // 3. the Show of a finding that is on the regular bells only (the check's own `bellsIds`: the regular run is null)
+        await loadModule(page, 'checks', 'ui/schedule/checks.js');
+        await page.evaluate((day, teacher) => {
+          const { ctx } = globalThis.sv2;
+          globalThis.sv2modules.checks.showFinding({ ctx, view: {} }, { id: 'teacher-walk:' + day + ':2:' + teacher, text: 'x', where: { groupIds: [], teacherId: teacher, roomId: null, dayTypeId: day, period: 2, bellsIds: [null] } });
+        }, DAY_A, HALLORAN);
+        await movementShows(page, { who: 'teacher', teacherId: HALLORAN, dayTypeId: DAY_A, transition: 2, bellsId: null });
+        assert.equal(await hashOf(page), '#movement/teacher/' + HALLORAN + '/' + DAY_A + '/2/regular');
+        assert.equal(await page.$eval('[data-control="bells-box"] select', (el) => el.value), '', 'the Bells select is on Regular');
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('Back from Movement returns the Teachers tab to its scroll and the focus to the Movement button that was pressed (SV2-157)', async () => {
+      // a window short enough that the Teachers table scrolls
+      const short = { ...size, height: size.phone ? size.height : 480 };
+      const session = await open('#schedule/teachers', short, walkers());
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        const last = await page.$$eval('.sch-teachers tr[data-teacher]', (rows) => rows[rows.length - 1].dataset.teacher);
+        const button = '.sch-teachers tr[data-teacher="' + last + '"] [data-action="movement"]';
+        await page.evaluate((wanted) => {
+          document.querySelector(wanted).scrollIntoView({ block: 'end' });
+        }, button);
+        const before = await page.evaluate(() => document.querySelector('main').scrollTop);
+        assert.ok(before > 0, 'the Teachers tab does not scroll in this window, so the case proves nothing');
+        // pressed where it stands: press() would scroll it to the middle first, and the scroll to come back to is the one at the press
+        if (mode === 'pointer') {
+          const box = await atRest(page, button);
+          await page.mouse.click(box.left + box.width / 2, box.top + box.height / 2);
+        } else {
+          await page.$eval(button, (el) => el.focus({ preventScroll: true }));
+          await page.keyboard.press('Enter');
+        }
+        await movementShows(page, { who: 'teacher', teacherId: last });
+        await back(page, '#schedule/teachers');
+        await scheduleSettled(page);
+        await page.waitForSelector(button);
+        // the scroll is put back as the section is drawn, then once more after the next frame
+        await page.waitForFunction((expected) => Math.abs(document.querySelector('main').scrollTop - expected) <= 2, { timeout: 5000 }, before).catch(async (error) => {
+          const now = await page.evaluate(() => ({ top: document.querySelector('main').scrollTop, height: document.querySelector('main').scrollHeight, client: document.querySelector('main').clientHeight }));
+          throw new Error('the scroll was ' + before + ' and is ' + JSON.stringify(now) + ': ' + error.message);
+        });
+        const focused = await page.evaluate(() => ({ label: (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).replace(/\s+/g, ' ').trim(), action: document.activeElement.dataset.action || '', row: document.activeElement.closest('tr') ? document.activeElement.closest('tr').dataset.teacher : null }));
+        assert.equal(focused.action, 'movement', 'the focus is not on the Movement button: ' + JSON.stringify(focused));
+        assert.equal(focused.row, last, 'the focus is on another teacher’s button');
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('Back from the Show of a finding returns the focus to that finding’s Show (SV2-157)', async () => {
+      const session = await open('#schedule/checks', size, late());
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        const finding = '.sch-findings tr[data-finding^="teacher-walk:' + DAY_A + ':"][data-finding$=":' + HALLORAN + '"]';
+        await page.waitForSelector(finding, { timeout: 30000 });
+        const id = await page.$eval(finding, (el) => el.dataset.finding);
+        await press(page, mode === 'touch' ? 'keyboard' : mode, finding + ' [data-action="show"]');
+        await movementShows(page, { who: 'teacher', teacherId: HALLORAN });
+        await back(page, '#schedule/checks');
+        await scheduleSettled(page);
+        await page.waitForSelector(finding);
+        await page.waitForFunction((wanted) => document.activeElement && document.activeElement.dataset.action === 'show' && document.activeElement.closest('tr') && document.activeElement.closest('tr').dataset.finding === wanted, { timeout: 5000 }, id);
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('Back from the Grid’s name link returns the focus to that teacher’s name cell (SV2-157)', async () => {
+      if (mode === 'touch') return;
+      const session = await open('#schedule/grid', size, walkers());
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        await page.waitForFunction(() => Boolean(document.querySelector('.grd-toolbar input[value="teachers"]')), { timeout: 30000 });
+        await page.evaluate(() => document.querySelector('.grd-toolbar input[value="teachers"]').click());
+        await page.waitForFunction(() => document.querySelector('.grd')?.dataset.rows === 'teachers' && Boolean(document.querySelector('.grd-table--read')), { timeout: 30000 });
+        const name = 'th[data-key="grid:' + HALLORAN + ':name"]';
+        await page.waitForSelector(name, { timeout: 30000 });
+        await page.focus(name);
+        await page.keyboard.press('Enter');
+        await movementShows(page, { who: 'teacher', teacherId: HALLORAN });
+        await back(page, '#schedule/grid');
+        await scheduleSettled(page);
+        await page.waitForFunction((wanted) => document.activeElement && document.activeElement.dataset.key === wanted, { timeout: 8000 }, 'grid:' + HALLORAN + ':name');
       } finally {
         await session.close();
       }

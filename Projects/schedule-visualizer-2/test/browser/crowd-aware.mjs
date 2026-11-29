@@ -439,7 +439,7 @@ for (const size of SIZES) {
         assert.equal(await hidden(page, '#inspector [data-hotspots="what-if"]'), false);
       });
 
-      test('the card of a corridor cell says how many groups cross on each routes', async () => {
+      test('the card of a corridor cell says its figure on each routes, and the busiest count falls (SV2-157)', async () => {
         await foldInspector(page);
         await loadModule(page, 'model', 'ui/movement/model.js');
         const target = await page.evaluate(() => {
@@ -449,12 +449,12 @@ for (const size of SIZES) {
           for (const floor of state.project.building.floors) {
             for (let cell = 0; cell < floor.width * floor.height; cell += 1) {
               const card = cellCard(state.project, state.results, state.graph, state.picture, floor.id, cell);
-              if (card && card.crowd && card.crowd.aware !== card.crowd.usual) return { floorId: floor.id, cell, crowd: card.crowd };
+              if (card && card.crowd && card.crowd.usualLoad > card.crowd.awareLoad && card.crowd.awareLoad > 0) return { floorId: floor.id, cell, crowd: card.crowd, unit: card.unit };
             }
           }
           return null;
         });
-        assert.ok(target, 'some cell is crossed by a different number of groups');
+        assert.ok(target, 'some cell is less busy on the crowd-aware routes');
         await page.evaluate((at) => {
           const movement = document.querySelector('.mov').movement;
           movement.canvas.scrollIntoView({ block: 'center' });
@@ -480,7 +480,10 @@ for (const size of SIZES) {
         }
         await page.waitForSelector('.mov-card:not([hidden]) .mov-card__crowd:not([hidden])', { timeout: 10000 });
         const words = await text(page, '.mov-card__crowd');
-        assert.equal(words, 'Crowd-aware: ' + target.crowd.aware + ' group' + (target.crowd.aware === 1 ? '' : 's') + ' here, usual: ' + target.crowd.usual);
+        // the card's own figure on both routes (its headline is the crowd-aware one), never two counts that read alike
+        assert.equal(words, 'Crowd-aware: ' + target.crowd.usualLoad + ' \u2192 ' + target.crowd.awareLoad + ' ' + (target.unit === 'groups' ? 'group' : 'student') + (target.crowd.awareLoad === 1 ? '' : 's') + ' at its busiest (usual routes \u2192 crowd-aware).');
+        assert.ok(target.crowd.usualLoad > target.crowd.awareLoad, 'the busiest count falls');
+        assert.match(await text(page, '.mov-card__load'), new RegExp('^' + target.crowd.awareLoad + ' (students?|groups?) at its busiest'));
         await page.keyboard.press('Escape');
       });
 

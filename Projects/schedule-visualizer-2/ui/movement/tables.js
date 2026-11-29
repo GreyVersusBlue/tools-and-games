@@ -255,6 +255,14 @@ export function usualWords(usual) {
   return formatDuration(usual.total) + (usual.late === true || usual.late > 0 ? ' \u00b7 late in Checks (usual route)' : '');
 }
 
+// The same as the table's cell holds it: the total on a line that does not break, and "late in Checks (usual route)" on a line of its own, so
+// a narrow column wraps it at its words rather than at every space (SV2-157). Said once, the words read as usualWords.
+export function usualCell(usual) {
+  if (!usual) return [];
+  const late = usual.late === true || usual.late > 0;
+  return [h('span', { class: 'mov-travel__usual-total' }, formatDuration(usual.total)), ...(late ? [h('span', { class: 'vh' }, ' \u00b7 '), h('span', { class: 'mov-travel__usual-late' }, 'late in Checks (usual route)')] : [])];
+}
+
 // The line that says what the Usual column is.
 export const USUAL_NOTE = 'Crowd-aware routes (a what-if): the Usual column is the total on the quickest route, which is what Checks use. The other columns are the crowd-aware routes\u2019.';
 
@@ -358,7 +366,7 @@ function travelTable(caption, entries, held, rides, sheetFor, usual) {
           if (label === 'Riding') return cell(column, row.riding > 0 ? formatDuration(row.riding) : 'none');
           if (label === 'Waiting') return cell(column, row.waiting === 0 ? 'none' : formatDuration(row.waiting));
           if (label === 'Left after the bell') return cell(column, row.released > 0 ? formatDuration(row.released) : 'none');
-          if (label === 'Usual') return h('td', { class: 'table__num', headers: id + ' ' + base + '-c' + column, data: { cell: 'usual', late: String(Boolean(row.usual) && row.usual.late !== 0 && row.usual.late !== false) } }, row.usual ? usualWords(row.usual) : '');
+          if (label === 'Usual') return h('td', { class: 'table__num', headers: id + ' ' + base + '-c' + column, data: { cell: 'usual', late: String(Boolean(row.usual) && row.usual.late !== 0 && row.usual.late !== false) } }, ...usualCell(row.usual));
           return cell(column, formatDuration(row.total));
         })),
         // a row of its own under the group's figures, across the table: a column would

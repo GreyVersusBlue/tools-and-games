@@ -186,8 +186,11 @@
 }
 
 .mov-ctl__hint.mov-ctl__hint--filters {
+  /* a line of its own across both blocks (it does not widen the second, which would push the row's other controls down), right-aligned so
+     that it ends under Rooms of subject, which it is about, and not at the left edge under Going to (SV2-157) */
   grid-column: 1 / -1;
   max-width: none;
+  text-align: right;
 }
 
 .mov-ctl__hint {
@@ -727,6 +730,14 @@
 
 .mov-pb__play {
   min-width: 5rem;
+}
+
+/* a Play that is off (a teacher's day, nothing to play) reads as set aside, and keeps 4.5:1: the shared dashed button on the
+   card's colour, not grey words on the primary button's teal (SV2-157) */
+.mov-pb__play[aria-disabled="true"] {
+  background: var(--card);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
 }
 
 .mov-pb__step {
@@ -1534,11 +1545,14 @@
 }
 
 .mov-ctl--routes {
+  /* the line beside the choice, on the rest of the row Routes shares with Day type: two or three lines at 1280 (it was five), no taller
+     than a control, which the stage's room is measured from (a short window has the least to spare) */
   grid-template-columns: auto minmax(12rem, 1fr);
   grid-template-areas: "label hint" "choice hint";
   align-items: start;
   column-gap: var(--s-4);
-  max-width: 34rem;
+  flex: 1 1 34rem;
+  max-width: none;
 }
 
 .mov-ctl--routes > .mov-ctl__label {
@@ -1558,6 +1572,23 @@
   max-width: none;
   font-size: var(--t-xs);
   line-height: var(--lh-xs);
+}
+
+/* a window as tall as 900 px with room across: the line goes on the label's row, over the choice, and is one line where the row
+   has the width (DESIGN 17.4), the block the height of a control either way */
+@media (min-width: 641px) and (min-height: 900px) {
+  .mov-ctl--routes {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "label hint" "choice choice";
+    align-items: end;
+    column-gap: var(--s-3);
+    flex: 1 1 24rem;
+    min-width: min(100%, 38rem);
+  }
+
+  .mov-ctl--routes > .mov-routes__hint {
+    align-self: end;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1629,4 +1660,67 @@
 
 .mov-travel__table td[data-cell="usual"] {
   white-space: normal;
+}
+
+/* the total on one line and the late words under it (not six lines of one word each) */
+.mov-travel__usual-total {
+  white-space: nowrap;
+}
+
+.mov-travel__usual-late {
+  display: block;
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+}
+
+/* On a phone the first line is three lines at most (DESIGN 17.6): it has the whole width, Change and Show me going under it, and the
+   clauses of the first line a phone can do without are left out: level 1 always (the sum's note, the groups late, the corridor
+   sentence's after-words), level 2 (the walking added) only when the line is still longer than three lines (controls.js). Summary,
+   Hotspots and Travel time say what is left out. */
+@media (max-width: 640px) {
+  .mov-line__words {
+    flex-basis: 100%;
+  }
+
+  .mov-line__long[data-level="1"] {
+    display: none;
+  }
+
+  .mov-line__words[data-fit="2"] .mov-line__long[data-level="2"] {
+    display: none;
+  }
+}
+
+/* A teacher's walks (DESIGN 17.2): six columns in the inspector's width, so none is cut off and nothing scrolls for the sample
+   school (SV2-157). The columns share what there is; a word too long for its share breaks rather than push a column out. */
+.mov-travel__table--teacher {
+  width: 100%;
+}
+
+.mov-travel__table--teacher thead th {
+  width: auto;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: var(--t-xs);
+  padding-right: var(--s-1);
+}
+
+.mov-travel__table--teacher thead th.table__num {
+  text-align: right;
+}
+
+.mov-travel__table--teacher td,
+.mov-travel__table--teacher tbody th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-right: var(--s-1);
+}
+
+/* the teacher's chip has no remove button: its padding is the same each side */
+.mov-chip--plain {
+  padding-right: var(--s-2);
+  padding-block: var(--s-1);
 }

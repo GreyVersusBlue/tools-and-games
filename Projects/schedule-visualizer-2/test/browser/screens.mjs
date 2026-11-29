@@ -2377,6 +2377,98 @@ const SV2_156B = [
   }),
 ];
 
+// SV2-157: the Movement states the W8 walk-through changed. The two-halls school is where the lens moves groups; the sample moves none.
+const W8_DESKTOP = { width: 1440, height: 900, mobile: false };
+// the teacher in two rooms in four periods, so the first line has four notes to say as one
+async function w8cDoubleBooked(page) {
+  await w8School(page, 'late');
+  await page.evaluate(async () => {
+    const { store } = globalThis.sv2;
+    const next = JSON.parse(JSON.stringify(store.project));
+    const day = next.dayTypes[0].id;
+    const [one, two] = next.groups;
+    for (const period of [1, 2, 3, 4]) {
+      for (const group of [one, two]) group.days[day][period] = { ...group.days[day][period], teacherIds: ['tsample001'] };
+      one.days[day][period] = { ...one.days[day][period], room: next.groups[2].days[day][period].room };
+      two.days[day][period] = { ...two.days[day][period], room: next.groups[3].days[day][period].room };
+    }
+    next.settings.theme = store.project.settings.theme;
+    store.replace(next);
+    await store.derived.results().catch(() => null);
+  });
+  await movementDrawn(page);
+  await page.evaluate(() => document.querySelector('.mov').movement.change({ who: 'teacher', teacherId: 'tsample001' }));
+  await movementDrawn(page);
+  await w8LineSays(/more than one room in \d+ periods/)(page);
+}
+
+const SV2_157 = [
+  // the crowd-aware first line names the room (DESIGN 17.3), at 1280 and on the phone, where it is three lines
+  ...w8Both('w8c-crowd-going-to', '#movement', async (page) => {
+    await w8School(page, 'halls');
+    await page.evaluate(() => document.querySelector('.mov').movement.change({ routes: 'crowd', toRoomId: 'rplan1e000' }));
+    await w8Crowd('ready')(page);
+    await w8LineSays(/^Crowd-aware routes for walks into Room/)(page);
+  }),
+  // the teacher's Travel time at 1440: every column inside its box
+  { id: 'w8c-teacher-travel-time-1440', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
+    await w8Movement('late', { who: 'teacher', teacherId: 'tsample001' }, /does not fit/)(page);
+    await w8Tab('tables', '#inspector [data-travel="teacher-table"] tbody tr')(page);
+  } },
+  // Show me: the walk's transition chosen, the map moved to it, Travel time open
+  { id: 'w8c-teacher-show-me-1440', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
+    await w8Movement('late', { who: 'teacher', teacherId: 'tsample001' }, /does not fit/)(page);
+    await page.click('[data-action="show-me"]');
+    await movementDrawn(page);
+    await page.waitForFunction(() => Number.isInteger(document.querySelector('.mov').movement.choice.transition), { timeout: 30000 });
+    await page.waitForSelector('#inspector [data-travel="teacher-table"] tbody tr', { timeout: 30000 });
+  } },
+  ...w8Both('w8c-teacher-two-rooms-count', '#movement', w8cDoubleBooked),
+  // Room 204 asked for as a subject it is not
+  ...w8Both('w8c-filter-not-that-subject', '#movement', async (page) => {
+    await movementDrawn(page);
+    await page.evaluate(() => {
+      const movement = document.querySelector('.mov').movement;
+      const english = movement.state.project.subjects.find((subject) => subject.name === 'English');
+      movement.change({ toRoomId: 'rsample204', subjectId: english.id });
+    });
+    await movementDrawn(page);
+    await w8LineSays(/is not an English room/)(page);
+  }),
+  // the controls open at 1440 by 900 with the lens on: the legend is on the first screen, the Routes line under its choice in one line
+  { id: 'w8c-crowd-controls-open-1440', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
+    await w8bCrowd(page);
+    await w8bUnfold(page);
+    await page.waitForFunction(() => !document.querySelector('.mov-controls').hidden && Boolean(document.querySelector('.mov-legend, .mov-legend-line')), { timeout: 30000 });
+  } },
+  // the Going-to hint under Rooms of subject
+  { id: 'w8c-filters-hint-1440', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
+    await movementDrawn(page);
+    await w8bUnfold(page);
+    await page.waitForSelector('.mov-ctl__hint--filters', { timeout: 30000 });
+  } },
+  // the usual route beside the crowd-aware one on the red band, with its casing; Travel time's Usual column beside it
+  { id: 'w8c-crowd-usual-casing-1440', hash: '#movement', viewport: W8_DESKTOP, open: w8SeeUsual },
+  ...w8Both('w8c-crowd-usual-column', '#movement', async (page) => {
+    await w8bCrowd(page);
+    await w8Tab('tables', '#inspector td[data-cell="usual"]')(page);
+  }),
+  // a Play that is off, and the teacher's chip
+  { id: 'w8c-teacher-play-off-chip-1440', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
+    await w8Movement('walkers', { who: 'teacher', teacherId: 'tsample001' }, /day on/)(page);
+    await w8bUnfold(page);
+    await page.waitForSelector('[data-control="teacher-chip"] .chip', { timeout: 30000 });
+  } },
+  // the absolute scale chosen from its link: the focus on the legend's own choice
+  { id: 'w8c-absolute-scale-focus-1440', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
+    await w8Movement(null, { toRoomId: 'rsample204' }, /Showing walks into/)(page);
+    await page.focus('[data-action="use-absolute"]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => globalThis.sv2.store.project.settings.colourScale.mode === 'absolute' && document.activeElement !== document.body, { timeout: 30000 });
+  } },
+];
+
+
 export const SCREENS = [
   { id: 'building', hash: '#building' },
   { id: 'schedule-groups', hash: '#schedule/groups' },
@@ -2929,4 +3021,5 @@ export const SCREENS = [
   ...SV2_136,
   ...SV2_156,
   ...SV2_156B,
+  ...SV2_157,
 ];

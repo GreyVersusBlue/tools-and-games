@@ -104,7 +104,7 @@ export function legend(options) {
   const scaleBox = h('div', { class: 'mov-legend__row' }, h('span', { class: 'vh', id: scaleId }, 'The colour scale'), scale.element);
   const scaleNote = h('p', { class: 'mov-legend__note', data: { legend: 'scale' } });
   // with a filter set and the relative scale: the way to the scale that compares
-  const scaleLink = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'use-absolute' }, on: { click: () => options.scale('absolute') } }, 'Use the absolute scale');
+  const scaleLink = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'use-absolute' }, on: { click: () => toAbsolute() } }, 'Use the absolute scale');
   const zones = h('p', { class: 'mov-legend__note', data: { legend: 'zones' } });
   const body = h('div', { class: 'mov-legend__body' }, what, bands, measureBox, scaleBox, scaleNote, scaleLink, zones);
   const single = h('p', { class: 'mov-legend__what', hidden: true, data: { legend: 'single' } });
@@ -136,8 +136,17 @@ export function legend(options) {
     setOpen(!open);
     if (open) toggle.focus();
   });
+  // The link goes as it is used (the scale is absolute, so it is not offered), and a focused control that goes leaves the focus on the
+  // page's body: it moves first, to the choice the link is a shortcut to (Absolute in the card), or to Scale on the docked line when the
+  // card is not out over the map, and the scale is chosen from there (SV2-157).
+  function toAbsolute() {
+    const absolute = scale.element.querySelector('input[value="absolute"]');
+    const target = docked && !open ? scaleButton : absolute;
+    if (target && (scaleLink.contains(document.activeElement) || lineAbsolute.contains(document.activeElement))) target.focus();
+    options.scale('absolute');
+  }
   // the way to the absolute scale, on the docked line too: the card brought out over a small map can be taller than it
-  const lineAbsolute = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'use-absolute-docked' }, on: { click: () => options.scale('absolute') } }, 'Use the absolute scale');
+  const lineAbsolute = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'use-absolute-docked' }, on: { click: () => toAbsolute() } }, 'Use the absolute scale');
   const line = h('div', { class: 'mov-legend-line', hidden: true, data: { legend: 'dock' } }, lineWords, lineAbsolute, scaleButton);
 
   function draw() {

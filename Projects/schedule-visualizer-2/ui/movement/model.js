@@ -56,7 +56,7 @@ import { placeAt } from '../../engine/places.js';
 import { buildLanes, BAND_EXCLUDED } from '../surface/overlays/lanes.js';
 import { teacherTrail } from '../../engine/teacher-trail.js';
 import { createRouteCache } from '../../engine/routing.js';
-import { filteredRoutes, destinationWords } from './filters.js';
+import { filteredRoutes, destinationWords, articleFor } from './filters.js';
 import { lensOf, lensFits, lensFigures, anotherWay, movedBy, usualOf, waitingIn, comparisonParts } from './crowd-view.js';
 
 export const COMPARE_LIMIT = 4;
@@ -962,7 +962,10 @@ function emptyFilterWords(project, picture, choice) {
   const dest = destinationWords(project, choice).slice(1);
   const day = [{ text: picture.dayName, name: true }];
   const via = picture.bellsName !== null ? [{ text: ' with ' }, { text: picture.bellsName, name: true }, { text: ' bells' }] : [];
-  const where = (filter.toRoomId !== null ? [findRoom(project, filter.toRoomId)] : project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room')).filter((room) => (typeof room.subjectId === 'string' ? room.subjectId : '') === filter.subjectId)).filter(Boolean);
+  // the rooms that pass both filters: Room 204 asked for as an English room is none when 204 is of another subject
+  const roomsAsked = filter.toRoomId !== null ? [findRoom(project, filter.toRoomId)] : project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room'));
+  const subjectOfRoom = (room) => (typeof room.subjectId === 'string' ? room.subjectId : '');
+  const where = roomsAsked.filter(Boolean).filter((room) => filter.subjectId === null || subjectOfRoom(room) === filter.subjectId);
   const ids = new Set(where.map((room) => room.id));
   // who has the room, and when: the first group in the project's order that is in one of them in some period
   let there = null;
@@ -974,9 +977,15 @@ function emptyFilterWords(project, picture, choice) {
       if (found && ids.has(found.id)) periods.push(p);
     });
     if (periods.length > 0) {
-      there = { group, periods };
+      there = { group, periods, count: slots.length };
       break;
     }
+  }
+  if (where.length === 0 && filter.toRoomId !== null && filter.subjectId !== null && roomsAsked[0]) {
+    // the room is there but is not of that subject: said so, and nobody is named as being in it
+    const subject = filter.subjectId === '' ? null : findById(project.subjects || [], filter.subjectId);
+    const kind = filter.subjectId === '' ? [{ text: 'a room with no subject' }] : subject ? [{ text: articleFor(subject.name) + ' ' }, { text: subject.name, name: true }, { text: ' room' }] : [{ text: 'a room of a subject that is no longer listed' }];
+    return [...roomPartsOf(roomsAsked[0]), { text: ' is not ' }, ...kind, { text: ', so no walk into it counts here.' }];
   }
   if (there === null && filter.toRoomId !== null && filter.subjectId === null) return [...dest, { text: ' has no class on ' }, ...day, ...via, { text: '.' }];
   if (there === null) return [{ text: 'No class meets in ' }, ...dest, { text: ' on ' }, ...day, ...via, { text: '.' }];
@@ -984,7 +993,12 @@ function emptyFilterWords(project, picture, choice) {
   if (picture.transition) return [...parts, { text: ' in ' + picture.transition.name + ' on ' }, ...day, ...via, { text: '.' }];
   parts.push({ text: ' on ' }, ...day, ...via, { text: ': ' });
   const run = there.periods.every((period, i) => i === 0 || period === there.periods[i - 1] + 1);
-  if (run && filter.toRoomId !== null) parts.push({ text: there.group.name, name: true }, { text: ' is there from ' + periodName(project.settings, there.periods[0]) + ' and stays.' });
+  // Only a group in the room from the first period has not walked into it. It "stays" if it is there to the last period; one that
+  // leaves is said to be there for the periods it is (neither is what makes the filter empty if it arrived later).
+  const first = there.periods[0] === 0;
+  const last = periodName(project.settings, there.periods[there.periods.length - 1]);
+  if (run && filter.toRoomId !== null && first && there.periods[there.periods.length - 1] === there.count - 1) parts.push({ text: there.group.name, name: true }, { text: ' is there from ' + periodName(project.settings, 0) + ' and stays.' });
+  else if (run && filter.toRoomId !== null && first) parts.push({ text: there.group.name, name: true }, { text: there.periods.length === 1 ? ' is there in ' + last + '.' : ' is there from ' + periodName(project.settings, 0) + ' to ' + last + '.' });
   else parts.push({ text: 'the groups that meet in ' + (filter.toRoomId !== null ? 'it' : 'them') + ' are already there.' });
   return parts;
 }
@@ -1012,8 +1026,20 @@ function teacherSentence(project, picture) {
   }
   const day = [{ text: ' on ' }, { text: picture.dayName, name: true }, ...(picture.bellsName !== null ? [{ text: ' with ' }, { text: picture.bellsName, name: true }, { text: ' bells' }] : [])];
   const notes = picture.teacher.notes;
+  // Each note in full, but where one kind of note comes up in several periods they are one count sentence (a phone's first
+  // line is three lines at most, DESIGN 17.6); Travel time under its table keeps every note in full.
   const tail = () => {
-    for (const note of notes) parts.push({ text: ' ' }, ...note.parts);
+    const byKind = new Map();
+    for (const note of notes) byKind.set(note.kind, [...(byKind.get(note.kind) || []), note]);
+    for (const [kind, list] of byKind) {
+      if (list.length === 1) {
+        parts.push({ text: ' ' }, ...list[0].parts);
+      } else if (kind === 'two-rooms') {
+        parts.push({ text: ' ' }, name, { text: ' is in more than one room in ' + list.length + ' periods' }, { text: ', so no walk is drawn to or from them. Travel time lists each', long: 1 }, { text: '.' });
+      } else {
+        parts.push({ text: ' ' + list.length + ' periods have a room that is not in the building' }, { text: ', so no routes are drawn to them. Travel time lists each', long: 1 }, { text: '.' });
+      }
+    }
   };
   const taught = trail ? trail.stops.filter((stop) => stop.kind === 'teaching') : [];
   const roomIds = new Set(taught.flatMap((stop) => stop.rooms.map((room) => room.roomId)));
@@ -1029,7 +1055,7 @@ function teacherSentence(project, picture) {
       else if (fits.state === 'pending') parts.push({ text: 'not worked out yet.' });
       else parts.push({ text: formatDuration(walk.walking + (walk.riding || 0)) + ' for a ' + formatDuration(walk.passingSeconds) + ' passing time. ' + (fits.state === 'no' ? 'It does not fit.' : 'It fits.') });
       tail();
-      return { parts, showMe: walk.failed === true || fits.state === 'no', showTab: walk.failed === true ? 'summary' : 'tables' };
+      return { parts, showMe: walk.failed === true || fits.state === 'no', showTab: walk.failed === true ? 'summary' : 'tables', showPeriod: walk.period };
     }
     const here = trail ? trail.stops.find((stop) => stop.period === transition.period) : null;
     const next = trail ? trail.stops.find((stop) => stop.period === (Number.isInteger(transition.toPeriod) ? transition.toPeriod : transition.period + 1)) : null;
@@ -1075,7 +1101,8 @@ function teacherSentence(project, picture) {
     parts.push({ text: ', ' + formatDuration(walk.walking + (walk.riding || 0)) + ' for a ' + formatDuration(walk.passingSeconds) + ' passing time.' });
   }
   tail();
-  return { parts, showMe: failed.length > 0 || over.length > 0, showTab: failed.length > 0 ? 'summary' : 'tables' };
+  // Show me goes to the first of them: its transition is chosen, so the map draws that walk, and the map moves to it
+  return { parts, showMe: failed.length > 0 || over.length > 0, showTab: failed.length > 0 ? 'summary' : 'tables', showPeriod: failed.length > 0 ? failed[0].period : over.length > 0 ? over[0].period : null };
 }
 
 // The words for what is on screen when a filter is set, in pieces: "Showing walks into Room 204 by grade 7 on A Day, all transitions: 6 groups, 9 walks."
@@ -1312,7 +1339,11 @@ export function cellCard(project, results, graph, picture, floorId, cell) {
     if (usual) {
       const entry = picture.filter ? entryOfRoutes(filteredRoutes(project, usual, picture.groups, picture.choice)) : usual;
       const there = contributors(project, routesOfRun(entry, entry.groups.filter((each) => shown.has(each.groupId))), picture.dayTypeId, { nodes: [node] }, graph, { bellsId: picture.bellsId, ...(period === null ? {} : { period }) });
-      crowd = { aware: crossing.filter((each) => groups.has(each.groupId)).length, usual: there.filter((each) => groups.has(each.groupId)).length };
+      // the card's own figure on both routes: the load at this cell as the card measures it (the busiest moment, the day's total or the one
+      // transition), of the groups on screen, so "8 → 6" is the figure the card leads with falling, not a count of groups that cross
+      const usualLoads = loadFor(project, usualOf(results), graph, effectiveDayType(project, picture.dayTypeId), picture.bellsId, picture.groups, entry, picture.filter !== null && picture.filter !== undefined);
+      const part = usualLoads && usualLoads.cells ? (period !== null ? usualLoads.cells.byTransition[period] : picture.choice.measure === 'total' ? usualLoads.cells.total : usualLoads.cells.busiest) : null;
+      crowd = { aware: crossing.filter((each) => groups.has(each.groupId)).length, usual: there.filter((each) => groups.has(each.groupId)).length, awareLoad: picture.load ? picture.load.cells[node] : 0, usualLoad: part ? part[node] : null };
     }
   }
   return {

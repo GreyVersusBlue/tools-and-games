@@ -55,7 +55,8 @@ export function controls(options) {
   // ---- the sentence
   const words = h('span', { class: 'mov-line__words' });
   let showTab = 'summary';
-  const showMe = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'show-me' }, on: { click: () => options.showMe(showTab) } }, 'Show me');
+  let showPeriod = null;
+  const showMe = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'show-me' }, on: { click: () => options.showMe(showTab, showPeriod) } }, 'Show me');
   // a filter that matches nothing: the one way out, beside the sentence that says so
   const clearFilter = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'clear-filter' }, on: { click: () => options.change({ toRoomId: null, subjectId: null }) } }, 'Clear the filter');
   // the way to Crowd-aware where Routes is folded away and some place has waiting (DESIGN 17.7 item 9)
@@ -139,7 +140,7 @@ export function controls(options) {
   const teacherPick = picker({
     listLabel: 'Teachers',
     placeholder: 'Choose a teacher',
-    emptyText: 'No teacher to choose.',
+    emptyText: 'No teacher matches.',
     options: () => (project ? project.teachers.map((teacher) => ({ id: teacher.id, label: teacher.name, detail: teacherDetail(teacher) })) : []),
     onPick: (option) => options.change({ who: 'teacher', teacherId: option.id }),
   });
@@ -254,6 +255,17 @@ export function controls(options) {
     }
   }
 
+  // On a phone the first line is three lines at most (DESIGN 17.6): the clauses marked level 1 are left out by the sheet; if the line is
+  // still longer than three, those marked level 2 go too. Said whole to a reader who has the room (a wider window shows every clause).
+  const PHONE_LINES = 3;
+  function fitWords() {
+    delete words.dataset.fit;
+    if (typeof matchMedia !== 'function' || !matchMedia('(max-width: 640px)').matches) return;
+    const lineHeight = parseFloat(getComputedStyle(words).lineHeight);
+    if (!(lineHeight > 0) || words.getClientRects().length === 0) return;
+    if (Math.round(words.getBoundingClientRect().height / lineHeight) > PHONE_LINES && words.querySelector('.mov-line__long[data-level="2"]')) words.dataset.fit = '2';
+  }
+
   function drawCrowd(crowd) {
     const state = crowd && picture.choice.who !== 'teacher' ? crowd.state : 'off';
     const lens = state === 'ready' && picture.routesMode === 'crowd';
@@ -263,7 +275,8 @@ export function controls(options) {
     crowdFailed.textContent = state === 'failed' ? CROWD_FAILED + ' \u00b7' : '';
     crowdFailed.hidden = state !== 'failed';
     tryAgain.hidden = state !== 'failed';
-    crowdNote.hidden = !lens;
+    // "spare corridor room" is said only when a way round was found: with no group on another way there is nothing to point at
+    crowdNote.hidden = !lens || !(Array.isArray(picture.changed) && picture.changed.length > 0);
   }
 
   function setFolded(next) {
@@ -320,7 +333,7 @@ export function controls(options) {
     filtersBox.hidden = choice.who === 'teacher';
     const teacher = choice.teacherId === null ? null : findById(project.teachers, choice.teacherId);
     teacherChip.hidden = !teacher;
-    teacherChip.replaceChildren(...(teacher ? [h('li', { class: 'chip', data: { teacher: teacher.id } },
+    teacherChip.replaceChildren(...(teacher ? [h('li', { class: 'chip mov-chip--plain', data: { teacher: teacher.id } },
       h('span', { class: 'mov-swatch', style: 'background:' + (teacherColourOf(project, teacher) || 'var(--ink)') }),
       h('bdi', null, teacher.name))] : []));
     teacherPick.input.placeholder = teacher ? 'Change teacher' : project.teachers.length === 0 ? 'No teachers yet' : 'Choose a teacher';
@@ -391,11 +404,13 @@ export function controls(options) {
       routes.set(choice.routes);
       drawRoutes();
       drawCrowd(crowd);
-      words.replaceChildren(...sentence.parts.map((part) => (part.name ? h('bdi', null, part.text) : part.text)));
+      words.replaceChildren(...sentence.parts.map((part) => (part.long ? h('span', { class: 'mov-line__long', data: { level: String(part.long) } }, part.text) : part.name ? h('bdi', null, part.text) : part.text)));
       // the offer ends the sentence, in its own flow, so a phone's first line stays at three lines before Change
       drawTry();
+      fitWords();
       showMe.hidden = !sentence.showMe;
       showTab = sentence.showTab || 'summary';
+      showPeriod = Number.isInteger(sentence.showPeriod) ? sentence.showPeriod : null;
       clearFilter.hidden = sentence.clearFilter !== true;
       who.set(choice.who);
       const grades = gradesOf(project);
