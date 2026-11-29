@@ -11,6 +11,7 @@
 //   draft.groups   Map of group id to { name, grade, headCount, colour }, any of them
 //   draft.added    [{ id, name, grade, headCount, colour }]
 //   draft.removed  Set of group ids
+//   draft.lost     [{ text, groupId, dayTypeId, period }], what the staged edits took away, a sentence each (the bar says it; a step taken back or brought back takes it along)
 
 import { applyGridEdits, countGroupChanges, groupChangesText } from '../../../engine/actions.js';
 import { isOwnCopy } from '../../../engine/day-types.js';
@@ -20,7 +21,7 @@ const drafts = new Map();
 const watchers = new Set();
 
 function newDraft() {
-  return { slots: new Map(), groups: new Map(), added: [], removed: new Set(), version: 0, seen: null };
+  return { slots: new Map(), groups: new Map(), added: [], removed: new Set(), lost: [], version: 0, seen: null };
 }
 
 export function isEmptyDraft(draft) {
@@ -72,6 +73,7 @@ export function discard(projectId) {
   draft.groups.clear();
   draft.added = [];
   draft.removed.clear();
+  draft.lost = [];
   touch(projectId);
 }
 
@@ -223,6 +225,20 @@ export function stageRemove(projectId, groupId) {
   }
 }
 
+// What an edit lost, said once, stays with the draft while the loss does:
+// a second edit, an Undo of a later one or a Redo of this one leaves it on
+// the bar (it travels in each step's snapshot, below).
+export function stageLost(projectId, entries) {
+  const draft = draftFor(projectId);
+  const kept = (draft.lost || []).filter((had) => !entries.some((each) => each.groupId === had.groupId && each.dayTypeId === had.dayTypeId && each.period === had.period));
+  draft.lost = kept.concat(entries);
+}
+
+export function lostOf(projectId) {
+  const draft = drafts.get(projectId);
+  return draft && draft.lost ? draft.lost.map((each) => ({ ...each })) : [];
+}
+
 export function stageKeep(projectId, groupId) {
   draftFor(projectId).removed.delete(groupId);
 }
@@ -238,6 +254,7 @@ function snapshot(draft) {
     groups: new Map(Array.from(draft.groups, ([id, fields]) => [id, { ...fields }])),
     added: draft.added.map((group) => ({ ...group })),
     removed: new Set(draft.removed),
+    lost: (draft.lost || []).map((each) => ({ ...each })),
   };
 }
 
