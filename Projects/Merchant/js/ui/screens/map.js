@@ -296,7 +296,9 @@ export function createMap(app, nav) {
          piece (a label is drawn above tokens, so the name still reads), never another label, never another stop's dot, and never further
          than MAX_AWAY px from its own. Cairo's label chooses first and alone has a last resort that may cover a dot. A label that fits
          nowhere is hidden and its dot keeps the name. The order is fixed (the house, then the stops as listed), so a label's place changes
-         only when something near it does (play c007, c021: Famagusta's and Cairo's moved between seasons on a phone).
+         only when something near it does (play c007, c021: Famagusta's and Cairo's moved between seasons on a phone). MER-170: a label keeps the
+         place it has with nobody out unless a piece, a stack's number, a caption or a dot is on it, and one that must give it up takes the nearest
+         free place to it, not the first in the list (see the note above `run`).
       2. each token's caption takes the first of the places round its piece, out to CAPTION_AWAY px, that covers no dot, label, piece or
          caption and whose leader crosses no label; failing that the place that covers least, and the labels are placed again round it. A
          caption is never dropped where a frame shows captions at all (a phone's css hides them; its token still has the name as its
@@ -487,7 +489,10 @@ export function createMap(app, nav) {
     const layout = (anchored, first = []) => {
       taken.length = 0; taken.push(...base, ...reservedNow); placed.length = 0;
       const moving = [];
-      for (const m of marks) { if (anchored && m.rest && stays(m, m.rest)) show(m, { t: m.rest.t, r: m.rest }); else moving.push(m); }
+      // the house's label chooses before the others keep theirs, as it always has (it is never hidden, and no token may lie on it: the others yield to it)
+      const house = marks.filter(m => m.p.rank === 0), others = marks.filter(m => m.p.rank !== 0);
+      for (const m of house) { if (anchored && m.rest && stays(m, m.rest)) show(m, { t: m.rest.t, r: m.rest }); else placeLabel(m, anchored ? m.rest : null); }
+      for (const m of others) { if (anchored && m.rest && stays(m, m.rest)) show(m, { t: m.rest.t, r: m.rest }); else moving.push(m); }
       moving.sort((a, b) => first.includes(b) - first.includes(a));
       for (const m of moving) placeLabel(m, anchored ? m.rest : null);
       return marks.filter(m => m.p.label.hidden);
