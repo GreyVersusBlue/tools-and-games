@@ -1256,10 +1256,16 @@ test('after Shift-click and Ctrl-click on a teacher’s name the focus is on the
   await rowsAre(page, 'groups');
 });
 
+// The page that edits: the cases before opened pages of this browser and closed them again, and the lock may
+// have gone to one of them while the desk page was behind (SPEC 3.10). It comes back within a few seconds,
+// and until it has, the store refuses a change (and since SV2-160 an Apply keeps its draft).
+const editing = (page) => page.waitForFunction(() => globalThis.sv2.storage.state.available && !globalThis.sv2.storage.state.readOnly, { timeout: 30000 });
+
 test('after an Apply the "Applied" words do not stay once it is undone, and the line says what the Undo took back', async () => {
   const { page } = desk;
   // (other cases open pages of their own: a page behind another can have its frames held back, and the words arrive late)
   await page.bringToFront();
+  await editing(page);
   await rowsAre(page, 'rooms');
   const before = await schedule(page);
   await typeInto(page, slot('rsample101', DAY_A, 3), '7A');
@@ -1322,6 +1328,7 @@ test('Escape in the grid, with nothing being edited, takes the line away and lea
 
 test('Ms. Halloran’s tall row: the In field is straight under the field typed in, inside the slot, not over the next row', async () => {
   const { page } = desk;
+  await editing(page);
   // a second room, so the In field opens
   await change(page, 'setRoomTeachers', { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
   try {
