@@ -447,8 +447,14 @@ export function hotspotsPanel(env) {
   // the inspector is a sheet over the map (ui/app.css): a phone
   const sheet = typeof matchMedia === 'function' ? matchMedia('(max-width: 640px)') : { matches: false };
 
+  // a place chosen belongs to the filters it was chosen under: with Going to or Rooms of subject changed it is not on the map's
+  // picture any more, and must not come back outlined when a later picture has the same place (SV2-157)
+  let selectedUnder = '';
+  const filtersOf = (now) => (now && now.picture ? String(now.picture.choice.toRoomId) + '|' + String(now.picture.choice.subjectId) : '');
+
   function show(row, cells) {
     selected = row.id;
+    selectedUnder = filtersOf(stateNow(last));
     // a stairs connection has an end on each of two floors: the one on the map is where the map goes
     const now = stateNow(last);
     const onMap = new Set(now ? now.picture.floors.map((floor) => floor.id) : []);
@@ -680,6 +686,7 @@ export function hotspotsPanel(env) {
     const state = stateNow(last);
     const list = rankedNow(state);
     rings = [];
+    if (selected !== null && (filtersOf(state) !== selectedUnder || (list.length > 0 && !list.some((row) => row.id === selected)) || list.length === 0)) selected = null;
     if (list.length === 0) {
       marking = true;
       pulse.stop();
