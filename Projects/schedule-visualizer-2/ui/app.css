@@ -1073,8 +1073,8 @@ kbd {
 }
 
 /* the line shown where the list would be when nothing matches: a paragraph
-   beside the list, drawn like it */
-p.picker__empty {
+   beside the list, drawn like it. The grid's is placed by grid.css. */
+p.picker__empty:not(.grd-nomatch) {
   position: absolute;
   top: 100%;
   left: 0;
