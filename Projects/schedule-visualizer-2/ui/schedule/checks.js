@@ -39,12 +39,11 @@ export function showFinding(env, finding) {
     const choice = { who: 'teacher', teacherId: where.teacherId };
     if (where.dayTypeId && Number.isInteger(where.period)) {
       Object.assign(choice, { dayTypeId: where.dayTypeId, transition: where.period });
-      // the bells the walk is on: the first run that is not the regular one, else the regular bells said outright
-      // (the view may remember other bells from another finding's Show); a finding that names no runs says none
-      if (Array.isArray(where.bellsIds) && where.bellsIds.length > 0) {
-        const bellsId = where.bellsIds.find((id) => id !== null && id !== undefined);
-        choice.bellsId = typeof bellsId === 'string' ? bellsId : null;
-      }
+      // the bells the walk is on: the first run that is not the regular one; a finding with no `bellsIds` (only the regular run) or
+      // with only the regular run in them is on the regular bells, said outright, since the view may remember other bells
+      // from another finding's Show or a visit to them
+      const bellsId = Array.isArray(where.bellsIds) ? where.bellsIds.find((id) => id !== null && id !== undefined) : null;
+      choice.bellsId = typeof bellsId === 'string' ? bellsId : null;
     }
     ctx.navigate(movementHash(choice));
   } else if (where.groupIds.length > 0) {

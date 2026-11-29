@@ -366,7 +366,7 @@ test('Show on a teacher-walk finding keeps the first bell schedule its walk is o
   assert.equal(shown({ bellsIds: [null, 'bplan000as', 'bplan000bs'] }), '#movement/teacher/tplan00001/' + day + '/1/bplan000as', 'the first that is not the regular one');
   assert.equal(shown({ bellsIds: ['bplan000as'] }), '#movement/teacher/tplan00001/' + day + '/1/bplan000as');
   assert.equal(shown({ bellsIds: [null] }), '#movement/teacher/tplan00001/' + day + '/1/regular', 'a finding on the regular bells says so, since other bells may be remembered');
-  assert.equal(shown({}), '#movement/teacher/tplan00001/' + day + '/1', 'a finding with no bells run says none');
+  assert.equal(shown({}), '#movement/teacher/tplan00001/' + day + '/1/regular', 'a finding with no bellsIds is on the regular bells (the check leaves them out then), and says so');
 });
 
 test('address: nothing else is an address of the view', () => {

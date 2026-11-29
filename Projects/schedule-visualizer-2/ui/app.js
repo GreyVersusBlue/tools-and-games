@@ -568,6 +568,12 @@ async function boot() {
   // (a touch keeps the rule of no auto-focus, so only the scroll is put back there)
   function putBack(found) {
     let focused = false;
+    let interrupted = false;
+    const stop = () => {
+      interrupted = true;
+    };
+    const events = ['wheel', 'keydown', 'pointerdown', 'touchstart'];
+    for (const name of events) window.addEventListener(name, stop, { once: true, capture: true });
     const apply = () => {
       main.scrollTop = found.scrollTop;
       if (focused || !found.focus || lastInput === 'touch') return;
@@ -577,8 +583,18 @@ async function boot() {
         focused = true;
       }
     };
-    apply();
-    requestAnimationFrame(apply);
+    // the section may lay out after it is drawn (a table of rows, a panel that comes after its data): the scroll and the focus are
+    // put back at once and again each frame until the page is where it was, for half a second at most, and never against the
+    // reader's own scroll or key
+    let frames = 0;
+    const tick = () => {
+      apply();
+      frames += 1;
+      const there = Math.abs(main.scrollTop - found.scrollTop) <= 1 && (focused || !found.focus || lastInput === 'touch');
+      if (frames < 30 && !there && !interrupted) requestAnimationFrame(tick);
+      else for (const name of events) window.removeEventListener(name, stop, true);
+    };
+    tick();
   }
 
   function route() {
