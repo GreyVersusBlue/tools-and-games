@@ -1080,7 +1080,11 @@ p.picker__empty:not(.grd-nomatch) {
   left: 0;
   right: 0;
   z-index: 30;
+  max-height: 15rem;
   margin: var(--s-1) 0 0;
+  overflow: auto;
+  /* it can repeat what was typed, or a name, with no space to break at */
+  overflow-wrap: anywhere;
   background: var(--card);
   border: var(--border);
   border-radius: var(--r-2);
