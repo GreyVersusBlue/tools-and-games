@@ -8,9 +8,10 @@ import * as rng from '../js/engine/rng.js';
 import * as cal from '../js/engine/calendar.js';
 import { freshState, addPaper } from '../js/engine/state.js';
 import { apply } from '../js/engine/effects.js';
-import { holds } from '../js/engine/conditions.js';
+import { holds, roadStops } from '../js/engine/conditions.js';
 import { steps } from '../js/engine/turn.js';
-import { newGame, openSeason, choose, canEndSeason, endSeason, recall, view, paperChoices } from '../js/engine/index.js';
+import { playGame, BOTS, roadLeaves, namedCards, inYears, yearsOf } from '../tools/bots.mjs';
+import { newGame, openSeason, choose, canEndSeason, endSeason, recall, view, paperChoices, outfit } from '../js/engine/index.js';
 
 const content = await loadContent('testport', { fs });
 const fresh = (over = {}) => freshState(content, { seed: 1, length: 'acts', house: 'rich', ...over });
@@ -235,6 +236,25 @@ test('condition out: counts expeditions on the road', () => {
   const s = { ...game(), expeditions: [{}, {}] };
   eq([cond({ out: { gte: 2 } }, s), cond({ out: { gte: 3 } }, s), cond({ out: { gte: 1 } })], [true, false, false]);
 });
+// MER-157: `{ road: [stop ids] }` holds while an expedition of the house is out on a route that goes to one of the stops.
+const onRoad = (...routes) => ({ ...game(), expeditions: routes.map((route, i) => ({ id: `x${i}`, agent: 'mira', route, status: 'riding' })) });
+test('condition road: holds for an expedition out on a route that goes to the stop', () => {
+  eq([cond({ road: ['hilltown'] }, onRoad('harbour-hilltown')), cond({ road: ['saltmarsh', 'hilltown'] }, onRoad('harbour-hilltown'))], [true, true]);
+});
+test('condition road: does not hold for another road, for no trip, or for an expedition already home', () => {
+  eq([cond({ road: ['hilltown'] }, onRoad('harbour-saltmarsh')), cond({ road: ['hilltown'] }),
+    cond({ road: ['hilltown'] }, { ...onRoad('harbour-hilltown'), expeditions: [{ id: 'x0', agent: 'mira', route: 'harbour-hilltown', status: 'home' }] })], [false, false, false]);
+});
+test('condition road: the home city is never a road, and an unknown route is on none', () => {
+  eq([cond({ road: ['harbour'] }, onRoad('harbour-hilltown')), cond({ road: ['hilltown'] }, onRoad('no-such-route'))], [false, false]);
+});
+test('condition road: two trips out, either one is enough', () => {
+  const s = onRoad('harbour-saltmarsh', 'harbour-hilltown');
+  eq([cond({ road: ['hilltown'] }, s), cond({ road: ['saltmarsh'] }, s), cond({ all: [{ road: ['hilltown'] }, { road: ['saltmarsh'] }] }, s)], [true, true, true]);
+});
+test('condition road: a bad value is an error, not a condition that never holds', () => {
+  for (const road of ['hilltown', [], [3], {}]) throws(() => cond({ road }, onRoad('harbour-hilltown')), /road/);
+});
 test('condition length: the chosen length', () => {
   eq([cond({ length: 'acts' }), cond({ length: 'full' })], [true, false]);
 });
@@ -342,6 +362,31 @@ test('turn: endSeason advances t and opens the next season with cards drawn by w
   eq(s.desk.filter(p => p.kind === 'card').map(p => p.ref), ['lamp-order'], 'the second season holds the one card secondSeason asks for, drawn by weight');
   eq(s.desk.filter(p => p.kind !== 'card').map(p => p.kind), ['accounts'], 'and one folded Accounts paper for the opening cards\' later effects (MER-41)');
 });
+// MER-128: gold-price-falls was drawn in 0.8 percent of games because "Mali's king is in Cairo" is dated to the one season, the
+// second, whose one slot a trip card or another card took. A card whose dates end this season gets one more slot, dealt first.
+const dated = (id, when) => ({ id, group: `dated-${id}`, kind: 'world', from: { name: 'A traveller', role: 'Port' }, title: id, body: 'A test card.', when, weight: 1, repeat: false,
+  choices: [{ id: 'ok', label: 'Fine', now: [] }], note: id, sources: [{ src: 'test-src', at: id }] });
+const withCard = card => variant(c => { c.cards.push(card); });
+const secondSeason = (c, seed) => endSeason(answer(newGame(c, { seed, length: 'acts', house: 'plain' }), c), c);
+const refsOf = s => s.desk.filter(p => p.kind === 'card').map(p => p.ref);
+test('(MER-128) a card dated to the second season alone is on the desk of every game, beside the one card secondSeason asks for', () => {
+  const once = withCard(dated('once-in-summer', { all: [{ year: [1200, 1200] }, { season: ['summer'] }] }));
+  for (let seed = 1; seed <= 40; seed++) {
+    const refs = refsOf(secondSeason(once, seed));
+    ok(refs.includes('once-in-summer'), `seed ${seed}: dealt in its only season: ${refs}`);
+    eq(refs.length, 2, `seed ${seed}: and the season's own card is still dealt`);
+  }
+});
+test('(MER-128) a card whose dates come round again, or that has none, gets no extra slot', () => {
+  // summer returns at season 9 of a three-act game; "year 1200 to 1300" holds in every season after
+  const again = withCard(dated('every-summer', { season: ['summer'] })), long = withCard(dated('this-century', { year: [1200, 1300] }));
+  eq(Math.max(...[1, 2, 3, 4, 5, 6, 7, 8].map(seed => refsOf(secondSeason(again, seed)).length)), 1, 'the second season keeps its one card');
+  eq(Math.max(...[1, 2, 3, 4, 5, 6, 7, 8].map(seed => refsOf(secondSeason(long, seed)).length)), 1, 'a long span is not closing');
+});
+test('(MER-128) the extra slot obeys the pool rules: a card with no choice open is not dealt', () => {
+  const shut = withCard({ ...dated('shut', { all: [{ year: [1200, 1200] }, { season: ['summer'] }] }), choices: [{ id: 'pay', label: 'Pay', requires: { money: { gte: 99999 } }, now: [] }] });
+  for (let seed = 1; seed <= 12; seed++) ok(!refsOf(secondSeason(shut, seed)).includes('shut'), `seed ${seed}: a card nobody can answer is not reserved a slot`);
+});
 test('turn: a later effect fires on its season and not before', () => {
   let s = choose(game(), content, 'p0-1', 'buy');   // wool-due at season 2
   s = answer(choose(s, content, 'p0-0', 'later'), content); // 'later' costs 5 now, returns 5 at season 1
@@ -369,7 +414,8 @@ test('turn: the desk is never over 5 papers however many follow-ups are due', ()
   s.queue = Array.from({ length: 8 }, (_, i) => ({ at: 1, do: [], card: `f${i}`, from: 'x/y' }));
   s = endSeason(answer(s, c), c);
   eq(s.desk.length, 5);
-  eq(s.queue.filter(q => q.card?.startsWith('f')).length, 3, 'the three that did not fit wait');
+  eq(s.queue.filter(q => q.card?.startsWith('f')).length, 4, 'four follow-ups fit and the other four wait: the fifth place is kept for the Accounts paper of the money that moved (MER-134; it used to go to a fifth card and the paper was dropped)');
+  eq(s.desk.filter(p => p.kind === 'accounts').length, 1, 'and the Accounts paper is on the desk');
   const t = newGame(c, { seed: 7, length: 'acts', house: 'plain' });
   t.queue = Array.from({ length: 3 }, (_, i) => ({ at: 1, do: [], card: `f${i}`, from: 'x/y' }));
   eq(endSeason(answer(t, c), c).desk.filter(p => p.kind === 'card').length, 3, 'three follow-ups; the Accounts paper is a fourth paper, not a card');
@@ -449,7 +495,8 @@ test('turn: seed 7, the first choice of every paper, plays testport to the end; 
   eq(s.money, 403, 'final money');
   // MER-60: 24 became 30. The closing step writes one `season` entry for each of the six seasons played.
   // MER-61: 30 became 31. The opening keeps one `trust` entry, replaced each season, not one a season.
-  eq(s.log.length, 31, 'log length');
+  // MER-148: 31 became 44. The log gains the worth lines (a trip home, an answer, a price moved by a closing), 13 of them; money and papers are what they were.
+  eq(s.log.length, 44, 'log length');
   eq(JSON.stringify(s), JSON.stringify((() => {
     let t = game();
     while (t.phase !== 'recall') { t = t.phase === 'interlude' ? openSeason(t, content) : endSeason(answer(t, content), content); }
@@ -640,7 +687,7 @@ test('pinned game: the papers of each season of seed 7 (full) are pinned, and a 
     'lamp-quarrel+bridge-toll', 'wool-offer+harvest-gift', 'lamp-order', 'wool-due+salt-order', 'quay-toll+salt-dispute+court-summons', 'fair-closes+rope-dispute',
   ]);   // MER-78: seasons 4 to 7, 10 and 11 changed (one favour a season, no two of one kind; testport has few cards, so season 5 is one card); seasons 1 to 3, 8 and 9 deal what they dealt
   eq(seq.map(x => x.includes('accounts')), [false, true, false, true, true, true, true, true, true, true, true], 'the seasons that open with an Accounts paper');
-  eq([s.money, s.log.length], [404, 52]);   // MER-78: 396 and 51 became 404 and 52 (other cards, so another delayed line and one more Accounts paper)   // MER-61: 50 became 51, the one `trust` entry
+  eq([s.money, s.log.length], [404, 77]);   // MER-148: 52 became 77, the worth lines the closings and the answers write (25); the money and the papers above are unchanged   // MER-78: 396 and 51 became 404 and 52 (other cards, so another delayed line and one more Accounts paper)   // MER-61: 50 became 51, the one `trust` entry
   ok(JSON.stringify(play(content, { seed: 8 }).seq) !== JSON.stringify(seq), 'the draws decide the papers');
   ok(JSON.stringify(play(content, { seed: 7, length: 'acts' }).seq).length > 0);
 });
@@ -648,7 +695,7 @@ test('season log: one { at, kind: season, change } entry for each closed season,
   const { s } = play(content, { seed: 7 });
   const seasons = s.log.filter(e => e.kind === 'season');
   eq(seasons.map(e => [e.at, e.change]), [[0, -40], [1, -30], [2, 59], [3, -15], [4, -12], [5, -20], [6, -40], [7, -30], [8, 84], [9, -40], [10, -12]]);
-  eq(seasons.map(e => Object.keys(e).sort().join()).every(k => k === 'at,change,kind,money'), true, 'the ledger reads at and change; money is where the next change starts');
+  eq(seasons.map(e => Object.keys(e).sort().join()).every(k => k === 'at,change,kind,money,worth,worthChange'), true, 'the ledger reads at and change; money is where the next change starts; worth and worthChange are the true change (MER-146)');
   eq(500 + seasons.reduce((n, e) => n + e.change, 0), s.money, 'the plain house starts with 500 and the changes add up to what it ends with');
 });
 test('pinned game: one extra state.rng step in openSeason changes the papers, so the pin above is a guard', () => {
@@ -891,6 +938,207 @@ test('leave it: bots seed 1061 (random, cloth): a dealt card whose choices all c
   eq(canEndSeason(t).ok, true, 'the season can end');
   eq(t.log.at(-1), { at: 0, kind: 'card', ref: 'trap', choice: 'leave' });
   throws(() => choose(s, c, 'p0-0', 'go'), /is refused/);
+});
+
+// ---- MER-134: no money or goods without a paper
+
+const followUps = n => Array.from({ length: n }, (_, i) => ({ id: `g${i}`, group: 'followups', title: 't', body: 'b', choices: [{ id: 'ok', label: 'ok', now: [{ money: 1 }], later: [{ in: 1, do: [{ money: 1 }] }] }] }));
+const due = (s, n) => { s.queue = Array.from({ length: n }, (_, i) => ({ at: s.t + 1, do: [], card: `g${i}`, from: 'x/y' })); };
+test('turn: follow-up cards leave a place for the return paper of every trip that is home at the next opening (MER-134)', () => {
+  const c = variant(x => { x.cards.push(...followUps(8)); });
+  const open = homes => { const s = newGame(c, { seed: 7, length: 'acts', house: 'plain' }); s.desk = []; s.expeditions = Array.from({ length: homes }, (_, i) => ({ id: `x${i}`, status: 'home' })); due(s, 8); steps.fireDue(s, c); return s; };
+  eq(open(0).desk.filter(p => p.kind === 'card').length, 5, 'no trip home: the cards take the desk');
+  const two = open(2);
+  eq([two.desk.filter(p => p.kind === 'card').length, two.queue.length], [3, 5], 'two trips home: two places kept, five cards wait');
+  eq(open(2).expeditions.length, 2);
+});
+test('turn: and a place for every trip the act jump settles, whatever state it is in (MER-134)', () => {
+  const c = variant(x => { x.cards.push(...followUps(8)); });
+  const played = cal.playedSeasons(c.calendar, 'acts'), last = played.findIndex((n, i) => played[i + 1] - n > 1);
+  ok(last >= 0, 'the calendar has a jump');
+  const s = newGame(c, { seed: 7, length: 'acts', house: 'plain' });
+  s.t = last; s.desk = []; s.expeditions = Array.from({ length: 3 }, (_, i) => ({ id: `x${i}`, status: 'out' })); due(s, 8);
+  steps.fireDue(s, c);
+  eq(s.desk.filter(p => p.kind === 'card').length, 2, 'three trips are settled at the jump: two places left for cards');
+  const mid = newGame(c, { seed: 7, length: 'acts', house: 'plain' });
+  mid.t = 0; mid.desk = []; mid.expeditions = Array.from({ length: 3 }, (_, i) => ({ id: `x${i}`, status: 'out' })); due(mid, 8);
+  steps.fireDue(mid, c);
+  eq(mid.desk.filter(p => p.kind === 'card').length, 5, 'in mid-act a trip still on the road needs no place');
+});
+test('turn: an Accounts line writes its minus as a true minus sign, not a hyphen (MER-134)', () => {
+  const s = newGame(content, { seed: 7, length: 'acts', house: 'plain' });
+  s.desk = []; s.queue = [{ at: s.t + 1, do: [{ money: -4 }, { money: 6 }], from: 'x/y' }];
+  steps.fireDue(s, content);
+  const acc = s.desk.find(p => p.kind === 'accounts');
+  eq(acc.items[0].changes.length, 2);
+  ok(acc.items[0].changes[0].startsWith('\u22124 '), acc.items[0].changes[0]);
+  ok(acc.items[0].changes[1].startsWith('+6 '), acc.items[0].changes[1]);
+  ok(!/(^|[\s:])-\d/.test(acc.items[0].text), acc.items[0].text);
+});
+
+// ---- MER-135: the desk keeps its places for the papers that carry money
+
+test('turn: over 120 seeded bot games no return paper and no Accounts paper is dropped for want of room on the desk (MER-135)', async () => {
+  const cairo = await loadContent('cairo', { fs });
+  // the bots play whole three-act games through endSeason; `steps.end` is the last step of every closing, so the log it sees holds every
+  // paper the game put or tried to put, and a drop is a log entry (routes.js `put`)
+  const saved = steps.end;
+  let dropped = [];
+  steps.end = (st, ...a) => { dropped = st.log.filter(e => e.kind === 'dropped' && e.reason === 'the desk was full' && !e.atJump && (e.ref === 'return' || e.ref === 'accounts' || e.ref === 'lost')); return saved(st, ...a); };
+  const bad = [];
+  let games = 0;
+  try {
+    for (let seed = 1; seed <= 30; seed++) for (const bot of BOTS) {
+      dropped = [];
+      playGame(cairo, { bot, seed, house: cairo.houses[seed % cairo.houses.length].id });
+      games++;
+      if (dropped.length) bad.push(`${bot}/${seed}: ${dropped.map(e => e.ref).join(', ')}`);
+    }
+  } finally { steps.end = saved; }
+  eq(games, 120);
+  eq(bad, [], 'a paper dropped for a full desk means money or goods moved with no paper to say so');
+});
+
+// ---- MER-141: the house's money never goes below 0
+
+// the invented city's coin is a coin; Cairo's is a dinar
+test('money: quay-toll "pay-fee" at 5 coins is closed in words, the other choice stays open, and at 20 it pays to 0 (MER-141)', () => {
+  const s = game(); s.desk = []; s.money = 5;
+  addPaper(s, { id: 'p0-9', kind: 'card', ref: 'quay-toll' });
+  eq(paperChoices(s, content, 'p0-9').map(c => c.id), ['pay-fee', 'argue-fee'], 'the closed choice is still listed: the screen shows it closed');
+  throws(() => choose(s, content, 'p0-9', 'pay-fee'), /is refused: The house has 5 coins; this costs 20 coins$/);
+  eq(s.money, 5, 'a refused choice moves nothing');
+  eq(choose(s, content, 'p0-9', 'argue-fee').money, 5, 'the open choice is taken as before');
+  const rich = { ...s, money: 20 };
+  eq(choose(rich, content, 'p0-9', 'pay-fee').money, 0, 'the whole purse can be paid');
+  const one = { ...s, money: 1 };
+  throws(() => choose(one, content, 'p0-9', 'pay-fee'), /The house has 1 coin; this costs 20 coins$/);
+});
+test('money: a card whose only choice costs more than the house holds is answered "Leave it", and money stays (MER-141)', () => {
+  const c = variant(x => { x.cards.push({ id: 'only-fee', group: 'tolls', kind: 'world', from: { name: 'A warden', role: 'Testport', seal: null },
+    title: 'A fee', body: 'A fee is asked.', weight: 1, choices: [{ id: 'pay', label: 'Pay it', now: [{ money: -30 }], later: [{ in: 1, do: [] }] }],
+    note: 'An invented card for testing.', sources: [{ src: 'testport-fiction' }] }); });
+  const s = game(); s.desk = []; s.money = 12;
+  addPaper(s, { id: 'p0-9', kind: 'card', ref: 'only-fee' });
+  eq(paperChoices(s, c, 'p0-9').map(x => x.id), ['pay', 'leave']);
+  throws(() => choose(s, c, 'p0-9', 'pay'), /The house has 12 coins; this costs 30/);
+  eq(choose(s, c, 'p0-9', 'leave').money, 12);
+});
+test('money: a later effect larger than the money takes what there is and the Accounts paper says what was not paid (MER-141)', () => {
+  const s = game(); s.desk = []; s.money = 12;
+  s.queue = [{ at: s.t + 1, do: [{ money: -30 }], from: 'x/y' }];
+  steps.fireDue(s, content);
+  eq(s.money, 0);
+  eq(s.queue, [], 'no debt waits in the queue');
+  const acc = s.desk.find(p => p.kind === 'accounts');
+  ok(acc, 'a paper on the desk says it');
+  eq(acc.items[0].changes, ['−12 coins', 'The house owed 30 coins and had only 12 coins, so 18 coins were not paid.']);
+  // with nothing at all the paper says so, and there is no money line
+  const t = game(); t.desk = []; t.money = 0;
+  t.queue = [{ at: t.t + 1, do: [{ money: -1 }, { rep: 'court', by: 1 }], from: 'x/y' }];
+  steps.fireDue(t, content);
+  eq(t.money, 0);
+  const line = t.desk.find(p => p.kind === 'accounts').items[0].changes;
+  ok(line.includes('The house owed 1 coin and had nothing, so 1 coin was not paid.'), JSON.stringify(line));
+  ok(!line.some(x => x.startsWith('−')), 'nothing left the house, so no minus line');
+  // an effect the money covers is paid whole and says nothing of the kind
+  const u = game(); u.desk = []; u.money = 30;
+  u.queue = [{ at: u.t + 1, do: [{ money: -30 }], from: 'x/y' }];
+  steps.fireDue(u, content);
+  eq([u.money, u.desk.find(p => p.kind === 'accounts').items[0].changes], [0, ['−30 coins']]);
+});
+test('money: over 200 seeded games that take the first open choice and send the sheet\'s own plan, money is never below 0 after any step (MER-141)', async () => {
+  const cairo = await loadContent('cairo', { fs });
+  const names = Object.keys(steps), saved = { ...steps };
+  let at = null, games = 0, trips = 0, shorts = 0;
+  for (const n of names) steps[n] = (st, ...a) => { const r = saved[n](st, ...a); if (at === null && st.money < 0) at = `${n}: ${st.money}`; return r; };
+  const first = (s, p) => { for (const ch of paperChoices(s, cairo, p.id)) { try { return choose(s, cairo, p.id, ch.id); } catch { /* closed: the next */ } } throw new Error(`no choice of "${p.ref}" can be taken`); };
+  const bad = [];
+  try {
+    for (let seed = 1; seed <= 200; seed++) {
+      at = null;
+      let s = newGame(cairo, { seed, length: 'acts', house: cairo.houses[seed % cairo.houses.length].id });
+      for (let guard = 0; guard < 400 && s.phase !== 'ended'; guard++) {
+        if (s.phase === 'interlude') { s = openSeason(s, cairo); continue; }
+        if (s.phase === 'recall') { s = recall(s, cairo, {}); continue; }
+        for (const p of s.desk) if (p.state === 'open') s = first(s, p);
+        // the house's plan on every sheet: the draft the outfit sheet opens with, sent as it stands, for each agent who is free
+        for (let k = 0; k < 4; k++) {
+          const d = view(s, cairo).venture;
+          if (!d) break;
+          try { s = outfit(s, cairo, d.plan); trips++; } catch { break; }
+        }
+        s = endSeason(s, cairo);
+        shorts += s.log.filter(e => e.kind === 'accounts' && e.items.some(t => /were not paid|was not paid/.test(t))).length;
+      }
+      games++;
+      if (s.phase !== 'ended') bad.push(`seed ${seed}: did not end (${s.phase})`);
+      if (at !== null) bad.push(`seed ${seed}: ${at}`);
+    }
+  } finally { Object.assign(steps, saved); }
+  eq(games, 200);
+  ok(trips >= 400, `the sheet's plan was sent ${trips} times: the games are not scripted trivially`);
+  eq(bad, [], 'a step left the house below 0');
+  console.log(`  money: ${games} games, ${trips} trips sent, ${shorts} Accounts papers that said a fee went unpaid`);
+});
+
+// ---- MER-161: a card bound to a road leaves the bots' 1% row, so each one must be dealable (DECISIONS 2026-11-27 13:06)
+const cairoContent = await loadContent('cairo', { fs });
+/** Whether `card`, alone in the pool of `c`, is dealt in some season of some length of the calendar with a trip out on one of its roads. */
+function roadDealt(c, card) {
+  const lengths = Object.keys(c.calendar.lengths);   // a card dated outside the three acts (qatya-passports, summer 1326) is dealt in the full-years length only
+  const why = lengths.map(l => roadDealtIn(c, card, l));
+  return why.includes(null) ? null : why[0];
+}
+function roadDealtIn(c, card, length) {
+  const stops = new Set(roadLeaves(card.when));
+  const route = c.routes.find(r => [...stops].some(s => roadStops(c, r.id).has(s)));
+  if (!route) return `no route of the content goes to ${[...stops].join(', ')}`;
+  const only = structuredClone(c); only.cards = [structuredClone(card)];
+  const agent = c.agents[0].id;
+  for (let t = 1; t < cal.playedSeasons(c.calendar, length).length; t++) {
+    const s = freshState(only, { seed: 5, length, house: only.houses[0].id });
+    s.t = t;
+    s.agents[agent].hired = true;
+    s.expeditions.push({ id: 'x1', agent, route: route.id, leg: 0, left: 1, status: 'out', cargo: {}, purse: 0, sent: 0, contract: { kind: 'own' }, staked: { house: 0, partners: 0 }, orders: [] });
+    steps.drawCards(s, only);
+    if (s.desk.some(p => p.ref === card.id)) return null;
+  }
+  return 'no season of any length deals it with a trip out on its road';
+}
+test('road cards: every card with a road leaf in its when can be dealt, in a season inside its years, with a trip out on its road', () => {
+  const bound = cairoContent.cards.filter(c => roadLeaves(c.when).length);
+  ok(bound.length >= 10, `${bound.length} road-bound cards found`);
+  const bad = bound.map(c => [c.id, roadDealt(cairoContent, c)]).filter(([, why]) => why).map(([id, why]) => `${id}: ${why}`);
+  eq(bad, [], 'a road-bound card no state can deal is a fault in its `when`');
+});
+test('road cards: a card whose years never meet a season of the game fails the case', () => {
+  const card = structuredClone(cairoContent.cards.find(c => roadLeaves(c.when).length));
+  card.when = { all: [card.when, { year: [1900, 1901] }] };
+  ok(roadDealt(cairoContent, card), 'a card dated outside the game is reported');
+});
+
+// ---- MER-162: the bots' 1% row leaves out a weight-0 card a parent deals and a card dated outside the length, so each must be real
+test('orphans: every weight-0 card is named by some card, letter, event, return or opening (an orphan can never reach a desk)', () => {
+  const named = namedCards(cairoContent, { opening: true });
+  const orphans = cairoContent.cards.filter(c => c.weight === 0 && !named.has(c.id)).map(c => c.id);
+  eq(orphans, [], 'a weight-0 card no card or letter names is dealt by nothing: wire it to its parent or remove it');
+});
+test('orphans: a weight-0 card nothing names fails the case', () => {
+  const c = structuredClone(cairoContent);
+  c.cards.push({ ...structuredClone(c.cards[0]), id: 'orphan-probe', weight: 0 });
+  ok(!namedCards(c).has('orphan-probe'), 'the orphan is not named');
+  ok(namedCards(c).has('tabriz-friendly-letter'), 'a parent\'s `card` effect names its child');
+});
+test('years: inYears reads a card\'s year leaves through all and any, and holds other leaves possible', () => {
+  const acts = yearsOf(cairoContent, 'acts');
+  ok(acts.has(1324) && !acts.has(1344), 'the three acts play 1324 but not 1344');
+  ok(inYears({ all: [{ year: [1324, 1324] }, { season: ['summer'] }] }, acts));
+  ok(!inYears({ all: [{ year: [1344, 1344] }, { season: ['summer'] }] }, acts));
+  ok(inYears({ any: [{ year: [1344, 1344] }, { year: [1335, 1336] }] }, acts));
+  ok(!inYears({ any: [{ year: [1344, 1344] }, { year: [1350, 1351] }] }, acts));
+  ok(inYears(undefined, acts));
+  ok(cairoContent.cards.some(c => !inYears(c.when, acts)), 'some card is dated outside the three acts');
 });
 
 await done();

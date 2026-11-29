@@ -14,7 +14,8 @@ import { freshState } from '../js/engine/state.js';
 import { validateContent, CONDITION_LEAVES } from '../js/engine/content.js';
 import { validateContent as exported } from '../js/engine/index.js';
 import { readingLevel, syllables, fkGrade, sentences, longestSentence, CEILINGS } from '../tools/reading-level.mjs';
-import { choiceVector, dominates, gradientFailures, lintContent, loadBanned, OPENING_LETTERS } from '../tools/lint-content.mjs';
+import { choiceVector, dominates, gradientFailures, lintContent, loadBanned, OPENING_LETTERS, offersIn } from '../tools/lint-content.mjs';
+import { playedSeasons, year, seasonName } from '../js/engine/calendar.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = path.join(ROOT, 'test/fixtures');
@@ -212,7 +213,7 @@ test('validate: every condition leaf is accepted, and agrees with the engine\'s 
     season: { season: ['spring'] }, year: { year: [1200, 1202] }, act: { act: 1 }, length: { length: 'acts' },
     notebook: { notebook: 'testport' }, out: { out: { lte: 2 } }, money: { money: { lte: 900 } },
     stock: { stock: 'wool', gte: 1 }, flag: { flag: 'x', not: true }, rep: { rep: 'partners', gte: 1 }, agent: { agent: 'mira', hired: true },
-    trip: { trip: { agent: 'mira', is: 'ready' } },
+    trip: { trip: { agent: 'mira', is: 'ready' } }, road: { road: ['hilltown'] },
   };
   eq(Object.keys(samples).sort(), Object.keys(CONDITION_LEAVES).sort());
   const c2 = variant(c => { c.notebook = entries; });
@@ -227,6 +228,12 @@ test('validate: every condition leaf is accepted, and agrees with the engine\'s 
 test('validate: the { notebook: id } leaf and lte on money and out (MER-02) are accepted', () => {
   for (const when of [{ notebook: 'testport' }, { money: { lte: 50 } }, { out: { lte: 1 } }, { money: { gte: 10, lte: 90 } }]) {
     eq(problemsOf(variant(c => { c.notebook = entries; c.cards[0].when = when; })), [], JSON.stringify(when));
+  }
+});
+test('validate: a road leaf names stops, and a typo is an error (MER-157)', () => {
+  for (const when of [{ road: ['hilltown'] }, { road: ['saltmarsh', 'hilltown'] }]) eq(problemsOf(variant(c => { c.cards[0].when = when; })), [], JSON.stringify(when));
+  for (const when of [{ road: ['hiltown'] }, { road: 'hilltown' }, { road: [] }, { road: [4] }, { road: ['hilltown'], gte: 1 }, { roads: ['hilltown'] }]) {
+    ok(problemsOf(variant(c => { c.cards[0].when = when; })).length > 0, JSON.stringify(when));
   }
 });
 test('validate: a bad condition is an error', () => {
@@ -318,6 +325,16 @@ test('rule 4: only the opening letters named in the lint\'s head are exempt', ()
   });
   eq(lintContent(content, { banned }), []);
   eq(lintContent(dominated('some-other-card'), { banned }).map(f => f.rule), [4], 'welcome-note\'s choices are dominated; under another id the lint says so');
+});
+test('rule 20: a card or letter choice with an id the engine reserves fails (MER-155: tabriz-envoys-cairo had \'leave\')', () => {
+  const hit = c => lintContent(c, { banned }).filter(f => f.rule === 20);
+  eq(hit(content), [], 'testport as it stands');
+  const card = hit(variant(c => { c.cards.find(x => x.id === 'wool-offer').choices[1].id = 'leave'; }));
+  eq(card.length, 1, JSON.stringify(card));
+  ok(/cards\[wool-offer\]/.test(card[0].path) && /reserved/.test(card[0].message), JSON.stringify(card));
+  const letter = hit(variant(c => { c.letters[0].choices[0].id = 'leave'; }));
+  eq(letter.length, 1, JSON.stringify(letter));
+  ok(/letters\[/.test(letter[0].path), JSON.stringify(letter));
 });
 test('rule 3: a choice with no effect at all fails', () => {
   const f = lintContent(variant(c => { c.cards[0].choices[0].now = []; c.cards[0].choices[0].later = []; }), { banned });
@@ -526,6 +543,198 @@ test('validate: returns.json facts include brought, a true-or-false key on a ret
   eq(problemsOf(edit('return', { brought: true })), [], 'a return entry may name it');
   ok(problemsOf(edit('return', { brought: 'yes' })).length > 0, 'it is true or false');
   ok(problemsOf(edit('loss', { brought: true })).some(p => /no fact "brought"/.test(p.message)), 'a loss entry has no such fact');
+});
+
+// ---- MER-123: offers that tell the truth, fees that cannot take the house below 0, notes that do not repeat
+
+const cairoEdit = edit => { const c = structuredClone(cairo); edit(c); return c; };
+const rulesOf = c => lintContent(c, { banned }).map(f => f.rule);
+const entryOf = (c, id) => c.returns.find(e => e.id === id), cardOf = (c, id) => c.cards.find(x => x.id === id), letterOf = (c, id) => c.letters.find(x => x.id === id);
+
+test('rule 11: Cairo\'s offers pass, and the numbers behind each broker offer are the ones its words name', () => {
+  eq(rulesOf(cairo).filter(r => r >= 11), []);
+  // the four broker offers: pepper 2 loads for 200 against 120, silk 1 for 380 against 450, sugar and linen 3 for 110 against 45
+  const gaps = Object.fromEntries(['pepper', 'silk', 'sugar', 'linen'].map(g => { const e = entryOf(cairo, `return-sell-${g}`); const o = offersIn(cairo, e.body, g); return [g, [o.length, o[0]?.gap, o[0]?.said]]; }));
+  eq(gaps, { pepper: [1, 17, 17], silk: [1, 16, 16], sugar: [1, 19, 19], linen: [1, 19, 19] });
+});
+test('rule 11: "a little under the market" on a gap of 16 to 31 in every hundred (the play\'s two offers) fails; the same words within 10 pass', () => {
+  const little = (id, g) => cairoEdit(c => { const e = entryOf(c, id); e.body = e.body.replace(/That is about \d+ in every hundred less than the usual price in Cairo\./, 'a little under the market.').replace(/(\d) dinars\. a little/, '$1 dinars, a little'); });
+  const text = (id, extra) => cairoEdit(c => { const e = entryOf(c, id); e.body = e.body.replace(/(for \d+ dinars)\. That is about \d+ in every hundred less than the usual price in Cairo\./, `$1, a little under the market.${extra ?? ''}`); });
+  eq(rulesOf(text('return-sell-silk')).filter(r => r === 11), [11], 'silk at 380 against 450 is 16 in every hundred under');
+  eq(rulesOf(text('return-sell-pepper')).filter(r => r === 11), [11], 'pepper at 100 a load against 120 is 17');
+  eq(rulesOf(cairoEdit(c => { const e = entryOf(c, 'return-sell-silk'); e.body = e.body.replace('380 dinars', '410 dinars').replace(/\. That is about \d+ in every hundred less than the usual price in Cairo\./, ', a little under the market.'); })).filter(r => r === 11), [], 'silk at 410 is 9 under, which is a little');
+});
+test('rule 11: an offer that names a gap must name the real one; a "under the market" with no price to check fails', () => {
+  eq(rulesOf(cairoEdit(c => { const e = entryOf(c, 'return-sell-silk'); e.body = e.body.replace('about 16', 'about 30'); })).filter(r => r === 11), [11]);
+  eq(rulesOf(cairoEdit(c => { cardOf(c, 'broker-bales').body += ' The broker pays a little under the market.'; })).filter(r => r === 11), [11]);
+  eq(rulesOf(cairoEdit(c => { const k = cardOf(c, 'gold-comes-to-cairo').choices.find(x => x.id === 'gold'); k.hint = k.hint.replace('90, a little under the 100', '70, a little under the 100'); })).filter(r => r === 11), [11], 'a chest at 70 against 100 is 30 under');
+});
+test('rule 12: every choice whose later effects cost money requires the money now and later together; take the requires off and the lint names it', () => {
+  eq(rulesOf(cairo).filter(r => r === 12), []);
+  const costly = [];
+  for (const k of ['cards']) for (const c of cairo[k]) for (const ch of c.choices) if ((ch.later ?? []).some(l => (l.do ?? []).some(e => typeof e.money === 'number' && e.money < 0))) costly.push([c.id, ch.id]);
+  ok(costly.length >= 11, `${costly.length} choices cost money later`);
+  for (const [cid, chid] of costly) eq(rulesOf(cairoEdit(c => { delete cardOf(c, cid).choices.find(x => x.id === chid).requires; })).filter(r => r === 12), [12], `${cid}/${chid}`);
+  eq(rulesOf(cairoEdit(c => { const k = cardOf(c, 'khalid-news').choices.find(x => x.id === 'warn'); k.requires = { money: { gte: 8 } }; })).filter(r => r === 12), [12], 'khalid-news costs 8 now and 2 later: requiring 8 is not enough');
+});
+test('rule 17: a choice that takes money now and could be the only open one requires the money; take the requires off two-judges "settle" and the lint names it (MER-141)', () => {
+  eq(rulesOf(cairo).filter(r => r === 17), []);
+  eq(rulesOf(cairoEdit(c => { delete cardOf(c, 'two-judges').choices.find(x => x.id === 'settle').requires; })).filter(r => r === 17), [17], 'settle has no sibling that is always open');
+  // a card with a way out that costs nothing and needs nothing is not held to it: aydhab-toll's "quseir" needs money, so give it a free third choice
+  eq(rulesOf(cairoEdit(c => { const k = cardOf(c, 'aydhab-toll'); delete k.choices.find(x => x.id === 'pay').requires; })).filter(r => r === 17), [17], 'pay with no requires and a sibling that needs money');
+  eq(rulesOf(cairoEdit(c => { const k = cardOf(c, 'aydhab-toll'); delete k.choices.find(x => x.id === 'pay').requires; k.choices.push({ id: 'wait', label: 'Wait', now: [] }); })).filter(r => r === 17), [], 'a choice that is always open lets the cost stand');
+});
+test('rule 19: a sum that lands later is named on the paper that chose it; take the figure out of a hint or a letter and the lint names it (MER-148)', () => {
+  eq(rulesOf(cairo).filter(r => r === 19), []);
+  // the three cases the M4f play found: a letter's own cost, a later cost behind 'You win nothing back', a later gain behind 'It costs nothing'
+  eq(rulesOf(cairoEdit(c => { const l = letterOf(c, 'qus-camels'); l.body = l.body.replace(' It cost 25 of your money.', ''); })).filter(r => r === 19), [19], 'the camel letter without its 25');
+  eq(rulesOf(cairoEdit(c => { cardOf(c, 'ali-beyond-the-paper').choices.find(x => x.id === 'forgive').hint = 'You win nothing back. Ali is grateful.'; })).filter(r => r === 19), [19], 'forgive without its 2');
+  eq(rulesOf(cairoEdit(c => { cardOf(c, 'abu-bakr-again').choices.find(x => x.id === 'no-favour').hint = 'It costs nothing. Abu Bakr is not pleased.'; })).filter(r => r === 19), [19], 'a later gain left out');
+  const counted = [];
+  for (const c of cairo.cards) for (const ch of c.choices ?? []) if ((ch.later ?? []).some(l => (l.do ?? []).some(e => typeof e.money === 'number'))) counted.push(`${c.id}/${ch.id}`);
+  ok(counted.length >= 50, `${counted.length} choices have a later sum, each named in its hint`);
+});
+test('rule 13: a bonus costs no more than the letter brings, a card bonus about a trip home needs that agent\'s profit, and a return bonus is for a profit', () => {
+  eq(rulesOf(cairo).filter(r => r === 13), []);
+  eq(rulesOf(cairoEdit(c => { letterOf(c, 'damascus-early-caravan').choices.find(x => x.id === 'bonus').now[0].money = -30; })).filter(r => r === 13), [13], 'a bonus of 30 on a letter that brings 25');
+  eq(rulesOf(cairoEdit(c => { delete cardOf(c, 'samir-comes-home').choices.find(x => x.id === 'more').requires; })).filter(r => r === 13), [13]);
+  eq(rulesOf(cairoEdit(c => { cardOf(c, 'samir-comes-home').choices.find(x => x.id === 'more').requires = { all: [{ money: { gte: 5 } }, { flag: 'samir-profit', gte: 2 }] }; })).filter(r => r === 13), [13], 'a flag that allows less than the bonus');
+  eq(rulesOf(cairoEdit(c => { entryOf(c, 'return-bonus').facts.outcome = ['profit', 'even']; })).filter(r => r === 13), [13]);
+});
+test('rule 14: a report offering "You should have waited" must name a wait; the five letters that had none no longer offer it', () => {
+  eq(rulesOf(cairo).filter(r => r === 14), []);
+  for (const id of ['qus-camels', 'constantinople-sacks', 'alexandria-twenty-in-a-hundred', 'galley-freight', 'nile-slow-boat']) {
+    ok(!letterOf(cairo, id).choices.some(ch => /should have waited/.test(ch.label)), `${id} offers no wait to blame`);
+    eq(rulesOf(cairoEdit(c => { letterOf(c, id).choices.splice(1, 0, structuredClone(letterOf(c, 'toll-at-aydhab').choices[1])); })).filter(r => r === 14), [14], `${id} with the choice back`);
+  }
+});
+
+/** The seasons a card's `when` can hold in by its dates and seasons alone: a flag or any other leaf counts as holding. */
+function drawable(card, length = 'acts') {
+  const ev = (w, idx) => {
+    if (!w || typeof w !== 'object') return true;
+    if (w.all) return w.all.every(x => ev(x, idx));
+    if (w.any) return w.any.some(x => ev(x, idx));
+    if (w.year) { const y = year(cairo.calendar, idx); return y >= w.year[0] && y <= w.year[1]; }
+    if (w.season) return w.season.includes(seasonName(idx));
+    return true;
+  };
+  return playedSeasons(cairo.calendar, length).filter(idx => ev(card.when, idx));
+}
+test('(MER-123) "Mali\'s king is in Cairo" can only be drawn before "the Malian company has left Cairo" reaches the desk', () => {
+  const arrives = cairo.events.find(e => e.id === 'musa-arrives-cairo').at, leaves = cairo.events.find(e => e.id === 'musa-gold-falls').at;
+  const seasons = drawable(cardOf(cairo, 'gold-comes-to-cairo'));
+  ok(seasons.length > 0, 'it can be drawn at all');
+  ok(Math.min(...seasons) >= arrives, `no earlier than the king's arrival (season ${arrives}): ${seasons}`);
+  ok(Math.max(...seasons) < leaves, `and no later than the season before the company leaves (season ${leaves}): ${seasons}`);
+});
+test('(MER-123) "Bread is dear" is drawn only after the grain notice, and not in the notice\'s season or the next', () => {
+  const ev = cairo.events.find(e => e.id === 'grain-shortage-1336'), card = cardOf(cairo, 'grain-from-syria');
+  ok(ev.do.some(e => e.flag === 'grain-short-1336'), 'the notice sets the flag the card reads');
+  ok(JSON.stringify(card.when).includes('grain-short-1336'), 'the card needs that flag, so it cannot come first');
+  const seasons = drawable(card);
+  ok(seasons.length > 0 && Math.min(...seasons) >= ev.at + 2, `the card's first season ${Math.min(...seasons)} is two or more after the notice's ${ev.at}`);
+  eq(JSON.stringify(card.sources.map(s => s.src)), JSON.stringify(ev.sources.map(s => s.src).filter(s => card.sources.some(c => c.src === s))), 'they do share a source, which is why the gap matters');
+});
+// The notes and source lines two cards or letters share. The pairs that remain are the ones nobody has had the sources
+// to tell apart; a new pair fails here. Letters are held apart at run time by letters.js `repeatsRecent`; two cards are not.
+// A pair that shares a note or a source line is allowed only when the content itself keeps the two apart, so a player
+// never meets the same fact twice in one season or the next. `apart` names the proof, or null when there is none; a pair with
+// no proof must be listed in SHARED_FACTS (MER-126: it held 15 pairs, MER-128: none). Each proof reads the content, not a game.
+// MER-128: the last pair, the broker card and the sacks letter, no longer shares: the card tells that Pegolotti lists Alexandria's flax among the goods
+// sold at Constantinople, the letter tells the 4 in 100 he takes off for the sack. So the list is empty and a new pair must be proved apart.
+const SHARED_FACTS = [];
+const everything = [...cairo.cards, ...cairo.letters];
+const effectsOf = c => { const out = []; const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { out.push(o); Object.values(o).forEach(walk); } }; walk(c.choices ?? []); return out; };
+const sendersOf = id => everything.filter(c => effectsOf(c).some(e => e.card === id)).map(c => ({ card: c, lags: effectsOf(c).filter(e => e.card === id).map(e => e.in) }));
+const hiresOf = agent => everything.filter(c => effectsOf(c).some(e => e.hire === agent));
+const shortestRoundTrip = () => Math.min(...cairo.routes.map(r => r.legs.reduce((n, l) => n + l.seasons, 0)));
+const openingsWith = id => Object.values(cairo.city.opening).filter(list => list.includes(id)).length;
+const tripHomeOf = c => { const walk = o => (o && typeof o === 'object') ? (o.trip?.is === 'home' ? o.trip.agent : (Array.isArray(o) ? o : Object.values(o)).map(walk).find(Boolean)) : null; return walk(c.when); };
+function apart(a, b) {
+  const byId = id => everything.find(c => c.id === id);
+  for (const [x, y] of [[a, b], [b, a]]) {
+    // y is a follow-up that only x sends, and always two or more seasons later
+    const s = sendersOf(y);
+    if (s.length === 1 && s[0].card.id === x && s[0].lags.every(n => n >= 2) && byId(y).weight === 0) return 'follow-up two seasons on';
+    // y tells of a trip home by an agent that only x hires, and no road is shorter than two seasons there and back
+    const agent = tripHomeOf(byId(y));
+    if (agent && hiresOf(agent).length === 1 && hiresOf(agent)[0].id === x && shortestRoundTrip() >= 2) return 'trip home after the hire';
+  }
+  // two openings of different houses: neither is in the pool, and no house opens with both
+  const pool = id => byId(id).weight !== 0 || sendersOf(id).length > 0;
+  if (!pool(a) && !pool(b) && openingsWith(a) >= 1 && openingsWith(b) >= 1 && !Object.values(cairo.city.opening).some(l => l.includes(a) && l.includes(b))) return 'different houses';
+  return null;
+}
+const sharedPairs = cs => {
+  const by = new Map();
+  for (const c of cs) {
+    for (const k of [c.note && `n:${c.note}`, ...(c.sources ?? []).map(s => `s:${s.src}|${s.at}`)].filter(Boolean)) by.set(k, [...(by.get(k) ?? []), c.id]);
+  }
+  const pairs = new Set();
+  for (const ids of by.values()) for (const a of ids) for (const b of ids) if (a < b) pairs.add(`${a}+${b}`);
+  return [...pairs].sort();
+};
+test('(MER-126) no two cards or letters share a note or a source line unless the content keeps them apart; the Sinai khans are told once', () => {
+  const loose = sharedPairs(everything).filter(p => !apart(...p.split('+')));
+  eq(loose, SHARED_FACTS, 'the shared pairs with no proof that they stay apart');
+  const sinai = everything.filter(c => /Sinai/.test(c.note ?? ''));
+  eq(sinai.map(c => c.id), ['damascus-early-caravan'], 'the khans in the sands of Sinai are one paper\'s note');
+});
+test('(MER-126) the pairs that remain are each kept apart by a proof', () => {
+  const kept = sharedPairs(everything).map(p => `${p}: ${apart(...p.split('+'))}`);
+  eq(kept, [
+    'bales-middling+broker-bales: follow-up two seasons on',
+    'ilyas-sends-his-nephew+tadros-first-trip: trip home after the hire',
+    'matteo-comes-back+matteo-for-one-load: follow-up two seasons on',
+    'opening-letter+opening-letter-broker: different houses',
+    'sabbath-carrier+yehuda-returns-favour: follow-up two seasons on',
+    'samir-share-count+samir-wants-a-share: follow-up two seasons on',
+  ], 'pairs and proofs');
+});
+
+// ---- MER-134: the words match what moves
+
+test('rule 15: a hint that says "You gain N dinars" puts the N in now so its +N tag shows; the play\'s +7 and a gain that comes later', () => {
+  eq(rulesOf(cairo).filter(r => r === 15), [], 'the content as it stands');
+  const keep = cardOf(cairo, 'yusuf-fee')?.choices.find(x => x.id === 'keep') ?? cairo.cards.flatMap(c => c.choices).find(x => x.label === 'Keep the whole fee for the house');
+  ok(keep.now.some(e => e.money === 7), 'Keep the whole fee brings its 7 now, like Split the fee brings its 4');
+  eq(keep.later.flatMap(l => l.do ?? []).filter(e => e.money).length, 0, 'and not again later');
+  const without = cairoEdit(c => { const k = c.cards.flatMap(x => x.choices).find(x => x.label === 'Keep the whole fee for the house'); k.now = k.now.filter(e => !e.money); });
+  eq(rulesOf(without).filter(r => r === 15), [15], 'with the 7 taken out of now, the hint has no tag behind it');
+  const zub = cairoEdit(c => { const k = cardOf(c, 'zubayda-fee').choices.find(x => x.id === 'no'); k.hint = k.hint.replace(' in two seasons', ''); });
+  eq(rulesOf(zub).filter(r => r === 15), [15], 'a gain that comes in two seasons must say so');
+});
+test('rule 16: a card\'s bonus for a trip that came home requires "<agent>-bonused" unset and sets it', () => {
+  eq(rulesOf(cairo).filter(r => r === 16), [], 'the content as it stands');
+  const card = cairo.cards.find(c => c.choices.some(ch => ch.id === 'more' && /bonus of 5 dinars/.test(ch.label)));
+  const bare = cairoEdit(c => { const k = c.cards.find(x => x.id === card.id).choices.find(x => x.id === 'more'); k.requires.all = k.requires.all.filter(r => r.flag !== 'samir-bonused'); });
+  eq(rulesOf(bare).filter(r => r === 16), [16], 'without the gate a 5 can follow a 30');
+  const unset = cairoEdit(c => { const k = c.cards.find(x => x.id === card.id).choices.find(x => x.id === 'more'); k.now = k.now.filter(e => e.flag !== 'samir-bonused'); });
+  eq(rulesOf(unset).filter(r => r === 16), [16], 'and without setting the flag a 30 can follow the 5');
+});
+test('MER-134: Ali\'s offer does not count the agents (a second, one at a time); "at no charge" says what it costs; the papers card needs a trip about to leave', () => {
+  const ali = cardOf(cairo, 'ali-asks-for-work');
+  ok(!/second agent|one agent out|at a time/.test(JSON.stringify(ali)), 'no count of agents in Ali\'s offer');
+  const free = cardOf(cairo, 'hajar-pilgrim').choices.find(x => x.id === 'free');
+  ok(!/no charge/i.test(free.label) && free.hint.includes('4 dinars'), `${free.label}: ${free.hint}`);
+  eq(free.now.find(e => e.money).money, -4, 'and the 4 is what it takes');
+  const papers = cardOf(cairo, 'karimi-papers');
+  ok(papers.when.all.some(c => c.trip?.is === 'ready'), 'Send two loads under his papers needs an agent ready to go');
+});
+
+test('MER-140 rule 18: no sum the house keeps, no label that has the house travel, no cost with no figure; each of the second play\'s slips is fixed in the card', () => {
+  eq(rulesOf(cairo).filter(r => r === 18), [], 'the content as it stands');
+  const find = (cid, chid) => cardOf(cairo, cid).choices.find(x => x.id === chid);
+  ok(!/\d+ dinars/.test(find('sugar-pots', 'pass').hint), 'Amina\'s pass does not name 140 for a house that may hold 130');
+  ok(!/^Go with/.test(find('broker-bales', 'look').label) && !/^Hold the gold$/.test(find('gold-price-falls', 'hold').label), 'no travelling house, no gold held that may not be there');
+  ok(/warehouse/.test(find('gold-price-falls', 'hold').hint) && /^Any gold/.test(find('gold-price-falls', 'hold').hint), 'the gold hint speaks of any gold in the warehouse, since the house plan may have sent it with an agent');
+  ok(/2 dinars/.test(find('karimi-papers', 'alone').hint) && find('karimi-papers', 'alone').later[0].do.some(e => e.money === -2), 'going without papers names its 2 dinars, the sum its later effect takes');
+  // broken on purpose, each against its own phrase
+  const edit = (cid, chid, key, text) => cairoEdit(c => { cardOf(c, cid).choices.find(x => x.id === chid)[key] = text; });
+  eq(rulesOf(edit('sugar-pots', 'pass', 'hint', 'You keep your 140 dinars. Amina will find another buyer.')).filter(r => r === 18), [18], 'a named purse');
+  eq(rulesOf(edit('broker-bales', 'look', 'label', 'Go with him and look at every bale')).filter(r => r === 18), [18], 'the house travelling');
+  eq(rulesOf(edit('karimi-papers', 'alone', 'hint', 'It costs less. Nabil may feel left out.')).filter(r => r === 18), [18], 'a cost with no figure');
 });
 
 await done();

@@ -13,7 +13,8 @@ import * as rng from '../js/engine/rng.js';
 import * as M from '../js/engine/market.js';
 import { steps } from '../js/engine/turn.js';
 import { seasonIndex } from '../js/engine/calendar.js';
-import { newGame, openSeason, endSeason, choose, paperChoices, recall, outfit, suggestPlan, checkPlan, routeFor, destinations, view } from '../js/engine/index.js';
+import { netWealth } from '../js/engine/score.js';
+import { newGame, openSeason, endSeason, choose, paperChoices, recall, outfit, suggestPlan, checkPlan, routeFor, destinations, view, sellHome, sellHomeQuote } from '../js/engine/index.js';
 import { holds } from '../js/engine/conditions.js';
 
 const T0 = await loadContent('testport', { fs });
@@ -39,7 +40,7 @@ const cairo = (over = {}) => newGame(calmC, { seed: 7, length: 'full', house: 's
 function answer(s, c) {
   for (const p of s.desk) {
     if (p.state !== 'open') continue;
-    const ch = paperChoices(s, c, p.id).find(x => holds(x.requires, s, c));
+    const ch = paperChoices(s, c, p.id).find(x => { try { choose(s, c, p.id, x.id); return true; } catch { return false; } });   // the first choice the house can take (MER-141: one that costs more than it holds is refused)
     s = choose(s, c, p.id, ch.id);
   }
   return s;
@@ -155,9 +156,10 @@ test('outfit moves the cargo and the money out of the house, buys the rest at th
   const paid = s.money - t.money - 40;
   ok(paid > 5 * 20 && paid < 5 * 26, `five loads bought at 20 and rising cost ${paid}`);
   ok(t.market.harbour.wool.glut < 0, 'buying makes wool scarcer at home');
-  eq(x.staked, { house: 200 + paid + 40, partners: 0 }, 'the house put in the ten it held (at 20) and all it paid');
+  const held = sellHomeQuote(s, calm, 'wool', 10).got;   // the ten the warehouse gave up count at what Sell would pay for them, not at 20 a load (MER-148)
+  eq(x.staked, { house: held + paid + 40, partners: 0 }, 'the house put in the ten it held (at what Sell pays for them) and all it paid');
   eq([x.id, x.route, x.leg, x.left, x.sent, x.contract, x.orders], ['x1', 'harbour-hilltown', 0, 2, 0, { kind: 'own' }, []]);
-  eq(t.log.at(-1), { at: 0, kind: 'outfit', ref: 'x1', choice: 'harbour-hilltown' });
+  eq(t.log.filter(e => e.kind !== 'worth').at(-1), { at: 0, kind: 'outfit', ref: 'x1', choice: 'harbour-hilltown' });   // (a worth line may follow it: MER-146)
   eq(game().expeditions.length, 0, 'the input state is untouched');
 });
 
@@ -222,10 +224,13 @@ test('suggestPlan offers the open, shorter road to Venice and a plan that outfit
   ok(closed.some(m => /A later leg, Alexandria to Venice, is not open in these years/.test(m)), JSON.stringify(closed));
 });
 
-test('suggestPlan: a free agent who knows the stop, the best road, half the stock of a good the stop trades; null when nothing fits', () => {
+test('suggestPlan: a free agent who knows the stop, the best road, the ten loads of the opening good; null when nothing fits', () => {
   const s = cairo();
   const plan = suggestPlan(s, calmC, 'damascus');
-  eq([plan.agent, plan.route, plan.cargo, plan.sell], ['yusuf', 'cairo-damascus', { linen: 10 }, ['linen']]);
+  // MER-139: the first sheet is proposePlan's (see the case below), so the cargo is more than linen; the agent, the road and the ten loads of linen are as before
+  // the card's ten loads or the rule's own count if it is more: 10 until MER-149, 11 now (Damascus's linen came down from 57 to 50, and the rule finds the eleventh load adds)
+  eq([plan.agent, plan.route, plan.cargo.linen, plan.sell.includes('linen')], ['yusuf', 'cairo-damascus', Math.max(10, R.proposePlan(s, calmC, 'yusuf', 'cairo-damascus').cargo.linen ?? 0), true]);
+  ok(plan.cargo.linen >= 10, 'never fewer than the ten the card names');
   eq(checkPlan(s, calmC, plan).ok, true);
   eq(suggestPlan(s, calmC, 'cairo'), null, 'nowhere to go from home to home');
   eq(suggestPlan(game(calm, { house: 'plain' }), calm, 'saltmarsh'), null, 'saltmarsh trades no wool, so nothing in the warehouse fits');
@@ -427,6 +432,39 @@ test('risk: traits adjust it in the table in agents.js, and each effect is its o
   eq(R.legRisk(C, agent('bold'), { ...leg, risk: 5 }, 1), 0.95, 'never above 0.95');
 });
 
+test('MER-139 (3) robbers who find nothing aboard take nothing: no lost paper, and no choices about a load that was not there', () => {
+  const c = risk(T, 0.5);
+  const base = outfit(game(c), c, { ...SALTED, cargo: { wool: 10 }, purse: 30 });
+  base.expeditions[0].cargo = {}; base.expeditions[0].purse = 0;   // sold at the stop before, purse spent
+  let whole = 0, papers = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const s = structuredClone(base);
+    s.rng = seed;
+    s.expeditions[0].rode = { leg: 0, start: 1 };
+    R.risk(s, c);
+    if (s.expeditions.length === 0) whole++;
+    for (const p of s.desk.filter(q => q.kind === 'lost')) { papers++; ok(p.data.whole, `a partial loss of nothing wrote "${p.data.lines[0].text}"`); }
+  }
+  ok(whole > 10, `${whole} whole losses in 200 rolls: the roll did happen`);
+  ok(papers === whole, `${papers} papers for ${whole} whole losses`);
+});
+
+test('MER-139 (5) the first expedition\'s sheet is the sheet\'s own rule: proposePlan for the road, with the ten loads of linen the opening card names, never less', () => {
+  for (const house of ['spice', 'cloth']) {
+    const s = cairo({ house });
+    const plan = suggestPlan(s, calmC, 'damascus');
+    const rule = R.proposePlan(s, calmC, plan.agent, 'cairo-damascus');
+    ok(Object.keys(plan.cargo).length > 1, `${house}: linen alone is not the first sheet (${JSON.stringify(plan.cargo)})`);
+    eq(plan.cargo.linen, Math.max(10, rule.cargo.linen ?? 0), `${house}: the card's ten loads of linen, or the rule's own count when it is more (11 at Damascus's linen of 50, MER-149)`);
+    ok(plan.cargo.linen >= 10, `${house}: never fewer than the card's ten`);
+    // every other good is one proposePlan names, in no more loads than it names: the card's ten loads of linen stand, and the rest give way to the ceiling (MER-148)
+    for (const [g, n] of Object.entries(plan.cargo)) if (g !== 'linen') ok(n <= (rule.cargo[g] ?? 0), `${house}: ${g} ${n} against proposePlan's ${rule.cargo[g] ?? 0}`);
+    ok(R.planStake(s, calmC, plan) <= Math.max(R.stakeCeiling(s, calmC, plan.agent), R.planStake(s, calmC, { cargo: { linen: 10 } })), `${house}: the first sheet stakes ${R.planStake(s, calmC, plan)}, within the ceiling or the card's own ten loads`);
+    ok(R.estimate(s, calmC, plan).net > R.estimate(s, calmC, { ...plan, cargo: { linen: 10 }, sell: ['linen'] }).net, `${house}: it makes more than linen alone`);
+    eq(R.checkPlan(s, calmC, plan).reasons, [], `${house}: and the engine takes it`);
+  }
+});
+
 test('risk: a loss is whole or partial from the seeded source; a partial one takes part of each good, a whole one the vessel, and both put a lost paper on the desk', () => {
   const c = risk(T, 1);
   const base = outfit(game(c), c, { ...SALTED, cargo: { wool: 10 }, purse: 30 });
@@ -601,9 +639,10 @@ test('a qirad end to end: the partners are paid their stake and share out of wha
   const c = risk(variant(plainMira(T), y => {
     y.city.contracts = { qirad: { agentShare: [1, 3] } };
     for (const l of y.routes.find(r => r.id === 'harbour-hilltown').legs) l.toll = 0;
+    y.stops.find(r => r.id === 'harbour').sells.salt = { base: 16, depth: 80 };   // dearer salt at home than 10 (MER-148: the salt counts at what Sell would pay, and at 10 the partners' trip no longer made a profit)
   }), 0);
   let s = outfit(game(c, { house: 'plain' }), c, { ...SALTED, contract: 'qirad', partners: 100, purse: 100 });
-  eq(s.expeditions[0].staked, { house: 200, partners: 100 });
+  eq(s.expeditions[0].staked, { house: sellHomeQuote(game(c, { house: 'plain' }), c, 'wool', 10).got, partners: 100 }, 'the ten loads the house held count at what Sell would pay, and its purse is the partners\'');
   eq(s.expeditions[0].contract, { kind: 'qirad', agentShare: 1, of: 3 });
   const money0 = s.money;
   let before;
@@ -618,7 +657,34 @@ test('a qirad end to end: the partners are paid their stake and share out of wha
   ok(agent > 0 && partners >= 100, `agent ${agent}, partners ${partners}`);
   eq(d.account.map(r => r.label).slice(-4), ["The partners put in", "Mira's share", "The partners' share", 'Profit']);
   ok(/keeps one third of a profit and bears none of a loss/.test(d.account.at(-3).text), d.account.at(-3).text);
+  eq(d.account.at(-2).text, `${partners} coins: the 100 they put in and ${partners - 100} of the profit`, 'a profit: the partners\' row is the money put in and the profit, never a part larger than its whole (MER-135)');
   void money0;
+});
+
+test('a qirad that comes home at a loss: the partners get part of their stake back and the row says part of it (MER-135)', () => {
+  const c = risk(variant(plainMira(T), y => {
+    y.city.contracts = { qirad: { agentShare: [1, 3] } };
+    for (const l of y.routes.find(r => r.id === 'harbour-hilltown').legs) l.toll = 120;
+  }), 0);
+  let s = outfit(game(c, { house: 'plain' }), c, { ...SALTED, contract: 'qirad', partners: 100, purse: 100 });
+  s = play(s, c, 6);
+  const d = s.desk.find(p => p.kind === 'return').data;
+  ok(d.houseNet < 0, `a loss, ${d.houseNet}`);
+  ok(d.shares.partners > 0 && d.shares.partners < 100, `the partners got ${d.shares.partners} of 100 back`);
+  eq(d.account.at(-2).label, "The partners' share");
+  eq(d.account.at(-2).text, `${d.shares.partners} coins of the 100 coins they put in, with their part of the profit`);
+  ok(d.account.every(r => !/-\d/.test(r.text ?? '')), 'and no row has a hyphen for a minus');
+});
+
+test('the partners\' row: a share under the stake is a part of it, a share of the stake or more is the stake and the profit, and a loss paid nothing says nothing (MER-135)', () => {
+  const row = (share, stake) => R.partnersRow(T, share, stake);
+  eq(row(281, 228), '281 coins: the 228 they put in and 53 of the profit', 'the play\'s line (MER-134, problem 15)');
+  eq(row(1281, 1228), '1,281 coins: the 1,228 they put in and 53 of the profit', 'thousands keep their commas');
+  eq(row(229, 228), '229 coins: the 228 they put in and 1 of the profit');
+  eq(row(228, 228), '228 coins: all of what they put in, and no profit', 'the stake back and no more is no profit');
+  eq(row(120, 150), '120 coins of the 150 coins they put in, with their part of the profit', 'a loss that left part of the stake');
+  eq(row(0, 100), 'nothing');
+  for (const [share, stake] of [[281, 228], [228, 228], [229, 228], [120, 150], [1, 1], [2, 1]]) ok(!/^(\d[\d,]*) coins of the (\d[\d,]*) coins/.test(row(share, stake)) || share < stake, `${share} of ${stake}`);
 });
 
 test('a qirad that loses everything costs the partners their stake and the house its own, and the agent gets nothing', () => {
@@ -653,7 +719,7 @@ test('later effects with no follow-up card are recorded and the next season open
   eq(papers.length, 1, 'one paper, however many items');
   eq(papers[0].items.map(i => i.text), [
     'From Four loads of wool, "Say no, politely": +400 coins, +2 wool',
-    'From Lamps for the winter, "Decline for now": good name with partners +1',
+    'From Lamps for the winter, "Decline for now": The partners think better of the house.',
   ], 'each item names its card and choice');
   eq(paperChoices(s, calm, papers[0].id), [{ id: 'ok', label: 'Noted' }]);
   ok(s.desk.some(p => p.ref === 'wool-due'), 'the follow-up card is a card, not an account');
@@ -845,7 +911,7 @@ test('the act jump in cairo: act one to act two applies seven-paragraph material
   eq(s.phase, 'interlude');
   const p = view(s, calmC).interlude;
   eq([p.from, p.to, p.years], [1325, 1335, 9], 'winter 1325 to spring 1335');
-  eq(p.paragraphs.map(x => x.id), ['ibn-battuta-alexandria', 'aydhab-closed-1326', 'sultan-pilgrimage-1332']);
+  eq(p.paragraphs.map(x => x.id).filter(id => !/^worth-/.test(id)), ['ibn-battuta-alexandria', 'aydhab-closed-1326', 'sultan-pilgrimage-1332']);   // (the reset's worth line may follow them: MER-146)
   eq(s.flags['aydhab-shut'], undefined, 'shut in 1326, open again in 1330');
   ok(s.notebook.includes('person-ibn-battuta') && s.notebook.includes('person-al-nasir'));
   const next = openSeason(s, calmC);
@@ -1113,7 +1179,7 @@ test('(MER-88) the same holds on a road that waits for its season: the estimate 
     MER-111b: the cases below need a trip that pays (they ask what the house does with goods that came home), and Damascus's pepper
     is 144 in the data now, not 164: two loads no longer cover the wage and the tolls once the proceeds are spent on sugar. So the trip
     runs on the same city with Damascus's pepper at the old 164, `dearC`. */
-const dearC = variant(calmC, x => { x.stops.find(s => s.id === 'damascus').sells.pepper.base = 164; });
+const dearC = variant(calmC, x => { x.stops.find(s => s.id === 'damascus').sells.pepper.base = 164; x.stops.find(s => s.id === 'cairo').sells.sugar.base = 80; x.stops.find(s => s.id === 'cairo').sells.silk.base = 520; });   // and, since MER-148, sugar at 80 and silk at 520 in Cairo (45 and 450 in the data): the goods that come home count at what Sell would pay, the broker's cut off and the price falling load by load, and at the data's prices the trips bought them dearer than the house could sell them
 const tripOfPepper = ({ purse = 0, buy = [], sell = ['pepper'], stock = {} } = {}) => {
   const s = newGame(dearC, { seed: 7, length: 'full', house: 'spice' });
   Object.assign(s.stock, { pepper: 4, ...stock });
@@ -1197,8 +1263,10 @@ const sound = s => {
 
 test('a seeded testport game with a scripted plan runs to the end in both lengths, and is the same game twice', () => {
   for (const length of ['acts', 'full']) {
-    const a = run(T, { seed: 7, length, house: 'rich', stops: ['hilltown'] });
-    const b = run(T, { seed: 7, length, house: 'rich', stops: ['hilltown'] });
+    // MER-139: seed 7 became 12. The first sheet is proposePlan's now and stakes most of the money, and the scripted answers (the first choice that holds, never
+    // asking whether the house can pay) take the purse below 0 in seed 7's game and in 5 of the next 6.
+    const a = run(T, { seed: 12, length, house: 'rich', stops: ['hilltown'] });
+    const b = run(T, { seed: 12, length, house: 'rich', stops: ['hilltown'] });
     eq(a.s.phase, 'ended');
     sound(a.s);
     eq(JSON.stringify(a.s), JSON.stringify(b.s), `${length}: a second run is the same game`);
@@ -1208,7 +1276,7 @@ test('a seeded testport game with a scripted plan runs to the end in both length
     ok(a.s.log.some(e => e.kind === 'recall'), 'the ending is in the log');
     eq(a.s.log.some(e => e.kind === 'jump'), length === 'acts');
   }
-  ok(JSON.stringify(run(T, { seed: 8, length: 'full', house: 'rich', stops: ['hilltown'] }).s) !== JSON.stringify(run(T, { seed: 7, length: 'full', house: 'rich', stops: ['hilltown'] }).s));
+  ok(JSON.stringify(run(T, { seed: 14, length: 'full', house: 'rich', stops: ['hilltown'] }).s) !== JSON.stringify(run(T, { seed: 12, length: 'full', house: 'rich', stops: ['hilltown'] }).s));
 });
 
 test('a seeded cairo three-act game with a scripted plan runs to the end in Node, jumps twice, and ends with the recall', () => {
@@ -1216,7 +1284,11 @@ test('a seeded cairo three-act game with a scripted plan runs to the end in Node
   // MER-78: seed 10 became 13. The draw's one-favour and no-two-of-a-kind rules deal other cards, so no agent was home to face the plague in seed 10's game.
   // MER-88: seed 15 became 13 (the wage now counts the season an agent leaves in, which moves the money every later card is drawn against).
   // MER-79: seed 13 became 15 for the same reason: four new trade cards change the pool, so no agent was home to face the plague in seed 13's game.
-  const plan = { seed: 13, length: 'acts', house: 'spice', stops: ['damascus', 'alexandria', 'venice'], last: ['damascus', 'alexandria', 'venice'] };
+  // MER-128: seed 13 became 15. A card whose dates end this season gets an extra slot, so the second season deals one more card and every later draw moves; no agent was home to face the plague in seed 13's game.
+  // MER-139: seed 16 became 17 for the same reason as MER-79 and MER-128: the first sheet's plan moves every later draw, and no agent was home to face the plague in seed 16's game.
+  // MER-155: seed 17 became 20. The 43 cards of MER-152 change the pool, so no agent was home to face the plague in seed 17's game (18 and 19 fail the same way).
+  // MER-157: seed 20 became 21. The new road leaf changes which of the 81 new cards are dealt, so no agent was home to face the plague in seed 20's game.
+  const plan = { seed: 21, length: 'acts', house: 'spice', stops: ['damascus', 'alexandria', 'venice'], last: ['damascus', 'alexandria', 'venice'] };
   const a = run(C, plan);
   const b = run(C, plan);
   ok(a.lastSent || a.s.log.find(e => e.kind === 'recall').results.some(r => r.expedition), 'an agent was free to send in the final season, or one was already out');
@@ -1231,6 +1303,19 @@ test('a seeded cairo three-act game with a scripted plan runs to the end in Node
   ok(end.results.some(r => r.how === 'home'), 'and an agent at home faced the plague');
   eq(new Set(end.results.map(r => r.agent)).size, end.results.length, 'no agent is rolled for twice');
   eq(end.results.every(r => typeof r.text === 'string' && r.text.length > 0), true);
+});
+
+test('MER-139 (4) the Years pass page and Open the house show the same worth: the home price is written when the markets reset, not at the click', () => {
+  // the play's A: worth rose 400 on Open the house with 100 loads of copper in the warehouse (copper 26 on the page, 30 once the desk opened)
+  let s = cairo({ house: 'cloth', length: 'acts' });
+  s.stock.copper = 100;
+  for (let i = 0; i < 60 && s.phase !== 'interlude'; i++) s = endSeason(answer(s, calmC), calmC);
+  eq(s.phase, 'interlude', 'the first act ended');
+  const worth = st => netWealth(st, calmC).stock;
+  const home = calmC.city.home;
+  eq(s.known[home].copper, { p: M.truePrice(s, calmC, home, 'copper'), at: seasonIndex(s, calmC) }, 'home\'s price is the reset one, this season');
+  const before = worth(s), opened = openSeason(s, calmC);
+  eq(worth(opened), before, 'worth is the same on the first page of the new act');
 });
 
 // ---- MER-78: what a return and a loss ask (returns.json, DESIGN 2.1 rules 3 and 4). data.js loads returns.json since MER-81;
@@ -1351,12 +1436,181 @@ test('a loss paper carries its cause, from the leg that struck, on the desk', ()
   }
   eq(seen, 2, 'a whole and a part loss turned up');
 });
+test('(MER-146, 9) a loss paper names its event and carries the id of the final picture that shows it, and no id where there is none', () => {
+  const manifest = JSON.parse(fsSync.readFileSync(new URL('../assets/art/manifest.json', import.meta.url), 'utf8')).assets;
+  const still = id => manifest.find(a => a.id === id);
+  eq(Object.keys(R.LOSS_EVENTS).sort(), ['desert', 'river', 'robbers', 'sea'], 'one entry for each cause causeOf gives');
+  for (const [cause, ev] of Object.entries(R.LOSS_EVENTS)) {
+    ok(ev.event && ev.words, `${cause} has its event and its words`);
+    if (ev.picture !== null) ok(still(ev.picture)?.final === true, `${cause}: "${ev.picture}" is in the manifest and final`);
+  }
+  eq([R.LOSS_EVENTS.sea.picture, R.LOSS_EVENTS.desert.picture], ['storm-sea', 'sandstorm'], 'the storm and the sandstorm are the two finals');
+  // played: a whole loss on a mule road is the desert's, a part is robbers'
+  const c = risk(T, 1);
+  const lose = (jump, seed) => {
+    const x = variant(c, y => { y.city.jump = jump; });
+    const s = outfit(game(x), x, { ...SALTED, purse: 30 });
+    s.rng = seed; s.expeditions[0].rode = { leg: 0, start: 1 };
+    R.risk(s, x);
+    return s.desk.find(p => p.kind === 'lost');
+  };
+  const whole = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(sd => lose({ wholeLoss: 1, survivesWhole: 0 }, sd)).find(Boolean);
+  const part = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(sd => lose({ wholeLoss: 0, partial: [0.5, 0.5] }, sd)).find(Boolean);
+  ok(whole && part, 'both a whole and a part loss turned up');
+  eq([whole.data.cause, whole.data.event, whole.data.picture], ['desert', 'sandstorm', 'sandstorm']);
+  eq([part.data.cause, part.data.event, part.data.picture], ['robbers', 'robbers', null]);
+  ok(/sandstorm/i.test(whole.data.eventWords), whole.data.eventWords);
+});
 test('loss-robbers fires only for robbers: a part lost at sea, or a whole vessel, takes another entry', () => {
   const cc = variant(T, y => { y.returns = structuredClone(cairoRet); });
   const pick = facts => R.pickEntry(game(cc), cc, 'loss', facts)?.id;
   eq(pick({ by: 'caravan', cause: 'robbers', whole: false, survived: true }), 'loss-robbers');
   eq(pick({ by: 'galley', cause: 'sea', whole: false, survived: true }), 'loss-survivor', 'a part lost at sea is not robbers');
   eq(pick({ by: 'caravan', cause: 'desert', whole: true, survived: false }), 'loss-desert-gone');
+});
+
+// ---- MER-146 (M4e play problem 3): a sale made between papers is seen by the papers after it
+
+test('(MER-146, 3) a sale on the Years pass page, and one between papers, leaves no paper saying the goods are in the warehouse', () => {
+  const c = risk(T, 0);
+  let s = game(c, { length: 'acts' });
+  s = play(s, c, 1);
+  s = outfit(s, c, { ...WOOL, sell: [], buy: [] });   // the wool goes out and comes home unsold, with the years passing in between
+  s = play(s, c, 2);
+  eq(s.phase, 'interlude');
+  const claim = p => p.data.goodsBack.wool ?? 0;
+  const first = s.desk.find(p => p.kind === 'return');
+  ok(claim(first) > 0 && s.stock.wool >= claim(first), `the paper claims ${claim(first)} loads of wool, which are in the warehouse`);
+  const price = M.truePrice(s, c, 'harbour', 'wool');
+  // sold on the Years pass page: every load
+  const sold = openSeason(sellHome(s, c, 'wool', s.stock.wool), c);
+  const after = sold.desk.find(p => p.kind === 'return');
+  eq([after.data.goodsBack, after.data.cargoValue], [{}, 0], 'nothing is in the warehouse, so the paper says nothing is');
+  // sold part: the paper keeps what is left, at today's price
+  const part = openSeason(sellHome(s, c, 'wool', s.stock.wool - 3), c);
+  const left = part.desk.find(p => p.kind === 'return');
+  eq([left.data.goodsBack, left.data.cargoValue], [{ wool: 3 }, sellHomeQuote(part, c, 'wool', 3).got], 'three loads are left and valued at what Sell would pay for them now (MER-148)');
+  // sold between papers, with the return open on the desk: the open paper is fitted too
+  const open = openSeason(s, c);
+  const there = open.desk.find(p => p.kind === 'return');
+  eq(claim(there), claim(first), 'before the sale the paper claims the wool');
+  const between = sellHome(open, c, 'wool', open.stock.wool);
+  eq(between.desk.find(p => p.kind === 'return').data.goodsBack, {}, 'sold with the paper open, it stops claiming the wool');
+  // and a trip sent from the warehouse takes its goods off the open paper as well
+  const sent = outfit(open, c, { ...WOOL, agent: 'mira', cargo: { wool: Math.min(5, open.stock.wool) }, sell: [], buy: [] });
+  ok(claim(sent.desk.find(p => p.kind === 'return')) <= sent.stock.wool, 'a paper never claims more than the warehouse holds');
+  ok(price > 0);
+});
+
+test('(MER-146, 3) the first Cairo paper after the Years pass asks no broker question about goods that were sold on it', () => {
+  // the first seeded game of this house whose Years pass page holds a broker's offer for goods that came home
+  let hit = null;
+  for (let seed = 1; seed <= 25 && !hit; seed++) {
+    let s = newGame(calmC, { seed, length: 'acts', house: 'spice' });
+    for (let g = 0; g < 40 && !['recall', 'ended'].includes(s.phase); g++) {
+      if (s.phase === 'interlude') {
+        const p = s.desk.find(q => q.kind === 'return' && Object.keys(q.data.goodsBack ?? {}).length && /^return-sell-/.test(q.data.entry ?? ''));
+        if (p) hit = { s, p };
+        break;
+      }
+      s = answer(s, calmC);
+      const v = view(s, calmC).venture;
+      if (v) { try { s = outfit(s, calmC, v.plan); } catch { /* the draft did not fit */ } }
+      s = endSeason(s, calmC);
+    }
+  }
+  ok(hit, 'a seeded game reaches the Years pass with a broker offer for goods that came home');
+  const good = Object.keys(hit.p.data.goodsBack)[0], entry = hit.p.data.entry;
+  const sold = openSeason(sellHome(hit.s, calmC, good, hit.s.stock[good]), calmC);
+  const paper = sold.desk.find(p => p.kind === 'return' && p.expedition === hit.p.expedition);
+  ok(paper.data.entry !== entry, `the ${entry} offer is not drawn for goods that are gone`);
+  ok(!/in your store/.test(paper.data.ask?.body ?? ''), 'no "in your store" for goods that are not');
+  for (const ch of paperChoices(sold, calmC, paper.id)) ok(!/stock/.test(JSON.stringify(ch.requires ?? {})) || holds(ch.requires, sold, calmC), `choice "${ch.id}" is open and does not ask for loads the house sold`);
+});
+
+// ---- MER-146 (M4e play problem 4): every return account's inside rows add up
+
+test('(MER-146, 4) in every return paper of seeded games the inside rows add to the money that came home, and the sums add to the profit', () => {
+  let papers = 0, inGoods = 0, jumped = 0;
+  for (const [house, seeds] of [['spice', 8], ['cloth', 4]]) for (let seed = 1; seed <= seeds; seed++) {
+    let s = newGame(C, { seed, length: 'acts', house });
+    for (let g = 0; g < 40 && !['recall', 'ended'].includes(s.phase); g++) {
+      if (s.phase === 'interlude') { s = openSeason(s, C); continue; }
+      for (const p of s.desk.filter(q => q.kind === 'return')) {
+        const d = p.data, rows = d.account, detail = rows.filter(r => r.detail && Number.isFinite(r.amount));
+        eq(d.purse + detail.reduce((n, r) => n + r.amount, 0), d.moneyBack, `seed ${seed} ${house}: the rows inside (${rows.map(r => `${r.label} ${r.amount ?? ''}`).join(', ')}) leave ${d.moneyBack}, with ${d.purse} sent to spend`);
+        eq(rows.filter(r => !r.detail && Number.isFinite(r.amount) && r.label !== 'Profit' && r.label !== 'Loss').reduce((n, r) => n + r.amount, 0), d.houseNet, `seed ${seed} ${house}: the sums are the profit`);
+        papers++; if (rows.some(r => r.label === 'Paid in goods')) inGoods++; if (p.data.account.some(r => r.label === 'Tolls' && /, of /.test(r.text))) jumped++;
+      }
+      s = answer(s, C);
+      const v = view(s, C).venture;
+      if (v) { try { s = outfit(s, C, v.plan); } catch { /* the draft did not fit */ } }
+      s = endSeason(s, C);
+    }
+  }
+  ok(papers >= 30, `${papers} return papers were checked`);
+  ok(inGoods >= 3 && jumped >= 1, `${inGoods} accounts had a toll paid in goods, ${jumped} of them part money and part goods`);
+});
+
+// ---- MER-146 (M4e play problem 7): the jump's reset is a line on the Years pass page
+
+test('(MER-146, 7) the years pass moves what the warehouse is worth and the Years pass page and the log say by how much', () => {
+  let s = newGame(calmC, { seed: 7, length: 'acts', house: 'spice' });
+  s.stock = { pepper: 10 };
+  while (s.phase !== 'interlude') s = step(s, calmC);
+  const line = s.log.find(e => e.kind === 'worth' && e.cause === 'reset');
+  ok(line, 'a reset line is in the log');
+  const jump = s.log.find(e => e.kind === 'jump');
+  eq(line.at, jump.to, 'it belongs to the first season of the new act');
+  const para = view(s, calmC).interlude.paragraphs.find(p => p.id === 'worth-warehouse');
+  ok(para && /^In the years that passed the goods in the warehouse (rose|fell) in price: [+\u2212]\d+\.$/.test(para.text), para?.text);
+  eq(para.text, line.text, 'the page and the ledger line say the same words');
+  const price = M.truePrice(s, calmC, 'cairo', 'pepper'), shown = s.known.cairo.pepper.p;
+  eq(shown, price, 'the price the house sees on the page is the reset price');
+});
+
+// ---- MER-148 (M4f play problem 9): the wage words say the seasons paid, and why, and read the same for the same road
+
+test('(MER-148, 9) the wage words give the seasons paid against the seasons away, and the reason, in plain terms', () => {
+  const yusuf = calmC.agents.find(a => a.id === 'yusuf'), ali = calmC.agents.find(a => a.id === 'ali');
+  eq(R.wageWords(calmC, yusuf, 4, { away: 5, past: true }), '8 dinars a season for four of the five seasons Yusuf was away: the house does not pay for the season Yusuf set out', 'the M4f play\'s case, on the paper');
+  eq(R.wageWords(calmC, yusuf, 4, { away: 5 }), '8 dinars a season for four of the five seasons Yusuf is away: the house does not pay for the season Yusuf sets out', 'on the sheet, before he goes');
+  eq(R.wageWords(calmC, ali, 6, { away: 8, past: true }), '9 dinars a season for six of the eight seasons Ali was away: the house does not pay for the season Ali set out, or for the one season the trip waited');
+  eq(R.wageWords(calmC, ali, 5, { away: 9 }), '9 dinars a season for five of the nine seasons Ali is away: the house does not pay for the season Ali sets out, or for the three seasons the trip waits');
+  eq(R.wageWords(calmC, yusuf, 5, { away: 5 }), '8 dinars a season for five seasons', 'a wage for every season away needs no reason');
+  eq(R.wageWords(calmC, yusuf, 5, { away: null }), '8 dinars a season for five seasons');
+  eq(R.wageWords(calmC, yusuf, 3, { away: 3, prepaid: true }), '8 dinars a season for three seasons, paid before the trip');
+  ok(!/not counting/.test(R.wageWords(calmC, yusuf, 4, { away: 5 })), 'the old words, "not counting the seasons the trip waited or was sent in", are gone');
+});
+
+test('(MER-148, 9) the same agent\'s wage for the same road reads the same on the sheet and on the paper, and never disagrees with the trip\'s length', () => {
+  let roads = 0, noted = 0;
+  const route = c => c.routes.map(r => r.id);
+  for (const agent of ['yusuf', 'ali']) for (const id of route(calmC)) {
+    const s0 = newGame(calmC, { seed: 3, length: 'acts', house: 'spice' });
+    const plan = R.proposePlan(s0, calmC, agent, id, { check: false });
+    if (!plan || plan.why) continue;
+    const est = R.estimate(s0, calmC, plan);
+    let s;
+    try { s = outfit(s0, calmC, plan); } catch { continue; }
+    let paper = null;
+    for (let i = 0; i < 30 && !paper && !['recall', 'ended'].includes(s.phase); i++) { s = step(s, calmC); paper = s.desk.find(p => p.kind === 'return'); }
+    if (!paper) continue;
+    roads++;
+    const row = paper.data.account.find(r => /wage/.test(r.label)), long = /, (.+) seasons?$/.exec(paper.data.route)[1];
+    eq(-row.amount, est.wage, `${agent} on ${id}: the sheet's wage and the paper's are the same sum`);
+    // the paper's words agree with its own heading: a wage for fewer seasons says how many seasons the trip was away, and it is the heading's number
+    if (/ of the /.test(row.text)) { noted++; ok(row.text.includes(` of the ${long} seasons `), `${agent} on ${id}: "${row.text}" under a trip of ${long} seasons`); ok(/the house does not pay for the season \w+ set out/.test(row.text), row.text); }
+    else ok(row.text.endsWith(` for ${long} seasons`), `${agent} on ${id}: "${row.text}" under a trip of ${long} seasons`);
+    // and when the trip ran as the sheet said, the two strings are one
+    const sameLength = (['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'].indexOf(long) + 1 || Number(long)) === est.seasons;
+    if (sameLength && !/ of the /.test(est.wageWords)) eq(row.text, est.wageWords, `${agent} on ${id}: the sheet and the paper read the same`);
+  }
+  ok(roads >= 20, `${roads} roads came home`);
+  ok(noted >= 1, `${noted} of them were paid for fewer seasons than they were away`);
+  // two houses, two seeds, one agent and one road: the same words
+  const words = seed => R.estimate(newGame(calmC, { seed, length: 'acts', house: 'spice' }), calmC, R.proposePlan(newGame(calmC, { seed, length: 'acts', house: 'spice' }), calmC, 'yusuf', 'cairo-venice', { check: false })).wageWords;
+  eq(words(1), words(9), 'Yusuf to Venice reads the same in two games');
 });
 
 done();

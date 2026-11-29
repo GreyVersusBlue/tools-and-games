@@ -6,6 +6,7 @@
 import { h, qs, qsa } from '../dom.js';
 import * as engine from '../../engine/index.js';
 import { dinars } from './paper.js';
+import { legSeasons } from '../../engine/agents.js';
 import { createOutfit, firstLegState, freeAgents, stopOf, stopName, cap } from './outfit.js';
 
 const NEAR = 48;                 // a press goes to the closest stop within this many px (DESIGN 4.7)
@@ -38,10 +39,16 @@ const SIDES = {
   above: { dx: 0, dy: -11, ax: -0.5, ay: -1 }, below: { dx: 0, dy: 11, ax: -0.5, ay: 0 },
   'above-right': { dx: 8, dy: -8, ax: 0, ay: -1 }, 'below-right': { dx: 8, dy: 8, ax: 0, ay: 0 },
   'above-left': { dx: -8, dy: -8, ax: -1, ay: -1 }, 'below-left': { dx: -8, dy: 8, ax: -1, ay: 0 },
+  // MER-145: beside the dot but a hand higher or lower, for a crowd where the plain side misses a neighbour's label by a pixel (Aleppo at 1366, above Damascus)
+  'right-up': { dx: 12, dy: -9, ax: 0, ay: -0.5 }, 'right-down': { dx: 12, dy: 9, ax: 0, ay: -0.5 },
+  'left-up': { dx: -12, dy: -9, ax: -1, ay: -0.5 }, 'left-down': { dx: -12, dy: 9, ax: -1, ay: -0.5 },
 };
 const ANCHOR_AX = { start: 0, middle: -0.5, end: -1 };
+const MAX_AWAY = 36;             // MER-137, MER-147: px from a dot's centre to the nearest edge of its label, in every tier; further and the label reads as another stop's
+const CAPTION_AWAY = 90;         // MER-147: px from a token's piece to the nearest edge of its caption, never more (play a016, a092: a stack's lay 190 px away, by Gao)
 const GAP = 3;                   // px kept clear around a label, so two never touch
 const hits = (a, b) => a.left < b.right + GAP && b.left < a.right + GAP && a.top < b.bottom + GAP && b.top < a.bottom + GAP;
+const away = (r, c) => Math.hypot(Math.max(r.left - c.x, 0, c.x - r.right), Math.max(r.top - c.y, 0, c.y - r.bottom));
 const inside = (a, f) => a.left >= f.left && a.right <= f.right && a.top >= f.top && a.bottom <= f.bottom;
 
 /** When the soonest expedition of a group is expected home, in words ("Winter 1325"): the engine's own answer, view().homeBy. */
@@ -53,6 +60,21 @@ function homeBy(app, list) {
 
 /** app: the page's app object. nav: { toDesk(), openOutfit() }. Returns { el, key, draw, hasDraft,
     showOutfit, hideOutfit, destroy }. */
+/** MER-122: why the list of best trades is empty, in the house's terms; the engine's list is empty for four reasons (MER-121) and the
+    line used to say only the third. In the order a player can mend them: nobody free, too little money, no news, nothing pays.
+    `app` needs `content` and `state`; `v` is its view(). { id, text } */
+export function noTradesWhy(app, v) {
+  const home = app.content.city.home;
+  if (!freeAgents(app).length) return { id: 'nobody', text: 'Nobody is free to go, so no trade is listed. Agents ask for work at the start of a season.' };
+  const homePrices = Object.entries(v.prices[home] ?? {}).map(([g, p]) => [g, p?.p]).filter(([, p]) => p != null);
+  const loadCost = Math.min(...homePrices.map(([, p]) => p));
+  const stocked = homePrices.some(([g]) => (app.state.stock[g] ?? 0) > 0);
+  if (!stocked && Number.isFinite(loadCost) && v.money < loadCost) return { id: 'money', text: `The house has too little money for even one load (${dinars(loadCost)}), so no trade is listed.` };
+  const news = Object.entries(v.prices).some(([stopId, goods]) => stopId !== home && Object.values(goods ?? {}).some(p => p?.p != null));
+  if (!news) return { id: 'news', text: 'The house has no news yet of what goods sell for in other stops. Letters from far stops arrive late.' };
+  return { id: 'pays', text: 'The house knows the prices in other stops, and no trade pays after the road and the wage. Check again when a letter brings new prices.' };
+}
+
 export function createMap(app, nav) {
   const { content } = app;
   const home = content.city.home;
@@ -65,6 +87,7 @@ export function createMap(app, nav) {
   let outfit = null;               // { stopId, view } while the sheet is open
   let opener = null;
   let typed = '', typedAt = 0;
+  let pressing = false;            // a pointer is down on the stop list
   const pos = {};                  // stop id -> { x, y } in percent of the picture
   let gone = false;                // destroy() ran, so an answer that arrives late draws nothing
   /** What the map calls a group of close stops: city.json's `clusters`, else the id read as words. */
@@ -86,20 +109,28 @@ export function createMap(app, nav) {
   const date = h('p', { class: 'date', id: 'map-date' });
   const money = h('p', { class: 'money', id: 'map-money' });
   const bar = h('header', { class: 'map-bar' }, h('div', { class: 'bar-date' }, date), money,
-    h('button', { class: 'button', type: 'button', id: 'map-desk-top', onclick: () => nav.toDesk() }, 'Back to the desk'));
+    h('button', { class: 'button', type: 'button', id: 'map-desk-top', onclick: () => leave() }, 'Back to the desk'));
 
   const boardTitle = h('h2', { class: 'board-title', id: 'board-title', tabindex: '-1' });
   const list = h('div', { class: 'stoplist', id: 'stoplist', role: 'listbox', tabindex: '0', 'aria-label': 'Stops',
-    onkeydown: e => listKey(e), onfocus: () => { lit = selected; markLit(); } });
+    onkeydown: e => listKey(e),
+    // MER-131: a press focuses the list, and the focus handler used to scroll the lit row to the top, which moved the row from under the
+    // pointer before the click landed (a low row took two presses). A pointer focus leaves the scroll alone; a key's focus still scrolls.
+    onpointerdown: () => { pressing = true; setTimeout(() => { pressing = false; }, 500); },
+    onfocus: () => { lit = selected; markLit(!pressing); } });
   const pricesBtn = h('button', { class: 'button prices-open', type: 'button', id: 'btn-prices', 'aria-haspopup': 'dialog', onclick: () => openPrices() });
   const pricesBox = h('div', { class: 'prices-box', id: 'prices-box' });
   const reason = h('p', { class: 'reason', id: 'outfit-open-reason' });
   const outfitBtn = h('button', { class: 'button primary', type: 'button', id: 'btn-outfit', 'aria-describedby': 'outfit-open-reason', onclick: () => pressOutfit() });
   const board = h('aside', { class: 'board', id: 'board', 'aria-label': 'Prices and stops' },
-    boardTitle, list, pricesBtn, pricesBox,
+    toast,
+    h('div', { class: 'board-body', id: 'board-body' }, boardTitle, list, pricesBtn, pricesBox),
     h('div', { class: 'board-actions' }, reason, outfitBtn,
-      h('button', { class: 'button', type: 'button', id: 'map-desk', onclick: () => nav.toDesk() }, 'Back to the desk')));
-  const el = h('main', { class: 'map-screen', id: 'screen-map' }, bar, stage, board, toast);
+      h('button', { class: 'button', type: 'button', id: 'map-desk', onclick: () => leave() }, 'Back to the desk')));
+  const el = h('main', { class: 'map-screen', id: 'screen-map' }, bar, stage, board);
+  // MER-124: the set-out toast lives in the board, in the flow above its buttons, where it covers no stop, label or token at any frame
+  // (it was fixed over the picture and sat on the labels on a phone). The first press anywhere on the table dismisses it.
+  el.addEventListener('click', () => hideToast(), true);   // MER-138: on the click, not the press: the board moves up when the note goes, and a press that moved it left the tap on the row below
 
   // ---- what the player can do with a stop
   function outfitState(stopId) {
@@ -135,6 +166,10 @@ export function createMap(app, nav) {
   function drawMap() {
     if (!geo) return;
     const v = app.view();
+    // MER-145 (play a038, a093): the seasons a leg takes are the agent's own (a careful agent rides a long leg a season longer, agents.js legSeasons), and
+    // `left` counts down from that number. Read against the leg's own length, a careful agent's first season out gave 1 - 3/2 < 0, which drew him at
+    // Cairo a season after he had left.
+    const seasonsOf = (x, leg) => legSeasons(content.agents.find(ag => ag.id === x.agent), leg);
     let k = 1, tx = 0, ty = 0;
     if (zoom) {
       const ps = members(zoom).map(s => pos[s.id]);
@@ -162,6 +197,7 @@ export function createMap(app, nav) {
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       line.setAttribute('x1', a.x * 19.2); line.setAttribute('y1', a.y * 10.8); line.setAttribute('x2', b.x * 19.2); line.setAttribute('y2', b.y * 10.8);
       line.setAttribute('class', `road ${l.open ? 'open' : 'closed'}`);
+      line.dataset.from = l.from; line.dataset.to = l.to;
       line.setAttribute('vector-effect', 'non-scaling-stroke');
       return line;
     });
@@ -176,87 +212,262 @@ export function createMap(app, nav) {
         if (drawn.has(s.cluster)) continue;
         drawn.add(s.cluster);
         const ms = members(s.cluster), x = ms.reduce((n, m) => n + pos[m.id].x, 0) / ms.length, y = ms.reduce((n, m) => n + pos[m.id].y, 0) / ms.length;
-        const dot = h('span', { class: 'dot cluster', role: 'img', 'aria-label': `${clusterName(s.cluster)}, ${ms.length} stops`, style: `left:${x}%;top:${y}%`, dataset: { cluster: s.cluster } });
-        const label = h('span', { class: 'stop-label cluster-label', 'aria-hidden': 'true', style: `left:${x}%;top:${y}%`, dataset: { cluster: s.cluster } }, `${clusterName(s.cluster)}: ${ms.length} stops`);
-        out.push(dot, label); pairs.push({ dot, label, side: null, rank: 1 });
+        // MER-137: the group that holds the house says so in its label, since the house's own label is not drawn inside it (c006b: Cairo had none)
+        const named = ms.some(m => m.id === home) ? `${stopName(content, home)}, ${clusterName(s.cluster)}` : clusterName(s.cluster);
+        const dot = h('span', { class: 'dot cluster', role: 'img', 'aria-label': `${named}, ${ms.length} stops`, style: `left:${x}%;top:${y}%`, dataset: { cluster: s.cluster } });
+        const label = h('span', { class: 'stop-label cluster-label', 'aria-hidden': 'true', style: `left:${x}%;top:${y}%`, dataset: { cluster: s.cluster, ...(ms.some(m => m.id === home) ? { keep: '1' } : {}) } }, `${named}: ${ms.length} stops`);
+        out.push(dot, label); pairs.push({ dot, label, side: null, rank: ms.some(m => m.id === home) ? 0 : 1 });
         continue;
       }
       // The dot names the stop to a screen reader even when its label is hidden for want of room
       const p = pos[s.id], lab = s.label ?? { dx: 12, dy: 0, anchor: 'start' };
       const dot = h('span', { class: `dot${s.id === home ? ' home' : ''}${s.id === selected ? ' on' : ''}`, role: 'img', 'aria-label': s.name, tabindex: '-1', style: `left:${p.x}%;top:${p.y}%`, dataset: { stop: s.id } });
-      const label = h('span', { class: `stop-label${s.id === home ? ' home' : ''}${s.id === selected ? ' on' : ''}`, 'aria-hidden': 'true', style: `left:${p.x}%;top:${p.y}%`, dataset: { stop: s.id } }, s.name);
+      const label = h('span', { class: `stop-label${s.id === home ? ' home' : ''}${s.id === selected ? ' on' : ''}`, 'aria-hidden': 'true', style: `left:${p.x}%;top:${p.y}%`, dataset: { stop: s.id, ...(s.id === home ? { keep: '1' } : {}) } }, s.name);
       out.push(dot, label);
-      pairs.push({ dot, label, side: { dx: lab.dx, dy: lab.dy, ax: ANCHOR_AX[lab.anchor] ?? 0, ay: -0.5 }, rank: s.id === home ? 0 : s.id === selected ? 1 : 2 });
+      pairs.push({ dot, label, side: { dx: lab.dx, dy: lab.dy, ax: ANCHOR_AX[lab.anchor] ?? 0, ay: -0.5 }, rank: s.id === home ? 0 : 2 });   // MER-147: the order labels choose in is the same whatever is selected or where a party stands, so a label's place depends only on what lies near it
     }
-    // expeditions as tokens along their leg; same leg and same place stack with a count
+    // expeditions as tokens (MER-137). A token's place is the trip's own: the stop it stands on, or the fraction of its leg done, and nothing
+    // the player has open (a selected stop, a free agent, a label) moves it. Parties that stand on one stop, whatever road each is about to
+    // take, are one token with a count; so are parties at one place on one leg.
     const groups = new Map();
     for (const x of app.state.expeditions) {
       const route = content.routes.find(r => r.id === x.route);
       const leg = route?.legs[x.leg];
       if (!leg || !pos[leg.from] || !pos[leg.to]) continue;
-      const total = leg.seasons, done = x.status === 'out' ? Math.max(0, Math.min(1, 1 - x.left / total)) : 0;
+      const total = seasonsOf(x, leg), done = x.status === 'out' ? Math.max(0, Math.min(1, 1 - x.left / total)) : 0;
       const frac = Math.round(done * 20) / 20;
-      const key = `${leg.from}>${leg.to}@${frac}`;
+      const key = frac === 0 ? `@${leg.from}` : `${leg.from}>${leg.to}@${frac}`;
       if (!groups.has(key)) groups.set(key, { leg, frac, list: [] });
       groups.get(key).list.push(x);
     }
-    for (const g of groups.values()) {
-      const a = pos[g.leg.from], b = pos[g.leg.to];
-      const x = a.x + (b.x - a.x) * g.frac, y = a.y + (b.y - a.y) * g.frac;
+    // MER-145 (play a025, a072): pieces closer than their own size are one stack, never a smudge of two. Two parties that are not at one place but
+    // at places a piece's width apart (one just out of Cairo on one road and one setting out on another) merge into one token with a count, standing
+    // at the middle of their places. The distance is in screen px, so it is the same test at every frame and zoom.
+    const size = parseFloat(getComputedStyle(el).getPropertyValue('--token')) || 64;
+    const wide = frame.clientWidth * k / 100, tall = frame.clientHeight * k / 100;
+    const place = g => ({ x: pos[g.leg.from].x + (pos[g.leg.to].x - pos[g.leg.from].x) * g.frac, y: pos[g.leg.from].y + (pos[g.leg.to].y - pos[g.leg.from].y) * g.frac });
+    // where a stack's piece stands on screen: a party still on its stop stands beside the dot, a piece's half-width and a gap along its road (placeLabels)
+    const where = g => {
+      const px = { x: g.x * wide, y: g.y * tall };
+      if (!g.start) return px;
+      const a = pos[g.leg.from], b = pos[g.leg.to], dx = (b.x - a.x) * wide, dy = (b.y - a.y) * tall, len = Math.hypot(dx, dy) || 1, d = Math.min(size / 2 + 6, len * 0.35);
+      return { x: px.x + dx / len * d, y: px.y + dy / len * d };
+    };
+    let stacks = [...groups.values()].map(g => ({ ...g, ...place(g), start: g.frac === 0, parts: [g] }));
+    if (wide && tall) {
+      for (let merged = true; merged;) {
+        merged = false;
+        outer: for (let i = 0; i < stacks.length; i++) for (let j = i + 1; j < stacks.length; j++) {
+          const a = stacks[i], b = stacks[j];
+          const pa = where(a), pb = where(b);
+          if (Math.hypot(pa.x - pb.x, pa.y - pb.y) >= size) continue;
+          const n = a.parts.length + b.parts.length, wa = a.parts.length / n;
+          stacks.splice(j, 1);
+          stacks[i] = { ...a, list: [...a.list, ...b.list], parts: [...a.parts, ...b.parts], x: a.x * wa + b.x * (1 - wa), y: a.y * wa + b.y * (1 - wa), start: a.start && b.start };
+          merged = true; break outer;
+        }
+      }
+    }
+    for (const g of stacks) {
+      const x = g.x, y = g.y;
       const first = g.list[0], agent = content.agents.find(ag => ag.id === first.agent), n = g.list.length;
       const tok = app.art.get(`token-${g.leg.by}`) ?? app.art.get('token-caravan');
-      const seal = agent && app.art.get(agent.seal);
-      const text = n === 1 ? `${agent?.name ?? 'An agent'}, home about ${homeBy(app, [first])}`
-        : `${n} expeditions, home about ${homeBy(app, g.list)}`;
-      out.push(h('div', { class: 'token', style: `left:${x}%;top:${y}%`, dataset: { expedition: g.list.map(e => e.id).join(' '), count: String(n) } },
+      // a caption names each agent and the season that agent is due home (MER-131); a stack lists them, one line each (MER-137)
+      const who = e => `${content.agents.find(ag => ag.id === e.agent)?.name ?? 'An agent'}, home about ${homeBy(app, [e])}`;
+      const seal = e => { const ag = content.agents.find(q => q.id === e.agent), art = ag && app.art.get(ag.seal); return art ? h('img', { class: 'token-seal', src: `assets/art/${art.file}`, alt: '', width: 20, height: 20 }) : null; };
+      const spoken = n === 1 ? who(first) : `${n} expeditions: ${g.list.map(who).join('; ')}`;
+      const caption = n === 1
+        ? h('p', { class: 'token-label', 'aria-hidden': 'true' }, seal(first), who(first))
+        : h('p', { class: 'token-label token-stack', 'aria-hidden': 'true' }, h('span', { class: 'token-head' }, `${n} expeditions`),
+          ...g.list.map(e => h('span', { class: 'token-line' }, seal(e), who(e))));
+      out.push(h('div', { class: 'token', role: 'img', 'aria-label': spoken, style: `left:${x}%;top:${y}%`, dataset: { expedition: g.list.map(e => e.id).join(' '), count: String(n), from: g.leg.from, to: g.leg.to, ...(g.start ? { start: '1' } : {}) } },
+        h('span', { class: 'token-leader', 'aria-hidden': 'true' }),
         h('div', { class: 'token-piece' }, h('img', { src: `assets/art/${tok.file}`, alt: '', width: 64, height: 64 }), n > 1 ? h('span', { class: 'token-count' }, String(n)) : null),
-        h('p', { class: 'token-label' }, seal ? h('img', { class: 'token-seal', src: `assets/art/${seal.file}`, alt: '', width: 20, height: 20 }) : null, text)));
+        caption));
     }
     layer.replaceChildren(...out);
     placeLabels(pairs);
   }
 
-  /** Put each label on a side of its dot where it overlaps no other label, no dot, no token, and
-      stays whole inside the picture and clear of the price panel (DESIGN 4.7). The stop's own
-      `label` side goes first, then the other sides; a label that fits nowhere is hidden and its dot
-      stays, with the stop's name as its accessible name. Cairo and the selected stop choose first. */
+  /** Put each caption beside its token and each label beside its dot, so that every name shows (DESIGN 4.7, MER-137, MER-147).
+      A token never moves for a label: its place is the trip's own, a stop or a fraction of a leg (drawMap). So the tokens' pieces are the
+      fixed furniture, and the rest is placed round them in this order, each step the same for the same state whatever is selected or free:
+      1. each label takes a side of its dot where it overlaps no other label, no dot and no token piece; failing that one that covers a
+         piece (a label is drawn above tokens, so the name still reads), never another label, never another stop's dot, and never further
+         than MAX_AWAY px from its own. Cairo's label chooses first and alone has a last resort that may cover a dot. A label that fits
+         nowhere is hidden and its dot keeps the name. The order is fixed (the house, then the stops as listed), so a label's place changes
+         only when something near it does (play c007, c021: Famagusta's and Cairo's moved between seasons on a phone).
+      2. each token's caption takes the first of the places round its piece, out to CAPTION_AWAY px, that covers no dot, label, piece or
+         caption and whose leader crosses no label; failing that the place that covers least, and the labels are placed again round it. A
+         caption is never dropped where a frame shows captions at all (a phone's css hides them; its token still has the name as its
+         accessible name). */
   function placeLabels(pairs) {
     const fr = frame.getBoundingClientRect();
     if (!fr.width || !fr.height) return;
-    const clip = { left: fr.left, right: fr.right, top: fr.top, bottom: fr.bottom };
+    // MER-145: the picture is shown larger than the pane at the wide frames (css --crop), so its edge may lie outside the stage: a label or caption
+    // must be whole in what shows
+    const sr = stage.getBoundingClientRect();
+    const clip = { left: Math.max(fr.left, sr.left), right: Math.min(fr.right, sr.right), top: Math.max(fr.top, sr.top), bottom: Math.min(fr.bottom, sr.bottom) };
     const walls = [board, unzoom].filter(b => b && !b.hidden).map(b => b.getBoundingClientRect()).filter(r => r.width && r.height);
     const centre = d => { const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-    const marks = pairs.map(p => ({ p, at: centre(p.dot), w: p.label.offsetWidth, h: p.label.offsetHeight }));
-    // a dot, or a token with its caption, is a thing a label must not cover
-    const solid = [...qsa('.dot', layer), ...qsa('.token', layer)].map(n => ({ el: n, r: n.getBoundingClientRect() }));
+    const tokens = qsa('.token', layer);
+    const k = Number(layer.style.getPropertyValue('--k')) || 1;
+    // A party that has not left its stop stands beside the stop's dot, on its road, not on it: one piece's half-width and a gap out, and never
+    // past the middle of the road. The offset is a function of the road and the frame alone, so it is the same whatever is selected or free.
+    for (const t of tokens) {
+      t.style.removeProperty('--ox'); t.style.removeProperty('--oy');
+      const a = pos[t.dataset.from], b = pos[t.dataset.to];
+      if (!t.dataset.start || !a || !b) continue;
+      const dx = (b.x - a.x) / 100 * frame.clientWidth * k, dy = (b.y - a.y) / 100 * frame.clientHeight * k, len = Math.hypot(dx, dy) || 1;
+      const d = Math.min(qs('.token-piece', t).offsetWidth / 2 + 6, len * 0.35);
+      t.style.setProperty('--ox', `${Math.round(dx / len * d * k)}px`); t.style.setProperty('--oy', `${Math.round(dy / len * d * k)}px`);
+    }
+    for (const t of tokens) {   // measured from the caption's own css place, below its piece
+      delete t.dataset.side; qs('.token-leader', t).hidden = true;
+      const c = qs('.token-label', t); c.style.removeProperty('left'); c.style.removeProperty('top'); c.style.removeProperty('transform');
+    }
+    const dots = qsa('.dot', layer).map(n => ({ el: n, r: n.getBoundingClientRect() }));
+    // ---- 1. captions
+    const taken = [];            // every token piece and the caption chosen for it
+    const pieces = tokens.map(t => qs('.token-piece', t).getBoundingClientRect());
+    // (the badge of a stack is its own obstacle, one a label may never cover: its number has to read)
+    pieces.forEach((r, i) => {
+      taken.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, piece: true });
+      if (Number(tokens[i].dataset.count) > 1) taken.push({ left: r.right - 16, right: r.right + 10, top: r.top - 10, bottom: r.top + 16, piece: false, badge: true });
+    });
+    const squeezed = [], chosen = [];   // MER-145: the captions that found no clear place; MER-147: every caption's place, for the second pass
+    const placeCaptions = () => tokens.forEach((t, i) => {
+      const cap = qs('.token-label', t);
+      if (!cap.offsetWidth) return;                      // this frame shows no captions
+      const pr = pieces[i], cr = cap.getBoundingClientRect(), w = cr.width, hgt = cr.height, cx = pr.left + pr.width / 2, cy = pr.top + pr.height / 2;
+      // twelve places round the piece: four centred on a side, then each side with the caption flush to either end of the piece's edge; the
+      // same twelve again at six rings out to CAPTION_AWAY px, where the near ones are taken (a crowd of stops round Qus leaves none close in).
+      // MER-147: never further than CAPTION_AWAY, covering or not (play a016, a092: a stack's landed 190 px away, by Gao); a caption set apart is tied
+      // to its piece by a leader, and a place whose leader would cross a stop's label or another piece is not a clear one; where every place is
+      // crowded the one that covers least wins, and the labels are placed again round it
+      const sides = {};
+      for (const g of [0, 16, 32, 48, 64, 80, CAPTION_AWAY]) {
+        const at = (name, left, top) => { sides[g ? `${name}+${g}` : name] = { left, top }; };
+        at('below', cx - w / 2, pr.bottom + g); at('above', cx - w / 2, pr.top - hgt - g);
+        at('right', pr.right + g, cy - hgt / 2); at('left', pr.left - w - g, cy - hgt / 2);
+        at('below-start', pr.left, pr.bottom + g); at('below-end', pr.right - w, pr.bottom + g);
+        at('above-start', pr.left, pr.top - hgt - g); at('above-end', pr.right - w, pr.top - hgt - g);
+        at('right-top', pr.right + g, pr.top); at('right-bottom', pr.right + g, pr.bottom - hgt);
+        at('left-top', pr.left - w - g, pr.top); at('left-bottom', pr.left - w - g, pr.bottom - hgt);
+      }
+      const box = s => ({ left: s.left, right: s.left + w, top: s.top, bottom: s.top + hgt });
+      const others = taken.filter(q => !(q.piece && q.left === pr.left && q.top === pr.top) && q.owner !== i);
+      // the leader of a place: from the piece's centre to the nearest point of the caption, as a line of points four px apart
+      const leaderHits = (name, r, list) => {
+        if (!name.includes('+')) return 0;
+        const px = Math.max(r.left, Math.min(cx, r.right)), py = Math.max(r.top, Math.min(cy, r.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 4));
+        return list.filter(q => { for (let j = 0; j <= n; j++) { const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n; if (x > q.left && x < q.right && y > q.top && y < q.bottom) return true; } return false; }).length;
+      };
+      const crossable = [...placed, ...others.filter(q => q.piece), ...dots.map(d => d.r)];
+      let won = null, clearlyFound = true;
+      const fits = r => inside(r, clip) && !walls.some(q => hits(r, q));
+      for (const [name, s] of Object.entries(sides)) {
+        const r = box(s);
+        if (!fits(r) || others.some(q => hits(r, q)) || dots.some(d => hits(r, d.r)) || leaderHits(name, r, crossable)) continue;
+        won = { name, r }; break;
+      }
+      // nowhere clear: the place that covers least (a piece counts three times, a leader across a label or piece 4,000, a dot 30,000: the labels are placed again round a caption that lies over one, and a dot is never moved), inside
+      // the picture if any is, and never just the first
+      if (!won) {
+        clearlyFound = false;
+        const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        let best = Infinity;
+        for (const [name, s] of Object.entries(sides)) {
+          const r = box(s);
+          const cost = others.reduce((n, q) => n + area(r, q) * (q.piece ? 3 : 4), 0) + dots.filter(d => hits(r, d.r)).length * 30000 + leaderHits(name, r, crossable) * 4000 + (fits(r) ? 0 : 1e7);
+          if (cost < best) { best = cost; won = { name, r }; }
+        }
+      }
+      {
+        // every caption's box and leader are kept: if any caption had to lie over something, the labels are placed again round all of them, so no label
+        // takes a place another caption was counting on (a stack's leader crossed Damascus's label; Tunis's label lay under Yusuf's caption)
+        const px = Math.max(won.r.left, Math.min(cx, won.r.right)), py = Math.max(won.r.top, Math.min(cy, won.r.bottom)), n = won.name.includes('+') ? Math.ceil(Math.hypot(px - cx, py - cy) / 6) : 0;
+        chosen.push({ i, r: won.r, lead: Array.from({ length: n + 1 }, (_, j) => { const x = cx + (px - cx) * j / Math.max(n, 1), y = cy + (py - cy) * j / Math.max(n, 1); return { left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }; }).slice(n ? 0 : 1) });
+        if (!clearlyFound) squeezed.push(i);
+      }
+      t.dataset.side = won.name;
+      // the token is drawn at 1/k of the layer's scale, so a screen distance is k times as many of its own px
+      cap.style.left = `${(won.r.left - cx) * k}px`; cap.style.top = `${(won.r.top - cy) * k}px`; cap.style.transform = 'none';
+      taken.push({ ...won.r, piece: false });
+      // a caption set apart from its piece is tied to it by a line from the piece's centre to the nearest point of the caption
+      const lead = qs('.token-leader', t);
+      if (won.name.includes('+')) {
+        const px = Math.max(won.r.left, Math.min(cx, won.r.right)), py = Math.max(won.r.top, Math.min(cy, won.r.bottom));
+        lead.style.width = `${Math.hypot(px - cx, py - cy) * k}px`; lead.style.transform = `rotate(${Math.atan2(py - cy, px - cx)}rad)`; lead.hidden = false;
+      } else lead.hidden = true;
+    });
+    // ---- 2. labels, then captions. The house's, the selected stop's and the stops a party stands on choose first; a caption has a dozen
+    // places round its piece and a label of a crowded stop has few, so the captions choose last, among what the labels leave.
+    for (const p of pairs) p.label.hidden = false;   // a redraw must measure every label whole, not the 0 by 0 of one a pass hid
+    const marks = pairs.map(p => ({ p, at: centre(p.dot), w: p.label.offsetWidth, h: p.label.offsetHeight })).sort((a, b) => a.p.rank - b.p.rank);
     const placed = [];
-    for (const m of marks.slice().sort((a, b) => a.p.rank - b.p.rank)) {
-      // its own side, then every side close in, then every side one step further out (a crowd of
-      // dots on a phone leaves no room beside them); a label that fits nowhere is hidden
-      const out2 = Object.values(SIDES).map(t => ({ ...t, dx: t.dx * 2.2, dy: t.dy * 2.2 }));
-      const tries = [m.p.side, ...Object.values(SIDES), ...out2].filter(Boolean);
+    const placeLabel = m => {
+      // its own side, then every side close in, then every side one step further out (a crowd of dots on a phone leaves no room beside them)
+      const out2 = Object.values(SIDES).map(t => ({ ...t, dx: t.dx * 1.7, dy: t.dy * 1.7 })), out3 = Object.values(SIDES).map(t => ({ ...t, dx: t.dx * 3.4, dy: t.dy * 3.4 }));
+      // MER-147: and last, the label slid along each side of its dot, at four gaps out to MAX_AWAY (a crowded phone leaves the plain sides no room, and a label
+      // that may lie no further than MAX_AWAY has to find the gap that is there)
+      const slid = [];
+      for (const gap of [4, 16, 28, MAX_AWAY]) for (const f of [-0.35, 0.35, -0.2, 0.2]) {
+        slid.push({ dx: 0, dy: -gap, ax: -0.5 + f, ay: -1 }, { dx: 0, dy: gap, ax: -0.5 + f, ay: 0 }, { dx: -gap, dy: 0, ax: -1, ay: -0.5 + f }, { dx: gap, dy: 0, ax: 0, ay: -0.5 + f });
+      }
+      const tries = [m.p.side, ...Object.values(SIDES), ...out2, ...out3, ...slid].filter(Boolean);
       let won = null;
-      // first a place that covers no other dot or token; failing that, one that covers a dot (the
-      // press still goes to the nearest stop, and the list names every stop) but never another label
-      for (const clear of [true, false]) {
+      // a label over the edge of a token's piece still reads, a label over a caption does not, so the last tier alone covers one. MER-147: no tier lets
+      // a label cover another stop's dot (c007: Tuat's dot lay under Cairo's label) and none lets it lie further than MAX_AWAY from its own; a label with
+      // no such place is hidden and its dot keeps the name
+      // Each tier is [no dot, what it may cover, reach]: 'all' covers nothing, 'core' the edge of a piece but not its middle (a label is drawn above
+      // the piece, and a token that sits under a name is lost), 'pieces' any piece but no caption, 'any' a caption too. A stack's number is never under a
+      // label except in Cairo's last two tiers. MER-147: Cairo's label alone may reach half as far again off a phone, and alone has a last resort that
+      // covers a dot (it is never hidden: play a092 had a token on it once two trips were out)
+      const keep = !!m.p.label.dataset.keep, wideFrame = !small();
+      const tiers = keep
+        ? [{ dots: false, cover: 'all' }, { dots: false, cover: 'core' }, { dots: false, cover: 'pieces' }, ...(wideFrame ? [{ dots: false, cover: 'core', reach: 1.5 }] : []),
+          { dots: false, cover: 'any' }, { dots: false, cover: 'any', badge: true }, { dots: true, cover: 'any', badge: true }]
+        : [{ dots: false, cover: 'all' }, { dots: false, cover: 'core' }, { dots: false, cover: 'pieces' }, { dots: true, cover: 'pieces' }];   // a stop's label never lies over a caption: it is hidden first (the dot keeps the name)
+      const mid = q => { const k = (q.right - q.left) / 4; return { left: q.left + k, right: q.right - k, top: q.top + k, bottom: q.bottom - k }; };
+      for (const { dots: overDots, cover, reach = 1, badge = false } of tiers) {
+        let fewest = Infinity;      // a tier that may cover dots takes the cheapest side, not the first
         for (const t of tries) {
           const left = m.at.x + t.dx + t.ax * m.w, top = m.at.y + t.dy + t.ay * m.h;
           const r = { left, top, right: left + m.w, bottom: top + m.h };
           if (!inside(r, clip) || walls.some(w => hits(r, w)) || placed.some(q => hits(r, q))) continue;
-          if (clear && solid.some(o => o.el !== m.p.dot && hits(r, o.r))) continue;
-          won = { t, r };
-          break;
+          if (away(r, m.at) > MAX_AWAY * reach) continue;
+          if (taken.some(q => q.lead && hits(r, q))) continue;   // a caption's leader is never under a label, in any tier: the label is hidden first
+          if (!badge && taken.some(q => q.badge && hits(r, q))) continue;   // MER-145: a stack's number is never under a label, in any tier (the contrast case read paper on paper)
+          // a side that must cover dots covers the cheapest: a dot costs more the further it is from the label's own (a far dot under a name reads as that
+          // name's stop: Tuat's under Cairo's label, c007); counted for the sort only when dots may be covered
+          const hitDots = dots.filter(o => o.el !== m.p.dot && hits(r, o.r)), under = hitDots.length ? hitDots.reduce((n, o) => n + 1 + Math.hypot((o.r.left + o.r.right) / 2 - m.at.x, (o.r.top + o.r.bottom) / 2 - m.at.y) / 30, 0) : 0;
+          if (!overDots && under) continue;
+          if (taken.some(q => (cover === 'all' || (cover !== 'any' && !q.piece && !q.badge) || (cover === 'core' && q.piece)) && hits(r, cover === 'core' && q.piece ? mid(q) : q))) continue;
+          if (!overDots) { won = { t, r }; break; }
+          if (under < fewest) { fewest = under; won = { t, r }; }
         }
         if (won) break;
       }
       const el = m.p.label;
       el.hidden = !won;
       if (won) {
-        placed.push(won.r);
+        placed.push({ ...won.r, el });
+        taken.push({ ...won.r, piece: false });
         el.style.setProperty('--dx', String(won.t.dx)); el.style.setProperty('--dy', String(won.t.dy));
         el.style.setProperty('--ax', `${won.t.ax * 100}%`); el.style.setProperty('--ay', `${won.t.ay * 100}%`);
       }
-    }
+    };
+    // MER-145: a caption that had to lie over a label (a stack's is 310 px wide, and a crowd of stops round Cairo leaves it no clear place within 90 px of its
+    // piece) takes its least-covering place, and the labels are placed again round it: a label has sides to choose from, a caption of that size has none
+    const base = taken.slice();
+    const run = reserved => {
+      taken.length = 0; taken.push(...base, ...reserved); placed.length = 0;
+      for (const m of marks) placeLabel(m);
+      squeezed.length = 0; chosen.length = 0; placeCaptions();
+    };
+    run([]);
+    if (squeezed.length) run(chosen.flatMap(q => [{ ...q.r, piece: false, owner: q.i }, ...q.lead.map(b => ({ ...b, piece: false, owner: q.i, lead: true }))]));
   }
 
   // ---- a press on the picture goes to the nearest stop within 48 px
@@ -305,16 +516,16 @@ export function createMap(app, nav) {
     list.replaceChildren(...order().map(s => {
       const st = stopStatus(s);
       return h('div', { class: 'option', role: 'option', id: `stop-${s.id}`, 'aria-selected': s.id === selected ? 'true' : 'false', dataset: { stop: s.id },
-        onclick: () => { select(s.id); list.focus(); } },
+        onclick: () => { select(s.id); list.focus({ preventScroll: true }); } },
       h('span', { class: 'name' }, s.name), st ? h('span', { class: 'status' }, st) : null);
     }));
     markLit();
   }
-  function markLit() {
+  function markLit(scroll = true) {
     list.setAttribute('aria-activedescendant', `stop-${lit}`);
     for (const o of qsa('[role="option"]', list)) o.classList.toggle('lit', o.dataset.stop === lit);
     const o = qs(`#stop-${lit}`, list);
-    if (!o) return;
+    if (!o || !scroll) return;
     const top = o.offsetTop, bottom = top + o.offsetHeight;
     if (top < list.scrollTop) list.scrollTop = top;
     else if (bottom > list.scrollTop + list.clientHeight) {
@@ -325,7 +536,9 @@ export function createMap(app, nav) {
   }
   function listKey(e) {
     const ids = order().map(s => s.id), i = ids.indexOf(lit);
-    const go = j => { e.preventDefault(); lit = ids[(j + ids.length) % ids.length]; markLit(); };
+    // MER-124: an arrow selects the stop it lands on, so the heading, the prices and Outfit follow it (a keyboard player had to press Enter
+    // on every stop and the heading kept naming the old one); `select` redraws the options, and the list keeps its focus
+    const go = j => { e.preventDefault(); lit = ids[(j + ids.length) % ids.length]; select(lit, { keepFocus: true }); list.focus({ preventScroll: true }); markLit(); };   // markLit again: the board redraw can change the list's height
     if (e.key === 'ArrowDown') go(i + 1);
     else if (e.key === 'ArrowUp') go(i - 1);
     else if (e.key === 'Home') go(0);
@@ -337,7 +550,7 @@ export function createMap(app, nav) {
       typed = t - typedAt > 1000 ? e.key.toLowerCase() : typed + e.key.toLowerCase();
       typedAt = t;
       const hit = order().find(s => s.name.toLowerCase().startsWith(typed));
-      if (hit) { e.preventDefault(); lit = hit.id; markLit(); }
+      if (hit) { e.preventDefault(); select(hit.id, { keepFocus: true }); list.focus({ preventScroll: true }); markLit(); }
     }
   }
 
@@ -361,7 +574,7 @@ export function createMap(app, nav) {
       ? h('ol', { class: 'trades', id: 'best-trades' }, trades.map(t => h('li', { class: 'trade', dataset: { stop: t.stop, good: t.good } },
         h('strong', null, t.text), ' ',
         h('span', { class: 'when' }, `${t.road}, about ${t.seasons} ${t.seasons === 1 ? 'season' : 'seasons'}. News ${t.ageWords === 'this season' ? 'from this season' : t.ageWords}; the road is ${t.riskWord}.`))))
-      : h('p', { class: 'none', id: 'best-trades' }, 'The house has no news yet of a good that sells for more somewhere else. Letters from far stops arrive late.');
+      : h('p', { class: 'none', id: 'best-trades', dataset: { why: noTradesWhy(app, v).id } }, noTradesWhy(app, v).text);
     const table = h('table', { class: 'prices', id: 'prices' },
       h('caption', { class: 'visually-hidden' }, `Prices for each good ${s.name} trades, with the season the news was written and how old it is`),
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Good'), h('th', { scope: 'col' }, s.name), isHome ? null : h('th', { scope: 'col' }, homeLabel()))),
@@ -420,11 +633,32 @@ export function createMap(app, nav) {
   // The toast takes no taps (css) and goes after TOAST_MS, so on a phone it never stands between a
   // finger and Outfit or Back to the desk (MER-71, finding 10). A screen reader has it from the live region.
   let toastTimer = 0;
+  function hideToast() { clearTimeout(toastTimer); toast.hidden = true; }
   function showToast(text) {
     toast.textContent = text; toast.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.hidden = true; }, TOAST_MS);
+    toastTimer = setTimeout(hideToast, TOAST_MS);
     app.say(text);
+  }
+
+  // ---- leaving the map. MER-147 (CI, PR #620: Esc after a keyboard Send left the walk on the map, at #map with the board's heading focused): closing the
+  // sheet steps the history back from #outfit to #map (app.js outfitClosed), and the browser takes that step some time after the close, not at it. A leave
+  // asked for in between pushed #desk, the step then landed on #map and the page went back to the map. So a leave asked for while the step is on its way
+  // waits for it, and is made the moment it lands (or after a second, if it never does).
+  let stepping = false, leaveWaits = false;
+  function settleStep() {
+    if (!stepping) return;
+    stepping = false;
+    if (leaveWaits) { leaveWaits = false; if (!gone) nav.toDesk(); }
+  }
+  function holdLeave() {
+    stepping = true;
+    addEventListener('popstate', settleStep, { once: true });
+    setTimeout(() => { removeEventListener('popstate', settleStep); settleStep(); }, 1000);
+  }
+  function leave() {
+    if (stepping) { leaveWaits = true; return; }
+    nav.toDesk();
   }
 
   // ---- the outfit sheet, over the map; its hash is #outfit and its draft lives only here
@@ -445,7 +679,16 @@ export function createMap(app, nav) {
     });
     outfit = { stopId, view };
     document.body.append(view.dialog);
-    view.dialog.addEventListener('close', () => { if (outfit?.view === view) { outfit = null; view.destroy(); nav.outfitClosed(); (opener?.isConnected ? opener : outfitBtn)?.focus(); } });
+    view.dialog.addEventListener('close', () => {
+      if (outfit?.view !== view) return;
+      outfit = null; view.destroy();
+      if (location.hash === '#outfit') holdLeave();
+      nav.outfitClosed();
+      // MER-138 (play b015): focus goes back to the button that opened the sheet unless that button is dead now (after Send nobody is free, so Outfit
+      // says "Nobody is free" and takes no press): then it goes to the stop list, which is always there and always works
+      const live = b => b?.isConnected && b.getAttribute('aria-disabled') !== 'true' && !b.disabled && b.checkVisibility?.() !== false;
+      (live(opener) ? opener : live(outfitBtn) ? outfitBtn : list).focus({ preventScroll: true });
+    });
     view.dialog.showModal();
     qs('h2', view.dialog).focus();
   }
@@ -466,7 +709,7 @@ export function createMap(app, nav) {
       e.preventDefault();
       if (pricesBox.classList.contains('open')) closePrices();
       else if (zoom) setZoom(null);
-      else nav.toDesk();
+      else leave();
       return true;
     }
     return false;
@@ -476,7 +719,12 @@ export function createMap(app, nav) {
   const onResize = () => { if (geo) drawMap(); };
   addEventListener('resize', onResize);
   draw();
-  loadGeo().then(g => {
+  // the stops are placed and the map marked ready only once the page's own fonts are in: labels measured on the fallback font were placed
+  // again when the font arrived and moved a token 6 px after the map said it was ready (CI, PR #617). LAND-4g: `ready` waits only for faces
+  // already asked for, and a face is asked for when text first uses it (a stack's caption, PR #622: placed on the fallback font, it shrank 5 to
+  // 21 px when its face came, and stood 95 and 111 px from its piece), so every face of the page is loaded before the first placement
+  const allFaces = document.fonts ? Promise.all([...document.fonts].map(f => f.load().catch(() => null))) : null;
+  Promise.all([loadGeo(), document.fonts?.ready, allFaces]).then(([g]) => {
     if (gone) return;
     geo = g;
     for (const s of g.stops) pos[s.id] = { x: s.x / g.w * 100, y: s.y / g.h * 100 };
@@ -499,6 +747,9 @@ export function createMap(app, nav) {
   });
   // label widths change when the page's own font arrives, and the placement was measured before it
   document.fonts?.ready.then(() => { if (!gone && geo) drawMap(); });
+  // and any face that still arrives later places labels and captions again, measured on the font they are drawn in
+  const onFontsLoaded = () => { if (!gone && geo) drawMap(); };
+  document.fonts?.addEventListener('loadingdone', onFontsLoaded);
 
   return {
     el, key, draw,
@@ -506,6 +757,6 @@ export function createMap(app, nav) {
     prepareOutfit: stopId => { pendingStop = stopId; },
     showOutfit, hideOutfit,
     focusFirst: () => boardTitle.focus(),
-    destroy() { gone = true; clearTimeout(toastTimer); removeEventListener('resize', onResize); hideOutfit(); },
+    destroy() { gone = true; clearTimeout(toastTimer); removeEventListener('resize', onResize); document.fonts?.removeEventListener('loadingdone', onFontsLoaded); hideOutfit(); },
   };
 }

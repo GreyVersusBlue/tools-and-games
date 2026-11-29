@@ -22,11 +22,16 @@ export function lastScore(state) {
   return sc && Number.isFinite(sc.total) && typeof sc.rank === 'string' ? { total: sc.total, rank: sc.rank } : null;
 }
 
-/** Render the title screen. `save` is null, or { label } for the game that Continue opens
+/** Render the title screen. `art` is the manifest's A18 still (title.webp), laid behind the panel (MER-132); null or a file that fails to load leaves the gradient.
+    `save` is null, or { label } for the game that Continue opens
     ("Summer 1325, Act one"). `last` is { total, rank } of a finished game (lastScore), or null. Each handler gets the button that was pressed. */
-export function renderTitle({ city, save, onNew, onContinue, onAbout, onSettings, last = null }) {
+export function renderTitle({ city, art = null, save, onNew, onContinue, onAbout, onSettings, last = null }) {
   const btn = (id, label, onclick, ...more) => h('button', { class: 'choice', type: 'button', id, onclick: e => onclick(e.currentTarget) }, label, ...more);
+  // the picture is decoration: the headline and the panel say everything it does, so it has no alt text. A file that fails to load takes itself
+  // off the page and the stylesheet's gradient shows, as it did before the picture came.
+  const still = art ? h('img', { class: 'title-still', src: `assets/art/${art.file}`, alt: '', decoding: 'async', fetchpriority: 'high', onerror: e => e.currentTarget.remove() }) : null;
   return h('main', { class: 'title-screen', id: 'screen-title' },
+    still,
     h('div', { class: 'title-head' },
       h('h1', { class: 'title-name', tabindex: '-1' }, city?.title ?? TITLE_TEXT.title),
       h('p', { class: 'title-tagline' }, city?.tagline ?? TITLE_TEXT.tagline)),
@@ -37,5 +42,9 @@ export function renderTitle({ city, save, onNew, onContinue, onAbout, onSettings
         save ? btn('btn-continue', 'Continue', onContinue, h('span', { class: 'hint', id: 'continue-where' }, save.label)) : null,
         h('p', { class: 'title-what' }, TITLE_TEXT.about.join(' ')),
         btn('btn-about', 'About this game', onAbout),
-        btn('btn-settings', 'Settings', onSettings))));
+        btn('btn-settings', 'Settings', onSettings))),
+    // MER-138 (site sweep 2026-11-24): the way back to the board, in the pattern of the site's other games (TG-97: an "All games" link to the site root on
+    // the title screen). It is the last stop of the Tab order, so New game stays the first (every keyboard path of the game starts with one Tab), and
+    // screens.css draws it under the tagline on a phone, in the corner of the sky on a laptop and at the foot of the left column on a phone on its side.
+    h('p', { class: 'title-home' }, h('a', { class: 'home-link', id: 'lnk-all-games', href: '/' }, 'All games')));
 }

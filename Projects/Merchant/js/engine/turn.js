@@ -16,18 +16,31 @@ import * as routes from './routes.js';
 import * as letters from './letters.js';
 import * as agents from './agents.js';
 import { score } from './score.js';
+import * as W from './worth.js';
 
 export { MAX_PAPERS };
 export const RECENT = 6; // a card is not drawn again within this many seasons
 /** Pool cards a season may draw while the house has a trip out or home (DESIGN 2.1 rule 1). */
 export const POOL_WITH_TRIP = 2;
 
+/** A step whose move of worth gets a line of its own when nothing it wrote says it (MER-148, M4f play problem 8): a move of 10 dinars or more is never left to
+    the season's figure alone. */
+const said = (cause, text, fn) => (s, content, ...rest) => {
+  let w0;
+  try { w0 = W.worthOf(s, content); } catch { return fn(s, content, ...rest); }   // content with no city: the step says so in its own words
+  const n0 = s.log.length;
+  const out = fn(s, content, ...rest);
+  W.rest(s, content, cause, w0, n0, text);
+  return out;
+};
+const signed = W.signed;
+
 export const steps = {
   // opening a season
-  agents(s, content) { agents.opening(s, content); },
+  agents: said('wages', c => `Wages and new hires moved the house's worth: ${signed(c)}.`, (s, content) => { agents.opening(s, content); }),
   settle(s) { agents.settle(s); },
   returns(s, content) { routes.returns(s, content); },
-  letters(s, content) { letters.letters(s, content); },
+  letters: said('letter', c => `The letters that came this season moved the house's worth: ${signed(c)}.`, (s, content) => { letters.letters(s, content); }),
   news(s, content) {
     // city.json's priceNews (default true) turns price letters off for a city
     if (content.city?.priceNews === false) return;
@@ -35,6 +48,8 @@ export const steps = {
   },
   events(s, content) {
     const idx = seasonIndex(s, content);
+    const w0 = W.worthOf(s, content), n0 = s.log.length;
+    const was = W.holdings(s, content);   // a price event moves what the goods held are worth: the move is a line in the log (MER-146)
     for (const ev of content.events ?? []) {
       // an event with `between` belongs to the gap between acts: the jump fires it, never its season
       if (ev.at !== idx || s.seen[`event:${ev.id}`] || (ev.between && s.length === 'acts')) continue;
@@ -44,14 +59,22 @@ export const steps = {
       // A notice with no room on a full desk is not shown; the event's effects stand (MER-07).
       s.log.push({ at: idx, kind: 'event', ref: ev.id, ...(shown ? {} : { dropped: 'notice' }) });
     }
+    for (const l of W.priceLines(s, content, was)) s.log.push({ at: idx, kind: 'worth', cause: 'prices', part: l.part, change: l.change, text: `${l.text}.` });
+    W.rest(s, content, 'event', w0, n0, c => `What happened this season moved the house's worth: ${signed(c)}.`);
   },
   drawCards(s, content) { drawCards(s, content); },
   // closing a season
-  move(s, content) { routes.move(s, content); },
-  risk(s, content) { routes.risk(s, content); },
-  tolls(s, content) { routes.tolls(s, content); },
-  drift(s, content) { market.drift(s, content); },
-  fireDue(s, content) { fireDue(s, content); },
+  move: said('trade', c => `The parties on the road moved the house's worth: ${signed(c)}.`, (s, content) => { routes.move(s, content); }),
+  risk: said('loss', c => `What the road took this season moved the house's worth: ${signed(c)}.`, (s, content) => { routes.risk(s, content); }),
+  tolls: said('trade', c => `Tolls and waiting on the road moved the house's worth: ${signed(c)}.`, (s, content) => { routes.tolls(s, content); }),
+  drift(s, content) {
+    // the home market moves as the season closes (the goods held are worth what selling them fetches, and that is what the market says): the move is a line in
+    // the season it closes, "The goods in the warehouse rose in price: +81" (MER-146, M4e play problem 7; MER-148 reads the market, not the last news)
+    const was = W.holdings(s, content), at = seasonIndex(s, content);
+    market.drift(s, content);
+    for (const l of W.priceLines(s, content, was)) s.log.push({ at, kind: 'worth', cause: 'prices', part: l.part, change: l.change, text: `${l.text}.` });
+  },
+  fireDue: said('later', c => `Effects of earlier answers came due and moved the house's worth: ${signed(c)}.`, (s, content) => { fireDue(s, content); }),
   advance(s, content) {
     const moved = s.t + 1 < playedSeasons(content.calendar, s.length).length;
     if (moved) s.t += 1;
@@ -82,10 +105,30 @@ const clash = (a, b) => (boundTo(a) !== null && dismisses(b).has(boundTo(a))) ||
 /** A trip is live this season: an expedition is on the road, or a return or loss paper is on the desk. */
 const tripLive = s => s.expeditions.length > 0 || s.desk.some(p => p.kind === 'return' || p.kind === 'lost');
 
+/** The date leaves of a `when` (`year`, `season`) at season `idx`; every other leaf counts as true, so a card is never read as closed
+    because of the house's money or notebook. */
+function datesHold(when, idx, content) {
+  if (!when || typeof when !== 'object') return true;
+  if (when.all) return when.all.every(x => datesHold(x, idx, content));
+  if (when.any) return when.any.some(x => datesHold(x, idx, content));
+  if (when.year) { const y = year(content.calendar, idx); return y >= when.year[0] && y <= when.year[1]; }
+  if (when.season) return when.season.includes(seasonName(idx));
+  return true;
+}
+/** A card's dates end with this season: its dates hold now, name a year or a season, and hold in no later season of the game
+    (MER-128). A card dated to one season (a king passing through in summer 1324) is dealt in that season or never. */
+function datesClose(c, idx, s, content) {
+  const dated = JSON.stringify(c.when ?? {});
+  if (!/"(year|season)"/.test(dated) || !datesHold(c.when, idx, content)) return false;
+  const later = playedSeasons(content.calendar, s.length).filter(i => i > idx);
+  return later.length > 0 && !later.some(i => datesHold(c.when, i, content));
+}
+
 /** Draws the season's cards (DESIGN 2.1). The papers of the house's own trips are already on the desk (returns, losses,
     letters). From the pool: a card that tells of a trip (a `trip` leaf) is drawn before any other; at most POOL_WITH_TRIP pool
     cards while a trip is live; at most one `favour` card on the desk, a follow-up's included; no two pool cards of one
-    kind; no card beside one that it clashes with (above); and no card with no choice open now (`anyOpen`). A draw that no card fits is not spent: the desk holds fewer cards. */
+    kind; no card beside one that it clashes with (above); and no card with no choice open now (`anyOpen`). A draw that no card fits is not spent: the desk holds fewer cards.
+    One more slot is dealt first to a card whose dates end this season (`datesClose`, MER-128): it fits the same rules, and the season's own target is unchanged, so the card cannot lose its only season to the other cards. */
 function drawCards(s, content) {
   const idx = seasonIndex(s, content);
   const city = cityOf(content, 'drawing cards');
@@ -101,20 +144,29 @@ function drawCards(s, content) {
     for (const id of opening) { find(content.cards, id, 'card'); put(id); }
   }
   const live = tripLive(s), kindsDrawn = new Set();
-  let drawn = 0;
-  for (let want = cardTarget(s, content) - cardsOnDesk(s).length; want > 0; want--) {
-    if (live && drawn >= POOL_WITH_TRIP) break;
+  // the cards the draw could deal now under every rule of the head, from the desk as it stands
+  const poolNow = () => {
     const groups = new Set(cardsOnDesk(s).map(p => find(content.cards, p.ref, 'card').group));
     const favours = cardsOnDesk(s).filter(p => find(content.cards, p.ref, 'card').kind === 'favour').length;
     const recent = new Set(s.log.filter(e => e.kind === 'card' && idx - e.at < RECENT).map(e => e.ref));
     const onDesk = new Set(s.desk.map(p => p.ref));
     const beside = cardsOnDesk(s).map(p => find(content.cards, p.ref, 'card'));
-    const pool = (content.cards ?? []).filter(c =>
+    return (content.cards ?? []).filter(c =>
       c.group !== 'followups' && c.weight !== 0 &&
       !onDesk.has(c.id) && !groups.has(c.group) && !recent.has(c.id) &&
       !(c.repeat === false && s.seen[c.id]) &&
       !(c.kind === 'favour' && favours >= 1) && !(c.kind && kindsDrawn.has(c.kind)) && !beside.some(d => clash(c, d)) &&
       holds(c.when, s, content));
+  };
+  let drawn = 0, extra = 0;
+  if (!deskFull(s)) {
+    const closing = poolNow().filter(c => datesClose(c, idx, s, content));
+    const sure = closing.find(c => anyOpen(s, content, { kind: 'card' }, c.choices ?? []));
+    if (sure && put(sure.id)) { drawn++; extra = 1; if (sure.kind) kindsDrawn.add(sure.kind); }
+  }
+  for (let want = cardTarget(s, content) + extra - cardsOnDesk(s).length; want > 0; want--) {
+    if (live && drawn >= POOL_WITH_TRIP) break;
+    const pool = poolNow();
     if (!pool.length || deskFull(s)) break; // no draw is spent on a paper that has no room
     // A card with no choice open now is never dealt. The check runs on the card the draw lands on (it clones the state),
     // and a closed one leaves the pool and the draw goes again, so a pool with none closed draws exactly as it did.
@@ -150,10 +202,22 @@ const slotsOf = q => (q.card ? 1 : 0) + (q.do ?? []).filter(e => e && typeof e =
 
 /** Fires one queue item on `s`: every effect with "now" equal to the item's own season
     (`at`) and the context of the paper that queued it. */
-function fireOne(s, content, q) {
-  const ctx = { later: true, at: q.at, from: q.from, ...(q.agent ? { agent: q.agent } : {}), ...(q.expedition ? { expedition: q.expedition } : {}) };
+function fireOne(s, content, q, shorts) {
+  const ctx = { later: true, at: q.at, from: q.from, shorts, ...(q.agent ? { agent: q.agent } : {}), ...(q.expedition ? { expedition: q.expedition } : {}) };
   applyAll(s, content, q.do, ctx);
   if (q.card) apply(s, content, { card: q.card }, ctx);
+}
+
+/** Papers the rest of this closing is bound to put on the desk, which a follow-up card must leave room for (MER-134, play problem 10:
+    in two of 60 played games a return paper was "dropped, the desk was full" at the act jump while three follow-up cards sat on the
+    desk, so the money and goods of that trip came home with no paper): one for each trip that comes home at the next opening, or,
+    when the act jump comes, for each trip it settles; and (MER-135) one for the folded Accounts paper when a due item with no card
+    has a line for it, so the paper that says where the money went is never the one dropped for a full desk. */
+function reserve(s, content, due) {
+  const played = playedSeasons(content.calendar, s.length), here = seasonIndex(s, content), next = played[s.t + 1];
+  const jump = next !== undefined && next - here > 1;
+  const trips = jump ? s.expeditions.length : s.expeditions.filter(x => x.status === 'home').length;
+  return trips + (due.some(q => !slotsOf(q) && routes.accountItem(s, content, q)) ? 1 : 0);
 }
 
 /** Queue items due by the next played season fire in order of `at`. An item due in a gap
@@ -167,13 +231,15 @@ function fireDue(s, content) {
   const upTo = played[Math.min(s.t + 1, played.length - 1)];
   const due = s.queue.filter(q => q.at <= upTo).sort((a, b) => a.at - b.at);
   const held = [], accounts = [];
+  const room = reserve(s, content, due);
   for (const q of due) {
-    if (slotsOf(q) && deskFull(s, slotsOf(q))) { held.push(q); continue; }
-    const trial = structuredClone(s);
+    if (slotsOf(q) && deskFull(s, slotsOf(q) + room)) { held.push(q); continue; }
+    const trial = structuredClone(s), shorts = [];
     try {
-      fireOne(trial, content, q);
-      // a later effect with no follow-up card is recorded for the one folded Accounts paper
-      const item = slotsOf(q) ? null : routes.accountItem(trial, content, q);
+      fireOne(trial, content, q, shorts);
+      // a later effect with no follow-up card is recorded for the one folded Accounts paper; so is one that took
+      // less money than it asked for, card or not, since the paper must say what was owed and not paid (MER-141)
+      const item = slotsOf(q) && !shorts.length ? null : routes.accountItem(trial, content, q, shorts);
       Object.assign(s, trial);
       if (item) accounts.push(item);
     } catch (e) {
@@ -210,7 +276,7 @@ export const LEAVE = { id: 'leave', label: 'Leave it' };
 
 /** The choices a paper offers from its own data: a return or a loss paper carries them in `data.choices` (routes.js,
     drawn from returns.json), a card or a letter's are in its definition. */
-const listOf = (content, p) => (p.kind === 'return' || p.kind === 'lost' ? p.data?.choices : p.kind in INFO ? [] : definition(content, p).choices) ?? [];
+const listOf = (content, p) => letters.gateBonus(p, (p.kind === 'return' || p.kind === 'lost' ? p.data?.choices : p.kind in INFO ? [] : definition(content, p).choices) ?? []);
 
 /** The effects of a choice as `choose` applies them. A letter's go through the road it was written on. */
 const nowOf = (s, p, choice) => (p.kind === 'letter' ? letters.reachable(s, p, choice.now) : choice.now);
@@ -222,7 +288,7 @@ function isOpen(s, content, p, choice) {
   if (!holds(choice.requires, s, content)) return false;
   // on the copy throughout: letters.reachable logs a dropped order on the state it is given
   const trial = clone(s);
-  try { applyAll(trial, content, nowOf(trial, p, choice), { agent: p.agent, expedition: p.expedition }); return true; }
+  try { applyAll(trial, content, nowOf(trial, p, choice), { agent: p.agent, expedition: p.expedition, strict: true }); return true; }
   catch { return false; }
 }
 const anyOpen = (s, content, p, list) => list.some(c => isOpen(s, content, p, c));
@@ -244,6 +310,8 @@ export function choose(state, content, paperId, choiceId) {
   if (!paper) throw new Error(`choose: no paper "${paperId}" on the desk`);
   if (paper.state !== 'open') throw new Error(`choose: paper "${paperId}" is already answered`);
   const idx = seasonIndex(s, content);
+  const w0 = W.worthOf(s, content), n0 = s.log.length;   // an answer that moves the house's worth by 10 dinars or more writes a line (MER-148)
+  let title = null;
 
   const info = paper.kind in INFO, list = listOf(content, paper);
   // "ok" answers any notice, and a return or loss paper whether or not it offers choices (a screen that does not show them yet)
@@ -261,8 +329,10 @@ export function choose(state, content, paperId, choiceId) {
     // and not '{agent} is home' (MER-109). A return or loss paper's ask and choices are filled already.
     const seen = paper.kind === 'card' ? describeTrips(s, content)[paper.id] : null;
     const via = { from: `${paper.kind === 'return' || paper.kind === 'lost' ? (paper.data?.entry ?? paper.ref) : card.id}/${choice.id}`, card: (paper.kind === 'return' || paper.kind === 'lost' ? paper.data?.ask?.title : (seen?.title ?? card.title)) ?? null, choice: (seen?.choices[choice.id]?.label ?? choice.label) ?? null };
+    title = via.card;
     if (!holds(choice.requires, s, content)) throw new Error(`choose: "${choice.label}" is not available`);
     const ctx = { agent: paper.agent, expedition: paper.expedition };
+    const nowCtx = { ...ctx, strict: true };   // a choice's `now` takes only money the house holds (MER-141)
     const refuse = e => new Error(`choose: "${choice.label}" on card "${card.id}" is refused: ${e.message}`);
     const later = choice.later ?? [];
     const now = nowOf(s, paper, choice);
@@ -270,7 +340,7 @@ export function choose(state, content, paperId, choiceId) {
     // stop or agent refuses the choice here and never throws when the item fires.
     const trial = clone(s);
     try {
-      applyAll(trial, content, now, ctx);
+      applyAll(trial, content, now, nowCtx);
       for (const l of later) {
         if (!Number.isInteger(l.in) || l.in < 1) throw new Error(`later.in must be a whole number above 0`);
         const item = { do: l.do ?? [], ...(l.card ? { card: l.card } : {}) };
@@ -280,7 +350,8 @@ export function choose(state, content, paperId, choiceId) {
         applyAll(trial, content, item.do, { ...ctx, later: true, dry: true });
       }
     } catch (e) { throw refuse(e); }
-    applyAll(s, content, now, ctx);
+    applyAll(s, content, now, nowCtx);
+    if ((paper.kind === 'return' || paper.kind === 'letter') && choiceId === 'bonus' && paper.agent) s.flags[`${paper.agent}-bonused`] = idx;   // one bonus for one trip (letters.js fitOffers)
     if (paper.kind === 'letter') letters.stamp(s, paper, idx);
     for (const l of later) {
       s.queue.push({
@@ -292,6 +363,8 @@ export function choose(state, content, paperId, choiceId) {
     for (const e of card.unlocks ?? []) if (!s.notebook.includes(e)) s.notebook.push(e);
   }
   paper.state = 'done';
+  W.rest(s, content, 'answer', w0, n0, c => `${title ? `Your answer to "${title}"` : 'Your answer'} moved the house's worth: ${signed(c)}.`);
+  letters.refitReturns(s, content);   // an answer may have moved goods out of the warehouse; the return papers still open are fitted to what is left (MER-146)
   paper.choice = choiceId;
   s.done.push({ id: paper.id, ref: paper.ref, choice: choiceId });
   s.log.push({ at: idx, kind: info ? 'event' : 'card', ref: paper.ref, choice: choiceId });
@@ -335,9 +408,36 @@ export function endSeason(state, content) {
     holding when the season closed. */
 function logSeason(s, content, moneyAtClose, at, firstSeason) {
   const last = [...s.log].reverse().find(e => e.kind === 'season' && Number.isInteger(e.money));
-  const start = (content.houses ?? []).find(h => h.id === s.house)?.money ?? 0;
+  const house = (content.houses ?? []).find(h => h.id === s.house);
+  const start = house?.money ?? 0;
   const from = last ? last.money : (firstSeason ? start : moneyAtClose);
-  s.log.push({ at, kind: 'season', change: s.money - from, money: s.money });
+  // `change` is the season's change in the money; `worth` and `worthChange` are the figure the top bar shows and its change: a trip sent is
+  // not a loss (the money went out and the goods are counted on the road) and one come home is not a gain beyond its profit, so the
+  // true change of a season is this one (MER-146, M4e play problem 8: +1 for the season a trip brought 309 home and the house sent 288 out again)
+  const worth = W.worthOf(s, content);
+  const startWorth = W.worthOf({ ...s, money: start, stock: { ...(house?.stock ?? {}) }, expeditions: [], loans: [], market: Object.fromEntries(Object.entries(s.market).map(([stop, byGood]) => [stop, Object.fromEntries(Object.entries(byGood).map(([g, m]) => [g, { ...m, f: 1, glut: 0 }]))])) }, content);   // the first season starts from the house's own goods at the opening prices, valued as every season's worth is (MER-148)
+  const fromWorth = Number.isInteger(last?.worth) ? last.worth : (firstSeason ? startWorth : null);
+  s.log.push({ at, kind: 'season', change: s.money - from, money: s.money, worth, ...(fromWorth === null ? {} : { worthChange: worth - fromWorth }) });
+}
+
+/** The last four closed seasons for the ledger (MER-146): { at, season, change, cash, after }, newest last. `change` is the season's true
+    change in worth with the years' own move taken out (a season that ran the act jump carries the jump as `after`: { years, change,
+    trips, net }, the jump's change in worth and in cash from the log's `jump` entry), `cash` the change in the money as the log's `change`
+    has it. A season written before worth was logged has `change` equal to its cash. */
+export function trail(state, content) {
+  const jumps = (state.log ?? []).filter(e => e.kind === 'jump' && Number.isInteger(e.years));
+  return (state.log ?? []).filter(e => e.kind === 'season' && Number.isInteger(e.change)).slice(-4).map(e => {
+    const j = jumps.find(x => x.from === e.at);
+    const jw = j && Number.isInteger(j.worthChange) ? j.worthChange : null, jc = j && Number.isInteger(j.change) ? j.change : null;
+    const change = Number.isInteger(e.worthChange) ? e.worthChange - (jw ?? 0) : e.change - (jc ?? 0);
+    // MER-148 (M4f play problem 8): the lines the log holds for the season (worth entries; the jump's reset lines belong to the years, not to the season) and what is left of the
+    // figure after them. Every move of NOTE dinars or more has a line, so `rest` is the small moves that have none; the ledger says it in `restWords`.
+    const lines = (state.log ?? []).filter(x => x.kind === 'worth' && x.at === e.at && x.cause !== 'reset').reduce((n, x) => n + x.change, 0);
+    const rest = Number.isInteger(e.worthChange) ? change - lines : null;
+    return { at: e.at, season: market.writeSeason(content, e.at), change, cash: e.change - (jc ?? 0), lines, rest,
+      restWords: rest ? `${W.signed(rest)} from moves too small to have a line of their own` : null,
+      after: j ? { years: j.years, change: jw ?? jc, ...(Number.isInteger(j.trips) ? { trips: j.trips, net: j.net } : {}) } : null };
+  });
 }
 
 /** The ending's last choice (ARCHITECTURE 4.9): routes.js rolls each expedition and each agent at home. */
@@ -379,5 +479,6 @@ export function view(state, content) {
     cards: describeTrips(state, content),   // filled words of the cards that tell of a trip, by paper id
     ...agents.standing(state, content),
     interlude: state.phase === 'interlude' ? routes.interludeOf(state, content) : null,
+    trail: trail(state, content),   // the ledger's last four seasons: each season's true change in worth (MER-146)
   };
 }

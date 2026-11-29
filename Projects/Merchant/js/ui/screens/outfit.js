@@ -65,7 +65,7 @@ export function traitWords(app, agent) {
 const shareWords = ([a, b]) => FRACTIONS[`${a}/${b}`] ?? `${words(a)} of every ${words(b)}`;
 
 /** A group that is one tab stop, with minus and plus beside a number that is text. */
-function stepper({ key, label, value, min, max, step = 1, fine = step, big = 10, text, onChange }) {
+export function stepper({ key, label, value, min, max, step = 1, fine = step, big = 10, text, onChange }) {
   const clamp = n => Math.max(min, Math.min(max, n));
   const set = n => { n = clamp(n); if (n !== value) onChange(n); };
   // Shift narrows a press to `fine` (money moves by 50, and by 10 with Shift)
@@ -166,7 +166,8 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
   const whyNone = () => (proposed?.plan.why && !cargoTotal() && !draft.purse && !draft.buy.length ? proposed.plan.why : null);
 
   const titleId = 'panel-outfit-title';
-  const dialog = h('dialog', { class: 'paper outfit', id: 'panel-outfit', 'aria-labelledby': titleId });
+  const scroller = h('div', { class: 'outfit-body' });
+  const dialog = h('dialog', { class: 'paper outfit', id: 'panel-outfit', 'aria-labelledby': titleId }, scroller);
   dialog.addEventListener('cancel', e => { e.preventDefault(); onCancel(); });
   dialog.addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;
@@ -212,6 +213,21 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     return { ok: c.ok, reasons: c.reasons };
   }
 
+  // MER-122 (play a053): 'Change' on Where leaves for the map with the cargo set, and the next sheet of the same season keeps the loads the
+  // new stop still trades in, as many as the house can fill. A kept draft is used once, and not after the season turns.
+  const kept = app.outfitKeep && app.outfitKeep.t === app.state.t && app.outfitKeep.stop !== stopId ? app.outfitKeep : null;
+  app.outfitKeep = null;
+  if (kept && draft.agent) {
+    // MER-132: as many loads as the engine says the house can pay for (mostLoads), with the goods already kept counted in the plan
+    const fit = {}, was = draft.cargo;
+    for (const [g, n] of Object.entries(kept.cargo)) {
+      if (!(n > 0) || !carriable().includes(g)) continue;
+      draft.cargo = { ...fit };
+      const most = engine.mostLoads(app.state, content, plan(), g);
+      if (Math.min(n, most) > 0) fit[g] = Math.min(n, most);
+    }
+    draft.cargo = Object.keys(fit).length ? fit : was;
+  }
   // ---- sections
   const section = (id, title, ...body) => h('section', { class: 'step', id: `outfit-${id}`, 'aria-labelledby': `outfit-${id}-h` },
     h('h3', { id: `outfit-${id}-h`, tabindex: '-1' }, title), ...body);
@@ -257,7 +273,7 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     }
     const total = `About ${words(hit.seasons)} ${plural(hit.seasons, 'season', 'seasons')} out and back.`;
     if (!expanded('where')) {
-      return section('where', `2. Where: ${stop.name}`, summary('where', `${homeStop.name} to ${stop.name}. ${total}`, () => onCancel(), 'where'));
+      return section('where', `2. Where: ${stop.name}`, summary('where', `${homeStop.name} to ${stop.name}. ${total}`, () => { app.outfitKeep = { t: app.state.t, stop: stopId, cargo: { ...draft.cargo } }; onCancel(); }, 'where'));
     }
     return section('where', `2. Where: ${stop.name}`,
       h('ol', { class: 'legs' }, hit.route.legs.map((leg, i) => h('li', null,
@@ -265,6 +281,21 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
         i === 0 ? h('span', { class: leg.opens.includes(v.season) ? 'now open' : 'now closed' }, leg.opens.includes(v.season) ? ' Open this season.' : ' Closed this season.') : null))),
       h('p', { class: 'total', id: 'outfit-time' }, total),
       ...hit.warnings.map(w => h('p', { class: 'warn' }, w)));
+  }
+
+  /** MER-122 (play b045, a060): money moves in 50s and the estimate in whole loads, so a press could change nothing and look broken.
+      True when one more press of the purse would bring home the same loads as now: the sheet then says so. Needs a second check
+      of the plan, so it runs only where the purse is on show. */
+  function purseFlat() {
+    const step = 50, more = draft.purse + step;
+    if (!draft.buy.length || more > app.state.money) return false;
+    const now = checked().estimate, then = engine.checkPlan(app.state, content, { ...plan(), purse: more }).estimate;
+    if (!now || !then) return false;
+    const loads = e => Object.values(e.back ?? {}).reduce((n, x) => n + x, 0);
+    // MER-159: the same loads is not enough since MER-149: the sheet pays a toll the way the trip does (loads for what the purse cannot pay, change into
+    // the purse), so 50 more dinars can change the tolls and the net with the loads home unchanged, and the sheet said "buys nothing" over a line that moved.
+    // The words promise that one more press changes nothing the player reads, so the estimate's own line must be the same too.
+    return loads(then) === loads(now) && then.line === now.line;
   }
 
   function carrySection() {
@@ -278,7 +309,9 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     }
     const rows = goods.map(g => {
       const have = stock(g), p = homePrice(g), n = draft.cargo[g] ?? 0;
-      const max = have + (p ? Math.max(0, Math.floor(app.state.money / p)) : 0);
+      // MER-132 (play a073): the engine counts the loads the house can pay for, each past the warehouse dearer than the last, with the
+      // purse and the other goods already set; money divided by today's price allowed 9 sugar at 396 with 395 in hand
+      const max = engine.mostLoads(app.state, content, plan(), g);
       const far = there[g], guess = expectedPrice(app.state, content, stopId, g);
       const farText = far?.p == null ? `No news of what ${goodName(content, g)} fetches in ${stop.name}.`
         : `${stop.name} paid ${num(far.p)} (${far.written}, ${far.ageWords}).`;
@@ -291,11 +324,12 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
         stepper({ key: `cargo-${g}`, label: `${cap(goodName(content, g))}, ${unitOf(content, g, 2)} to send`, value: Math.min(n, max), min: 0, max: Math.max(max, n),
           text: `${n} ${unitOf(content, g, n)}`, onChange: v2 => { draft.cargo[g] = v2; render(`step-cargo-${g}`); } }));
     });
-    const cost = quote();
+    const flat = purseFlat();
     return section('carry', '3. What they carry out',
       goods.length ? h('ul', { class: 'goods' }, rows) : h('p', { class: 'none' }, `${stop.name} trades in nothing the house holds or ${homeStop.name} sells.`),
       h('div', { class: 'good purse' },
-        h('div', { class: 'good-text' }, h('strong', null, 'Money to buy with on the way'), h('span', null, `The house has ${dinars(app.state.money)}.`)),
+        h('div', { class: 'good-text' }, h('strong', null, 'Money to buy with on the way'), h('span', null, `The house has ${dinars(app.state.money)}.`),
+          flat ? h('span', { class: 'purse-flat', id: 'outfit-purse-flat' }, 'More money buys no more loads until the next whole load.') : null),
         stepper({ key: 'purse', label: 'Money to buy with on the way', value: draft.purse, min: 0, max: Math.max(app.state.money, draft.purse), step: 50, fine: 10, big: 250,
           text: dinars(draft.purse), onChange: v2 => { draft.purse = v2; render('step-purse'); } }),
         typedBox({ key: 'purse', label: 'Money to buy with on the way, typed in dinars', value: draft.purse, say: app.say, onChange: v2 => { draft.purse = v2; render('typed-purse'); } })),
@@ -306,6 +340,15 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
   const backGoods = () => Object.keys(stop.sells ?? {}).filter(g => homeStop?.sells?.[g]);
   /** The good the engine's own proposal brings back, else the first the stop offers: what the refusal's "name it" offers as a press. */
   const defaultBack = () => proposed?.plan.buy?.[0] ?? backGoods()[0] ?? null;
+
+  /** The good among `goods` that a refusal's sentence names first ("Porcelain is the best known one from Qus"), or null. */
+  const namedBy = (reason, goods) => {
+    if (!reason) return null;
+    const named = reason.slice(reason.indexOf('none is named.') + 1).toLowerCase();   // the sentence about the best good, not the one before it
+    const hits = goods.map(g => ({ g, at: named.indexOf(goodName(content, g)) })).filter(x => x.at >= 0);
+    hits.sort((a, b) => a.at - b.at || goodName(content, b.g).length - goodName(content, a.g).length);
+    return hits[0]?.g ?? null;
+  };
 
   /** "What they bring back": the goods the stop sells that the house sells at home, each one a press. All the money left after
       selling there buys what is chosen; a plan with money and nothing chosen is refused by the engine, and this part offers the default. */
@@ -322,8 +365,11 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     if (!expanded('back')) {
       return section('back', 'What they bring back', summary('back', line, () => { open.add('back'); render('outfit-back-h'); }, 'what they bring back'));
     }
-    const refused = draft.purse > 0 && !chosen.length && checked().reasons.some(r => /needs a good to bring back/.test(r));
-    const def = defaultBack();
+    const refusal = draft.purse > 0 && !chosen.length ? checked().reasons.find(r => /needs a good to bring back/.test(r)) : null;
+    const refused = !!refusal;
+    // MER-122: the button offers the good the red line names. The line is the engine's ("Porcelain is the best known one from Qus");
+    // the sheet's own default is only the fallback when the line names none of this stop's goods (a059: the button said pepper, the line porcelain).
+    const def = namedBy(refusal, goods) ?? defaultBack();
     const rows = goods.map(g => {
       const on = draft.buy.includes(g), far = there[g], homeP = homePrice(g);
       const farText = far?.p == null ? `No news of what ${goodName(content, g)} costs in ${stop.name}.` : `${stop.name} sold it for ${num(far.p)} (${far.written}, ${far.ageWords}).`;
@@ -361,7 +407,8 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     if (cost.partners) rows.push([`Put in by the partners`, -cost.partners]);
     if (cost.wagePaid) rows.push([`${agent()?.name ?? 'The agent'}'s wage, paid first`, cost.wagePaid]);
     const later = [];
-    if (cost.later?.wage) later.push(`${agent()?.name ?? 'The agent'}'s wage, about ${dinars(cost.later.wage)} (${dinars(cost.later.wagePerSeason)} a season out), is paid when the trip comes home.`);
+    // MER-145 (MER-146's wageWords, play problem 10): the engine's own string says the seasons the wage is for, the one the return paper and the Years pass print
+    if (cost.later?.wage) later.push(`${agent()?.name ?? 'The agent'}'s wage, ${cost.later.wageWords ?? `${dinars(cost.later.wagePerSeason)} a season out`}, is paid when the trip comes home: about ${dinars(cost.later.wage)}.`);
     if (cost.later?.tolls) later.push(`Tolls along the road come to about ${dinars(cost.later.tolls)}, paid from the money and goods sent.`);
     return h('div', { class: 'costs', id: 'outfit-costs' },
       h('p', { class: 'total', id: 'outfit-costs-h' }, h('strong', null, 'What Send takes from the house')),
@@ -415,6 +462,11 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
 
   // ---- drawing
   function render(focusKey) {
+    // MER-124: the control the player is on keeps its place on the screen. A press on a stepper re-lays the whole sheet (the cost and
+    // the estimate change), and the focused stepper jumped from y=566 to y=292 (play b045); the sheet is scrolled back by however far
+    // the control moved, and the control takes the focus without scrolling the dialog a second time.
+    const anchorTop = () => { const e = focusKey && (document.getElementById(focusKey) ?? qs(`[data-key="${focusKey}"]`, dialog)); return e?.isConnected ? e.getBoundingClientRect().top : null; };
+    const before = anchorTop();
     memo = null;
     if (draft.contract === 'prepay' && !prepayOffered()) draft.contract = 'own';
     // the partners' share is settled before the plan is checked, so the reasons and the estimate answer the plan that is shown
@@ -430,7 +482,7 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     const est = checked().estimate;
     // MER-117: a road too long to come home before the years skip is settled by `jump` at the prices the party left with; the figure above
     // is already worked out that way, and this says so in one sentence (estimate().settledAtJump)
-    const settled = est?.settledAtJump && a
+    const settled = est?.yearsFirst && a   // MER-145: yearsFirst is the years passing while the party is still out; settledAtJump is also true when it is home first
       ? h('p', { class: 'estimate settled', id: 'outfit-settled' }, `The years pass before ${a.name} is home: the house will be paid at the prices ${a.name} left with.`) : null;
     const send = h('button', { class: 'button primary send', type: 'button', id: 'outfit-send', dataset: { key: 'outfit-send' }, 'aria-disabled': s.ok ? 'false' : 'true',
       'aria-describedby': `outfit-estimate${settled ? ' outfit-settled' : ''} outfit-reasons`, onclick: () => doSend() }, label);
@@ -440,19 +492,21 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     const none = whyNone();
     const lead = none ? h('p', { class: 'lead why', id: 'outfit-why' }, none)
       : h('p', { class: 'lead', id: 'outfit-lead' }, `Everything is filled in. Press Send, or change a line.`);
-    dialog.replaceChildren(
+    // MER-132 (play c008): the Send bar is outside the scrolling part, a flex child under it, so nothing scrolled in the sheet can lie under it and a tap on
+    // a stepper never lands on Send. It used to stick over the foot of the dialog's own scroll. The scrolling part is made once and kept in the
+    // page, so a render replaces what is in it and leaves its scroll position where it was.
+    scroller.replaceChildren(
       h('h2', { id: titleId, tabindex: '-1' }, `Outfit an expedition to ${stop.name}`),
-      ...[lead, whoSection(), whereSection(), carrySection(), backSection(), costSheet(quote()), first ? null : contractSection()].filter(Boolean),
-      h('div', { class: 'send-row' }, estimate, settled, reasons, h('div', { class: 'panel-actions' },
-        h('button', { class: 'button', type: 'button', id: 'outfit-cancel', onclick: () => onCancel() }, 'Back to the map'), send)));
-    // MER-117: the Send bar sticks over the foot of the scroll, and scrolling a link into view stops it at `scroll-padding-bottom`. The bar is
-    // taller than the stylesheet's fixed padding on a phone (a wrapped estimate and two refusals), so the padding is the bar's own height.
-    const bar = qs('.send-row', dialog), clear = () => { dialog.style.scrollPaddingBottom = `${bar.offsetHeight + 8}px`; };
-    clear();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(clear).observe(bar);
+      ...[lead, whoSection(), whereSection(), carrySection(), backSection(), costSheet(quote()), first ? null : contractSection()].filter(Boolean));
+    qs('.send-row', dialog)?.remove();
+    dialog.append(h('div', { class: 'send-row' }, estimate, settled, reasons, h('div', { class: 'panel-actions' },
+      h('button', { class: 'button', type: 'button', id: 'outfit-cancel', onclick: () => onCancel() }, 'Back to the map'), send)));
     if (focusKey) {
       const el = document.getElementById(focusKey) ?? qs(`[data-key="${focusKey}"]`, dialog);
-      el?.focus();
+      if (el && before !== null) {
+        el.focus({ preventScroll: true });
+        scroller.scrollTop += el.getBoundingClientRect().top - before;
+      } else el?.focus();
     }
   }
 

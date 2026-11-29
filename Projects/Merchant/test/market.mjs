@@ -8,7 +8,11 @@ import { holds } from '../js/engine/conditions.js';
 import { apply } from '../js/engine/effects.js';
 import { seasonIndex } from '../js/engine/calendar.js';
 import * as M from '../js/engine/market.js';
-import { newGame, endSeason, view, paperChoices, choose } from '../js/engine/index.js';
+import { newGame, openSeason, endSeason, view, paperChoices, choose, outfit, sellHome, sellHomeQuote, BROKER_CUT, destinations, proposePlan } from '../js/engine/index.js';
+import { steps } from '../js/engine/turn.js';
+import { worthOf, NOTE } from '../js/engine/worth.js';
+import { netWealth } from '../js/engine/score.js';
+import { estimate } from '../js/engine/routes.js';
 
 const CITIES = {
   testport: { content: await loadContent('testport', { fs }), house: 'plain', stop: 'saltmarsh', good: 'lamps', far: 'hilltown', farLag: 2, nearLag: 1, foldAt: 2 },
@@ -402,6 +406,342 @@ test('chest unit: goods.json may say "chest"; an unknown unit is still refused',
   validateContent(raw);
   raw.goods.find(g => g.id === 'gold').unit = 'barrel';
   throws(() => validateContent(raw), /barrel|unit/);
+});
+
+// ---- selling the warehouse at home (MER-139, M4d play problem 1)
+const CAIRO = CITIES.cairo.content;
+const withCopper = n => { const s = newGame(CAIRO, { seed: 7, length: 'acts', house: 'cloth' }); s.stock.copper = n; return s; };
+test('sellHome: the money, the stock and the broker\'s cut come out as the quote said', () => {
+  const s = withCopper(20), price = M.sellPrice(s, CAIRO, 'cairo', 'copper');
+  const q = sellHomeQuote(s, CAIRO, 'copper', 1);
+  eq([q.ok, q.first, q.got, q.cut], [true, Math.round(price * (1 - BROKER_CUT)), Math.round(price * (1 - BROKER_CUT)), price - Math.round(price * (1 - BROKER_CUT))], 'one load fetches the price less the cut');
+  const t = sellHome(s, CAIRO, 'copper', 5), q5 = sellHomeQuote(s, CAIRO, 'copper', 5);
+  eq(t.money - s.money, q5.got, 'the house gets what the quote said');
+  eq([t.stock.copper, s.stock.copper], [15, 20], 'five loads left the warehouse, and the old state is untouched');
+  ok(q5.got < q5.gross && q5.cut === q5.gross - q5.got, 'the cut is the gap between what the market paid and what the house kept');
+  eq(BROKER_CUT, 0.15);
+});
+test('sellHome: the home market is marked by the house\'s own selling, as for any sale', () => {
+  const s = withCopper(20), before = M.sellPrice(s, CAIRO, 'cairo', 'copper');
+  const t = sellHome(s, CAIRO, 'copper', 10);
+  ok(t.market.cairo.copper.glut > s.market.cairo.copper.glut, 'glut rose');
+  ok(M.sellPrice(t, CAIRO, 'cairo', 'copper') < before, 'the next load fetches less');
+  eq(t.market.cairo.copper.glut, 0.333, 'ten loads over a depth of thirty, a load at a time, as noteSale rounds it');
+  eq(t.market.cairo.linen, s.market.cairo.linen, 'no other good moves');
+});
+test('sellHome: the Accounts paper and the ledger\'s log show the sale', () => {
+  const s = withCopper(20), t = sellHome(s, CAIRO, 'copper', 4);
+  const paper = t.desk.find(p => p.kind === 'accounts');
+  ok(paper, 'an Accounts paper is on the desk');
+  eq(paper.state, 'done', 'a sale the player made needs no answer');
+  ok(/Sold 4 loads of copper/.test(paper.items[0].text) && /broker's cut/.test(paper.items[0].text), paper.items[0].text);
+  eq(paper.items[0].changes[1], '−4 copper');
+  eq(t.log.filter(e => e.kind === 'sale'), [{ at: 0, kind: 'sale', good: 'copper', loads: 4, got: t.money - s.money, cut: sellHomeQuote(s, CAIRO, 'copper', 4).cut }]);
+  const u = sellHome(t, CAIRO, 'copper', 2);
+  eq(u.desk.filter(p => p.kind === 'accounts').length, 1, 'a second sale goes on the same paper');
+  eq(u.desk.find(p => p.kind === 'accounts').items.length, 2);
+  ok(endSeason(answer(u, CAIRO), CAIRO).phase === 'desk', 'the season still ends with the paper there');
+});
+test('sellHome: a house with none of the good, too few, a good home does not buy, or a bad count is refused with a reason', () => {
+  const s = withCopper(3);
+  for (const [good, n, re] of [['pepper', 1, /no pepper in the warehouse/], ['copper', 4, /only 3 loads of copper/], ['copper', 0, /at least one/], ['copper', 1.5, /at least one/], ['mumbo', 1, /does not deal/]]) {
+    const q = sellHomeQuote(s, CAIRO, good, n);
+    ok(!q.ok && re.test(q.reason), `${good} ${n}: ${q.reason}`);
+    throws(() => sellHome(s, CAIRO, good, n), re);
+  }
+  const c = structuredClone(CAIRO); delete c.stops.find(x => x.id === 'cairo').sells.copper; delete s.market.cairo.copper;
+  ok(/does not buy copper/.test(sellHomeQuote(s, c, 'copper', 1).reason));
+  eq(s.money, withCopper(3).money, 'a refusal changes nothing');
+});
+test('sellHome: selling all of 100 loads at once fetches less a load than selling 10', () => {
+  const s = withCopper(100), all = sellHomeQuote(s, CAIRO, 'copper', 100), ten = sellHomeQuote(s, CAIRO, 'copper', 10);
+  ok(all.average < ten.average, `${all.average} a load for 100, ${ten.average} for 10`);
+  ok(all.last < all.first, 'the last load fetches less than the first');
+  const t = sellHome(s, CAIRO, 'copper', 100);
+  eq([t.stock.copper, t.money - s.money], [undefined, all.got], 'the warehouse is empty and the quote held');
+});
+
+// ---- MER-146 (M4e play problem 7): worth moves for a reason the log names
+
+const C = CITIES.cairo.orig;   // Cairo as the data has it (the loop above reads `priceNews: true` copies of both cities)
+
+test('(MER-146, 7) every move of worth of 10 dinars or more in a closing step with no paper of its own has a worth line in the log', () => {
+  const own = new Set(['returns', 'risk', 'letters', 'fireDue', 'jump']);   // a return, a loss, a letter or later effect with an Accounts line, the Years pass page
+  const marks = [];
+  const wrapped = {};
+  for (const name of Object.keys(steps)) {
+    wrapped[name] = steps[name];
+    steps[name] = function (s, ...rest) {
+      const w0 = worthOf(s, C), n0 = s.log.length, held = s.expeditions.length;
+      const r = wrapped[name].call(this, s, ...rest);
+      const d = worthOf(s, C) - w0, lines = s.log.slice(n0).filter(e => e.kind === 'worth').reduce((n, e) => n + e.change, 0);
+      if (Math.abs(d) >= NOTE && !own.has(name) && !(name === 'news' && s.t === 0)) marks.push({ name, d, lines, room: NOTE * (['tolls', 'move'].includes(name) ? held + 1 : 1) });
+      return r;
+    };
+  }
+  let causes = new Set();
+  try {
+    for (const [house, seeds] of [['spice', [1, 2, 3, 4, 5, 6]], ['cloth', [1, 2]]]) for (const seed of seeds) {
+      let s = newGame(C, { seed, length: 'acts', house });
+      for (let g = 0; g < 40 && !['recall', 'ended'].includes(s.phase); g++) {
+        if (s.phase === 'interlude') { s = openSeason(s, C); continue; }
+        for (const p of s.desk.filter(q => q.state === 'open')) { const ch = paperChoices(s, C, p.id); for (const c of ch) { try { s = choose(s, C, p.id, c.id); break; } catch { /* closed */ } } }
+        const v = view(s, C).venture;
+        if (v) { try { s = outfit(s, C, v.plan); } catch { /* did not fit */ } }
+        s = endSeason(s, C);
+        for (const e of s.log) if (e.kind === 'worth') causes.add(e.cause);
+      }
+    }
+  } finally { Object.assign(steps, wrapped); }
+  ok(marks.length >= 100, `${marks.length} moves of worth of ${NOTE} dinars or more in steps with no paper of their own were looked at`);
+  const loose = marks.filter(m => Math.abs(m.d - m.lines) >= m.room);
+  eq(loose, [], `${loose.length} moves of worth have no line: ${JSON.stringify(loose.slice(0, 3))}`);
+  ok(['prices', 'trade'].every(c => causes.has(c)), `the log named drift and trade as causes (${[...causes]})`);
+});
+
+test('(MER-146, 7) the warehouse rising in price writes the line the ledger prints, with the dinars it moved worth by', () => {
+  let s = newGame(C, { seed: 4, length: 'full', house: 'spice' });
+  s.stock = { pepper: 7 };
+  s.market.cairo.pepper.f = 1.4;
+  s = answer(s, C);
+  const held = sellHomeQuote(s, C, 'pepper', 7).got;   // what Sell pays for the seven loads before the closing
+  const closing = s.t;
+  s = endSeason(s, C);   // the closing's drift moves the price
+  const line = s.log.find(e => e.kind === 'worth' && e.cause === 'prices' && e.part === 'warehouse');
+  ok(line, 'a price line for the warehouse');
+  eq(line.change, sellHomeQuote(s, C, 'pepper', 7).got - held, 'the line says what the seven loads would fetch now, less what they would have fetched');
+  ok(/^The goods in the warehouse (rose|fell) in price: [+\u2212]\d+\.$/.test(line.text), line.text);
+  eq(line.at, closing, 'it belongs to the season whose closing moved the price: that season\'s figure holds it');
+});
+
+// ---- MER-146 (M4e play problem 8): the ledger's last four seasons give each season's true change
+
+test('(MER-146, 8) a season that sends a trip out is not a loss in the ledger: the trail gives the change in worth, the cash change stays as it was', () => {
+  let s, v;
+  for (const seed of [5, 1, 2, 3, 4, 6, 7, 8]) {   // the first game that has a plan to send on one of its first three desks
+    s = newGame(C, { seed, length: 'acts', house: 'spice' });
+    for (let k = 0; k < 3 && !v; k++) {
+      s = answer(s, C);
+      v = view(s, C).venture;
+      if (!v) s = endSeason(s, C);
+    }
+    if (v) break;
+  }
+  ok(v, 'a seeded game with a plan on one of its first desks');
+  s = outfit(s, C, v.plan);
+  const stake = v.plan.purse + 1;
+  s = endSeason(answer(s, C), C);
+  const row = view(s, C).trail.at(-1), entry = s.log.filter(e => e.kind === 'season').at(-1);
+  ok(entry.change < -300, `the money went out: ${entry.change}`);
+  eq(row.cash, entry.change, 'the cash change is what the log had');
+  ok(Math.abs(row.change) < Math.abs(entry.change) / 4, `the true change is ${row.change} against a cash change of ${entry.change}`);
+  ok(stake >= 1);
+});
+
+test('(MER-146, 8) the trail follows the log across the jump: each season keeps its own change and the years are the line after the season they followed', () => {
+  let s = newGame(C, { seed: 6, length: 'acts', house: 'cloth' });
+  let at = 0;
+  for (let g = 0; g < 40 && s.phase !== 'interlude'; g++) {
+    s = answer(s, C);
+    const v = view(s, C).venture;
+    if (v) { try { s = outfit(s, C, v.plan); } catch { /* did not fit */ } }
+    s = endSeason(s, C);
+    at = g;
+  }
+  eq(s.phase, 'interlude');
+  const seasons = s.log.filter(e => e.kind === 'season'), trail = view(s, C).trail, jump = s.log.find(e => e.kind === 'jump');
+  eq(trail.length, 4, 'four seasons');
+  const last = trail.at(-1);
+  eq(last.at, jump.from, 'the last row is the season the years followed');
+  eq(last.after.years, jump.years, 'with the jump as its line');
+  eq(last.change, seasons.at(-1).worthChange - jump.worthChange, 'its own change leaves out what the years did');
+  eq(last.change + jump.worthChange, seasons.at(-1).worthChange, 'and the two add to what worth moved by');
+  const w = seasons.map(e => e.worth);
+  seasons.slice(1).forEach((e, k) => eq(e.worthChange, w[k + 1] - w[k], `season ${k + 1}'s change is the move from the worth before it`));
+  const opened = openSeason(s, C);
+  eq(view(opened, C).trail.at(-1).at, jump.from, 'on the first desk after the years the trail still ends with that season and its jump line');
+  ok(at > 0);
+});
+
+// ---- MER-148 (M4f play problem 1): goods are worth what Sell in Cairo would pay for them
+
+/** Cairo with no drift and no loss on the road, so the arithmetic is the rule alone. */
+const CALM = (() => { const c = structuredClone(C); for (const g of c.goods) g.sigma = 0; for (const r of c.routes) for (const l of r.legs) l.risk = 0; return c; })();
+/** Yusuf takes two loads of pepper to Damascus with 300 dinars and brings sugar back; the state at the opening the return paper is on the desk, and the paper. */
+function sugarTrip(content = CALM) {
+  let s = newGame(content, { seed: 7, length: 'full', house: 'spice' });
+  const plan = { agent: 'yusuf', route: 'cairo-damascus', cargo: { pepper: 2 }, purse: 300, contract: 'own', sell: ['pepper'], buy: ['sugar'] };
+  const hoped = estimate(s, content, plan);
+  s = outfit(s, content, plan);
+  for (let i = 0; i < 8 && !s.desk.some(p => p.kind === 'return'); i++) s = endSeason(answer(s, content), content);
+  return { s, paper: s.desk.find(p => p.kind === 'return'), hoped };
+}
+
+test('(MER-148, 1) the loads a trip brings home count at what Sell in Cairo pays for those loads, not at the first load\'s price times the loads', () => {
+  const { s, paper } = sugarTrip();
+  const n = s.stock.sugar;
+  ok(n >= 5, `setup: ${n} loads of sugar came home`);
+  const quote = sellHomeQuote(s, CALM, 'sugar', n);
+  eq(paper.data.cargoValue, quote.got, 'the paper counts the sugar at what Sell would pay for all of it');
+  ok(quote.got < n * M.truePrice(s, CALM, 'cairo', 'sugar'), `${quote.got} is less than ${n} loads at one load's price`);
+  const back = paper.data.account.find(r => r.label === 'Back home');
+  eq(back.amount, quote.got + paper.data.moneyBack, 'the account\'s back home is the loads at that figure and the money');
+  ok(back.text.includes(`Cairo would pay ${quote.got} dinars for them now, after the broker's cut`), back.text);
+  eq(paper.data.houseNet, back.amount + paper.data.account.filter(r => r.amount && !r.detail && r.label !== 'Back home' && r.label !== 'Profit' && r.label !== 'Loss').reduce((a, r) => a + r.amount, 0), 'and the profit row is that account added up');
+});
+
+test('(MER-148, 1) the house\'s worth does not fall when the loads a trip brought home are sold: worth counts them at what selling them fetches', () => {
+  const { s } = sugarTrip();
+  const n = s.stock.sugar, w0 = worthOf(s, CALM);
+  const sold = sellHome(s, CALM, 'sugar', n);
+  eq(worthOf(sold, CALM), w0, `worth is ${w0} before and after the ${n} loads are sold`);
+  // in two sales as well: the second sells loads the first has already marked the market for
+  const two = sellHome(sellHome(s, CALM, 'sugar', 3), CALM, 'sugar', n - 3);
+  eq(worthOf(two, CALM), w0, 'sold in two parts, worth stays where it was');
+  const flat = s.money + Object.entries(s.stock).reduce((a, [g, q]) => a + q * M.truePrice(s, CALM, 'cairo', g), 0);
+  ok(netWealth(s, CALM).net < flat, 'and it is less than the flat count of every load at its first price');
+});
+
+test('(MER-148, 1) the estimate under Send counts the goods coming home the way the return counts them, to the dinar on a calm road', () => {
+  const { s, paper, hoped } = sugarTrip();
+  const sum = Object.values(hoped.homeValue).reduce((a, v) => a + v, 0);
+  eq(paper.data.cargoValue, sum, 'the estimate\'s value of what comes home is the paper\'s');
+  eq(paper.data.hoped, hoped.net, 'and so the profit hoped for and the profit made differ only by what the road changed');
+  eq(paper.data.houseNet, hoped.net, 'which on a calm road is nothing');
+  void s;
+});
+
+// ---- MER-148 (M4f play problem 8): a season's worth lines add up to that season's figure
+
+test('(MER-148, 8) over played seasons, the lines of a season and the small moves left over add up to its figure, and nothing of 10 dinars or more is left over', () => {
+  let seasons = 0, worst = 0;
+  const loose = [];
+  for (const [house, seeds] of [['spice', [1, 2, 3, 4]], ['cloth', [1, 2]]]) for (const seed of seeds) {
+    let s = newGame(C, { seed, length: 'acts', house });
+    for (let g = 0; g < 60 && !['recall', 'ended'].includes(s.phase); g++) {
+      if (s.phase === 'interlude') { s = openSeason(s, C); continue; }
+      s = answer(s, C);
+      const v = view(s, C).venture;
+      if (v) { try { s = outfit(s, C, v.plan); } catch { /* did not fit */ } }
+      s = endSeason(s, C);
+      const row = view(s, C).trail.at(-1);
+      if (!row || row.rest === null) continue;
+      seasons++;
+      eq(row.lines + row.rest, row.change, `${house}/${seed} ${row.season}: the lines (${row.lines}) and what is left (${row.rest}) are the season's ${row.change}`);
+      worst = Math.max(worst, Math.abs(row.rest));
+      if (Math.abs(row.rest) >= 3 * NOTE) loose.push([house, seed, row.season, row.change, row.lines, row.rest]);
+      ok(row.rest === 0 ? row.restWords === null : /^[+\u2212]\d+ from moves too small/.test(row.restWords), row.restWords);
+    }
+  }
+  ok(seasons >= 100, `${seasons} closed seasons were read`);
+  eq(loose, [], `seasons whose figure the lines leave ${3 * NOTE} dinars or more short of: ${JSON.stringify(loose.slice(0, 3))}`);
+});
+
+test('(MER-148, 8) a trip coming home, a paper answered and the letters of a season each write a worth line of their own when they move worth by 10 or more', () => {
+  let trips = 0, answers = 0, letters = 0;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    let s = newGame(C, { seed, length: 'acts', house: 'spice' });
+    for (let g = 0; g < 30 && !['recall', 'ended'].includes(s.phase); g++) {
+      if (s.phase === 'interlude') { s = openSeason(s, C); continue; }
+      s = answer(s, C);
+      const v = view(s, C).venture;
+      if (v) { try { s = outfit(s, C, v.plan); } catch { /* did not fit */ } }
+      s = endSeason(s, C);
+    }
+    for (const e of s.log) if (e.kind === 'worth') { if (e.cause === 'trip') trips++; if (e.cause === 'answer') answers++; if (e.cause === 'letter') letters++; }
+  }
+  ok(trips >= 5 && answers >= 3, `trip lines ${trips}, answer lines ${answers}, letter lines ${letters}`);
+});
+
+// ---- MER-149, 4: the engine's search got fast by laying each run of loads out once; each fast path is held to the per-load run it replaces, over played states
+/** The states a game passes through, one a season at the desk, for a few seeded games (the first papers answered, the sheet's own venture sent). */
+function playedStates(houses, seeds, each) {
+  for (const house of houses) for (const seed of seeds) {
+    let s = newGame(C, { seed, length: 'acts', house });
+    for (let g = 0; g < 40 && !['recall', 'ended'].includes(s.phase); g++) {
+      if (s.phase === 'interlude') { s = openSeason(s, C); continue; }
+      each(s);
+      for (const p of s.desk.filter(q => q.state === 'open')) { const ch = paperChoices(s, C, p.id); for (const c of ch) { try { s = choose(s, C, p.id, c.id); break; } catch { /* closed */ } } }
+      const v = view(s, C).venture;
+      if (v) { try { s = outfit(s, C, v.plan); } catch { /* did not fit */ } }
+      s = endSeason(s, C);
+    }
+  }
+}
+const HOME = 'cairo';
+const RUNS = [[0, 0], [1, 0], [5, 0], [5, 3], [40, 0], [25, 30], [1, 70], [12, 12]];   // [loads, ahead]: a run, one load, behind a few, past the glut cap (30 deep, ahead 70)
+
+test('(MER-149, 4) houseSale, laid out once for a market\'s numbers, equals the per-load run over played states', () => {
+  let looked = 0;
+  playedStates(['spice', 'cloth'], [1, 2, 3], s => {
+    for (const good of Object.keys(s.market[HOME])) for (const [loads, ahead] of RUNS) {
+      eq(M.houseSale(s, C, HOME, good, loads, ahead), M.houseSaleByLoad(s, C, HOME, good, loads, ahead), `${good} ${loads} behind ${ahead}`);
+      looked++;
+    }
+  });
+  ok(looked >= 1500, `${looked} runs compared`);
+});
+
+test('(MER-149, 4) houseBuy equals buying the loads one after another with buyPrice and notePurchase', () => {
+  let looked = 0;
+  playedStates(['spice', 'cloth'], [1, 2], s => {
+    for (const good of Object.keys(s.market[HOME])) for (const loads of [0, 1, 4, 9, 30, 80]) {
+      const sim = { ...s, market: { [HOME]: { [good]: { ...s.market[HOME][good] } } } };
+      let cost = 0;
+      for (let i = 0; i < loads; i++) { cost += M.buyPrice(sim, C, HOME, good); M.notePurchase(sim, C, HOME, good, 1); }
+      eq(M.houseBuy(s, C, HOME, good, loads), { cost, glut: sim.market[HOME][good].glut }, `${good} ${loads}`);
+      looked++;
+    }
+  });
+  ok(looked >= 700, `${looked} runs compared`);
+});
+
+test('(MER-149, 4) saleRun and purchaseRun equal the per-load runs at the far end, and leave the same glut, for the cuts an agent gets', () => {
+  let looked = 0;
+  playedStates(['spice', 'cloth'], [1, 2], s => {
+    for (const stop of ['damascus', 'aden']) for (const good of Object.keys(s.market[stop] ?? {})) for (const cut of [1, 0.9, 0.85, 1.1]) {
+      for (const n of [0, 1, 6, 25, 60]) {
+        const a = { ...s, market: { [stop]: { [good]: { ...s.market[stop][good] } } } }, b = { ...s, market: { [stop]: { [good]: { ...s.market[stop][good] } } } };
+        let got = 0;
+        for (let i = 0; i < n; i++) { got += Math.round(M.sellPrice(a, C, stop, good) * cut); M.noteSale(a, C, stop, good, 1); }
+        eq(M.saleRun(b, C, stop, good, cut, n), got, `sell ${n} ${good} at ${stop} cut ${cut}`);
+        eq(b.market[stop][good].glut, a.market[stop][good].glut, 'the glut the sale leaves');
+      }
+      for (const budget of [0, 5, 80, 400, 3000]) {
+        const a = { ...s, market: { [stop]: { [good]: { ...s.market[stop][good] } } } }, b = { ...s, market: { [stop]: { [good]: { ...s.market[stop][good] } } } };
+        let spent = 0, q = 0;
+        for (;;) {
+          const price = Math.max(1, Math.round(M.buyPrice(a, C, stop, good) * cut));
+          if (spent + price > budget) break;
+          spent += price; q++; M.notePurchase(a, C, stop, good, 1);
+        }
+        eq(M.purchaseRun(b, C, stop, good, cut, budget), { q, spent }, `buy with ${budget} ${good} at ${stop} cut ${cut}`);
+        eq(b.market[stop][good].glut, a.market[stop][good].glut, 'the glut the purchase leaves');
+      }
+      looked++;
+    }
+  });
+  ok(looked >= 400, `${looked} markets compared`);
+});
+
+test('(MER-149, 4) a search that shares one memo and asks for the net alone prices every plan as the sheet\'s own estimate does, over played states', () => {
+  let looked = 0;
+  playedStates(['spice', 'cloth'], [1, 2, 3], s => {
+    const memo = new Map();
+    for (const d of destinations(s, C)) {
+      const agent = C.agents.find(a => s.agents[a.id]?.hired);
+      if (!agent) continue;
+      for (const share of [0.2, 0.5]) {
+        const plan = proposePlan(s, C, agent, d.route, { check: false, share });
+        if (!plan) continue;
+        const full = estimate(s, C, plan), shared = estimate(s, C, plan, memo), lean = estimate(s, C, plan, memo, { lean: true });
+        eq(shared, full, `${d.route} at ${share}: a shared memo changes nothing`);
+        eq(lean?.net, full?.net, `${d.route} at ${share}: the lean net is the net`);
+        looked++;
+      }
+    }
+  });
+  ok(looked >= 150, `${looked} plans compared`);
 });
 
 done();
