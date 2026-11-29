@@ -286,6 +286,31 @@ describe('how a restore after Back ends (SV2-157b)', () => {
       await session.close();
     }
   });
+
+  test('a field whose id is made anew at each draw is found again by its name (SV2-157c)', async () => {
+    const session = await open('#project', SHORT, walkers());
+    try {
+      const { page } = session;
+      const field = 'main input[name="schoolName"]';
+      await page.waitForSelector(field, { timeout: 30000 });
+      const before = await page.$eval(field, (el) => {
+        el.focus();
+        return { id: el.id, described: globalThis.sv2.restore.describe(el).id };
+      });
+      assert.match(before.id, /^sv2-/, 'the field has an id of its own, so the case proves nothing');
+      assert.equal(before.described, '', 'an id made by uid() is taken for identity');
+      await page.evaluate(() => {
+        location.hash = '#schedule/teachers';
+      });
+      await scheduleSettled(page);
+      await page.goBack();
+      await page.waitForSelector(field, { timeout: 30000 });
+      await page.waitForFunction((wanted) => document.activeElement === document.querySelector(wanted), { timeout: 8000 }, field);
+      assert.notEqual(await page.$eval(field, (el) => el.id), before.id, 'the field was not drawn again, so the case proves nothing');
+    } finally {
+      await session.close();
+    }
+  });
 });
 
 for (const { size, mode } of CASES) {

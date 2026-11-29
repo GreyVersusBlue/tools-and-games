@@ -551,6 +551,9 @@ async function boot() {
     });
   }
   const IDENTITY = ['key', 'teacher', 'finding', 'group', 'room', 'day', 'row', 'id'];
+  // an id or a name made by uid() counts up with every draw, so after a re-mount it is another control's, or nobody's
+  const lasting = (value) => (value && !value.startsWith('sv2-') ? value : '');
+  const nameOf = (el) => lasting(el.getAttribute('name'));
   function describeControl(el) {
     if (!el || el === document.body || !(el instanceof Element) || !(main.contains(el) || inspector.contains(el))) return null;
     const label = (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 120);
@@ -558,10 +561,10 @@ async function boot() {
     const holder = el.closest('tr, li');
     const data = {};
     for (const name of IDENTITY) if (el.dataset && el.dataset[name] !== undefined) data[name] = el.dataset[name];
-    return { tag: el.tagName, id: el.id || '', data, label, action: el.dataset ? el.dataset.action || '' : '', holder: holder ? JSON.stringify(holder.dataset) : '', inInspector: inspector.contains(el) };
+    return { tag: el.tagName, id: lasting(el.id), name: nameOf(el), data, label, action: el.dataset ? el.dataset.action || '' : '', holder: holder ? JSON.stringify(holder.dataset) : '', inInspector: inspector.contains(el) };
   }
   const usable = (el) => !el.hidden && !el.closest('[hidden]') && !el.closest('[inert]');
-  // the control, only when exactly one on the page is it: an id, else its own data keys, else its action in its row
+  // the control, only when exactly one on the page is it: an id that lasts, else its name, its own data keys and its action in its row
   function findControl(found) {
     const scope = found.inInspector ? inspector : main;
     if (found.id) {
@@ -570,6 +573,7 @@ async function boot() {
     }
     const same = Array.from(scope.querySelectorAll(found.tag.toLowerCase())).filter((el) => {
       if (!usable(el)) return false;
+      if (nameOf(el) !== found.name) return false;
       if ((el.dataset ? el.dataset.action || '' : '') !== found.action) return false;
       for (const name of IDENTITY) if ((el.dataset ? el.dataset[name] : undefined) !== found.data[name]) return false;
       const holder = el.closest('tr, li');
