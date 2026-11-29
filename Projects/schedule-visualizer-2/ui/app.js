@@ -544,13 +544,17 @@ async function boot() {
   function describeControl(el) {
     if (!el || el === document.body || !(el instanceof Element) || !(main.contains(el) || inspector.contains(el))) return null;
     const label = (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 120);
-    return { tag: el.tagName, label, action: el.dataset ? el.dataset.action || '' : '', inInspector: inspector.contains(el) };
+    // the row or item it is in, as that says which of many like it (every finding has a Show): its data attributes
+    const holder = el.closest('tr, li');
+    return { tag: el.tagName, label, action: el.dataset ? el.dataset.action || '' : '', holder: holder ? JSON.stringify(holder.dataset) : '', inInspector: inspector.contains(el) };
   }
   function findControl(found) {
     const scope = found.inInspector ? inspector : main;
     return Array.from(scope.querySelectorAll(found.tag.toLowerCase())).find((el) => {
       if (el.hidden || el.closest('[hidden]') || el.closest('[inert]')) return false;
       if ((el.dataset ? el.dataset.action || '' : '') !== found.action) return false;
+      const holder = el.closest('tr, li');
+      if ((holder ? JSON.stringify(holder.dataset) : '') !== found.holder) return false;
       return (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 120) === found.label;
     }) || null;
   }
