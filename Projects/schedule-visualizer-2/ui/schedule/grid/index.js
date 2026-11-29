@@ -362,6 +362,7 @@ export function mount(env) {
     focusCursor: (key) => env.focusAfter(key),
     hush,
     relent,
+    clear: clearOfLine,
     undo() {
       if (!takeBack(projectId(), ctx.store.project)) return false;
       relent();
@@ -689,6 +690,24 @@ export function mount(env) {
   const above = h('div', { class: 'grd-above' });
   const below = h('div', { class: 'grd-below' });
   element.append(above, sheet.element, sheets.teachers.element, sheets.rooms.element, below, status);
+
+  // A cell the keys have reached, a field opened in one or the box under it
+  // is never left under the line: the scrolling boxes round it are moved,
+  // the nearest first, by as much as they can, until it is clear (the browser's
+  // own scroll-margin is kept too, but a table's own scroll box that is at its
+  // end cannot give it room, and the line is over the foot of the window).
+  function clearOfLine(el) {
+    if (!el || !element.isConnected || status.getClientRects().length === 0) return;
+    const line = status.getBoundingClientRect();
+    let over = el.getBoundingClientRect().bottom - line.top + 4;
+    if (el.getBoundingClientRect().top >= line.bottom || over <= 4) return;
+    for (let box = el.parentElement; box && over > 0; box = box.parentElement) {
+      if (!(box.scrollHeight > box.clientHeight + 1) || !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) continue;
+      const before = box.scrollTop;
+      box.scrollTop = before + over;
+      over -= box.scrollTop - before;
+    }
+  }
 
   // The line stays at the foot of the window (grid.css); two measures keep
   // it clear of what else is there. --grd-line: its height, which a cell

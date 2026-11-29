@@ -158,8 +158,8 @@ async function ctrlZ(page) {
   await settled(page);
 }
 
-async function openGrid(size) {
-  const session = await openPlanner({ server, browser, hash: '#schedule/grid', theme: 'light', ...size });
+async function openGrid(size, own) {
+  const session = await openPlanner({ server, browser: own || browser, hash: '#schedule/grid', theme: 'light', ...size });
   await session.page.waitForFunction(() => document.querySelector('link[data-sheet="grid"]')?.sheet && getComputedStyle(document.querySelector('.grd-sheet')).position === 'relative');
   await settled(session.page);
   return session;
@@ -469,7 +469,7 @@ test('Delete takes the class out of a room, or away from a teacher, and says whe
   assert.equal(await bar(page), 'Not applied yet: 2 groups changed. Lost: 8B now has no room in Period 2 on A Day (was 101). 7C has no room in Period 1 on A Day now (it was in 302 with Mr. Larkspur).', 'the bar names what the staged edits lost, the first edit’s loss too');
   // two steps: the first Ctrl+Z takes back the teacher's, the second the room's
   await ctrlZ(page);
-  assert.equal(await bar(page), 'Not applied yet: 1 group changed');
+  assert.equal(await bar(page), 'Not applied yet: 1 group changed. Lost: 8B now has no room in Period 2 on A Day (was 101).', 'the first step’s loss is still staged');
   assert.equal(await held(page, slot('tsample011', DAY_A, 0)), '7C in 302');
   await ctrlZ(page);
   await stagedIs(page, false);
@@ -1596,7 +1596,7 @@ test('Ms. Halloran’s row at its natural height and at others: the In field is 
     await open();
     const natural = await geometry();
     assert.ok(Math.abs(natural.gap) <= 1, 'natural row (' + natural.row + ' px): no gap under the field typed in: ' + natural.gap);
-    if (natural.fits) assert.equal(natural.overNext, false, 'natural row: the field fits the slot and does not reach the next row');
+    assert.equal(natural.overNext, false, 'natural row: the In field does not reach the next row (' + JSON.stringify(natural) + ')');
     await close();
     // rows of other heights, from one line to a tall one
     for (const height of [40, 56, 72, 90, 130]) {
@@ -1654,7 +1654,9 @@ test('pressing a teacher’s name on a row that is only partly in sight does not
 
 for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 x 844', { width: 390, height: 844, mobile: true }]]) {
   test('at ' + name + ' the line at the foot of the window is not under a message, covers no cell the keys reach and no refusal box (SV2-158b M7)', async () => {
-    const turn = await openGrid(size);
+    // a browser of its own: in a tab beside the others a change made by one is taken in by the rest, and a message that follows the project closes with it
+    const alone = await launch();
+    const turn = await openGrid(size, alone);
     let failed = null;
     try {
       const { page } = turn;
@@ -1669,9 +1671,19 @@ for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 
       });
       const overlap = (a, b) => a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5 && a.left < b.right - 0.5 && a.right > b.left + 0.5;
       // the line is under no message: Apply shows one, over the foot of the window
-      await page.evaluate(() => document.querySelector('.grd-bar [data-action="apply"]').click());
+      await page.evaluate(() => {
+        globalThis.__trace = [];
+        const started = performance.now();
+        const id = setInterval(() => {
+          globalThis.__trace.push([Math.round(performance.now() - started), document.querySelectorAll('.toast').length, globalThis.sv2.store.version]);
+          if (performance.now() - started > 2500) clearInterval(id);
+        }, 50);
+        document.querySelector('.grd-bar [data-action="apply"]').click();
+      });
       await stagedIs(page, false);
-      await page.waitForSelector('.toast');
+      await page.waitForSelector('.toast', { timeout: 8000 }).catch(async (error) => {
+        throw new Error(error.message + ' (' + (await page.evaluate(() => JSON.stringify({ toasts: document.querySelector('.toasts') && document.querySelector('.toasts').outerHTML.slice(0, 300), line: document.querySelector('.grd-status').textContent, hidden: document.hidden, focus: document.hasFocus(), trace: JSON.stringify(globalThis.__trace).slice(0, 700) }))) + ')');
+      });
       await page.waitForFunction(() => document.querySelector('.grd-status') && getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-lift') !== '' && parseFloat(getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-lift')) > 0, { timeout: 5000 });
       // (the message rises into place: let it settle before it is measured)
       await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -1703,7 +1715,10 @@ for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 
           if (!cell || !edge || edge.getClientRects().length === 0) return null;
           const a = cell.getBoundingClientRect();
           const b = edge.getBoundingClientRect();
-          return a.bottom > b.top + 1 && a.top < b.bottom ? cell.dataset.key : null;
+          if (!(a.bottom > b.top + 1 && a.top < b.bottom)) return null;
+          let scroller = cell.parentElement;
+          while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+          return cell.dataset.key + ' ' + JSON.stringify({ cell: [Math.round(a.top), Math.round(a.bottom)], line: [Math.round(b.top), Math.round(b.bottom)], view: window.innerHeight, scroller: scroller && [scroller.className, scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight], lift: getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-lift'), lineVar: getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-line') });
         });
         if (covered) hidden.push(covered);
       }
@@ -1725,7 +1740,7 @@ for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 
     } catch (error) {
       failed = error;
     }
-    await shut(turn, failed);
+    await shut(turn, failed).finally(() => alone.close());
   });
 }
 

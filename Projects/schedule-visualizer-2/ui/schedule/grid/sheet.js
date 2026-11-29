@@ -344,7 +344,10 @@ export function sheet(options) {
       const cell = cellAt(row, column);
       cell.focus({ preventScroll: true });
       // (a press on a name does not scroll: the link would move from under the finger, and the click would land elsewhere)
-      if (scroll !== false) cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (scroll !== false) {
+        cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (options.clear) options.clear(cell);
+      }
     }
     // the row the cursor has left is not kept any more: the rows drawn are the
     // window and the cursor's (the focus is on the new one by now)
@@ -737,6 +740,17 @@ export function sheet(options) {
     const below = (refusal.hidden ? 0 : refusal.offsetHeight) + under;
     shownList.style.left = Math.max(0, Math.min(box.left - base.left, base.width - shownList.offsetWidth)) + 'px';
     shownList.style.top = box.bottom - base.top + below + 'px';
+    // A refusal or the In field of the last row hangs below the sheet: the
+    // sheet is given the room it takes, so what follows it (the line under the
+    // table) is below it and not under it.
+    const reaches = [field, refusal.hidden ? null : refusal].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
+    element.style.marginBottom = reaches.length === 0 ? '' : Math.max(0, Math.ceil(Math.max(...reaches) - base.bottom)) + 'px';
+    // what is under the slot is not left under the line at the window's foot
+    if (options.clear) {
+      options.clear(editor.input);
+      if (field) options.clear(field);
+      if (!refusal.hidden) options.clear(refusal);
+    }
   }
 
   // The schedule's own words for why an edit was not taken, under the slot,
@@ -969,6 +983,7 @@ export function sheet(options) {
     nomatch.hidden = true;
     refusal.hidden = true;
     refusal.textContent = '';
+    element.style.marginBottom = '';
     delete cell.dataset.editing;
     if (text === undefined) {
       cell.replaceChildren(...kept);
