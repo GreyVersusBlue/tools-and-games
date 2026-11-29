@@ -438,7 +438,10 @@
 
 /* ---------- Search: the results under the box ---------- */
 
-.bld-search__list {
+/* the results, and the line beside them that says nothing was found: by its
+   id, as p.picker__empty (ui/app.css) says left and right too */
+.bld-search__list,
+#search-results-none {
   left: auto;
   right: 0;
   width: min(26rem, calc(100vw - var(--s-5)));
