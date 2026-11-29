@@ -252,8 +252,8 @@
       "all": [
         {
           "year": [
-            1328,
-            1330
+            1335,
+            1347
           ]
         },
         {
@@ -272,17 +272,37 @@
     "repeat": false,
     "choices": [
       {
-        "id": "carriers",
-        "label": "Pay for water carriers",
-        "hint": "It costs 6 dinars now. The pilgrims remember your house.",
-        "requires": {
-          "money": {
-            "gte": 6
-          }
-        },
+        "id": "nothing",
+        "label": "Send nothing",
+        "hint": "It costs nothing. Qasim says the pilgrims will not forget it.",
         "now": [
           {
-            "money": -6
+            "flag": "jeddah-water-refused",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "carriers",
+        "label": "Pay for water carriers",
+        "hint": "It costs 1 load of copper, paid to the water carriers. The pilgrims remember your house.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "copper",
+              "by": -1
+            }
           }
         ],
         "later": [
@@ -322,28 +342,6 @@
             ]
           }
         ]
-      },
-      {
-        "id": "nothing",
-        "label": "Send nothing",
-        "hint": "It costs nothing. Qasim says the pilgrims will not forget it.",
-        "now": [
-          {
-            "flag": "jeddah-water-refused",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": -1
-              }
-            ]
-          }
-        ]
       }
     ],
     "note": "In a dry year of Ibn Battuta's visit, water was brought to Jeddah from a day's journey away. The pilgrims begged for it from the owners of the houses.",
@@ -351,7 +349,8 @@
       "term-pilgrimage",
       "term-dinar",
       "place-jeddah",
-      "person-ibn-battuta"
+      "person-ibn-battuta",
+      "term-load"
     ],
     "sources": [
       {
