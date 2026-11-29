@@ -697,10 +697,12 @@ export function mount(env) {
   // own scroll-margin is kept too, but a table's own scroll box that is at its
   // end cannot give it room, and the line is over the foot of the window).
   function clearOfLine(el) {
-    if (!el || !element.isConnected || status.getClientRects().length === 0) return;
+    // (an empty line takes no room; and no box is asked for before it is known there is a line: an arrow key asks the page for none, grid-pass)
+    if (!el || status.textContent === '' || !element.isConnected) return;
     const line = status.getBoundingClientRect();
-    let over = el.getBoundingClientRect().bottom - line.top + 4;
-    if (el.getBoundingClientRect().top >= line.bottom || over <= 4) return;
+    const box = el.getBoundingClientRect();
+    let over = box.bottom - line.top + 4;
+    if (box.top >= line.bottom || over <= 4) return;
     for (let box = el.parentElement; box && over > 0; box = box.parentElement) {
       if (!(box.scrollHeight > box.clientHeight + 1) || !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) continue;
       const before = box.scrollTop;
