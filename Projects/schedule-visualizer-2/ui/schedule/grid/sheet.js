@@ -648,6 +648,8 @@ export function sheet(options) {
       list.replaceChildren();
       nomatch.textContent = editor.across ? 'No group matches. Add a group in the Groups rows first.' : 'No room matches. It is kept as typed, and marked as not in the building.';
       editor.input.setAttribute('aria-describedby', nomatch.id);
+      // said once as the line appears (placeList shows it), not again with each key while it stays
+      if (nomatch.hidden) options.say(nomatch.textContent);
     } else {
       editor.input.removeAttribute('aria-describedby');
     }

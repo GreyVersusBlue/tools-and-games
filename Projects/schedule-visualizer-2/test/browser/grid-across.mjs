@@ -430,6 +430,15 @@ test('a picker with no match hides its list and says so in a plain line the fiel
     const line = await page.$eval('.grd-input', (el) => document.getElementById(el.getAttribute('aria-describedby')).textContent);
     assert.equal(line, 'No group matches. Add a group in the Groups rows first.');
     assert.equal(await page.$eval('.grd-sheet:not([hidden]) .grd-nomatch', (el) => el.closest('[role="listbox"]') === null), true);
+    assert.equal(await page.$eval('.grd-sheet:not([hidden]) .grd-nomatch', (el) => el.classList.contains('grd-list') || el.classList.contains('picker__list')), false, 'the line is not drawn as a list');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.grd-sheet:not([hidden]) .grd-list:not([hidden])').length), 0, 'nothing that looks for an open list finds one');
+    assert.equal(await page.$eval('.grd-status', (el) => el.textContent), 'No group matches. Add a group in the Groups rows first.', 'the line is said as it appears');
+    // said once as it appears, not again with each key while it stays
+    await page.evaluate(() => { document.querySelector('.grd-status').textContent = ''; });
+    await page.keyboard.type('z');
+    await settled(page);
+    assert.equal(await page.$eval('.grd-sheet:not([hidden]) .grd-nomatch', (el) => el.hidden), false);
+    assert.equal(await page.$eval('.grd-status', (el) => el.textContent), '', 'a key while the line stays says nothing again');
     await page.keyboard.press('Escape');
     await page.waitForFunction((selector) => !document.querySelector('.grd-input') && document.querySelector(selector).hasAttribute('aria-label'), { timeout: 5000 }, cell);
     assert.equal(await page.$eval(cell, (el) => el.getAttribute('aria-label')), closed, 'the label is back when the field closes');

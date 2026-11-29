@@ -197,6 +197,7 @@ test('an unknown room is marked as it is typed, kept as typed, and marked in the
   await page.keyboard.type('-Annex');
   assert.equal(await has('.grd-input', 'is-unknown'), true);
   assert.match(await text('.grd-nomatch'), /No room matches\. It is kept as typed/);
+  assert.match(await statusText(), /^No room matches\. It is kept as typed/, 'the line is said as it appears');
   await page.keyboard.press('Tab');
   await stagedIs(true);
   assert.equal(await shown(slot(A6, DAY_A, 2)), '101-Annex');
