@@ -1464,6 +1464,8 @@ test('the bar’s loss stays with the staged edits: a second edit, an Undo of it
   await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
   await stagedIs(page, true);
   assert.match(await bar(page), lostWords);
+  // the note is a line of its own: the count's sentence ends where the line ends, and no line begins with a stop
+  assert.equal(await page.$eval('.grd-bar__text', (el) => el.innerText), 'Not applied yet: 2 groups changed.\nLost: 8B now has no room in Period 2 on A Day (was 101).', 'the bar reads as two lines, with no stray ". " at the head of the second (SV2-158b M8)');
   // a second edit that loses nothing
   await typeInto(page, slot('rsample101', DAY_A, 3), '7A');
   await page.waitForFunction(() => /^Not applied yet: 3 groups changed/.test(document.querySelector('.grd-bar__text')?.textContent), { timeout: 5000 });
