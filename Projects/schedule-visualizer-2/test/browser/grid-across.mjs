@@ -2391,14 +2391,17 @@ test('a key typed with the In field or a refusal open is at most one layout read
       globalThis.__tracing = false;
       const note = (kind) => { if (globalThis.__tracing) ops.push(kind); };
       const method = (proto, name, kind) => { const was = proto[name]; proto[name] = function (...args) { note(kind); return was.apply(this, args); }; };
-      const getter = (proto, name) => { const d = Object.getOwnPropertyDescriptor(proto, name); Object.defineProperty(proto, name, { ...d, get() { note('R'); return d.get.call(this); } }); };
-      const setter = (proto, name) => { const d = Object.getOwnPropertyDescriptor(proto, name); Object.defineProperty(proto, name, { ...d, set(value) { note('W'); d.set.call(this, value); } }); };
+      // (the interface a property is on is found by walking up from an object that has it)
+      const owner = (from, name) => { let at = from; while (at && !Object.getOwnPropertyDescriptor(at, name)) at = Object.getPrototypeOf(at); return at; };
+      const getter = (proto, name) => { const at = owner(proto, name); const d = Object.getOwnPropertyDescriptor(at, name); Object.defineProperty(at, name, { ...d, get() { note('R'); return d.get.call(this); } }); };
+      const setter = (proto, name) => { const at = owner(proto, name); const d = Object.getOwnPropertyDescriptor(at, name); Object.defineProperty(at, name, { ...d, set(value) { note('W'); d.set.call(this, value); } }); };
       method(Element.prototype, 'getBoundingClientRect', 'R');
       for (const name of ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft']) getter(HTMLElement.prototype, name);
       for (const name of ['scrollHeight', 'clientHeight', 'scrollTop']) getter(Element.prototype, name);
       setter(Element.prototype, 'scrollTop');
-      method(CSSStyleDeclaration.prototype, 'setProperty', 'W');
-      for (const name of ['top', 'left', 'marginBottom']) setter(CSSStyleDeclaration.prototype, name);
+      const styles = Object.getPrototypeOf(document.body.style);
+      method(owner(styles, 'setProperty'), 'setProperty', 'W');
+      for (const name of ['top', 'left', 'marginBottom']) setter(styles, name);
     });
     // each key: the page has drawn it (two frames), and the reads that came after a write are counted (a run of reads is one)
     const took = [];
