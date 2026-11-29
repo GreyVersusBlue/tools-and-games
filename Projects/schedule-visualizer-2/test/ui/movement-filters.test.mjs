@@ -345,6 +345,13 @@ test('address: the bell schedule is the fifth part, read only after a period wit
   assert.equal(movementRest(movementHash(readMovementAddress(project, base + '/bplan000as'))), base + '/bplan000as');
   assert.equal(movementHash(readMovementAddress(project, base + '/bgone000000')), '#movement/teacher/tplan00001/' + day + '/2', 'null is not written');
   assert.equal(movementHash({ who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: null, bellsId: 'bplan000as' }), '#movement/teacher/tplan00001/' + day, 'bells need the period before them');
+  // `regular` says the regular bells outright (SV2-157): bellsId null, round trips, and a 4-part address still names none
+  assert.deepEqual(readMovementAddress(project, base + '/regular'), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2, bellsId: null });
+  assert.equal(movementHash(readMovementAddress(project, base + '/regular')), '#movement/teacher/tplan00001/' + day + '/2/regular');
+  assert.deepEqual(readMovementAddress(project, movementRest(movementHash(readMovementAddress(project, base + '/regular')))), readMovementAddress(project, base + '/regular'));
+  assert.equal('bellsId' in readMovementAddress(project, base), false, 'a 4-part address still names no bells');
+  assert.equal('bellsId' in readMovementAddress(project, 'teacher/tplan00001/' + day + '/3/regular'), false, 'no walk out of the last period, so regular is not read');
+  assert.equal(movementHash({ who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2 }), '#movement/teacher/tplan00001/' + day + '/2', 'a choice that names no bells writes none');
 });
 
 test('Show on a teacher-walk finding keeps the first bell schedule its walk is on', async () => {
@@ -358,7 +365,7 @@ test('Show on a teacher-walk finding keeps the first bell schedule its walk is o
   };
   assert.equal(shown({ bellsIds: [null, 'bplan000as', 'bplan000bs'] }), '#movement/teacher/tplan00001/' + day + '/1/bplan000as', 'the first that is not the regular one');
   assert.equal(shown({ bellsIds: ['bplan000as'] }), '#movement/teacher/tplan00001/' + day + '/1/bplan000as');
-  assert.equal(shown({ bellsIds: [null] }), '#movement/teacher/tplan00001/' + day + '/1');
+  assert.equal(shown({ bellsIds: [null] }), '#movement/teacher/tplan00001/' + day + '/1/regular', 'a finding on the regular bells says so, since other bells may be remembered');
   assert.equal(shown({}), '#movement/teacher/tplan00001/' + day + '/1', 'a finding with no bells run says none');
 });
 
