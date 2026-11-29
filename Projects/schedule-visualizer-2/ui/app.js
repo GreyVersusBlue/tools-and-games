@@ -532,75 +532,128 @@ async function boot() {
   }
 
   // ---- Back puts the page as it was left (SV2-157, DESIGN 17.7 item 10): the scroll of the section and the control that held the focus,
-  // kept by address when the address changes, and put back when the browser's Back or Forward returns to that address. A link
-  // followed from another section (Schedule's Movement button, a finding's Show) leaves the Teachers tab, or Checks, where it was.
+  // kept by history entry when the entry is left, and put back when the browser's Back or Forward returns to that entry. A link
+  // followed from another section (Schedule's Movement button, a finding's Show, a rail link, a section's key) opens a new entry,
+  // and leaves the Teachers tab, or Checks, where it was. SV2-157b: popstate also fires for `location.hash = ...` (shown on this
+  // Chromium by w8-ways-in's probe), so it says nothing of a Back; the Navigation API's `traverse` does, and its entry key names
+  // the entry. History.state is left alone (the group editor's marks live in it). Without the Navigation API nothing is put back.
+  const nav = typeof navigation === 'object' && navigation !== null && typeof navigation.addEventListener === 'function' ? navigation : null;
   const left = new Map();
   const LEFT_KEPT = 24;
-  let shownHash = null;
-  let traversing = false;
-  window.addEventListener('popstate', () => {
-    traversing = true;
-  });
+  const entryKey = () => (nav && nav.currentEntry ? nav.currentEntry.key : null);
+  let shownKey = null;
+  let traverseTo = null; // the key of the entry a Back or Forward is going to, until route() has been told
+  let restoring = null; // the restore running: { cancel }
+  const restoreState = { runs: 0, ended: 0 }; // for the tests: how many restores began, and how many have ended (running when they differ)
+  if (nav) {
+    nav.addEventListener('navigate', (event) => {
+      traverseTo = event.navigationType === 'traverse' && event.destination ? event.destination.key : null;
+    });
+  }
+  const IDENTITY = ['key', 'teacher', 'finding', 'group', 'room', 'day', 'row', 'id'];
   function describeControl(el) {
     if (!el || el === document.body || !(el instanceof Element) || !(main.contains(el) || inspector.contains(el))) return null;
     const label = (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 120);
     // the row or item it is in, as that says which of many like it (every finding has a Show): its data attributes
     const holder = el.closest('tr, li');
-    return { tag: el.tagName, label, action: el.dataset ? el.dataset.action || '' : '', holder: holder ? JSON.stringify(holder.dataset) : '', inInspector: inspector.contains(el) };
+    const data = {};
+    for (const name of IDENTITY) if (el.dataset && el.dataset[name] !== undefined) data[name] = el.dataset[name];
+    return { tag: el.tagName, id: el.id || '', data, label, action: el.dataset ? el.dataset.action || '' : '', holder: holder ? JSON.stringify(holder.dataset) : '', inInspector: inspector.contains(el) };
   }
+  const usable = (el) => !el.hidden && !el.closest('[hidden]') && !el.closest('[inert]');
+  // the control, only when exactly one on the page is it: an id, else its own data keys, else its action in its row
   function findControl(found) {
     const scope = found.inInspector ? inspector : main;
-    return Array.from(scope.querySelectorAll(found.tag.toLowerCase())).find((el) => {
-      if (el.hidden || el.closest('[hidden]') || el.closest('[inert]')) return false;
+    if (found.id) {
+      const byId = Array.from(scope.querySelectorAll('[id]')).filter((el) => el.id === found.id && usable(el));
+      return byId.length === 1 ? byId[0] : null;
+    }
+    const same = Array.from(scope.querySelectorAll(found.tag.toLowerCase())).filter((el) => {
+      if (!usable(el)) return false;
       if ((el.dataset ? el.dataset.action || '' : '') !== found.action) return false;
+      for (const name of IDENTITY) if ((el.dataset ? el.dataset[name] : undefined) !== found.data[name]) return false;
       const holder = el.closest('tr, li');
       if ((holder ? JSON.stringify(holder.dataset) : '') !== found.holder) return false;
       return (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 120) === found.label;
-    }) || null;
+    });
+    return same.length === 1 ? same[0] : null;
   }
-  function leave(toHash) {
-    if (shownHash === null || shownHash === toHash || current === null) return;
-    left.delete(shownHash);
-    left.set(shownHash, { scrollTop: main.scrollTop, focus: describeControl(document.activeElement) });
+  function leave(toKey) {
+    if (shownKey === null || shownKey === toKey || current === null) return;
+    left.delete(shownKey);
+    left.set(shownKey, { scrollTop: main.scrollTop, focus: describeControl(document.activeElement) });
     if (left.size > LEFT_KEPT) left.delete(left.keys().next().value);
   }
+  // A restore in progress is ended by the next route, by the reader's own wheel, key, pointer or touch, and by a focus that
+  // moves to a control the restore did not move it to.
+  function cancelRestore() {
+    if (restoring) restoring.cancel();
+  }
   // put back, after the section is drawn: the scroll at once and again once the page has laid out, the focus on the control
-  // (a touch keeps the rule of no auto-focus, so only the scroll is put back there)
+  // (a touch keeps the rule of no auto-focus, so only the scroll is put back there). It ends at a deadline of 1.5 s, or as soon as
+  // the scroll and the focus have been where they should be for RESTORE_STEADY frames running.
+  const RESTORE_MS = 1500;
+  const RESTORE_STEADY = 8;
   function putBack(found) {
-    let focused = false;
-    let interrupted = false;
-    const stop = () => {
-      interrupted = true;
-    };
+    cancelRestore();
+    restoreState.runs += 1;
+    let ended = false;
+    let ours = false; // a focus the restore itself is making
     const events = ['wheel', 'keydown', 'pointerdown', 'touchstart'];
-    for (const name of events) window.addEventListener(name, stop, { once: true, capture: true });
+    const wantsFocus = Boolean(found.focus) && lastInput !== 'touch';
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      restoreState.ended += 1;
+      for (const name of events) window.removeEventListener(name, end, true);
+      document.removeEventListener('focusin', moved, true);
+      if (restoring === me) restoring = null;
+    };
+    const moved = () => {
+      if (!ours) end();
+    };
+    const me = { cancel: end };
+    restoring = me;
+    for (const name of events) window.addEventListener(name, end, true);
+    document.addEventListener('focusin', moved, true);
+    const inPlace = () => Math.abs(main.scrollTop - found.scrollTop) <= 1 && (!wantsFocus || focusHeld);
+    let focusHeld = false;
     const apply = () => {
       main.scrollTop = found.scrollTop;
-      if (focused || !found.focus || lastInput === 'touch') return;
+      if (!wantsFocus || focusHeld) return;
       const control = findControl(found.focus);
       if (control) {
-        control.focus({ preventScroll: true });
-        focused = true;
+        ours = true;
+        try {
+          control.focus({ preventScroll: true });
+        } finally {
+          ours = false;
+        }
+        focusHeld = document.activeElement === control;
       }
     };
     // the section may lay out after it is drawn (a table of rows, a panel that comes after its data) and may move the scroll itself
-    // (a phone brings a tab's own place into view): the scroll and the focus are put back at once and again each frame for a second
-    // and a half, never against the reader's own scroll, key or touch
-    let frames = 0;
+    // (a phone brings a tab's own place into view): put back at once and again each frame, never against the reader's own scroll,
+    // key or touch, and an interrupted frame stops before it applies anything
+    const deadline = performance.now() + RESTORE_MS;
+    let steady = 0;
     const tick = () => {
+      if (ended) return;
       apply();
-      frames += 1;
-      if (frames < 90 && !interrupted) requestAnimationFrame(tick);
-      else for (const name of events) window.removeEventListener(name, stop, true);
+      steady = inPlace() ? steady + 1 : 0;
+      if (steady >= RESTORE_STEADY || performance.now() >= deadline) end();
+      else requestAnimationFrame(tick);
     };
     tick();
   }
 
   function route() {
     const { id, rest } = parseHash(location.hash);
-    const comingBack = traversing;
-    traversing = false;
-    if (SECTIONS.some((each) => each.id === id)) leave(location.hash);
+    const key = entryKey();
+    const comingBack = key !== null && traverseTo === key;
+    traverseTo = null;
+    cancelRestore();
+    if (SECTIONS.some((each) => each.id === id)) leave(key);
     const wanted = SECTIONS.find((each) => each.id === id);
     if (!wanted) {
       const last = SECTIONS.some((each) => each.id === device.lastSection) ? device.lastSection : 'building';
@@ -639,13 +692,14 @@ async function boot() {
       announcer.textContent = wanted.name;
       if (device.lastSection !== wanted.id) writeDevice({ lastSection: wanted.id });
     }
-    const back = comingBack && !same ? left.get(location.hash) : null;
+    shownKey = key;
+    // the surface first: its focus is the restore's to move, not a focus that ends it
+    if (held && (document.activeElement === null || document.activeElement === document.body)) placeFocus();
+    const back = comingBack && !same ? left.get(key) : null;
     if (back) {
-      left.delete(location.hash);
+      left.delete(key);
       putBack(back);
     }
-    shownHash = location.hash;
-    if (held && (document.activeElement === null || document.activeElement === document.body)) placeFocus();
   }
 
   // ------------------------------------------------------------ shortcuts
@@ -750,7 +804,7 @@ async function boot() {
   document.documentElement.dataset.ready = 'true';
 
   // For the tests and for the console.
-  globalThis.sv2 = { store, navigate, shortcuts, ctx, storage: ctx.storage };
+  globalThis.sv2 = { store, navigate, shortcuts, ctx, storage: ctx.storage, restore: restoreState };
 }
 
 boot();

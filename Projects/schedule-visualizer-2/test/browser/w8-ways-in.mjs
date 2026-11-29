@@ -126,6 +126,29 @@ const CASES = [
   { size: { name: '390', width: 390, height: 844, phone: true }, mode: 'touch' },
 ];
 
+describe('what the browser tells the page of a Back (SV2-157b)', () => {
+  test('popstate fires for a hash set as well as for a Back, so only the Navigation API’s traverse says Back', async () => {
+    const session = await open('#schedule/teachers', { width: 1280, height: 900, phone: false }, walkers());
+    try {
+      const { page } = session;
+      await scheduleSettled(page);
+      const log = await page.evaluate(() => new Promise((resolve) => {
+        const seen = [];
+        window.addEventListener('popstate', () => seen.push('popstate'));
+        navigation.addEventListener('navigate', (event) => seen.push('navigate:' + event.navigationType));
+        location.hash = '#schedule/checks';
+        const wait = () => (location.hash === '#schedule/checks' ? history.back() : requestAnimationFrame(wait));
+        wait();
+        const done = () => (location.hash === '#schedule/teachers' && seen.length >= 4 ? resolve(seen) : requestAnimationFrame(done));
+        setTimeout(done, 0);
+      }));
+      assert.deepEqual(log, ['navigate:push', 'popstate', 'navigate:traverse', 'popstate'], 'popstate: ' + JSON.stringify(log));
+    } finally {
+      await session.close();
+    }
+  });
+});
+
 for (const { size, mode } of CASES) {
   describe('the ways into a teacher’s movement, ' + mode + ' at ' + size.name, () => {
     test('the Teachers tab’s Movement button is named for the teacher, opens that teacher in Movement, and Back returns', async () => {
@@ -286,6 +309,74 @@ for (const { size, mode } of CASES) {
         const focused = await page.evaluate(() => ({ label: (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).replace(/\s+/g, ' ').trim(), action: document.activeElement.dataset.action || '', row: document.activeElement.closest('tr') ? document.activeElement.closest('tr').dataset.teacher : null }));
         assert.equal(focused.action, 'movement', 'the focus is not on the Movement button: ' + JSON.stringify(focused));
         assert.equal(focused.row, last, 'the focus is on another teacher’s button');
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('Back puts the Teachers tab back, and a rail link or a section key to it does not (SV2-157b)', async () => {
+      const short = { ...size, height: size.phone ? size.height : 480 };
+      const session = await open('#schedule/teachers', short, walkers());
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        const last = await page.$$eval('.sch-teachers tr[data-teacher]', (rows) => rows[rows.length - 1].dataset.teacher);
+        const button = '.sch-teachers tr[data-teacher="' + last + '"] [data-action="movement"]';
+        const runs = () => page.evaluate(() => globalThis.sv2.restore.runs);
+        const restSettled = () => page.waitForFunction(() => globalThis.sv2.restore.runs === globalThis.sv2.restore.ended, { timeout: 8000 });
+        const leaveByMovement = async () => {
+          await scheduleSettled(page);
+          await page.waitForSelector(button);
+          await page.evaluate((wanted) => document.querySelector(wanted).scrollIntoView({ block: 'end' }), button);
+          const top = await page.evaluate(() => document.querySelector('main').scrollTop);
+          assert.ok(top > 0, 'the Teachers tab does not scroll in this window, so the case proves nothing');
+          await page.$eval(button, (el) => el.focus({ preventScroll: true }));
+          await page.keyboard.press('Enter');
+          await movementShows(page, { who: 'teacher', teacherId: last });
+          return top;
+        };
+        const nothingPutBack = async (how, onTeachers) => {
+          await scheduleSettled(page);
+          if (onTeachers) await page.waitForSelector(button);
+          await restSettled();
+          const now = await page.evaluate(() => ({ top: document.querySelector('main').scrollTop, held: document.activeElement.dataset.action || '' }));
+          assert.equal(now.top, 0, how + ' put the Teachers tab back to where it was left: it is at ' + now.top);
+          assert.notEqual(now.held, 'movement', how + ' put the focus back on the Movement button');
+        };
+        const before = await runs();
+        // a rail link (to Schedule's own first tab), a section's key, and a link to the Teachers tab itself
+        await leaveByMovement();
+        await page.evaluate(() => document.querySelector('.rail__item[data-section="schedule"]').click());
+        await nothingPutBack('a rail link', false);
+        await page.evaluate(() => {
+          location.hash = '#schedule/teachers';
+        });
+        await leaveByMovement();
+        await page.evaluate(() => document.body.focus());
+        await page.keyboard.press('2');
+        await nothingPutBack('a section key', false);
+        await page.evaluate(() => {
+          location.hash = '#schedule/teachers';
+        });
+        await leaveByMovement();
+        await page.evaluate(() => {
+          const link = document.createElement('a');
+          link.href = '#schedule/teachers';
+          document.body.append(link);
+          link.click();
+          link.remove();
+        });
+        await nothingPutBack('a link to the tab', true);
+        assert.equal(await runs(), before, 'a restore began for a link that is not a Back');
+        // Back does
+        const top = await leaveByMovement();
+        await back(page, '#schedule/teachers');
+        await scheduleSettled(page);
+        await page.waitForFunction(() => globalThis.sv2.restore.runs > 0, { timeout: 8000 });
+        await restSettled();
+        const now = await page.evaluate(() => document.querySelector('main').scrollTop);
+        assert.ok(Math.abs(now - top) <= 2, 'Back left the scroll at ' + now + ', not ' + top);
+        assert.equal(await page.evaluate(() => (document.activeElement.dataset.action || '') + ':' + (document.activeElement.closest('tr') || { dataset: {} }).dataset.teacher), mode === 'touch' ? 'movement:' + last : 'movement:' + last, 'Back did not return the focus to the Movement button');
       } finally {
         await session.close();
       }
