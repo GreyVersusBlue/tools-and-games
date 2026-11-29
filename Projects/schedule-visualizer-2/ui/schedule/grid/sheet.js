@@ -963,7 +963,7 @@ export function sheet(options) {
     const { cell, kept, column, label, leftRefused } = editor;
     editor = null;
     // an edit that is over takes its refusal with it (one refused on the way out keeps it said)
-    if (!leftRefused) options.relent();
+    if (!leftRefused && options.relent) options.relent();
     if (label) cell.setAttribute('aria-label', label);
     list.hidden = true;
     nomatch.hidden = true;
