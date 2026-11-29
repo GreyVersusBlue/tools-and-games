@@ -436,16 +436,17 @@
 }
 
 /* A cell, or a field opened in one, that is moved into sight stops above the
-   line (and the toast it lifts over), not under it. The field has its In
-   field and the refusal under it to clear as well. index.js sets --grd-line
-   to the line's height while it is there. */
+   line, not under it. The room is a fixed one: a measure kept in a variable on
+   the table would be worked out again for every cell of a table of three
+   thousand at each edit. The cells that the keys reach, and the boxes under a
+   field, are moved the rest of the way by index.js (clearOfLine). */
 .grd-cell,
 .grd-head {
-  scroll-margin-bottom: calc(var(--grd-line, 0px) + var(--grd-lift, 0px) + var(--s-2));
+  scroll-margin-bottom: 4.5rem;
 }
 
 .grd-input {
-  scroll-margin-bottom: calc(var(--grd-line, 0px) + var(--grd-lift, 0px) + 9rem);
+  scroll-margin-bottom: 12rem;
 }
 
 @media (pointer: coarse) {

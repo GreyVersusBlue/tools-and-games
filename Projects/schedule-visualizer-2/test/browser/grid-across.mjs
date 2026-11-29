@@ -1705,7 +1705,7 @@ for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 
       await page.waitForSelector('.toast', { timeout: 8000 }).catch(async (error) => {
         throw new Error(error.message + ' (' + (await page.evaluate(() => JSON.stringify({ toasts: document.querySelector('.toasts') && document.querySelector('.toasts').outerHTML.slice(0, 300), line: document.querySelector('.grd-status').textContent, hidden: document.hidden, focus: document.hasFocus(), trace: JSON.stringify(globalThis.__trace).slice(0, 700) }))) + ')');
       });
-      await page.waitForFunction(() => document.querySelector('.grd-status') && getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-lift') !== '' && parseFloat(getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-lift')) > 0, { timeout: 5000 });
+      await page.waitForFunction(() => document.querySelector('.grd-status') && parseFloat(document.querySelector('.grd-status').style.getPropertyValue('--grd-lift')) > 0, { timeout: 5000 });
       // (the message rises into place: let it settle before it is measured)
       await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
       await page.waitForFunction(() => {
@@ -1723,7 +1723,7 @@ for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 
       assert.deepEqual([seen.whole, seen.hit], [true, true], 'the line is in the window and nothing is over it (' + JSON.stringify(seen) + ')');
       // the message goes; the line comes back to the foot
       await page.evaluate(() => document.querySelector('.toast__close')?.click());
-      await page.waitForFunction(() => !document.querySelector('.toast') && parseFloat(getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-lift')) === 0, { timeout: 8000 });
+      await page.waitForFunction(() => !document.querySelector('.toast') && parseFloat(document.querySelector('.grd-status').style.getPropertyValue('--grd-lift')) === 0, { timeout: 8000 });
       // the keys down the rows: no cell they land on is under the line
       await page.focus(slot('rsample101', DAY_A, 0));
       const hidden = [];
@@ -1739,7 +1739,7 @@ for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 
           if (!(a.bottom > b.top + 1 && a.top < b.bottom)) return null;
           let scroller = cell.parentElement;
           while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
-          return cell.dataset.key + ' ' + JSON.stringify({ cell: [Math.round(a.top), Math.round(a.bottom)], line: [Math.round(b.top), Math.round(b.bottom)], view: window.innerHeight, scroller: scroller && [scroller.className, scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight], lift: getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-lift'), lineVar: getComputedStyle(document.querySelector('.grd')).getPropertyValue('--grd-line') });
+          return cell.dataset.key + ' ' + JSON.stringify({ cell: [Math.round(a.top), Math.round(a.bottom)], line: [Math.round(b.top), Math.round(b.bottom)], view: window.innerHeight, scroller: scroller && [scroller.className, scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight], lift: document.querySelector('.grd-status').style.getPropertyValue('--grd-lift') });
         });
         if (covered) hidden.push(covered);
       }

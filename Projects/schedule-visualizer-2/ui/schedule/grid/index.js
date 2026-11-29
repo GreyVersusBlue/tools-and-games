@@ -711,18 +711,11 @@ export function mount(env) {
     }
   }
 
-  // The line stays at the foot of the window (grid.css); two measures keep
-  // it clear of what else is there. --grd-line: its height, which a cell
-  // scrolled into sight leaves clear (scroll-margin-bottom). --grd-lift: how
-  // far a message, bottom left of the surface while it is up, reaches up
-  // from the foot: the line sits above it, so neither covers the other.
-  if (typeof ResizeObserver === 'function') {
-    const measured = new ResizeObserver(() => {
-      if (!element.isConnected) return measured.disconnect();
-      element.style.setProperty('--grd-line', status.offsetHeight + 'px');
-    });
-    measured.observe(status);
-  }
+  // The line stays at the foot of the window (grid.css). A message (the
+  // toast) is bottom left of the surface while it is up: --grd-lift, on the
+  // line alone (a variable on the table would be worked out again for each of
+  // its cells), is how far the message reaches up from the foot, so the line
+  // sits above it and neither covers the other.
   const toasts = document.querySelector('.toasts');
   if (toasts && typeof MutationObserver === 'function') {
     const lift = () => {
@@ -733,7 +726,7 @@ export function mount(env) {
       }
       const toast = toasts.querySelector('.toast:not(.toast--over)');
       const reach = toast ? toast.offsetHeight + (parseFloat(getComputedStyle(toasts).bottom) || 0) + 8 : 0;
-      element.style.setProperty('--grd-lift', reach + 'px');
+      status.style.setProperty('--grd-lift', reach + 'px');
     };
     const watching = new MutationObserver(lift);
     watching.observe(toasts, { childList: true, subtree: true, characterData: true });
