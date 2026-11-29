@@ -423,17 +423,17 @@ test('a picker with no match hides its list and says so in a plain line the fiel
     // a name no group has: no list, one line outside it
     await page.keyboard.press('End');
     await page.keyboard.type(', zzqq');
-    await page.waitForFunction(() => !document.querySelector('.grd-nomatch')?.hidden, { timeout: 5000 });
+    await page.waitForFunction(() => !document.querySelector('.grd-sheet:not([hidden]) .grd-nomatch')?.hidden, { timeout: 5000 });
     assert.equal(await page.$eval('.grd-input', (el) => el.getAttribute('aria-expanded')), 'false');
-    assert.equal(await page.$eval('.grd-list', (el) => el.hidden || el.children.length === 0), true, 'no list is open, and none holds a line that is not an option');
-    assert.equal(await page.$eval('.grd-list', (el) => el.querySelectorAll('[role="presentation"]').length), 0);
+    assert.equal(await page.$eval('.grd-sheet:not([hidden]) .grd-list', (el) => el.hidden || el.children.length === 0), true, 'no list is open, and none holds a line that is not an option');
+    assert.equal(await page.$eval('.grd-sheet:not([hidden]) .grd-list', (el) => el.querySelectorAll('[role="presentation"]').length), 0);
     const line = await page.$eval('.grd-input', (el) => document.getElementById(el.getAttribute('aria-describedby')).textContent);
     assert.equal(line, 'No group matches. Add a group in the Groups rows first.');
-    assert.equal(await page.$eval('.grd-nomatch', (el) => el.closest('[role="listbox"]') === null), true);
+    assert.equal(await page.$eval('.grd-sheet:not([hidden]) .grd-nomatch', (el) => el.closest('[role="listbox"]') === null), true);
     await page.keyboard.press('Escape');
     await page.waitForFunction((selector) => !document.querySelector('.grd-input') && document.querySelector(selector).hasAttribute('aria-label'), { timeout: 5000 }, cell);
     assert.equal(await page.$eval(cell, (el) => el.getAttribute('aria-label')), closed, 'the label is back when the field closes');
-    assert.equal(await page.$eval('.grd-nomatch', (el) => el.hidden), true);
+    assert.equal(await page.$eval('.grd-sheet:not([hidden]) .grd-nomatch', (el) => el.hidden), true);
     await discard(page);
   } finally {
     await undo(page, 1);
@@ -1122,9 +1122,10 @@ test('on a teacher’s name a letter and F2 stay in the Grid and say where names
     await settled(page);
     assert.equal(await page.evaluate(() => location.hash), '#schedule/grid');
     assert.equal(await page.evaluate(() => document.querySelectorAll('.grd-input').length), 0, 'no field opened');
-    assert.equal(page.context().pages().length, 1, 'no tab or window opened');
+    assert.equal((await browser.pages()).length, pages, 'no tab or window opened');
   };
   await rowsAre(page, 'teachers');
+  const pages = (await browser.pages()).length;
   await page.focus(name('tsample001'));
   assert.equal(await activeKey(page), 'grid:tsample001:name');
   await page.keyboard.press('a');
@@ -1136,12 +1137,16 @@ test('on a teacher’s name a letter and F2 stay in the Grid and say where names
   await stays();
   // Shift-click on another name extends the selection from the cursor and goes nowhere
   await reach(page, link('tsample005'));
-  await page.click(link('tsample005'), { modifiers: ['Shift'] });
+  await page.keyboard.down('Shift');
+  await page.click(link('tsample005'));
+  await page.keyboard.up('Shift');
   await page.waitForFunction(() => document.querySelector('th[data-key="grid:tsample005:name"]')?.getAttribute('aria-selected') === 'true');
   assert.equal(await page.$eval(name('tsample001'), (el) => el.getAttribute('aria-selected')), 'true', 'the block runs from the cursor to the name clicked');
   await stays();
   // Ctrl-click does not open a new tab either
-  await page.click(link('tsample005'), { modifiers: ['Control'] });
+  await page.keyboard.down('Control');
+  await page.click(link('tsample005'));
+  await page.keyboard.up('Control');
   await settled(page);
   await stays();
   await page.click(slot('tsample001', DAY_A, 0));
