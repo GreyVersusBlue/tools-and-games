@@ -972,6 +972,7 @@ test('(MER-123) the go-further fee is taken at the choosing and the choice needs
   eq((widen.later ?? []).flatMap(l => l.do ?? []).filter(e => e.money).length, 0, 'no fee left to take later');
   const answer = money => {
     const s = structuredClone(base); s.money = money; s.desk = [];
+    s.queue = [];   // MER-166: the seeded base now carries an earlier choice's own charge (harbour-count/store, -3 at season 6); the assertion below is about what this choice queues, so it starts from an empty queue
     addPaper(s, { kind: 'card', ref: 'contract-limits' }); s.desk[0].id = 'tp-0';
     return choose(s, CAIRO, 'tp-0', 'widen');
   };
