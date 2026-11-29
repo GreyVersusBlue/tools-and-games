@@ -15,11 +15,18 @@ export const SEVERITY_WORDS = {
 export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 // Run an action. A refusal is shown as the sentence the action gave, and the
-// answer is false. Fields do not use this: they show a refusal under
-// themselves.
+// answer is false. A tab that is read-only (or switching projects) has its
+// store hand back the project untouched, with a toast of its own: that is
+// no change, so the answer is false too, and a caller that clears a draft or
+// a dialog on success keeps it. Fields do not use this: they show a refusal
+// under themselves.
 export function apply(env, action, payload) {
   try {
+    const storage = env.ctx.storage;
+    const before = env.ctx.store.project;
     env.ctx.store.apply(action, payload);
+    if (storage && storage.state && storage.state.readOnly) return false;
+    if (env.ctx.store.project === before) return false;
     return true;
   } catch (error) {
     env.ctx.toast({ kind: 'problem', text: error && error.message ? error.message : 'That could not be done. Try again.' });

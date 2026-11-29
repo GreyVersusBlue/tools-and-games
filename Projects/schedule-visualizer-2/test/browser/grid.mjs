@@ -759,3 +759,34 @@ test('a project change after an Apply that is not an Undo of it leaves a newer l
   await page.evaluate(() => { globalThis.sv2.store.undo(); globalThis.sv2.store.undo(); });
   await settled();
 });
+
+test('Apply in a read-only tab keeps the draft and says the tab is read-only, not "Applied to the schedule" (SV2-160)', async () => {
+  const other = await openPlanner({ hash: '#schedule/grid', server, browser, keep: true });
+  try {
+    const second = other.page;
+    await second.waitForFunction(() => globalThis.sv2 && globalThis.sv2.storage.state.readOnly, { timeout: 15000 });
+    const settledThere = () => second.waitForFunction(() => document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 10000 });
+    const cell = slot(A6, DAY_A, 3);
+    await second.waitForSelector(cell);
+    await settledThere();
+    await second.focus(cell);
+    await second.keyboard.type('303');
+    await second.waitForSelector('.grd-input');
+    await second.keyboard.press('Enter');
+    await second.waitForFunction(() => document.querySelector('.sch')?.dataset.pending !== 'true' && document.querySelector('.grd').dataset.staged === 'true', { timeout: 10000 });
+    const before = await second.evaluate(() => globalThis.sv2.store.project);
+    await second.evaluate(() => document.querySelectorAll('.toast__close').forEach((el) => el.click()));
+    await second.click('.grd-bar [data-action="apply"]');
+    await second.waitForFunction(() => /^Nothing changed: this tab is read-only/.test(Array.from(document.querySelectorAll('.toast .toast__text')).pop()?.textContent || ''), { timeout: 10000 });
+    await settledThere();
+    assert.equal(await second.$eval('.grd', (el) => el.dataset.staged), 'true', 'the draft is kept');
+    assert.equal(await second.$eval(cell + ' .grd-cell__text', (el) => el.textContent), '303', 'the staged room is still in its cell');
+    assert.match(await second.$eval('.grd-bar__text', (el) => el.textContent), /^Not applied yet: /);
+    assert.doesNotMatch(await second.$eval('.grd-status', (el) => el.textContent), /Applied to the schedule/);
+    const toasts = await second.$$eval('.toast .toast__text', (all) => all.map((el) => el.textContent));
+    assert.equal(toasts.some((line) => /^Applied to the schedule/.test(line)), false, 'no toast says it was applied');
+    assert.deepEqual(await second.evaluate(() => globalThis.sv2.store.project), before, 'the project is as it was');
+  } finally {
+    await other.close();
+  }
+});
