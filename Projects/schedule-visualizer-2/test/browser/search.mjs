@@ -17,7 +17,8 @@ let page;
 
 const text = (selector) => page.$eval(selector, (el) => el.textContent);
 const project = () => page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project)));
-const options = () => page.$$eval('#search-results [role="option"]', (all) => all.map((each) => each.textContent));
+// the results; the "And n more" row is an option too, but a disabled one (SV2-159)
+const options = () => page.$$eval('#search-results [role="option"]:not([aria-disabled="true"])', (all) => all.map((each) => each.textContent));
 // the list, or the line that stands where it would be when nothing is found
 const listOpen = () => page.evaluate(() => !document.getElementById('search-results').hidden || !document.getElementById('search-results-none').hidden);
 
@@ -104,6 +105,9 @@ test('a teacher\'s name finds their room on another floor, and the arrow keys mo
   await type('m');
   const many = await options();
   assert.ok(many.length > 2, 'one letter found ' + many.length);
+  // "And n more" is an option that cannot be chosen, never a presentation item in the listbox (SV2-159)
+  assert.deepEqual(await page.$$eval('#search-results > li', (all) => all.filter((el) => el.getAttribute('role') !== 'option').length), 0);
+  assert.equal(await page.$$eval('#search-results [aria-disabled="true"]', (all) => all.length), many.length === 12 ? 1 : 0);
   await page.keyboard.press('ArrowDown');
   assert.equal(await page.$eval('#search', (el) => el.getAttribute('aria-activedescendant')), 'search-results-1');
   assert.equal(await page.$$eval('#search-results [aria-selected="true"]', (all) => all.map((each) => each.id).join()), 'search-results-1');

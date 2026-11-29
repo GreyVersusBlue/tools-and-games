@@ -180,7 +180,7 @@ export function attachSearch(input, ctx) {
         choose(shown[active]);
       }
     } else if (event.key === 'Escape') {
-      if (!list.hidden) {
+      if (!list.hidden || !empty.note.hidden) {
         event.preventDefault();
         event.stopPropagation();
         close();
