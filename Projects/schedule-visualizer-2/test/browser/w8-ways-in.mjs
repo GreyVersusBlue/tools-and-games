@@ -306,5 +306,27 @@ for (const { size, mode } of CASES) {
         await session.close();
       }
     });
+
+    test('Back from the Grid’s name link returns the focus to that teacher’s name cell (SV2-157)', async () => {
+      if (mode === 'touch') return;
+      const session = await open('#schedule/grid', size, walkers());
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        await page.waitForFunction(() => Boolean(document.querySelector('.grd-toolbar input[value="teachers"]')), { timeout: 30000 });
+        await page.evaluate(() => document.querySelector('.grd-toolbar input[value="teachers"]').click());
+        await page.waitForFunction(() => document.querySelector('.grd')?.dataset.rows === 'teachers' && Boolean(document.querySelector('.grd-table--read')), { timeout: 30000 });
+        const name = 'th[data-key="grid:' + HALLORAN + ':name"]';
+        await page.waitForSelector(name, { timeout: 30000 });
+        await page.focus(name);
+        await page.keyboard.press('Enter');
+        await movementShows(page, { who: 'teacher', teacherId: HALLORAN });
+        await back(page, '#schedule/grid');
+        await scheduleSettled(page);
+        await page.waitForFunction((wanted) => document.activeElement && document.activeElement.dataset.key === wanted, { timeout: 8000 }, 'grid:' + HALLORAN + ':name');
+      } finally {
+        await session.close();
+      }
+    });
   });
 }
