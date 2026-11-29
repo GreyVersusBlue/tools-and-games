@@ -291,16 +291,18 @@ describe('the crowd-aware lens at 1440', () => {
     assert.ok(place.bottom <= place.high, 'the legend (' + place.which + ') ends at ' + Math.round(place.bottom) + ' px, under the ' + place.high + ' px screen');
   });
 
-  test('the Routes line is two lines at most at 1440, not five, and the controls are no taller for it', async () => {
+  test('the Routes line is one line at 1440, on the label’s row, and the controls are no taller for it', async () => {
     const seen = await page.evaluate(() => {
       const hint = document.querySelector('.mov-routes__hint');
       const style = getComputedStyle(hint);
       const block = document.querySelector('[data-control="routes"]');
+      const label = block.querySelector('.mov-ctl__label');
       const day = document.querySelector('[data-control="day"]').closest('.mov-ctl');
-      return { lines: Math.round(hint.getBoundingClientRect().height / parseFloat(style.lineHeight)), block: block.getBoundingClientRect().height, day: day.getBoundingClientRect().height };
+      return { lines: Math.round(hint.getBoundingClientRect().height / parseFloat(style.lineHeight)), block: block.getBoundingClientRect().height, day: day.getBoundingClientRect().height, sameRow: Math.abs(hint.getBoundingClientRect().bottom - label.getBoundingClientRect().bottom) <= 4 };
     });
-    assert.ok(seen.lines <= 2, 'the Routes line is ' + seen.lines + ' lines');
+    assert.equal(seen.lines, 1, 'the Routes line is ' + seen.lines + ' lines');
     assert.ok(seen.block <= seen.day + 2, 'the Routes block is ' + seen.block + ' px high beside a ' + seen.day + ' px control');
+    assert.equal(seen.sameRow, true, 'the Routes line is not on the label’s row');
   });
 
   test('the Going-to hint is under Rooms of subject, which it is about', async () => {
@@ -541,7 +543,7 @@ describe('the first line on a phone, 390', () => {
 });
 
 describe('the Routes line in a wide window (1920)', () => {
-  test('is one line, beside its choice', async () => {
+  test('is one line there too', async () => {
     const session = await open({ name: '1920', width: 1920, height: 1080, phone: false }, 'halls');
     try {
       const { page } = session;
@@ -552,10 +554,10 @@ describe('the Routes line in a wide window (1920)', () => {
         const hint = document.querySelector('.mov-routes__hint');
         const choice = document.querySelector('[data-control="routes"] .seg');
         const style = getComputedStyle(hint);
-        return { lines: Math.round(hint.getBoundingClientRect().height / parseFloat(style.lineHeight)), beside: hint.getBoundingClientRect().left >= choice.getBoundingClientRect().right - 1 };
+        return { lines: Math.round(hint.getBoundingClientRect().height / parseFloat(style.lineHeight)), over: hint.getBoundingClientRect().bottom <= choice.getBoundingClientRect().top + 1 };
       });
       assert.equal(seen.lines, 1, 'the Routes line wraps in a window with the width for it');
-      assert.equal(seen.beside, true);
+      assert.equal(seen.over, true, 'the Routes line is not over its choice');
     } finally {
       await session.close();
     }

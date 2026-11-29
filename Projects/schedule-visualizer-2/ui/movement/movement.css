@@ -1544,13 +1544,15 @@
 }
 
 .mov-ctl--routes {
-  /* the line beside the choice, on the rest of the row it shares with Day type: one line where the window has the width (a 1900 px
-     one), wrapping where it has not, and no taller than a control either way (the stage's room is measured from the controls) */
-  grid-template-columns: auto minmax(12rem, 1fr);
-  grid-template-areas: "label hint" "choice hint";
-  align-items: start;
-  column-gap: var(--s-4);
-  flex: 1 1 34rem;
+  /* the line on the label's row, beside the word Routes and over the choice (DESIGN 17.4): one line where the row it shares with
+     Day type has the width (1440 does), wrapping where it has not, and the block no taller than a control either way, since the
+     stage's room is measured from the controls. It is not put on the first row of the controls where that leaves it a sliver. */
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "label hint" "choice choice";
+  align-items: end;
+  column-gap: var(--s-3);
+  flex: 1 1 24rem;
+  min-width: min(100%, 38rem);
   max-width: none;
 }
 
@@ -1564,7 +1566,7 @@
 
 .mov-ctl--routes > .mov-routes__hint {
   grid-area: hint;
-  align-self: center;
+  align-self: end;
 }
 
 .mov-routes__hint {
