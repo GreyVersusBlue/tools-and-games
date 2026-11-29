@@ -299,7 +299,7 @@ export const section = {
       },
       showMe(tab, period) {
         // a teacher's walk that does not fit is shown in Travel time, a failed route in Summary; the walk's transition is chosen, so
-        // the map draws that walk, and the map moves to where it goes (Help: "Show me opens the first")
+        // the map draws that walk, and the map moves to where it goes (Help: "Show me chooses the first of them, moves the map to its walk and opens Travel time")
         if (Number.isInteger(period) && choice.who === 'teacher') {
           if (choice.transition !== period) change({ transition: period });
           const walk = picture && picture.teacher ? picture.teacher.walks.find((each) => each.period === period) : null;
@@ -944,6 +944,7 @@ export const section = {
         plan.unmount();
         wide.removeEventListener('change', onWidth);
         phone.removeEventListener('change', onWidth);
+        top.stop();
         panels.hotspots.unmount();
       },
     };

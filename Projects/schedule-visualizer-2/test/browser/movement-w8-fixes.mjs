@@ -213,6 +213,37 @@ describe('a filter that matches nothing leaves nothing of the last picture on th
   });
 });
 
+describe('a place chosen in Hotspots is not marked as chosen once the filters changed (1440, SV2-157b)', () => {
+  test('its row loses aria-current when Going to changes, and the panel holds no place', async () => {
+    const session = await open(DESKTOP, 'halls');
+    try {
+      const { page } = session;
+      // a room that a group walks into: the room of the first group's last period
+      const room = await page.evaluate(() => {
+        const { project } = globalThis.sv2.store;
+        const slots = project.groups[0].days[project.dayTypes[0].id];
+        return slots[slots.length - 1].room;
+      });
+      await change(page, { toRoomId: room });
+      await inspectorTab(page, 'hotspots');
+      await page.waitForSelector('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
+      await page.click('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
+      await settled(page);
+      assert.equal(await page.$$eval('#inspector .mov-hot__row[aria-current]', (rows) => rows.length), 1, 'the case needs one place chosen');
+      await change(page, { toRoomId: null });
+      await page.waitForFunction(() => document.querySelectorAll('#inspector .mov-hot__row').length > 0 && document.querySelector('.mov').movement.picture.choice.toRoomId === null, { timeout: 10000 });
+      await settled(page);
+      const now = await page.evaluate(() => ({
+        marked: document.querySelectorAll('#inspector .mov-hot__row[aria-current]').length,
+        selected: document.querySelector('.mov').movement.hotspotsPanel().hotspots.selected,
+      }));
+      assert.deepEqual(now, { marked: 0, selected: null }, 'a row still says it is the chosen place');
+    } finally {
+      await session.close();
+    }
+  });
+});
+
 // ---- (3) "Nobody walks into" is true and grammatical
 
 describe('the sentence for a room asked for as a subject it is not (1440)', () => {
@@ -380,7 +411,29 @@ describe('a teacher at 1440', () => {
       return { x: view.x, y: view.y, zoom: view.zoom, transition: document.querySelector('.mov').movement.choice.transition };
     });
     assert.equal(before.transition, null);
-    await page.evaluate(() => { document.querySelector('.mov').movement.fit(); });
+    // the map is moved away first, zoomed in on a corner, so the walk is off the canvas until Show me brings it (SV2-157b: with the map
+    // fitted the whole building is in view, and the case held with no move at all)
+    const walkAt = (period) => page.evaluate((wantedPeriod) => {
+      const movement = document.querySelector('.mov').movement;
+      const walk = movement.picture.teacher ? movement.picture.teacher.walks.find((each) => each.period === wantedPeriod) : null;
+      if (!walk || !walk.route || walk.route.ok !== true) return null;
+      const first = walk.route.cells[0];
+      const cells = walk.route.cells.filter((cell) => cell.floorId === first.floorId);
+      const middle = cells[Math.floor(cells.length / 2)];
+      const place = movement.cellAt(middle.floorId, middle.cell);
+      const box = movement.canvas.getBoundingClientRect();
+      return place ? { inside: place.x > 0 && place.x < box.width && place.y > 0 && place.y < box.height } : null;
+    }, period);
+    const late = await page.evaluate(() => document.querySelector('.mov').movement.picture.teacher.walks.find((each) => each.late === true && each.failed !== true).period);
+    // the zoom button, as a reader does it (a map moved any other way is still "fitted" and is fitted again at the next layout)
+    for (let i = 0; i < 4; i += 1) await page.click('.mov-zoom__btn[data-action="zoom-in"]');
+    await page.evaluate(() => {
+      const { view } = document.querySelector('.mov').movement;
+      view.panBy(-view.width * 6, -view.height * 6);
+    });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const away = await walkAt(late);
+    assert.ok(away === null || away.inside === false, 'the case needs the walk off the canvas before Show me: ' + JSON.stringify(away));
     await page.click('[data-action="show-me"]');
     await settled(page);
     const after = await choice(page);
@@ -539,6 +592,34 @@ describe('the first line on a phone, 390', () => {
       await inspectorTab(page, 'tables');
       const detail = await text(page, '[data-travel="teacher-notes"]');
       assert.equal((detail.match(/In Period \d+ /g) || []).length, notes, detail);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe('the first line when the phone’s width changes within the phone range (SV2-157b)', () => {
+  test('a turned or narrowed phone fits the line again at its new width', async () => {
+    const session = await open(PHONE, 'halls');
+    try {
+      const { page } = session;
+      await change(page, { routes: 'crowd' });
+      await crowd(page, 'ready');
+      const fittedAt = (width) => page.waitForFunction((wanted) => {
+        const words = document.querySelector('#movement-line .mov-line__words');
+        return Math.round(words.getBoundingClientRect().width) === wanted && words.dataset.fitted === String(wanted);
+      }, { timeout: 8000 }, width);
+      const width = await page.$eval('#movement-line .mov-line__words', (el) => Math.round(el.getBoundingClientRect().width));
+      await fittedAt(width);
+      // 390 to 340 crosses no breakpoint (640 and 900), so only the line's own width says it wrapped again
+      await page.setViewport({ width: 340, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+      const narrower = await page.$eval('#movement-line .mov-line__words', (el) => Math.round(el.getBoundingClientRect().width));
+      assert.ok(narrower < width, 'the line did not narrow: ' + narrower + ' of ' + width);
+      await fittedAt(narrower);
+      const lines = await linesOfFirst(page);
+      const level2 = await page.$$eval('#movement-line .mov-line__long[data-level="2"]', (all) => all.length);
+      const fit = await page.$eval('#movement-line .mov-line__words', (el) => el.dataset.fit || '');
+      assert.ok(lines <= 3 || level2 === 0, 'the line is ' + lines + ' lines at ' + narrower + ' px and its second-level clauses are still there (fit "' + fit + '")');
     } finally {
       await session.close();
     }

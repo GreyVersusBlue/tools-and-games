@@ -452,6 +452,14 @@ export function hotspotsPanel(env) {
   let selectedUnder = '';
   const filtersOf = (now) => (now && now.picture ? String(now.picture.choice.toRoomId) + '|' + String(now.picture.choice.subjectId) : '');
 
+  // the row that says it is the chosen place is the chosen place, and no other: it is read from `selected` each time it changes
+  function syncCurrent() {
+    for (const each of body.querySelectorAll('.mov-hot__row')) {
+      if (selected !== null && each.dataset.place === selected) each.setAttribute('aria-current', 'true');
+      else each.removeAttribute('aria-current');
+    }
+  }
+
   function show(row, cells) {
     selected = row.id;
     selectedUnder = filtersOf(stateNow(last));
@@ -461,10 +469,7 @@ export function hotspotsPanel(env) {
     const end = row.ends.find((each) => onMap.has(each.floorId)) || row.ends[0];
     if (end) env.show(end.floorId, cells || row.ends.filter((each) => each.floorId === end.floorId).map((each) => each.cell));
     env.paint();
-    for (const each of body.querySelectorAll('.mov-hot__row')) {
-      if (each.dataset.place === row.id) each.setAttribute('aria-current', 'true');
-      else each.removeAttribute('aria-current');
-    }
+    syncCurrent();
     env.ctx.announce('The map moved to ' + placeWords(row) + '.');
   }
 
@@ -765,9 +770,11 @@ export function hotspotsPanel(env) {
       last = state;
       rows = hotspotRows(state.project, state.results, state.graph, state.picture);
       elsewhere = placesElsewhere(state.project, state.results, state.graph, state.picture);
-      if (selected !== null && !rows.some((row) => row.id === selected)) selected = null;
+      // a place chosen is not chosen once the filters it was chosen under, or the place, have changed (SV2-157b: its row said so still)
+      if (selected !== null && (!rows.some((row) => row.id === selected) || filtersOf(state) !== selectedUnder)) selected = null;
       for (const id of Array.from(open)) if (!rows.some((row) => row.id === id)) open.delete(id);
       draw(state);
+      syncCurrent();
       // a new ranking at the top is what the pulse is for
       const next = rows.slice(0, PULSE_TOP).map((row) => row.id + ':' + row.load).join('|');
       if (next !== topKey) {

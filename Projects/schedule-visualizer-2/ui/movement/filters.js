@@ -96,9 +96,18 @@ function roomParts(room) {
   return named === 'Room ' + number ? [{ text: 'Room ' }, { text: number, name: true }] : [{ text: number, name: true }];
 }
 
-// "a" or "an" before a name as it is spoken ("an English room", "a Science room")
+// "a" or "an" before a name as it is spoken ("an English room", "a Science room", "a European room", "a US room", "an Honors room",
+// "an 8th room", "an ESL room"). A name is typed by a person, so this is a guess from its first word, the spoken one that is
+// least often wrong: a vowel letter begins a vowel sound except "eu", "uni", "use", "one" and "U.S."; an "h" is silent in
+// "hon-" and "hour"; a number is a vowel sound at 8, 11 and 18 (8th, 80, 11th, 18); a capital-letter abbreviation is spoken by
+// its letters, which begin with a vowel sound for A E F H I L M N O R S X.
 export function articleFor(word) {
-  return /^[aeiou]/i.test(String(word).trim()) ? 'an' : 'a';
+  const first = String(word).trim().split(/\s+/)[0] || '';
+  if (/^(eu|uni|use|usu|uti|ubi|one|once|u\.s\b|us\b)/i.test(first)) return 'a';
+  if (/^(honou?r|hour|heir)/i.test(first)) return 'an';
+  if (/^(8|11|18)(?!\d)/.test(first) || /^8\d*(?!\d)/.test(first)) return 'an';
+  if (/^[A-Z][A-Z0-9.]+$/.test(first) && first.replace(/\./g, '').length >= 2) return /^[AEFHILMNORSX]/.test(first) ? 'an' : 'a';
+  return /^[aeiou]/i.test(first) ? 'an' : 'a';
 }
 
 // "into Room 204", "into Science rooms", "into rooms with no subject"; both

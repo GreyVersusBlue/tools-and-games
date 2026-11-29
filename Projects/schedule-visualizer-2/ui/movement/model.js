@@ -459,13 +459,14 @@ export function pictureOf(project, results, graph, input) {
       });
     }
     kept = { object, entry, keep };
+    const shownBefore = groups;
     groups = groups.filter((group) => keep.has(group.id));
     picture.groups = groups;
     picture.mode = groups.length === 0 ? 'empty' : groups.length === 1 ? 'single' : 'load';
     picture.emptyBecause = groups.length === 0 ? 'filter' : null;
     picture.routesObject = object;
     picture.routesEntry = entry;
-    picture.filter = { toRoomId: filter.toRoomId, subjectId: filter.subjectId, words: destinationWords(project, choice), walks, groups: groups.length, empty: groups.length === 0 ? emptyFilterWords(project, picture, choice) : null };
+    picture.filter = { toRoomId: filter.toRoomId, subjectId: filter.subjectId, words: destinationWords(project, choice), walks, groups: groups.length, empty: groups.length === 0 ? emptyFilterWords(project, picture, choice, shownBefore) : null };
   } else if (filter) {
     picture.filter = { toRoomId: filter.toRoomId, subjectId: filter.subjectId, words: destinationWords(project, choice), walks: 0, groups: groups.length, empty: null };
   }
@@ -957,49 +958,68 @@ export function failedSentence(standing) {
 // room or subject nobody meets in ("Room 204 has no class on A Day."), or one
 // nobody walks into ("Nobody walks into Room 204 on A Day: 7-1 is there from
 // Period 1 and stays.").
-function emptyFilterWords(project, picture, choice) {
+function emptyFilterWords(project, picture, choice, shown) {
   const filter = filterOf(choice);
   const dest = destinationWords(project, choice).slice(1);
   const day = [{ text: picture.dayName, name: true }];
   const via = picture.bellsName !== null ? [{ text: ' with ' }, { text: picture.bellsName, name: true }, { text: ' bells' }] : [];
+  // who is on screen when Who is narrowed: "by 7C and 8A", "by grade 7" (the groups the filter was laid over, not the project's)
+  const narrowed = choice.who !== 'all';
+  const names = (groups) => groups.flatMap((group, i) => [...(i === 0 ? [] : [{ text: i === groups.length - 1 ? ' and ' : ', ' }]), { text: group.name, name: true }]);
+  const by = !narrowed ? [] : choice.who === 'grade' ? [{ text: ' by grade ' }, { text: choice.grade === '' ? '(none)' : choice.grade, name: choice.grade !== '' }] : [{ text: ' by ' }, ...names(shown)];
+  const subject = !narrowed ? [] : choice.who === 'grade' ? [{ text: 'Grade ' }, { text: choice.grade === '' ? '(none)' : choice.grade, name: choice.grade !== '' }] : names(shown);
   // the rooms that pass both filters: Room 204 asked for as an English room is none when 204 is of another subject
   const roomsAsked = filter.toRoomId !== null ? [findRoom(project, filter.toRoomId)] : project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room'));
   const subjectOfRoom = (room) => (typeof room.subjectId === 'string' ? room.subjectId : '');
   const where = roomsAsked.filter(Boolean).filter((room) => filter.subjectId === null || subjectOfRoom(room) === filter.subjectId);
   const ids = new Set(where.map((room) => room.id));
-  // who has the room, and when: the first group in the project's order that is in one of them in some period
+  // who has the room, and when: the first of the groups on screen, in the project's order, that is in one of them in some period
   let there = null;
   for (const group of project.groups) {
+    if (!shown.some((each) => each.id === group.id)) continue;
     const slots = meetingSlots(project, group.id, picture.dayTypeId, picture.bellsId) || [];
-    const periods = [];
-    slots.forEach((slot, p) => {
+    const rooms = slots.map((slot) => {
       const found = resolveSlotRoom(project, slot).room;
-      if (found && ids.has(found.id)) periods.push(p);
+      return found ? found.id : null;
+    });
+    const periods = [];
+    rooms.forEach((roomId, p) => {
+      if (roomId !== null && ids.has(roomId)) periods.push(p);
     });
     if (periods.length > 0) {
-      there = { group, periods, count: slots.length };
+      there = { group, periods, count: slots.length, rooms };
       break;
     }
   }
   if (where.length === 0 && filter.toRoomId !== null && filter.subjectId !== null && roomsAsked[0]) {
     // the room is there but is not of that subject: said so, and nobody is named as being in it
-    const subject = filter.subjectId === '' ? null : findById(project.subjects || [], filter.subjectId);
-    const kind = filter.subjectId === '' ? [{ text: 'a room with no subject' }] : subject ? [{ text: articleFor(subject.name) + ' ' }, { text: subject.name, name: true }, { text: ' room' }] : [{ text: 'a room of a subject that is no longer listed' }];
+    const wanted = filter.subjectId === '' ? null : findById(project.subjects || [], filter.subjectId);
+    const kind = filter.subjectId === '' ? [{ text: 'a room with no subject' }] : wanted ? [{ text: articleFor(wanted.name) + ' ' }, { text: wanted.name, name: true }, { text: ' room' }] : [{ text: 'a room of a subject that is no longer listed' }];
     return [...roomPartsOf(roomsAsked[0]), { text: ' is not ' }, ...kind, { text: ', so no walk into it counts here.' }];
   }
+  if (there === null && narrowed) return [...subject, { text: choice.who === 'grade' || shown.length === 1 ? ' does not meet in ' : ' do not meet in ' }, ...dest, { text: ' on ' }, ...day, ...via, { text: '.' }];
   if (there === null && filter.toRoomId !== null && filter.subjectId === null) return [...dest, { text: ' has no class on ' }, ...day, ...via, { text: '.' }];
   if (there === null) return [{ text: 'No class meets in ' }, ...dest, { text: ' on ' }, ...day, ...via, { text: '.' }];
-  const parts = [{ text: 'Nobody walks into ' }, ...dest];
+  const parts = [{ text: 'Nobody walks into ' }, ...dest, ...by];
   if (picture.transition) return [...parts, { text: ' in ' + picture.transition.name + ' on ' }, ...day, ...via, { text: '.' }];
   parts.push({ text: ' on ' }, ...day, ...via, { text: ': ' });
-  const run = there.periods.every((period, i) => i === 0 || period === there.periods[i - 1] + 1);
-  // Only a group in the room from the first period has not walked into it. It "stays" if it is there to the last period; one that
-  // leaves is said to be there for the periods it is (neither is what makes the filter empty if it arrived later).
-  const first = there.periods[0] === 0;
-  const last = periodName(project.settings, there.periods[there.periods.length - 1]);
-  if (run && filter.toRoomId !== null && first && there.periods[there.periods.length - 1] === there.count - 1) parts.push({ text: there.group.name, name: true }, { text: ' is there from ' + periodName(project.settings, 0) + ' and stays.' });
-  else if (run && filter.toRoomId !== null && first) parts.push({ text: there.group.name, name: true }, { text: there.periods.length === 1 ? ' is there in ' + last + '.' : ' is there from ' + periodName(project.settings, 0) + ' to ' + last + '.' });
-  else parts.push({ text: 'the groups that meet in ' + (filter.toRoomId !== null ? 'it' : 'them') + ' are already there.' });
+  const name = { text: there.group.name, name: true };
+  const it = filter.toRoomId !== null ? 'it' : 'them';
+  const { periods, rooms } = there;
+  // A group that arrives (a class before it, in another room) walks in, and no walk is on screen only because its route was not found.
+  const arrival = periods.find((period) => period > 0 && rooms[period - 1] !== null && rooms[period - 1] !== rooms[period]);
+  if (arrival !== undefined) {
+    parts.push(name, { text: ' comes into ' + it + ' in ' + periodName(project.settings, arrival) + ', but no route into ' + it + ' was found.' });
+    return parts;
+  }
+  // Otherwise it starts the day there, or starts after a free period (no class before it to walk from), and it "stays" if it is
+  // there to the last period; one that leaves is said to be there for the periods it is.
+  const run = periods.every((period, i) => i === 0 || period === periods[i - 1] + 1);
+  const from = periodName(project.settings, periods[0]);
+  const last = periodName(project.settings, periods[periods.length - 1]);
+  if (run && periods[periods.length - 1] === there.count - 1) parts.push(name, { text: ' is there from ' + from + ' and stays.' });
+  else if (run) parts.push(name, { text: periods.length === 1 ? ' is there in ' + last + '.' : ' is there from ' + from + ' to ' + last + '.' });
+  else parts.push(name, { text: ' is there in ' + periods.map((period) => periodName(project.settings, period)).join(', ') + ', with no class before it to walk from.' });
   return parts;
 }
 

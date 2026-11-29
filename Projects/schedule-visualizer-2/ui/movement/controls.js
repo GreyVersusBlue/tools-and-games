@@ -4,7 +4,7 @@
 // once; nothing here is staged.
 //
 //   controls({ change(patch), add(groupId), remove(groupId), clear(), showMe(tab), tryAgain(), folded, fold(folded), narrow() })
-//     -> { element, update(project, picture, sentence, crowd), folded, setFolded(folded), widthChanged() }
+//     -> { element, update(project, picture, sentence, crowd), folded, setFolded(folded), widthChanged(), stop() }
 //
 // `crowd` is where the crowd-aware answer stands: { state: 'off' | 'working' | 'ready' | 'failed', message }
 // (DESIGN 17.4, 17.7 items 6, 8, 9). Under the first line a band says it is being worked out, or that it
@@ -258,13 +258,23 @@ export function controls(options) {
   // On a phone the first line is three lines at most (DESIGN 17.6): the clauses marked level 1 are left out by the sheet; if the line is
   // still longer than three, those marked level 2 go too. Said whole to a reader who has the room (a wider window shows every clause).
   const PHONE_LINES = 3;
+  let fitWidth = -1; // the width the line was last fitted at
   function fitWords() {
     delete words.dataset.fit;
+    fitWidth = words.getBoundingClientRect().width;
+    words.dataset.fitted = String(Math.round(fitWidth)); // for the tests: the width the line was last fitted at
     if (typeof matchMedia !== 'function' || !matchMedia('(max-width: 640px)').matches) return;
     const lineHeight = parseFloat(getComputedStyle(words).lineHeight);
     if (!(lineHeight > 0) || words.getClientRects().length === 0) return;
     if (Math.round(words.getBoundingClientRect().height / lineHeight) > PHONE_LINES && words.querySelector('.mov-line__long[data-level="2"]')) words.dataset.fit = '2';
   }
+
+  // A width change within the phone range (a turned phone, a narrower window) re-wraps the line without crossing a breakpoint
+  // (SV2-157b), so the line is fitted again whenever its own width changes.
+  const widthWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    if (words.getBoundingClientRect().width !== fitWidth) fitWords();
+  }) : null;
+  if (widthWatch) widthWatch.observe(words);
 
   function drawCrowd(crowd) {
     const state = crowd && picture.choice.who !== 'teacher' ? crowd.state : 'off';
@@ -393,6 +403,10 @@ export function controls(options) {
       return folded;
     },
     setFolded,
+    // the section is gone: the line is no longer watched
+    stop() {
+      if (widthWatch) widthWatch.disconnect();
+    },
     // the window crossed 900 px: the offer is made again or taken back
     widthChanged() {
       if (picture) drawTry();

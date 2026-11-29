@@ -126,6 +126,168 @@ const CASES = [
   { size: { name: '390', width: 390, height: 844, phone: true }, mode: 'touch' },
 ];
 
+describe('what the browser tells the page of a Back (SV2-157b)', () => {
+  test('popstate fires for a hash set as well as for a Back, so only the Navigation API’s traverse says Back', async () => {
+    const session = await open('#schedule/teachers', { width: 1280, height: 900, phone: false }, walkers());
+    try {
+      const { page } = session;
+      await scheduleSettled(page);
+      const log = await page.evaluate(() => new Promise((resolve) => {
+        const seen = [];
+        window.addEventListener('popstate', () => seen.push('popstate'));
+        navigation.addEventListener('navigate', (event) => seen.push('navigate:' + event.navigationType));
+        location.hash = '#schedule/checks';
+        const wait = () => (location.hash === '#schedule/checks' ? history.back() : requestAnimationFrame(wait));
+        wait();
+        const done = () => (location.hash === '#schedule/teachers' && seen.length >= 4 ? resolve(seen) : requestAnimationFrame(done));
+        setTimeout(done, 0);
+      }));
+      assert.deepEqual(log, ['navigate:push', 'popstate', 'navigate:traverse', 'popstate'], 'popstate: ' + JSON.stringify(log));
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe('how a restore after Back ends (SV2-157b)', () => {
+  const SHORT = { width: 1280, height: 480, phone: false };
+
+  // Teachers scrolled to its last row, the Movement button there pressed, and Back; resolves with the page in a restore that is running
+  async function backIntoRestore() {
+    const session = await open('#schedule/teachers', SHORT, walkers());
+    const { page } = session;
+    await scheduleSettled(page);
+    const last = await page.$$eval('.sch-teachers tr[data-teacher]', (rows) => rows[rows.length - 1].dataset.teacher);
+    const button = '.sch-teachers tr[data-teacher="' + last + '"] [data-action="movement"]';
+    await page.evaluate((wanted) => document.querySelector(wanted).scrollIntoView({ block: 'end' }), button);
+    const top = await page.evaluate(() => document.querySelector('main').scrollTop);
+    assert.ok(top > 0, 'the Teachers tab does not scroll in this window');
+    await page.$eval(button, (el) => el.focus({ preventScroll: true }));
+    await page.keyboard.press('Enter');
+    await movementShows(page, { who: 'teacher', teacherId: last });
+    // the restore is held at its first frame by the page: frames do not run while this promise is not resolved
+    await page.evaluate(() => {
+      // only the restore's own frame is held (its function is named restoreTick); the page's other frames run
+      const real = window.requestAnimationFrame.bind(window);
+      globalThis.__realFrame = real;
+      window.requestAnimationFrame = (fn) => (globalThis.__hold && fn.name === 'restoreTick' ? (globalThis.__held = fn, 0) : real(fn));
+      globalThis.__hold = true;
+    });
+    await page.goBack();
+    await page.waitForFunction(() => globalThis.sv2.restore.runs > globalThis.sv2.restore.ended && globalThis.__held, { timeout: 15000 });
+    return { session, page, top, last };
+  }
+  const letRun = (page) => page.evaluate(() => {
+    globalThis.__hold = false;
+    const next = globalThis.__held;
+    globalThis.__held = null;
+    if (next) globalThis.__realFrame(next);
+  });
+  const ended = (page) => page.waitForFunction(() => globalThis.sv2.restore.runs === globalThis.sv2.restore.ended, { timeout: 8000 });
+
+  test('a wheel, a key or a touch between two frames ends it before it applies (M1)', async () => {
+    const { session, page, top } = await backIntoRestore();
+    try {
+      await page.evaluate(() => {
+        document.querySelector('main').scrollTop = 3;
+        window.dispatchEvent(new WheelEvent('wheel', { deltaY: 5, bubbles: true }));
+      });
+      await letRun(page);
+      await ended(page);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const now = await page.evaluate(() => document.querySelector('main').scrollTop);
+      assert.ok(Math.abs(now - 3) <= 1 && Math.abs(now - top) > 5, 'the restore applied after the reader’s own scroll: ' + now + ' (it was at ' + top + ')');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('a new route ends it (M2)', async () => {
+    const { session, page } = await backIntoRestore();
+    try {
+      await page.evaluate(() => {
+        location.hash = '#schedule/checks';
+      });
+      await ended(page);
+      await page.waitForFunction(() => document.querySelector('.sch') && location.hash === '#schedule/checks', { timeout: 8000 });
+      await letRun(page);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.evaluate(() => globalThis.sv2.restore.runs), await page.evaluate(() => globalThis.sv2.restore.ended));
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('a focus that moves elsewhere ends it, and the restore’s own focus does not (M2)', async () => {
+    const { session, page, top } = await backIntoRestore();
+    try {
+      await page.evaluate(() => {
+        const other = document.querySelector('.rail__item[data-section="building"]');
+        other.focus();
+      });
+      await ended(page);
+      await letRun(page);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const now = await page.evaluate(() => ({ held: document.activeElement.dataset.section || '', top: document.querySelector('main').scrollTop }));
+      assert.equal(now.held, 'building', 'the restore took the focus back from where the reader put it');
+      assert.ok(top >= 0);
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('it ends by itself, once the scroll and the focus are in place and steady, within 1.5 s (M3)', async () => {
+    const { session, page, last } = await backIntoRestore();
+    try {
+      await letRun(page);
+      const took = await page.evaluate(() => new Promise((resolve) => {
+        const began = performance.now();
+        const watch = () => (globalThis.sv2.restore.runs === globalThis.sv2.restore.ended ? resolve(performance.now() - began) : requestAnimationFrame(watch));
+        watch();
+      }));
+      assert.ok(took <= 1600, 'the restore ran for ' + Math.round(took) + ' ms');
+      assert.equal(await page.evaluate(() => document.activeElement.closest('tr') && document.activeElement.closest('tr').dataset.teacher), last, 'the focus is not on the button that was pressed');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('a control is found only when exactly one on the page is it (M4)', async () => {
+    const session = await open('#schedule/teachers', SHORT, walkers());
+    try {
+      const { page } = session;
+      await scheduleSettled(page);
+      const result = await page.evaluate(() => {
+        const { describe, find } = globalThis.sv2.restore;
+        const button = document.querySelector('.sch-teachers [data-action="movement"]');
+        const found = describe(button);
+        const once = find(found) === button;
+        // the same control twice, in a row of the same kind: not found
+        const twin = button.cloneNode(true);
+        button.after(twin);
+        const twice = find(found);
+        twin.remove();
+        // an id says which: found though a twin has the same words
+        button.id = 'only-me';
+        const withId = describe(button);
+        const twin2 = button.cloneNode(true);
+        twin2.id = 'not-me';
+        button.after(twin2);
+        const byId = find(withId) === button;
+        twin2.remove();
+        button.removeAttribute('id');
+        return { once, twice, byId, fields: Object.keys(found) };
+      });
+      assert.equal(result.once, true, 'a control that is the only one is not found');
+      assert.equal(result.twice, null, 'a control with a twin is found: the focus would go to the wrong one');
+      assert.equal(result.byId, true, 'an id does not say which');
+      assert.ok(result.fields.includes('id') && result.fields.includes('data'));
+    } finally {
+      await session.close();
+    }
+  });
+});
+
 for (const { size, mode } of CASES) {
   describe('the ways into a teacher’s movement, ' + mode + ' at ' + size.name, () => {
     test('the Teachers tab’s Movement button is named for the teacher, opens that teacher in Movement, and Back returns', async () => {
@@ -286,6 +448,74 @@ for (const { size, mode } of CASES) {
         const focused = await page.evaluate(() => ({ label: (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).replace(/\s+/g, ' ').trim(), action: document.activeElement.dataset.action || '', row: document.activeElement.closest('tr') ? document.activeElement.closest('tr').dataset.teacher : null }));
         assert.equal(focused.action, 'movement', 'the focus is not on the Movement button: ' + JSON.stringify(focused));
         assert.equal(focused.row, last, 'the focus is on another teacher’s button');
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('Back puts the Teachers tab back, and a rail link or a section key to it does not (SV2-157b)', async () => {
+      const short = { ...size, height: size.phone ? size.height : 480 };
+      const session = await open('#schedule/teachers', short, walkers());
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        const last = await page.$$eval('.sch-teachers tr[data-teacher]', (rows) => rows[rows.length - 1].dataset.teacher);
+        const button = '.sch-teachers tr[data-teacher="' + last + '"] [data-action="movement"]';
+        const runs = () => page.evaluate(() => globalThis.sv2.restore.runs);
+        const restSettled = () => page.waitForFunction(() => globalThis.sv2.restore.runs === globalThis.sv2.restore.ended, { timeout: 8000 });
+        const leaveByMovement = async () => {
+          await scheduleSettled(page);
+          await page.waitForSelector(button);
+          await page.evaluate((wanted) => document.querySelector(wanted).scrollIntoView({ block: 'end' }), button);
+          const top = await page.evaluate(() => document.querySelector('main').scrollTop);
+          assert.ok(top > 0, 'the Teachers tab does not scroll in this window, so the case proves nothing');
+          await page.$eval(button, (el) => el.focus({ preventScroll: true }));
+          await page.keyboard.press('Enter');
+          await movementShows(page, { who: 'teacher', teacherId: last });
+          return top;
+        };
+        const nothingPutBack = async (how, onTeachers) => {
+          await scheduleSettled(page);
+          if (onTeachers) await page.waitForSelector(button);
+          await restSettled();
+          const now = await page.evaluate(() => ({ top: document.querySelector('main').scrollTop, held: document.activeElement.dataset.action || '' }));
+          assert.equal(now.top, 0, how + ' put the Teachers tab back to where it was left: it is at ' + now.top);
+          assert.notEqual(now.held, 'movement', how + ' put the focus back on the Movement button');
+        };
+        const before = await runs();
+        // a rail link (to Schedule's own first tab), a section's key, and a link to the Teachers tab itself
+        await leaveByMovement();
+        await page.evaluate(() => document.querySelector('.rail__item[data-section="schedule"]').click());
+        await nothingPutBack('a rail link', false);
+        await page.evaluate(() => {
+          location.hash = '#schedule/teachers';
+        });
+        await leaveByMovement();
+        await page.evaluate(() => document.body.focus());
+        await page.keyboard.press('2');
+        await nothingPutBack('a section key', false);
+        await page.evaluate(() => {
+          location.hash = '#schedule/teachers';
+        });
+        await leaveByMovement();
+        await page.evaluate(() => {
+          const link = document.createElement('a');
+          link.href = '#schedule/teachers';
+          document.body.append(link);
+          link.click();
+          link.remove();
+        });
+        await nothingPutBack('a link to the tab', true);
+        assert.equal(await runs(), before, 'a restore began for a link that is not a Back');
+        // Back does
+        const top = await leaveByMovement();
+        await back(page, '#schedule/teachers');
+        await scheduleSettled(page);
+        await page.waitForFunction(() => globalThis.sv2.restore.runs > 0, { timeout: 8000 });
+        await restSettled();
+        const now = await page.evaluate(() => document.querySelector('main').scrollTop);
+        assert.ok(Math.abs(now - top) <= 2, 'Back left the scroll at ' + now + ', not ' + top);
+        assert.equal(await page.evaluate(() => (document.activeElement.dataset.action || '') + ':' + (document.activeElement.closest('tr') || { dataset: {} }).dataset.teacher), mode === 'touch' ? 'movement:' + last : 'movement:' + last, 'Back did not return the focus to the Movement button');
       } finally {
         await session.close();
       }
