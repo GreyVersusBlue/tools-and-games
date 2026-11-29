@@ -331,7 +331,7 @@ export function sheet(options) {
   }
 
   // Put the cursor on a cell. `extend` keeps the other corner where it is.
-  function goTo(r, c, extend, focus) {
+  function goTo(r, c, extend, focus, scroll) {
     if (!model || model.rows.length === 0) return;
     const row = Math.min(Math.max(r, 0), model.rows.length - 1);
     const was = place(view.at);
@@ -343,7 +343,8 @@ export function sheet(options) {
     if (focus !== false) {
       const cell = cellAt(row, column);
       cell.focus({ preventScroll: true });
-      cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      // (a press on a name does not scroll: the link would move from under the finger, and the click would land elsewhere)
+      if (scroll !== false) cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     // the row the cursor has left is not kept any more: the rows drawn are the
     // window and the cursor's (the focus is on the new one by now)
@@ -720,16 +721,17 @@ export function sheet(options) {
     refusal.style.left = Math.max(0, Math.min(box.left - base.left, base.width - refusal.offsetWidth)) + 'px';
     refusal.style.top = box.bottom - base.top + 'px';
     // the In field of a teacher with several rooms is the first thing under the slot
-    // It sits straight under the field being typed in; a tall row has room
-    // for it there, inside the slot, so it is neither far from the field nor
-    // over the next row. A row of one line has none, and it hangs under the slot.
+    // It sits straight under the field being typed in, in a row of any height:
+    // in a tall row inside the slot, in a middling one reaching a little past
+    // it and over the top of the next row's slot (a floating line, as the
+    // refusal and the list are), in a row of one line hanging under it. `under`
+    // is how far it reaches past the slot, where the refusal and the list begin.
     const field = editor.cell.querySelector('.grd-in__field');
     let under = 0;
     if (field) {
       const typing = editor.input.getBoundingClientRect();
-      const fits = box.bottom - typing.bottom >= field.offsetHeight;
-      field.style.top = fits ? typing.bottom - box.top + 'px' : '100%';
-      under = fits ? 0 : field.offsetHeight;
+      field.style.top = typing.bottom - box.top + 'px';
+      under = Math.max(0, typing.bottom + field.offsetHeight - box.bottom);
     }
     refusal.style.top = box.bottom - base.top + under + 'px';
     const below = (refusal.hidden ? 0 : refusal.offsetHeight) + under;
@@ -828,7 +830,11 @@ export function sheet(options) {
       if (drawing || !editor || editor.input !== input) return;
       // from the text to the In field, or back, is not leaving
       if (event.relatedTarget && cell.contains(event.relatedTarget)) return;
-      if (!commit(0, 0, true)) cancel(false);
+      // refused on the way out: the field goes, and the refusal stays said (line and bar) until something ends its edit
+      if (!commit(0, 0, true)) {
+        editor.leftRefused = true;
+        cancel(false);
+      }
     };
     input.addEventListener('keydown', editorKey);
     input.addEventListener('blur', leave);
@@ -954,8 +960,10 @@ export function sheet(options) {
   // then this is what the cell shows.
   function closeEditor(text) {
     if (!editor) return;
-    const { cell, kept, column, label } = editor;
+    const { cell, kept, column, label, leftRefused } = editor;
     editor = null;
+    // an edit that is over takes its refusal with it (one refused on the way out keeps it said)
+    if (!leftRefused) options.relent();
     if (label) cell.setAttribute('aria-label', label);
     list.hidden = true;
     nomatch.hidden = true;
@@ -1343,7 +1351,7 @@ export function sheet(options) {
     const onName = Boolean(inner) && inner.matches('a.grd-teacher-link');
     // (on the name the focus goes to the cell too, not to the link: with it
     // on the link the arrows, F2 and Delete would have nothing to act on)
-    goTo(at.r, at.c, event.shiftKey || (onName && (event.ctrlKey || event.metaKey)), !inner || onName);
+    goTo(at.r, at.c, event.shiftKey || (onName && (event.ctrlKey || event.metaKey)), !inner || onName, !onName);
     if (!inner && event.pointerType !== 'touch') drag = { id: event.pointerId };
   });
 

@@ -18,7 +18,10 @@
 //   withoutDuties(model, block, copy)  a pasted block with the copy's duty columns dropped
 //   followersLeft(project, columns)    the sentence for slots of a day type that follows another
 //   wordsFor(project, block, cells)    the sentence for an edit: segments
-//   lossWords(project, block, cells)   only what it lost, as text
+//   lossList(project, block, cells)    only what it lost, a sentence and its slot each
+//   stillLost(project, lost)           the ones of those that still hold in a schedule
+//   capText(sentences, limit)          sentences as text, the first few and "And N more."
+//   lossWords(project, block, cells)   only what it lost, as capped text
 //   plain(segments)                    the same as text
 
 import { ownDayTypes, effectiveDayType, isOwnCopy } from '../../../engine/day-types.js';
@@ -266,7 +269,7 @@ function inPeriod(project, dayTypeId, period) {
 export function wordsFor(project, block, cells, limit) {
   const found = sentencesFor(project, block, cells);
   if (!found) return null;
-  const all = found.lost.concat(found.moved);
+  const all = found.lost.map((each) => each.words).concat(found.moved);
   const cap = limit || 3;
   const shown = all.slice(0, cap);
   const out = [];
@@ -275,12 +278,38 @@ export function wordsFor(project, block, cells, limit) {
   return out;
 }
 
-// Only what the edit lost, as text ("7-3 now has no room in Period 3 (was
-// 204)."), for the bar over the table to say beside its count; '' when it lost
-// nothing.
-export function lossWords(project, block, cells) {
+// What the edit lost, a { text, groupId, dayTypeId, period } for each ("7-3
+// now has no room in Period 3 (was 204)."), for the draft to keep beside its
+// count; [] when it lost nothing. The slot is kept so the bar can stop saying
+// it when a later edit gives the group a room there again (stillLost).
+export function lossList(project, block, cells) {
   const found = sentencesFor(project, block, cells);
-  return found ? found.lost.map(plain).join(' ') : '';
+  return found ? found.lost.map((each) => ({ text: plain(each.words), groupId: each.groupId, dayTypeId: each.dayTypeId, period: each.period })) : [];
+}
+
+// The ones of `lost` (what edits staged so far lost) that still hold in
+// `project`, the schedule as the staged edits leave it: the group has no room
+// in the slot.
+export function stillLost(project, lost) {
+  return lost.filter((each) => {
+    const group = project.groups.find((other) => other.id === each.groupId);
+    const slot = group && group.days[each.dayTypeId] && group.days[each.dayTypeId][each.period];
+    return Boolean(slot) && roomWords(project, slot) === '';
+  });
+}
+
+// Sentences as one text: the first `limit` (3 unless given), then "And 4
+// more." A paste that empties thirty rooms must not put thirty sentences on
+// the bar, where Apply is.
+export function capText(sentences, limit) {
+  const cap = limit || 3;
+  const text = sentences.slice(0, cap).join(' ');
+  return sentences.length > cap ? text + ' And ' + (sentences.length - cap) + ' more.' : text;
+}
+
+// Only what the edit lost, as capped text; '' when it lost nothing.
+export function lossWords(project, block, cells, limit) {
+  return capText(lossList(project, block, cells).map((each) => each.text), limit);
 }
 
 function sentencesFor(project, block, cells) {
@@ -312,8 +341,8 @@ function sentencesFor(project, block, cells) {
       return [...(index === 0 ? [] : [index === dropped.length - 1 ? ' and ' : ', ']), named(who ? who.name : 'A teacher who is no longer in the schedule')];
     }), dropped.length === 1 ? ' is' : ' are', ' no longer named on ', named(group.name), ' there', ...why];
     if (now === '') {
-      if (teacher) lost.push([named(group.name), ' has no room', ...when, ' now (it was in ', named(was), ' with ', named(teacher.name), ').']);
-      else lost.push([named(group.name), ' now has no room', ...when, ' (was ', named(was), ').']);
+      const words = teacher ? [named(group.name), ' has no room', ...when, ' now (it was in ', named(was), ' with ', named(teacher.name), ').'] : [named(group.name), ' now has no room', ...when, ' (was ', named(was), ').'];
+      lost.push({ words, groupId: slot.groupId, dayTypeId: slot.dayTypeId, period: slot.period });
     } else if (takes) {
       moved.push([named(teacher.name), ' takes ', named(group.name), ...when, ', in ', named(now), ...(was === '' || was === now ? ['.'] : [' (it was in ', named(was), ').']), ...dropWords]);
     } else if (was === '') {
