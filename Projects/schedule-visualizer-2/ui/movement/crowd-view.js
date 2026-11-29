@@ -186,7 +186,8 @@ export function comparisonParts(picture) {
   if (picture.routesMode !== 'crowd' || !picture.compare) return [];
   const { usual, aware } = picture.compare;
   const moved = new Set(picture.changed.map((row) => row.groupId)).size;
-  const parts = [{ text: 'Crowd-aware routes on ' }, { text: picture.dayTypeName, name: true }];
+  // with Going to or Rooms of subject set, the line names what is filtered ("Crowd-aware routes for walks into Room 204 on A Day")
+  const parts = [{ text: 'Crowd-aware routes ' }, ...(picture.filter ? [{ text: 'for walks ' }, ...picture.filter.words, { text: ' on ' }] : [{ text: 'on ' }]), { text: picture.dayTypeName, name: true }];
   if (picture.transition) parts.push({ text: ', ' + picture.transition.name });
   parts.push({ text: ': ' });
   if (moved === 0) {
@@ -200,7 +201,8 @@ export function comparisonParts(picture) {
     const walking = more === 0 ? 'the same walking' : formatDuration(Math.abs(more)) + (more > 0 ? ' more walking' : ' less walking');
     // groups, not walks: a group that is late in two transitions is one group late
     const late = usual.lateGroups === 0 && aware.lateGroups === 0 ? 'no group late' : 'groups late ' + usual.lateGroups + ' → ' + aware.lateGroups;
-    parts.push({ text: plural(moved, 'group takes', 'groups take') + ' another way: ' + waiting + ', ' + walking + ' (summed over the groups’ walks); ' + late + '.' });
+    // the clauses marked `long` go on a phone, where the first line is three lines at most (DESIGN 17.6); Summary and Hotspots keep the detail
+    parts.push({ text: plural(moved, 'group takes', 'groups take') + ' another way: ' + waiting + ', ' + walking }, { text: ' (summed over the groups’ walks)', long: true }, { text: '; ' + late + '.', long: true });
   }
   parts.push({ text: ' A what-if: checks use the usual routes.' });
   return parts;

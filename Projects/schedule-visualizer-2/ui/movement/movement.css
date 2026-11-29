@@ -186,8 +186,10 @@
 }
 
 .mov-ctl__hint.mov-ctl__hint--filters {
-  grid-column: 1 / -1;
-  max-width: none;
+  /* under Rooms of subject, which it is about, not under both (a line across both read as Going to's) */
+  grid-column: 2;
+  width: max-content;
+  max-width: 100%;
 }
 
 .mov-ctl__hint {
@@ -1534,11 +1536,11 @@
 }
 
 .mov-ctl--routes {
-  grid-template-columns: auto minmax(12rem, 1fr);
-  grid-template-areas: "label hint" "choice hint";
+  /* the line under the choice (DESIGN 17.4): one line where the window has the width, wrapping where it has not */
+  grid-template-columns: minmax(0, max-content);
+  grid-template-areas: "label" "choice" "hint";
   align-items: start;
-  column-gap: var(--s-4);
-  max-width: 34rem;
+  max-width: 100%;
 }
 
 .mov-ctl--routes > .mov-ctl__label {
@@ -1551,7 +1553,7 @@
 
 .mov-ctl--routes > .mov-routes__hint {
   grid-area: hint;
-  align-self: center;
+  align-self: start;
 }
 
 .mov-routes__hint {
@@ -1629,4 +1631,14 @@
 
 .mov-travel__table td[data-cell="usual"] {
   white-space: normal;
+}
+
+/* On a phone the first line is three lines at most (DESIGN 17.6): the clauses of
+   the crowd-aware comparison that a phone can do without are left out (the
+   walking summed over the walks, the groups late), and Summary and Hotspots
+   say them. */
+@media (max-width: 640px) {
+  .mov-line__long {
+    display: none;
+  }
 }

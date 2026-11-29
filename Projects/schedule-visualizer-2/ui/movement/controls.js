@@ -139,7 +139,7 @@ export function controls(options) {
   const teacherPick = picker({
     listLabel: 'Teachers',
     placeholder: 'Choose a teacher',
-    emptyText: 'No teacher to choose.',
+    emptyText: 'No teacher matches.',
     options: () => (project ? project.teachers.map((teacher) => ({ id: teacher.id, label: teacher.name, detail: teacherDetail(teacher) })) : []),
     onPick: (option) => options.change({ who: 'teacher', teacherId: option.id }),
   });
@@ -263,7 +263,8 @@ export function controls(options) {
     crowdFailed.textContent = state === 'failed' ? CROWD_FAILED + ' \u00b7' : '';
     crowdFailed.hidden = state !== 'failed';
     tryAgain.hidden = state !== 'failed';
-    crowdNote.hidden = !lens;
+    // "spare corridor room" is said only when a way round was found: with no group on another way there is nothing to point at
+    crowdNote.hidden = !lens || !(Array.isArray(picture.changed) && picture.changed.length > 0);
   }
 
   function setFolded(next) {
@@ -391,7 +392,7 @@ export function controls(options) {
       routes.set(choice.routes);
       drawRoutes();
       drawCrowd(crowd);
-      words.replaceChildren(...sentence.parts.map((part) => (part.name ? h('bdi', null, part.text) : part.text)));
+      words.replaceChildren(...sentence.parts.map((part) => (part.long ? h('span', { class: 'mov-line__long' }, part.text) : part.name ? h('bdi', null, part.text) : part.text)));
       // the offer ends the sentence, in its own flow, so a phone's first line stays at three lines before Change
       drawTry();
       showMe.hidden = !sentence.showMe;

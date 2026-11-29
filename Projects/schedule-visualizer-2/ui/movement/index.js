@@ -86,7 +86,7 @@ import { crowdResultsView, lensOf, usualRouteOf, anotherWay } from './crowd-view
 import { slotAt, placeOf, FIT_MARGIN } from '../surface/plan-layout.js';
 import { controls, CROWD_FAILED } from './controls.js';
 import { legend } from './legend.js';
-import { cellCardView } from './card.js';
+import { cellCardView, crowdWords as crowdCardWords } from './card.js';
 import { summaryPanel } from './summary.js';
 import { hotspotsPanel } from './hotspots.js';
 import { tablesPanel } from './tables.js';
@@ -218,7 +218,7 @@ export const section = {
     // with crowd-aware routes the card adds how many groups cross here on each routes (DESIGN 17.4); card.js draws the rest
     const crowdLine = h('p', { class: 'mov-card__crowd', hidden: true, data: { card: 'crowd' } });
     card.element.insertBefore(crowdLine, card.extra);
-    const crowdWords = (info) => (info && info.crowd ? 'Crowd-aware: ' + count(info.crowd.aware, 'group') + ' here, usual: ' + info.crowd.usual : '');
+    const crowdWords = (info) => crowdCardWords(info, picture, state ? state.project.settings : null);
 
     const env = {
       ctx,

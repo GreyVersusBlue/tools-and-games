@@ -96,6 +96,11 @@ function roomParts(room) {
   return named === 'Room ' + number ? [{ text: 'Room ' }, { text: number, name: true }] : [{ text: number, name: true }];
 }
 
+// "a" or "an" before a name as it is spoken ("an English room", "a Science room")
+export function articleFor(word) {
+  return /^[aeiou]/i.test(String(word).trim()) ? 'an' : 'a';
+}
+
 // "into Room 204", "into Science rooms", "into rooms with no subject"; both
 // together "into Room 204, if it is a Science room". Empty when no filter is
 // set. An id the project no longer has is said so, never skipped.
@@ -114,7 +119,7 @@ export function destinationWords(project, choice) {
       return parts;
     }
     const subject = findById(subjectsOf(project), subjectId);
-    parts.push(subject ? { text: 'a ' } : { text: 'a room of a subject that is no longer listed' });
+    parts.push(subject ? { text: articleFor(subject.name) + ' ' } : { text: 'a room of a subject that is no longer listed' });
     if (subject) parts.push({ text: subject.name, name: true }, { text: ' room' });
     return parts;
   }
