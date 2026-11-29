@@ -191,6 +191,22 @@ describe('a filter that matches nothing leaves nothing of the last picture on th
     await page.waitForFunction(() => document.querySelector('#inspector [data-panel="hotspots"]').hotspots.rings.length > 0, { timeout: 10000 });
     assert.deepEqual(session.problems(), { errors: [], blocked: [], shimmed: [] });
   });
+
+  test('a place chosen under one filter is not outlined again when the filter comes back empty and is cleared, whatever tab was shown', async () => {
+    await inspectorTab(page, 'hotspots');
+    await page.waitForSelector('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
+    await page.click('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
+    await settled(page);
+    const held = () => page.evaluate(() => document.querySelector('#inspector [data-panel="hotspots"]').hotspots.selected);
+    assert.notEqual(await held(), null, 'a place is chosen');
+    // another tab is on show while the filter comes and goes: the Hotspots panel is not told of the change then
+    await inspectorTab(page, 'summary');
+    await change(page, { toRoomId: 'rsample303' });
+    assert.equal(await line(page), 'Room 303 has no class on A Day.');
+    await change(page, { toRoomId: null });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await held(), null, 'the place chosen before the filter is chosen again after it');
+  });
 });
 
 // ---- (3) "Nobody walks into" is true and grammatical
