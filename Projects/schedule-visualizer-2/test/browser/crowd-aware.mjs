@@ -449,7 +449,7 @@ for (const size of SIZES) {
           for (const floor of state.project.building.floors) {
             for (let cell = 0; cell < floor.width * floor.height; cell += 1) {
               const card = cellCard(state.project, state.results, state.graph, state.picture, floor.id, cell);
-              if (card && card.crowd && card.crowd.usualLoad > card.crowd.awareLoad && card.crowd.awareLoad > 0) return { floorId: floor.id, cell, crowd: card.crowd };
+              if (card && card.crowd && card.crowd.usualLoad > card.crowd.awareLoad && card.crowd.awareLoad > 0) return { floorId: floor.id, cell, crowd: card.crowd, unit: card.unit };
             }
           }
           return null;
@@ -481,9 +481,9 @@ for (const size of SIZES) {
         await page.waitForSelector('.mov-card:not([hidden]) .mov-card__crowd:not([hidden])', { timeout: 10000 });
         const words = await text(page, '.mov-card__crowd');
         // the card's own figure on both routes (its headline is the crowd-aware one), never two counts that read alike
-        assert.equal(words, 'Crowd-aware: ' + target.crowd.usualLoad + ' \u2192 ' + target.crowd.awareLoad + ' student' + (target.crowd.awareLoad === 1 ? '' : 's') + ' at its busiest (usual routes \u2192 crowd-aware).');
+        assert.equal(words, 'Crowd-aware: ' + target.crowd.usualLoad + ' \u2192 ' + target.crowd.awareLoad + ' ' + (target.unit === 'groups' ? 'group' : 'student') + (target.crowd.awareLoad === 1 ? '' : 's') + ' at its busiest (usual routes \u2192 crowd-aware).');
         assert.ok(target.crowd.usualLoad > target.crowd.awareLoad, 'the busiest count falls');
-        assert.match(await text(page, '.mov-card__load'), new RegExp('^' + target.crowd.awareLoad + ' students? at its busiest'));
+        assert.match(await text(page, '.mov-card__load'), new RegExp('^' + target.crowd.awareLoad + ' (students?|groups?) at its busiest'));
         await page.keyboard.press('Escape');
       });
 
