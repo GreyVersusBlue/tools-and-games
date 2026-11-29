@@ -466,7 +466,7 @@ test('Delete takes the class out of a room, or away from a teacher, and says whe
   await page.keyboard.press('Delete');
   await stagedIs(page, true);
   assert.equal(await status(page), 'Emptied 1 slot. 7C has no room in Period 1 on A Day now (it was in 302 with Mr. Larkspur). It is not applied yet.');
-  assert.equal(await bar(page), 'Not applied yet: 2 groups changed. Lost: 7C has no room in Period 1 on A Day now (it was in 302 with Mr. Larkspur).', 'the bar names what the last edit lost');
+  assert.equal(await bar(page), 'Not applied yet: 2 groups changed. Lost: 8B now has no room in Period 2 on A Day (was 101). 7C has no room in Period 1 on A Day now (it was in 302 with Mr. Larkspur).', 'the bar names what the staged edits lost, the first edit’s loss too');
   // two steps: the first Ctrl+Z takes back the teacher's, the second the room's
   await ctrlZ(page);
   assert.equal(await bar(page), 'Not applied yet: 1 group changed');
@@ -1044,7 +1044,7 @@ test('a teacher’s In field open under a slot leaves the row its height, and a 
     });
     assert.equal(open.position, 'absolute');
     assert.ok(Math.abs(open.row - closed) <= 1, 'the row is as tall with the In field open (' + open.row + ') as closed (' + closed + ')');
-    assert.ok(open.under >= -1 && open.under < 4, 'the In field is under the slot, not in the row: ' + open.under);
+    assert.ok(open.under >= -3 && open.under < 4, 'the In field is at the foot of the slot (flush under the field typed in), not in the row: ' + open.under);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.grd-input'));
   } finally {
@@ -1306,7 +1306,7 @@ test('Ctrl+Z and Ctrl+Shift+Z in the Rooms rows say what was taken back and what
   await rowsAre(page, 'groups');
 });
 
-test('Escape in the grid, with nothing being edited, takes the line and the bar’s note away', async () => {
+test('Escape in the grid, with nothing being edited, takes the line away and leaves what the staged edit lost on the bar', async () => {
   const { page } = desk;
   await rowsAre(page, 'rooms');
   await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
@@ -1315,7 +1315,7 @@ test('Escape in the grid, with nothing being edited, takes the line and the bar�
   await page.focus(slot('rsample101', DAY_A, 1));
   await page.keyboard.press('Escape');
   assert.equal(await status(page), '');
-  assert.equal(await bar(page), 'Not applied yet: 2 groups changed', 'the count stays; the note about the last edit goes');
+  assert.equal(await bar(page), 'Not applied yet: 2 groups changed. Lost: 8B now has no room in Period 2 on A Day (was 101).', 'the loss is still staged, so the bar still says it');
   await discard(page);
   await rowsAre(page, 'groups');
 });
@@ -1527,7 +1527,7 @@ test('a refusal’s line and the bar’s note go with its edit: when it is fixed
   await page.keyboard.press('Enter');
   await page.waitForSelector('.grd-sheet:not([hidden]) .grd-refusal:not([hidden])');
   await refusedOnBar(page);
-  await page.keyboard.press('Control+a');
+  await page.$eval('.grd-input', (el) => el.select());
   await page.keyboard.type('7A');
   assert.match(await noteOf(page, 'refused'), /^Not taken: No class is called 7-9\./, 'typing on does not change the bar until Enter');
   await page.keyboard.press('Enter');
@@ -1658,6 +1658,8 @@ for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 
     let failed = null;
     try {
       const { page } = turn;
+      // (a page behind another has its frames held back, and a message is not put up for one nobody sees)
+      await page.bringToFront();
       await rowsAre(page, 'rooms');
       await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
       await stagedIs(page, true);
