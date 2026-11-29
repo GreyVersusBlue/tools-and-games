@@ -68,8 +68,9 @@ export function sheet(options) {
   // an edit the schedule refused is said under the slot, where the field is
   const refusal = h('p', { class: 'grd-refusal', role: 'alert', hidden: true });
   // what a picker says when nothing matches: a plain line the field is described by,
-  // never an item inside the listbox (a listbox holds only options)
-  const nomatch = h('p', { class: 'picker__list grd-list picker__empty grd-nomatch', id: listId + '-none', hidden: true });
+  // never an item inside the listbox (a listbox holds only options), nor drawn
+  // with a list's classes, so nothing that looks for an open list counts it
+  const nomatch = h('p', { class: 'picker__empty grd-nomatch', id: listId + '-none', hidden: true });
   const element = h('div', { class: 'grd-sheet', data: { role } }, scroll, list, nomatch, refusal);
   // (watched from the first drawing, so a table never drawn adds nothing to the page)
   let watched = false;

@@ -385,6 +385,23 @@
   margin-top: 0;
 }
 
+/* the line a picker shows when nothing matches, where the list would be: not
+   a list itself (sheet.js), so it is placed and drawn here as one */
+.grd-nomatch {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: auto;
+  z-index: 30;
+  width: 18rem;
+  max-width: calc(100vw - var(--s-6));
+  margin-top: 0;
+  background: var(--card);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  animation: rise var(--dur-1) var(--ease);
+}
+
 .grd-status {
   min-height: 1.35em;
   margin-top: var(--s-2);
