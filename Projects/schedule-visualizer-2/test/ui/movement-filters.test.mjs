@@ -477,8 +477,16 @@ test('"is there from Period 1 and stays" is said only of a group that does stay,
   const left = lineFor(project, { toRoomId: roomId('1B') });
   assert.equal(left.picture.emptyBecause, 'filter');
   assert.equal(left.text, 'Nobody walks into Room 1B on A Day: ' + first.name + ' is there in Period 1.', 'a group that leaves does not "stay"');
-  const stays = lineFor(project, { toRoomId: roomId('1H'), groupIds: [first.id] });
-  assert.ok(!/stays/.test(stays.text) || stays.picture.emptyBecause !== 'filter' || /from Period 1 and stays/.test(stays.text));
+  // the first group alone walks into 1H in Period 2, so the filter is not empty and nothing is said of staying (SV2-157b: the case
+  // used to leave Who at every group, and its assertion held whatever was said)
+  const walks = lineFor(project, { who: 'groups', groupIds: [first.id], toRoomId: roomId('1H') });
+  assert.notEqual(walks.picture.emptyBecause, 'filter', 'a group that walks into the room has a walk');
+  assert.ok(!/stays/.test(walks.text), walks.text);
+  // the second group is in 1H all day: it stays
+  const second = project.groups[1];
+  const stays = lineFor(project, { who: 'groups', groupIds: [second.id], toRoomId: roomId('1H') });
+  assert.equal(stays.picture.emptyBecause, 'filter');
+  assert.equal(stays.text, 'Nobody walks into Room 1H by ' + second.name + ' on A Day: ' + second.name + ' is there from Period 1 and stays.');
   // 1H is the one room every group is in from the first period to the last
   for (const group of project.groups) group.days[day] = group.days[day].map((slot) => ({ ...slot, room: roomId('1H') }));
   const all = lineFor(project, { toRoomId: roomId('1H') });
