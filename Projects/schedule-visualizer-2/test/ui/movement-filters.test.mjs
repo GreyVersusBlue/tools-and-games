@@ -557,3 +557,13 @@ test('Who narrowed, the group is there all day: "Nobody walks into ... by 7C" wi
   other.days[day] = other.days[day].map((slot) => ({ ...slot, room: roomId('1E') }));
   assert.equal(lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H') }).text, all.text);
 });
+
+test('a group that is there, has a free period and is there again is said to be there for its periods, and no more (SV2-157c)', () => {
+  const { project } = plan();
+  const day = project.dayTypes[0].id;
+  const { a } = crowdedRoom(project, day);
+  a.days[day] = a.days[day].map((slot, i) => (i === 2 ? emptySlot() : { ...slot, room: roomId('1H') }));
+  const { picture, text } = lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H') });
+  assert.equal(picture.emptyBecause, 'filter');
+  assert.equal(text, 'Nobody walks into Room 1H by ' + a.name + ' on A Day: ' + a.name + ' is there in Period 1, Period 2, Period 4.');
+});

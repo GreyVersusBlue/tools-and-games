@@ -1013,7 +1013,7 @@ function emptyFilterWords(project, picture, choice, shown) {
   const last = periodName(project.settings, periods[periods.length - 1]);
   if (run && periods[periods.length - 1] === there.count - 1) parts.push(name, { text: ' is there from ' + from + ' and stays.' });
   else if (run) parts.push(name, { text: periods.length === 1 ? ' is there in ' + last + '.' : ' is there from ' + from + ' to ' + last + '.' });
-  else parts.push(name, { text: ' is there in ' + periods.map((period) => periodName(project.settings, period)).join(', ') + ', with no class before it to walk from.' });
+  else parts.push(name, { text: ' is there in ' + periods.map((period) => periodName(project.settings, period)).join(', ') + '.' });
   return parts;
 }
 
