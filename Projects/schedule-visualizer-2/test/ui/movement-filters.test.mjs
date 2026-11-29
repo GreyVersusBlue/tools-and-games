@@ -446,6 +446,12 @@ test('articleFor: an before a vowel, a before the rest', () => {
   assert.equal(articleFor('  World Languages'), 'a');
 });
 
+test('articleFor: as the name is spoken (European, US, Unified, Honors, 8th, ESL)', () => {
+  for (const word of ['European', 'US', 'U.S. History', 'Unified', 'Universal', 'Use of Tools', 'One-to-one']) assert.equal(articleFor(word), 'a', word);
+  for (const word of ['Honors', 'Hour of Code', '8th', '8', '80s', '11th', '18th', 'ESL', 'SAT', 'MBA', 'FBLA', 'Underwater', 'Art', 'English']) assert.equal(articleFor(word), 'an', word);
+  for (const word of ['Science', '7th', '9th', 'Band', 'PE', 'CTE', 'World Languages', '', 'Hall']) assert.equal(articleFor(word), 'a', word);
+});
+
 test('destinationWords: "an English room", never "a English room"', () => {
   const { project, art } = plan();
   art.name = 'English';
