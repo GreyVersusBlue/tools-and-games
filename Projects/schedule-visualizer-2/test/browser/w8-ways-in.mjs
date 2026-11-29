@@ -51,6 +51,15 @@ function walkers() {
   return project;
 }
 
+// the same school with a bell schedule that has no times, so it too has 30 s of passing time, and the periods it
+// leaves off (none, or periods 2 and 3, which makes some walks run across them)
+const TESTING = 'bsample0ts';
+function lateWithBells(off) {
+  const project = late();
+  project.bellSchedules = [{ id: TESTING, name: 'Testing', short: '', bells: Array.from({ length: project.settings.periods }, () => null), off }];
+  return project;
+}
+
 // no bell times and 30 s of passing time: Ms. Halloran's 57 s walk does not fit
 function late() {
   const project = walkers();
@@ -127,12 +136,13 @@ for (const { size, mode } of CASES) {
         const row = '.sch-teachers tr[data-teacher="' + HALLORAN + '"]';
         const button = row + ' [data-action="movement"]';
         assert.equal(await page.$eval(button, (el) => el.textContent.replace(/\s+/g, ' ').trim()), 'Movement for Ms. Halloran', 'the button’s name does not say whose movement it opens');
-        // its own line under the name, with room above it, and a target of at least 24 px each way (DESIGN 17.7 item 10)
+        // its own line under the name, with room above it, and a target of at least 24 px each way, 44 px for a finger (DESIGN 17.7 item 10)
         const target = await page.$eval(button, (el) => {
           const box = el.getBoundingClientRect();
           return { width: box.width, height: box.height, above: parseFloat(getComputedStyle(el.closest('.sch-teachers__movement')).marginTop) };
         });
-        assert.ok(target.width >= 24 && target.height >= 24, 'the Movement button is ' + Math.round(target.width) + ' by ' + Math.round(target.height) + ' px');
+        const least = mode === 'touch' ? 44 : 24;
+        assert.ok(target.width >= least && target.height >= least, 'the Movement button is ' + Math.round(target.width) + ' by ' + Math.round(target.height) + ' px, under ' + least);
         assert.ok(target.above > 0, 'the Movement button has no room above it');
         assert.equal(await page.$$eval('.sch-teachers [data-action="movement"]', (all) => all.length), await page.$$eval('.sch-teachers tr[data-teacher]', (all) => all.length), 'a row has no Movement button');
         await press(page, mode, button);
@@ -167,6 +177,44 @@ for (const { size, mode } of CASES) {
         // one transition: the walk out of that period, or the sentence that the teacher stays put
         const said = await page.$eval('#movement-line .mov-line__words', (el) => el.textContent.replace(/\s+/g, ' ').trim());
         assert.match(said, /Ms\. Halloran/);
+        await back(page, '#schedule/checks');
+        await scheduleSettled(page);
+        await page.waitForSelector(finding);
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('the Show of a walk late on a bell schedule opens Movement on those bells, and Back returns to Checks', async () => {
+      const session = await open('#schedule/checks', size, lateWithBells([]));
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        // late under the regular bells and Testing alike: the finding has the regular id and names both runs
+        const finding = '.sch-findings tr[data-finding="teacher-walk:' + DAY_A + ':2:' + HALLORAN + '"]';
+        await page.waitForSelector(finding, { timeout: 30000 });
+        await press(page, mode, finding + ' [data-action="show"]');
+        await movementShows(page, { who: 'teacher', teacherId: HALLORAN, dayTypeId: DAY_A, transition: 2, bellsId: TESTING });
+        assert.equal(await hashOf(page), '#movement/teacher/' + HALLORAN + '/' + DAY_A + '/2/' + TESTING);
+        await back(page, '#schedule/checks');
+        await scheduleSettled(page);
+        await page.waitForSelector(finding);
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('the Show of a walk across periods that do not meet (a `to<n>` id) opens Movement on that bell schedule', async () => {
+      const session = await open('#schedule/checks', size, lateWithBells([1, 2]));
+      try {
+        const { page } = session;
+        await scheduleSettled(page);
+        const id = 'teacher-walk:' + DAY_A + ':0:tsample003:' + TESTING + ':to3';
+        const finding = '.sch-findings tr[data-finding="' + id + '"]';
+        await page.waitForSelector(finding, { timeout: 30000 });
+        await press(page, mode, finding + ' [data-action="show"]');
+        await movementShows(page, { who: 'teacher', teacherId: 'tsample003', dayTypeId: DAY_A, transition: 0, bellsId: TESTING });
+        assert.equal(await hashOf(page), '#movement/teacher/tsample003/' + DAY_A + '/0/' + TESTING);
         await back(page, '#schedule/checks');
         await scheduleSettled(page);
         await page.waitForSelector(finding);

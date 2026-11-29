@@ -2,17 +2,19 @@
 // (ARCHITECTURE 23.12). No page is needed for either, so a plain Node test
 // can ask (test/ui/movement-filters.test.mjs).
 //
-//   #movement/teacher/<teacherId>[/<dayTypeId>[/<period>]]   a teacher's day
+//   #movement/teacher/<teacherId>[/<dayTypeId>[/<period>[/<bellsId>]]]   a teacher's day
 //   #movement/to/<roomId>                                    only walks into a room
 //
 // with the period counted from 0 as the model counts it, naming the
-// transition out of that period. `#movement` alone is the view as it was.
+// transition out of that period, and the bell schedule the walk is on (the
+// regular bells when none is named). `#movement` alone is the view as it was.
 // Choosing in the controls writes no address: these are for a link from
 // another section (a teacher's name, a room's card), and Back returns to
 // where the link was followed from.
 
 import { findDayType, effectiveDayType } from '../../engine/day-types.js';
 import { findById, findRoom } from '../../engine/schema.js';
+import { findBellSchedule } from '../../engine/bells.js';
 
 export const MOVEMENT_HASH = '#movement';
 
@@ -41,15 +43,16 @@ export function movementRest(hash) {
 // since the address was written, or never there), a kind of address that is
 // not one of these.
 //
-//   { who: 'teacher', teacherId, dayTypeId?, transition? }
+//   { who: 'teacher', teacherId, dayTypeId?, transition?, bellsId? }
 //   { toRoomId }
 //
 // `dayTypeId` is there when the address names a day type the project has (a
 // day type that is the same as another gives the day it copies, since that is
 // the one with the classes); `transition` only with it, when the period is a
-// whole number that has a walk out of it (the last period has none). A day
-// type or period the project does not have is left out and the teacher is
-// still shown. `rest` is what follows "#movement/".
+// whole number that has a walk out of it (the last period has none); `bellsId`
+// too, only with a day type: the bell schedule the fifth part names when the
+// project has it, else null (the regular bells). A day type or period the
+// project does not have is left out and the teacher is still shown. `rest` is what follows "#movement/".
 export function readMovementAddress(project, rest) {
   const parts = String(rest === undefined || rest === null ? '' : rest).split('/').map(decoded);
   if (parts[0] === 'teacher' && parts[1]) {
@@ -59,6 +62,7 @@ export function readMovementAddress(project, rest) {
     const dayType = parts[2] ? findDayType(project, parts[2]) : null;
     if (!dayType) return choice;
     choice.dayTypeId = effectiveDayType(project, dayType.id).id;
+    choice.bellsId = parts[4] && findBellSchedule(project, parts[4]) ? findBellSchedule(project, parts[4]).id : null;
     const period = /^\d+$/.test(parts[3] || '') ? Number(parts[3]) : -1;
     if (period >= 0 && period + 1 < project.settings.periods) choice.transition = period;
     return choice;
@@ -79,7 +83,10 @@ export function movementHash(choice) {
     const parts = [MOVEMENT_HASH, 'teacher', encoded(choice.teacherId)];
     if (typeof choice.dayTypeId === 'string' && choice.dayTypeId !== '') {
       parts.push(encoded(choice.dayTypeId));
-      if (Number.isInteger(choice.transition) && choice.transition >= 0) parts.push(String(choice.transition));
+      if (Number.isInteger(choice.transition) && choice.transition >= 0) {
+        parts.push(String(choice.transition));
+        if (typeof choice.bellsId === 'string' && choice.bellsId !== '') parts.push(encoded(choice.bellsId));
+      }
     }
     return parts.join('/');
   }

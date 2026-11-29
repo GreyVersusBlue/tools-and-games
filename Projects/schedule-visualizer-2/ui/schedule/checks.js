@@ -37,7 +37,12 @@ export function showFinding(env, finding) {
   if (typeof finding.id === 'string' && finding.id.startsWith('teacher-walk:') && where.teacherId !== null) {
     // the teacher's own walk, on its day type and out of its period, in Movement (DESIGN 17.7 item 10); Back returns
     const choice = { who: 'teacher', teacherId: where.teacherId };
-    if (where.dayTypeId && Number.isInteger(where.period)) Object.assign(choice, { dayTypeId: where.dayTypeId, transition: where.period });
+    if (where.dayTypeId && Number.isInteger(where.period)) {
+      Object.assign(choice, { dayTypeId: where.dayTypeId, transition: where.period });
+      // the bells the walk is on: the first run that is not the regular one
+      const bellsId = Array.isArray(where.bellsIds) ? where.bellsIds.find((id) => id !== null && id !== undefined) : null;
+      if (typeof bellsId === 'string') choice.bellsId = bellsId;
+    }
     ctx.navigate(movementHash(choice));
   } else if (where.groupIds.length > 0) {
     const groupId = where.groupIds.includes(view.groupId) ? view.groupId : where.groupIds[0];

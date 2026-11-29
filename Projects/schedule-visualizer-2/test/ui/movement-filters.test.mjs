@@ -302,8 +302,8 @@ test('address: a teacher, with a day type, with a period; the transition out of 
   const project = teacherProject();
   const day = project.dayTypes[0].id;
   assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001'), { who: 'teacher', teacherId: 'tplan00001' });
-  assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day });
-  assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day + '/2'), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2 });
+  assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, bellsId: null });
+  assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day + '/2'), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2, bellsId: null });
 });
 
 test('address: a room to go to', () => {
@@ -320,8 +320,38 @@ test('address: unknown ids read as null; an unknown day type or period is left o
   assert.equal(readMovementAddress(project, 'to/'), null);
   assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/dgone000000/1'), { who: 'teacher', teacherId: 'tplan00001' }, 'a day type that is gone takes its period with it');
   for (const period of ['3', '7', '-1', 'x', '1.5', '']) {
-    assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day + '/' + period), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day }, 'period ' + JSON.stringify(period) + ' has no walk out of it (4 periods)');
+    assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day + '/' + period), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, bellsId: null }, 'period ' + JSON.stringify(period) + ' has no walk out of it (4 periods)');
   }
+});
+
+test('address: the bell schedule is the fifth part; an unknown or missing one reads as null, and it is written only when set', () => {
+  const project = teacherProject();
+  const day = project.dayTypes[0].id;
+  project.bellSchedules = [{ id: 'bplan000as', name: 'Assembly', short: '', bells: project.dayTypes[0].bells.map(() => null), off: [1] }];
+  const base = 'teacher/tplan00001/' + day + '/2';
+  assert.deepEqual(readMovementAddress(project, base + '/bplan000as'), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2, bellsId: 'bplan000as' });
+  assert.equal(readMovementAddress(project, base + '/bgone000000').bellsId, null, 'bells that are gone read as the regular bells');
+  assert.equal(readMovementAddress(project, base + '/').bellsId, null);
+  assert.equal(readMovementAddress(project, base).bellsId, null, 'no part, no bells');
+  assert.equal(movementHash(readMovementAddress(project, base + '/bplan000as')), '#movement/teacher/tplan00001/' + day + '/2/bplan000as', 'a round trip');
+  assert.equal(movementRest(movementHash(readMovementAddress(project, base + '/bplan000as'))), base + '/bplan000as');
+  assert.equal(movementHash(readMovementAddress(project, base + '/bgone000000')), '#movement/teacher/tplan00001/' + day + '/2', 'null is not written');
+  assert.equal(movementHash({ who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: null, bellsId: 'bplan000as' }), '#movement/teacher/tplan00001/' + day, 'bells need the period before them');
+});
+
+test('Show on a teacher-walk finding keeps the first bell schedule its walk is on', async () => {
+  const { showFinding } = await import('../../ui/schedule/checks.js');
+  const project = teacherProject();
+  const day = project.dayTypes[0].id;
+  const shown = (where) => {
+    let went = null;
+    showFinding({ ctx: { navigate: (hash) => { went = hash; }, announce: () => {} }, view: {} }, { id: 'teacher-walk:x', text: 'x', where: { groupIds: [], teacherId: 'tplan00001', roomId: null, dayTypeId: day, period: 1, ...where } });
+    return went;
+  };
+  assert.equal(shown({ bellsIds: [null, 'bplan000as', 'bplan000bs'] }), '#movement/teacher/tplan00001/' + day + '/1/bplan000as', 'the first that is not the regular one');
+  assert.equal(shown({ bellsIds: ['bplan000as'] }), '#movement/teacher/tplan00001/' + day + '/1/bplan000as');
+  assert.equal(shown({ bellsIds: [null] }), '#movement/teacher/tplan00001/' + day + '/1');
+  assert.equal(shown({}), '#movement/teacher/tplan00001/' + day + '/1', 'a finding with no bells run says none');
 });
 
 test('address: nothing else is an address of the view', () => {

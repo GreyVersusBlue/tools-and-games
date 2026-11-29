@@ -176,7 +176,7 @@ export const section = {
     const had = memory.projectId === store.project.id && memory.choice ? { ...memory.choice, routes: 'usual' } : defaultChoice(store.project);
     const remembered = withAddress(had, named);
     let choice = settleChoice(store.project, remembered);
-    noticeBells(remembered.bellsId);
+    noticeBells(remembered.bellsId, Boolean(named) && named.bellsId !== undefined);
     // the last answer, the project it was worked out for, and that project's graph
     // The graph of the building as it is: the store keeps one a building (ARCHITECTURE 16, SV2-16).
     const graphNow = () => store.derived.get('graph', ['building'], (project) => buildGraph(project));
@@ -394,7 +394,7 @@ export const section = {
     // A bell schedule that is deleted while it is chosen leaves the view on
     // the regular bells, and says so; if the delete is undone the choice is
     // put back, unless the reader has chosen other bells since.
-    function noticeBells(wanted) {
+    function noticeBells(wanted, named) {
       const project = store.project;
       const schedule = findBellSchedule(project, choice.bellsId);
       if (schedule) memory.bellsName = schedule.name;
@@ -403,7 +403,7 @@ export const section = {
           memory.parked = { bellsId: wanted, name: memory.bellsName || '' };
           ctx.announce((memory.parked.name === '' ? 'The bell schedule' : memory.parked.name + ' bells') + ' ' + (memory.parked.name === '' ? 'was' : 'were') + ' deleted, so the view now shows regular bells.');
         }
-      } else if (memory.parked && choice.bellsId === null && findBellSchedule(project, memory.parked.bellsId)) {
+      } else if (!named && memory.parked && choice.bellsId === null && findBellSchedule(project, memory.parked.bellsId)) {
         choice = { ...choice, bellsId: memory.parked.bellsId };
         memory.bellsName = findBellSchedule(project, choice.bellsId).name;
         memory.parked = null;
