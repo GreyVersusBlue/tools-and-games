@@ -407,13 +407,19 @@
   margin-top: var(--s-1);
 }
 
+.grd-bar__note[hidden] {
+  display: none;
+}
+
 /* What an edit did, or why it was not taken (DESIGN 17.7 item 1), stays at
    the foot of the window while any of the grid is on screen: a table of a
    hundred rows has its line far below the cell that was edited. With nothing
    said the line is not there. */
 .grd-status {
   position: sticky;
-  bottom: 0;
+  /* a message (the toast) is bottom left over the foot of the window while it
+     is up: the line lifts above it (index.js sets --grd-lift) */
+  bottom: var(--grd-lift, 0px);
   z-index: 8;
   margin: var(--s-2) 0 0;
   padding: var(--s-2) var(--s-3);

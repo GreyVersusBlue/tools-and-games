@@ -653,3 +653,109 @@ test('Escape takes the line away, a Redo says what was put back, and an Apply th
   await shows(() => !document.querySelector('.grd-status').textContent.startsWith('Applied'));
   assert.match(await statusText(), /^Took back the Apply \(/);
 });
+
+// ---------------------------------------------------------------- SV2-158b
+
+// A line is said of something that happened. A typed edit that brings no
+// sentence of its own, and a change of rows, leave no old line behind.
+test('a typed edit with no sentence of its own, and a change of rows, take an old line away; remove and Put back are said, and an Undo of them says them too (SV2-158b M3, M4)', async () => {
+  // an Apply leaves its line
+  const cell = slot(A6, DAY_A, 2);
+  await focusCell(cell);
+  await page.keyboard.type('102');
+  await page.waitForSelector('.grd-input');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  await click('.grd-bar [data-action="apply"]');
+  await stagedIs(false);
+  assert.match(await statusText(), /^Applied to the schedule: /);
+  // a typed edit to a group's own field: nothing is said of it, and the old line is not left standing as if it were
+  await focusCell(key(A6, 'headCount'));
+  await page.keyboard.type('25');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  assert.equal(await statusText(), '', 'the typed edit left no old line');
+  await discard();
+  // a change of rows
+  await focusCell(slot(A6, DAY_A, 2));
+  await page.keyboard.type('103');
+  await page.waitForSelector('.grd-input');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  await click('.grd-bar [data-action="apply"]');
+  await stagedIs(false);
+  assert.match(await statusText(), /^Applied to the schedule: /);
+  await page.evaluate(() => document.querySelector('.grd-toolbar input[value="teachers"]').click());
+  await shows(() => document.querySelector('.grd').dataset.rows === 'teachers' && document.querySelector('.sch').dataset.pending !== 'true');
+  assert.equal(await statusText(), '', 'the line said of the Groups rows is gone with them');
+  await page.evaluate(() => document.querySelector('.grd-toolbar input[value="groups"]').click());
+  await shows(() => document.querySelector('.grd').dataset.rows === 'groups' && document.querySelector('.sch').dataset.pending !== 'true');
+  await page.evaluate(() => document.querySelector('.toast__close')?.click());
+  await page.evaluate(() => { globalThis.sv2.store.undo(); globalThis.sv2.store.undo(); });
+  await settled();
+  // Add a group: an Undo says "Added New group", not the hint that came with it
+  const ctrl = async (letter) => {
+    await page.keyboard.down('Control');
+    await page.keyboard.press(letter);
+    await page.keyboard.up('Control');
+    await settled();
+  };
+  await focusCell(key(C6, 'name'));
+  await click('.grd-toolbar [data-action="add-group"]');
+  await shows(() => document.querySelector('.sch')?.dataset.pending !== 'true' && document.activeElement?.classList.contains('grd-input'));
+  assert.equal(await statusText(), 'Added New group. Type its name.');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.grd-input'));
+  await page.focus(key(C6, 'name'));
+  await ctrl('z');
+  await stagedIs(false);
+  assert.equal(await statusText(), 'Took back: Added New group');
+  await page.focus(key(C6, 'name'));
+  await ctrl('y');
+  await stagedIs(true);
+  assert.equal(await statusText(), 'Brought back: Added New group');
+  await discard();
+  // Remove and Put back say what they do, and so does an Undo of each
+  await click(key('gsample07c', 'do') + ' [data-action="remove"]');
+  await shows((selector) => document.querySelector(selector)?.classList.contains('is-removed'), '.grd-row[data-group="gsample07c"]');
+  assert.equal(await statusText(), '7C will be removed when the changes are applied.');
+  await click(key('gsample07c', 'do') + ' button');
+  await shows((selector) => !document.querySelector(selector)?.classList.contains('is-removed'), '.grd-row[data-group="gsample07c"]');
+  assert.equal(await statusText(), 'Put 7C back.');
+  await page.focus(key(C6, 'name'));
+  await ctrl('z');
+  assert.equal(await statusText(), 'Took back: Put 7C back.', 'an Undo of the Put back says it');
+  await ctrl('z');
+  await stagedIs(false);
+  assert.equal(await statusText(), 'Took back: 7C will be removed when the changes are applied.', 'and an Undo of the remove');
+  await page.focus(key(C6, 'name'));
+  await ctrl('y');
+  assert.equal(await statusText(), 'Brought back: 7C will be removed when the changes are applied.');
+  await discard();
+});
+
+test('a project change after an Apply that is not an Undo of it leaves a newer line alone (SV2-158b L1)', async () => {
+  const cell = slot(A6, DAY_A, 2);
+  await focusCell(cell);
+  await page.keyboard.type('102');
+  await page.waitForSelector('.grd-input');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  await click('.grd-bar [data-action="apply"]');
+  await stagedIs(false);
+  assert.match(await statusText(), /^Applied to the schedule: /);
+  // something newer is said (the Fields button on a narrow screen says what it shows)
+  await page.evaluate(() => document.querySelector('.grd-fields').click());
+  await shows(() => document.querySelector('.grd-status').textContent === 'Showing Grade, Head count and Colour.');
+  // the schedule changes again, by something other than an Undo of the Apply
+  await page.evaluate(async () => {
+    const actions = await import('./engine/actions.js');
+    globalThis.sv2.store.apply(actions.setRoomTeachers, { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
+  });
+  await settled();
+  assert.equal(await statusText(), 'Showing Grade, Head count and Colour.', 'the newer line is not blanked by a change that is not the Apply’s Undo');
+  await page.evaluate(() => document.querySelector('.grd-fields').click());
+  await settled();
+  await page.evaluate(() => { globalThis.sv2.store.undo(); globalThis.sv2.store.undo(); });
+  await settled();
+});
