@@ -413,8 +413,17 @@ describe('the focus after the absolute scale and the room card', () => {
     try {
       const { page } = session;
       await change(page, { toRoomId: 'rsample204' });
-      await page.waitForSelector('[data-action="use-absolute"]:not([hidden])');
-      await page.focus('[data-action="use-absolute"]');
+      // the link in the card, or the one on the docked line when the card is docked (whichever the map's room leaves)
+      await page.waitForFunction(() => ['[data-action="use-absolute"]', '[data-action="use-absolute-docked"]'].some((selector) => {
+        const el = document.querySelector(selector);
+        return el && !el.hidden && !el.closest('[inert]') && el.getClientRects().length > 0;
+      }), { timeout: 10000 });
+      const link = await page.evaluate(() => ['[data-action="use-absolute"]', '[data-action="use-absolute-docked"]'].find((selector) => {
+        const el = document.querySelector(selector);
+        return el && !el.hidden && !el.closest('[inert]') && el.getClientRects().length > 0;
+      }));
+      await page.focus(link);
+      assert.equal(await page.evaluate((selector) => document.activeElement === document.querySelector(selector), link), true, 'the link did not take the focus');
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => globalThis.sv2.store.project.settings.colourScale.mode === 'absolute', { timeout: 10000 });
       await settled(page);

@@ -255,6 +255,17 @@ export function controls(options) {
     }
   }
 
+  // On a phone the first line is three lines at most (DESIGN 17.6): the clauses marked level 1 are left out by the sheet; if the line is
+  // still longer than three, those marked level 2 go too. Said whole to a reader who has the room (a wider window shows every clause).
+  const PHONE_LINES = 3;
+  function fitWords() {
+    delete words.dataset.fit;
+    if (typeof matchMedia !== 'function' || !matchMedia('(max-width: 640px)').matches) return;
+    const lineHeight = parseFloat(getComputedStyle(words).lineHeight);
+    if (!(lineHeight > 0) || words.getClientRects().length === 0) return;
+    if (Math.round(words.getBoundingClientRect().height / lineHeight) > PHONE_LINES && words.querySelector('.mov-line__long[data-level="2"]')) words.dataset.fit = '2';
+  }
+
   function drawCrowd(crowd) {
     const state = crowd && picture.choice.who !== 'teacher' ? crowd.state : 'off';
     const lens = state === 'ready' && picture.routesMode === 'crowd';
@@ -393,9 +404,10 @@ export function controls(options) {
       routes.set(choice.routes);
       drawRoutes();
       drawCrowd(crowd);
-      words.replaceChildren(...sentence.parts.map((part) => (part.long ? h('span', { class: 'mov-line__long' }, part.text) : part.name ? h('bdi', null, part.text) : part.text)));
+      words.replaceChildren(...sentence.parts.map((part) => (part.long ? h('span', { class: 'mov-line__long', data: { level: String(part.long) } }, part.text) : part.name ? h('bdi', null, part.text) : part.text)));
       // the offer ends the sentence, in its own flow, so a phone's first line stays at three lines before Change
       drawTry();
+      fitWords();
       showMe.hidden = !sentence.showMe;
       showTab = sentence.showTab || 'summary';
       showPeriod = Number.isInteger(sentence.showPeriod) ? sentence.showPeriod : null;

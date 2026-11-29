@@ -1652,12 +1652,20 @@
   line-height: var(--lh-xs);
 }
 
-/* On a phone the first line is three lines at most (DESIGN 17.6): the clauses of
-   the crowd-aware comparison that a phone can do without are left out (the
-   walking summed over the walks, the groups late), and Summary and Hotspots
-   say them. */
+/* On a phone the first line is three lines at most (DESIGN 17.6): it has the whole width, Change and Show me going under it, and the
+   clauses of the first line a phone can do without are left out: level 1 always (the sum's note, the groups late, the corridor
+   sentence's after-words), level 2 (the walking added) only when the line is still longer than three lines (controls.js). Summary,
+   Hotspots and Travel time say what is left out. */
 @media (max-width: 640px) {
-  .mov-line__long {
+  .mov-line__words {
+    flex-basis: 100%;
+  }
+
+  .mov-line__long[data-level="1"] {
+    display: none;
+  }
+
+  .mov-line__words[data-fit="2"] .mov-line__long[data-level="2"] {
     display: none;
   }
 }

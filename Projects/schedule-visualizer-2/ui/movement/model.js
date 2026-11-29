@@ -1035,9 +1035,9 @@ function teacherSentence(project, picture) {
       if (list.length === 1) {
         parts.push({ text: ' ' }, ...list[0].parts);
       } else if (kind === 'two-rooms') {
-        parts.push({ text: ' ' }, name, { text: ' is in more than one room in ' + list.length + ' periods, so no walk is drawn to or from them. Travel time lists each.' });
+        parts.push({ text: ' ' }, name, { text: ' is in more than one room in ' + list.length + ' periods' }, { text: ', so no walk is drawn to or from them. Travel time lists each', long: 1 }, { text: '.' });
       } else {
-        parts.push({ text: ' ' + list.length + ' periods have a room that is not in the building, so no routes are drawn to them. Travel time lists each.' });
+        parts.push({ text: ' ' + list.length + ' periods have a room that is not in the building' }, { text: ', so no routes are drawn to them. Travel time lists each', long: 1 }, { text: '.' });
       }
     }
   };

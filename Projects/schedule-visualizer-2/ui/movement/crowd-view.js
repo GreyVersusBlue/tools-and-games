@@ -191,9 +191,8 @@ export function comparisonParts(picture) {
   if (picture.transition) parts.push({ text: ', ' + picture.transition.name });
   parts.push({ text: ': ' });
   if (moved === 0) {
-    parts.push({ text: picture.elsewhere > 0
-      ? 'none of the groups shown takes another way; ' + plural(picture.elsewhere, 'group', 'groups') + ' elsewhere ' + (picture.elsewhere === 1 ? 'does' : 'do') + '.'
-      : 'no group finds a quicker way round. The usual routes already use the building well.' });
+    if (picture.elsewhere > 0) parts.push({ text: 'none of the groups shown takes another way; ' + plural(picture.elsewhere, 'group', 'groups') + ' elsewhere ' + (picture.elsewhere === 1 ? 'does' : 'do') + '.' });
+    else parts.push({ text: 'no group finds a quicker way round.' }, { text: ' The usual routes already use the building well.', long: 1 });
   } else {
     const less = usual.waiting - aware.waiting;
     const more = aware.walking - usual.walking;
@@ -201,8 +200,9 @@ export function comparisonParts(picture) {
     const walking = more === 0 ? 'the same walking' : formatDuration(Math.abs(more)) + (more > 0 ? ' more walking' : ' less walking');
     // groups, not walks: a group that is late in two transitions is one group late
     const late = usual.lateGroups === 0 && aware.lateGroups === 0 ? 'no group late' : 'groups late ' + usual.lateGroups + ' → ' + aware.lateGroups;
-    // the clauses marked `long` go on a phone, where the first line is three lines at most (DESIGN 17.6); Summary and Hotspots keep the detail
-    parts.push({ text: plural(moved, 'group takes', 'groups take') + ' another way: ' + waiting + ', ' + walking }, { text: ' (summed over the groups’ walks)', long: true }, { text: '; ' + late + '.', long: true });
+    // the clauses marked `long` go on a phone, where the first line is three lines at most (DESIGN 17.6): level 1 at once (the sum's
+    // note, the groups late: Summary says them), level 2 (the walking added) only when the line is still longer than that
+    parts.push({ text: plural(moved, 'group takes', 'groups take') + ' another way: ' + waiting }, { text: ', ' + walking, long: 2 }, { text: ' (summed over the groups’ walks)', long: 1 }, { text: '; ' + late, long: 1 }, { text: '.' });
   }
   parts.push({ text: ' A what-if: checks use the usual routes.' });
   return parts;
