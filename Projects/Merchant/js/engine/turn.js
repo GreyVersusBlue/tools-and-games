@@ -7,7 +7,7 @@
 //   close: move, risk, tolls, drift, fireDue, advance, (jump), end, then open
 // Expeditions and the jump are routes.js, letters from the road letters.js, markets market.js.
 import { playedSeasons, seasonIndex, seasonName, year, actOf, actPosition, isLastSeason } from './calendar.js';
-import { holds, describeTrips, tripLeaf } from './conditions.js';
+import { holds, describeTrips, tripLeaf, roadLists, roadStops, isFar } from './conditions.js';
 import { apply, applyAll, check } from './effects.js';
 import { find, addPaper, deskFull, cityOf, MAX_PAPERS } from './state.js';
 import { weighted } from './rng.js';
@@ -132,8 +132,8 @@ function datesClose(c, idx, s, content) {
 function drawCards(s, content) {
   const idx = seasonIndex(s, content);
   const city = cityOf(content, 'drawing cards');
-  const put = ref => {
-    if (!addPaper(s, { kind: 'card', ref })) return false;
+  const put = (ref, more = {}) => {
+    if (!addPaper(s, { kind: 'card', ref, ...more })) return false;
     s.seen[ref] = (s.seen[ref] ?? 0) + 1;
     return true;
   };
@@ -159,10 +159,29 @@ function drawCards(s, content) {
       holds(c.when, s, content));
   };
   let drawn = 0, extra = 0;
+  // The road slot (MER-168a, DECISIONS 2026-11-29): a trip on a far road is dealt one road card at its first opening, ahead of the pool and outside
+  // POOL_WITH_TRIP. One card for one trip, ever (`x.roadCard`), one card a season (a second far trip waits for the next opening), never past
+  // MAX_PAPERS. The card is chosen as the pool chooses and carries the trip (`expedition`), so its choices can change it. The season's own target
+  // is unchanged, as with the closing slot below.
+  if (!deskFull(s)) {
+    const trips = s.expeditions.filter(x => x.status !== 'home' && !x.roadCard && isFar(content, x));
+    for (const x of trips) {
+      const stops = roadStops(content, x.route), pool = poolNow().filter(c => roadLists(c.when).some(l => l.some(id => stops.has(id))));
+      let card = null;
+      while (pool.length && !card) {
+        const pick = weighted(s, pool);
+        if (anyOpen(s, content, { kind: 'card', expedition: x.id }, pick.choices ?? [])) card = pick;
+        else pool.splice(pool.indexOf(pick), 1);
+      }
+      if (!card) continue;
+      if (put(card.id, { expedition: x.id })) { x.roadCard = card.id; extra = 1; if (card.kind) kindsDrawn.add(card.kind); }
+      break;
+    }
+  }
   if (!deskFull(s)) {
     const closing = poolNow().filter(c => datesClose(c, idx, s, content));
     const sure = closing.find(c => anyOpen(s, content, { kind: 'card' }, c.choices ?? []));
-    if (sure && put(sure.id)) { drawn++; extra = 1; if (sure.kind) kindsDrawn.add(sure.kind); }
+    if (sure && put(sure.id)) { drawn++; extra++; if (sure.kind) kindsDrawn.add(sure.kind); }
   }
   for (let want = cardTarget(s, content) + extra - cardsOnDesk(s).length; want > 0; want--) {
     if (live && drawn >= POOL_WITH_TRIP) break;

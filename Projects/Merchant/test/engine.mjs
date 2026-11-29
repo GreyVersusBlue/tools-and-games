@@ -11,6 +11,8 @@ import { apply } from '../js/engine/effects.js';
 import { holds, roadStops } from '../js/engine/conditions.js';
 import { steps } from '../js/engine/turn.js';
 import { playGame, BOTS, roadLeaves, namedCards, inYears, yearsOf } from '../tools/bots.mjs';
+import { validateContent } from '../js/engine/content.js';
+import { repair } from '../js/save.js';
 import { newGame, openSeason, choose, canEndSeason, endSeason, recall, view, paperChoices, outfit } from '../js/engine/index.js';
 
 const content = await loadContent('testport', { fs });
@@ -1139,6 +1141,147 @@ test('years: inYears reads a card\'s year leaves through all and any, and holds 
   ok(!inYears({ any: [{ year: [1344, 1344] }, { year: [1350, 1351] }] }, acts));
   ok(inYears(undefined, acts));
   ok(cairoContent.cards.some(c => !inYears(c.when, acts)), 'some card is dated outside the three acts');
+});
+
+// ---- MER-168a: the road slot and the `trip` effect (DECISIONS 2026-11-29; research/MER-168.md, option B)
+// Testport has one far road (Hilltown, 4 seasons: the city has no `far` list, so a route of 4 seasons or more is far) and one near (Saltmarsh, 2).
+const roadCard = (id, over = {}) => ({ id, group: `road-${id}`, kind: 'world', from: { name: 'A tollkeeper', role: 'Road' }, title: id, body: 'A road card.', when: { road: ['hilltown'] }, weight: 1000, repeat: false,
+  choices: [
+    { id: 'none', label: 'Say nothing', now: [] },
+    { id: 'pay', label: 'Pay', now: [{ trip: { purse: -5 } }] },
+    { id: 'gift', label: 'Accept', now: [{ trip: { purse: 7 } }] },
+    { id: 'drop', label: 'Leave two loads', now: [{ trip: { cargo: 'wool', by: -2 } }] },
+    { id: 'big', label: 'Pay a great sum', now: [{ trip: { purse: -500 } }] },
+  ], note: id, sources: [{ src: 'test-src', at: id }], ...over });
+const roadWorld = (n = 3, edit = () => {}) => variant(c => {
+  for (const r of c.routes) for (const l of r.legs) l.risk = 0;
+  c.agents.find(a => a.id === 'mira').traits = ['honest'];
+  for (let i = 1; i <= n; i++) c.cards.push(roadCard(`road-${i}`));
+  edit(c);
+});
+const HILL = { agent: 'mira', route: 'harbour-hilltown', cargo: { wool: 10 }, purse: 0, contract: 'own', sell: ['wool'], buy: [] };
+const SALT = { ...HILL, route: 'harbour-saltmarsh', sell: [] };
+const sent = (c, plan = HILL, over = {}) => outfit(newGame(c, { seed: 7, length: 'full', house: 'plain', ...over }), c, plan);
+const roadRefs = s => s.desk.filter(p => p.kind === 'card' && p.expedition);
+test('(MER-168a) a far trip is dealt one road card at its first opening, and the paper carries the trip', () => {
+  const c = roadWorld(), s0 = sent(c);
+  eq(s0.desk.filter(p => p.expedition).length, 0, 'the season the trip is sent has no road card');
+  const s1 = endSeason(answer(s0, c), c);
+  const got = roadRefs(s1);
+  eq([got.length, got[0].expedition, s1.expeditions[0].roadCard], [1, s1.expeditions[0].id, got[0].ref], 'one card, for that trip, remembered on the trip');
+  ok(got[0].ref.startsWith('road-'), got[0].ref);
+  const at = s1.desk.indexOf(got[0]);
+  ok(s1.desk.every((p, i) => i >= at || p.kind !== 'card' || p.expedition), 'ahead of the pool cards');
+});
+test('(MER-168a) a trip is dealt a road card once: the second opening deals none for it', () => {
+  const c = roadWorld(), s1 = endSeason(answer(sent(c), c), c), x = s1.expeditions[0].id;
+  const s2 = endSeason(answer(s1, c), c), s3 = endSeason(answer(s2, c), c);
+  eq([roadRefs(s2).length, roadRefs(s3).length], [0, 0]);
+  eq(s3.expeditions[0]?.id ?? x, x);
+});
+test('(MER-168a) a full desk takes no road card, and the trip keeps its claim for the next opening', () => {
+  const c = roadWorld(), s = { ...sent(c), t: 1, desk: [], done: [] };
+  for (let i = 0; i < 5; i++) addPaper(s, { kind: 'notice', ref: `n${i}`, state: 'open' });
+  steps.drawCards(s, c);
+  eq([s.desk.length, roadRefs(s).length, s.expeditions[0].roadCard], [5, 0, undefined], 'never past five papers, and the trip is not marked');
+  s.desk = [];
+  steps.drawCards(s, c);
+  eq(roadRefs(s).length, 1, 'with room, the trip still gets its card');
+});
+test('(MER-168a) a near road is dealt no road card', () => {
+  const c = roadWorld(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) k.when = { road: ['saltmarsh'] }; });
+  const s1 = endSeason(answer(sent(c, SALT), c), c);
+  eq([roadRefs(s1).length, s1.expeditions[0]?.roadCard], [0, undefined]);
+});
+test('(MER-168a) a trip that sees no opening is dealt nothing: one sent before the Years pass is settled by it, and a trip already home gets no card', () => {
+  const c = roadWorld();
+  let s = newGame(c, { seed: 7, length: 'acts', house: 'plain' });
+  s = endSeason(answer(s, c), c); s = endSeason(answer(s, c), c);        // t = 2, the last season of act one
+  s = outfit(s, c, HILL);
+  s = endSeason(answer(s, c), c);                                         // the Years pass opens act two
+  eq([s.t, s.expeditions.length, roadRefs(s).length], [3, 0, 0], 'settled by the jump: no card');
+  // a trip home beside one still out: the card is for the one out, though the road leaf holds for the house either way
+  const c2 = roadWorld(), rich = newGame(c2, { seed: 7, length: 'full', house: 'rich' });
+  const h = { ...outfit(outfit(rich, c2, { ...HILL, cargo: { wool: 5 } }), c2, { ...HILL, agent: 'tobin', cargo: { wool: 5 } }), t: 1, desk: [] };
+  h.expeditions[0].status = 'home';
+  steps.drawCards(h, c2);
+  eq(roadRefs(h).map(p => p.expedition), [h.expeditions[1].id], 'the card is for the trip still out');
+});
+test('(MER-168a) two far trips: one road card a season, the second waits for the next opening', () => {
+  const c = roadWorld(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) delete k.kind; }), start = newGame(c, { seed: 7, length: 'full', house: 'rich' });   // no kind, so the pool's one-card-a-kind rule does not hide the slot's own
+  const two = outfit(outfit(start, c, { ...HILL, cargo: { wool: 5 } }), c, { ...HILL, agent: 'tobin', cargo: { wool: 5 } });
+  const s1 = endSeason(answer(two, c), c), s2 = endSeason(answer(s1, c), c);
+  eq([roadRefs(s1).length, roadRefs(s2).length], [1, 1], 'one in each of the two seasons');
+  eq(new Set([...roadRefs(s1), ...roadRefs(s2)].map(p => p.expedition)).size, 2, 'for two different trips');
+  ok(s2.expeditions.every(x => x.roadCard), 'each trip is marked');
+});
+const ctxOf = s => ({ expedition: s.expeditions[0].id, strict: true });
+test('(MER-168a) the trip effect adds and takes the trip\'s purse', () => {
+  const c = roadWorld(), s = sent(c, { ...HILL, buy: [], purse: 0 });
+  s.expeditions[0].purse = 20;
+  apply(s, c, { trip: { purse: 7 } }, ctxOf(s));
+  eq(s.expeditions[0].purse, 27);
+  apply(s, c, { trip: { purse: -27 } }, ctxOf(s));
+  eq(s.expeditions[0].purse, 0, 'it can take the last dinar');
+});
+test('(MER-168a) the trip effect adds and takes loads of a good, and the cargo never grows past what the trip set out with', () => {
+  const c = roadWorld(), s = sent(c);
+  apply(s, c, { trip: { cargo: 'wool', by: -3 } }, ctxOf(s));
+  eq(s.expeditions[0].cargo, { wool: 7 });
+  apply(s, c, { trip: { cargo: 'wool', by: 3 } }, ctxOf(s));
+  eq(s.expeditions[0].cargo, { wool: 10 }, 'what was taken can be put back');
+  throws(() => apply(s, c, { trip: { cargo: 'wool', by: 1 } }, ctxOf(s)), /no room for 1 more load of wool/);
+  apply(s, c, { trip: { cargo: 'wool', by: -10 } }, ctxOf(s));
+  eq(s.expeditions[0].cargo, {}, 'a good taken to nothing leaves the cargo');
+});
+test('(MER-168a) the trip effect is refused, in plain words, when the trip has too little or is not there', () => {
+  const c = roadWorld(), s = sent(c);
+  s.expeditions[0].purse = 4;
+  throws(() => apply(s, c, { trip: { purse: -5 } }, ctxOf(s)), /The party carries 4 coins; this takes 5 coins/);
+  throws(() => apply(s, c, { trip: { cargo: 'wool', by: -11 } }, ctxOf(s)), /The party carries only 10 loads of wool; this takes 11/);
+  throws(() => apply(s, c, { trip: { cargo: 'salt', by: -1 } }, ctxOf(s)), /The party carries no salt/);
+  throws(() => apply(s, c, { trip: { purse: 1 } }, {}), /no longer on the road/);
+  throws(() => apply(s, c, { trip: { purse: 1.5 } }, ctxOf(s)), /whole number/);
+  throws(() => apply(s, c, { trip: { cargo: 'tin', by: 1 } }, ctxOf(s)), /unknown good/);
+  throws(() => apply(s, c, { trip: { purse: 1, extra: 2 } }, ctxOf(s)), /needs/);
+  eq([s.expeditions[0].purse, s.expeditions[0].cargo], [4, { wool: 10 }], 'a refused effect changes nothing');
+});
+test('(MER-168a) a road card\'s choice that takes more than the trip has is closed, and the others answer it', () => {
+  const c = roadWorld(), s1 = endSeason(answer(sent(c), c), c), p = roadRefs(s1)[0];
+  s1.expeditions[0].purse = 10;
+  throws(() => choose(s1, c, p.id, 'big'), /refused: The party carries 10 coins; this takes 500 coins/);
+  const s2 = choose(s1, c, p.id, 'pay');
+  eq(s2.expeditions[0].purse, 5, 'the choice moves the trip, not the house');
+  eq(s2.money, s1.money, 'and the house\'s money does not move');
+});
+test('(MER-168a) what a road card does to a trip reaches the trip\'s return: the purse comes home and the loads left on the road are not sold', () => {
+  const c = roadWorld(), run = pick => {
+    let s = endSeason(answer(sent(c), c), c);
+    s.expeditions[0].purse = 30;
+    const p = roadRefs(s)[0];
+    s = choose(s, c, p.id, pick);
+    for (let i = 0; i < 12 && s.expeditions.length; i++) s = endSeason(answer(s, c), c);
+    return s;
+  };
+  const none = run('none'), pay = run('pay'), gift = run('gift');
+  eq([none.expeditions.length, pay.expeditions.length], [0, 0], 'the trip came home');
+  eq([pay.money - none.money, gift.money - none.money], [-5, 7], 'the purse changed on the road is the purse that comes home');
+  const drop = run('drop');
+  ok(drop.money < none.money, `two loads left on the road are not sold at the far end: ${drop.money} against ${none.money}`);
+});
+test('(MER-168a) the paper\'s expedition and the trip\'s mark are kept through a save', () => {
+  const c = roadWorld(), s1 = endSeason(answer(sent(c), c), c);
+  const back = repair(JSON.parse(JSON.stringify(s1)), c);
+  eq([roadRefs(back).map(p => p.expedition), back.expeditions[0].roadCard], [roadRefs(s1).map(p => p.expedition), s1.expeditions[0].roadCard]);
+  const s2 = choose(back, c, roadRefs(back)[0].id, 'gift');
+  eq(s2.expeditions[0].purse, s1.expeditions[0].purse + 7, 'and the loaded paper still acts on its trip');
+});
+test('(MER-168a) content: a trip effect with the wrong shape, an unknown good or a far list naming no stop is refused', () => {
+  const bad = edit => { const c = roadWorld(1); edit(c); try { validateContent(c); return 0; } catch (e) { return e.problems.length; } };
+  ok(bad(c => { c.cards.find(k => k.id === 'road-1').choices[0].now = [{ trip: { purse: 1.5 } }]; }) > 0, 'a fraction');
+  ok(bad(c => { c.cards.find(k => k.id === 'road-1').choices[0].now = [{ trip: { cargo: 'tin', by: 1 } }]; }) > 0, 'an unknown good');
+  ok(bad(c => { c.cards.find(k => k.id === 'road-1').choices[0].now = [{ trip: { cargo: 'wool' } }]; }) > 0, 'cargo with no count');
+  ok(bad(c => { c.city.far = ['nowhere']; }) > 0, 'a far list naming no stop');
 });
 
 await done();

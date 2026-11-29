@@ -49,6 +49,28 @@ export function roadStops(content, routeId) {
   return out;
 }
 
+/** The stop lists of every `road` leaf in a `when`, through `all` and `any` (MER-168a). */
+export function roadLists(when, out = []) {
+  if (!when || typeof when !== 'object') return out;
+  if (Array.isArray(when.all)) when.all.forEach(c => roadLists(c, out));
+  if (Array.isArray(when.any)) when.any.forEach(c => roadLists(c, out));
+  if (Array.isArray(when.road)) out.push(when.road);
+  return out;
+}
+
+/** The seasons a route takes in all: every leg's seasons. */
+const routeSeasons = route => (route?.legs ?? []).reduce((n, l) => n + (l.seasons ?? 0), 0);
+/** Seasons a route takes at least to be far when city.json has no `far` list (MER-168a). */
+export const FAR_SEASONS = 4;
+
+/** A trip is on a far road (MER-168a): its route goes to a stop in city.json's `far` list, or, when the city has no such list, takes
+    FAR_SEASONS or more. The home city is never far. */
+export function isFar(content, x) {
+  const stops = roadStops(content, x.route), far = content.city?.far;
+  if (Array.isArray(far)) return far.some(id => stops.has(id));
+  return routeSeasons(routeOf(content, x.route)) >= FAR_SEASONS;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The `trip` leaf (ARCHITECTURE 4.12): `{ trip: { agent, is } }` holds when that agent has a trip in the
 // state `is` names. A card that tells of a trip carries it, and its words are filled from the trip.

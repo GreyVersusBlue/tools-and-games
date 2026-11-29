@@ -1,6 +1,6 @@
 // Effects (ARCHITECTURE 5.6): a closed list, each a one-key object plus its arguments.
 // apply(state, content, effect, ctx) changes `state` in place, so call it on a clone.
-// ctx: { agent } for "$agent", { expedition } for an order, { later: true } for a card.
+// ctx: { agent } for "$agent", { expedition } for an order and a trip effect (the paper's `expedition`), { later: true } for a card.
 // The house's money never goes below 0 (MER-141). A `money` effect that would take more than the house
 // has is refused in words when ctx.strict is set (a choice's `now`: the choice is shown closed with
 // those words, so the player never pays what the house does not hold). Otherwise it takes what there is
@@ -18,7 +18,7 @@ import { leftHow } from './agents.js';
 const ARGS = {
   money: [], stock: ['by'], rep: ['by'], trust: ['by'], memory: ['kind'],
   flag: ['set', 'clear'], price: ['good', 'by'], loan: [], hire: [], dismiss: [],
-  card: [], unlock: [], order: [], outfit: ['contract'],
+  card: [], unlock: [], order: [], outfit: ['contract'], trip: [],
 };
 export const EFFECT_KEYS = Object.keys(ARGS);
 
@@ -194,6 +194,34 @@ export function apply(state, content, effect, ctx = {}) {
       const id = agentId(state, v, ctx), a = state.agents[id];
       if (!['own', 'qirad'].includes(effect.contract)) throw new Error(`effect outfit: no contract called "${effect.contract}"`);
       if (!a.hired || a.where !== content.city?.home || state.expeditions.some(x => x.agent === id)) throw new Error(`${nameOf(content, id)} is not free to be sent out`);
+      return;
+    }
+    case 'trip': {
+      // MER-168a. A road card changes the trip it tells of: `{ trip: { purse: n } }` adds n to the trip's purse (negative takes),
+      // `{ trip: { cargo: good, by: n } }` adds or takes n loads. It acts on the paper's expedition, in `now` and in `later`.
+      const keys = Object.keys(v ?? {});
+      const shape = keys.length === 1 && keys[0] === 'purse' ? 'purse' : keys.length === 2 && keys.includes('cargo') && keys.includes('by') ? 'cargo' : null;
+      if (!v || typeof v !== 'object' || Array.isArray(v) || !shape) throw new Error('effect trip: needs { purse: n } or { cargo: good, by: n }');
+      const n = whole(shape === 'purse' ? v.purse : v.by, 'trip');
+      if (shape === 'cargo') find(content.goods, v.cargo, 'good');
+      if (ctx.dry) return;   // a trial run of a later effect checks references only: the trip it will find then is not the trip now
+      const x = ctx.expedition && state.expeditions.find(e => e.id === ctx.expedition);
+      if (!x || x.status === 'home') throw new Error('The party is no longer on the road, so this cannot change its trip');
+      const log = entry => { if (x.book) (x.book.road ??= []).push(entry); };
+      if (shape === 'purse') {
+        if (n < 0 && -n > x.purse) throw new Error(`The party carries ${coinWords(content, x.purse)}; this takes ${coinWords(content, -n)}`);
+        x.purse += n;
+        log({ purse: n });
+        return;
+      }
+      const good = (content.goods ?? []).find(g => g.id === v.cargo), name = (good.name ?? good.id).toLowerCase(), have = x.cargo[v.cargo] ?? 0;
+      if (n < 0 && -n > have) throw new Error(have ? `The party carries only ${have} ${have === 1 ? 'load' : 'loads'} of ${name}; this takes ${-n}` : `The party carries no ${name}`);
+      // a trip never carries more than it set out with: the loads it started with are all its vessel is known to hold
+      const total = Object.values(x.cargo).reduce((a, b) => a + b, 0), most = Math.max(total, Object.values(x.book?.cargo ?? {}).reduce((a, b) => a + b, 0));
+      if (n > 0 && total + n > most) throw new Error(`The party has no room for ${n} more ${n === 1 ? 'load' : 'loads'} of ${name}`);
+      const left = have + n;
+      if (left > 0) x.cargo[v.cargo] = left; else delete x.cargo[v.cargo];
+      log({ good: v.cargo, by: n });
       return;
     }
     case 'order': {

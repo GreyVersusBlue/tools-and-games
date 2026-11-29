@@ -156,6 +156,13 @@ export function validateContent(raw, { art } = {}) {
         oneOf(['own', 'qirad'], e.contract, `${p}.contract`);
         if (where !== 'now') schema(p, 'an outfit effect goes only in a card choice\'s now list: the sheet opens when the choice is made');
         break;
+      case 'trip': {
+        const keys = isObj(v) ? Object.keys(v) : [];
+        if (keys.length === 1 && keys[0] === 'purse') int(v.purse, `${p}.trip.purse`);
+        else if (keys.length === 2 && keys.includes('cargo') && keys.includes('by')) { refOf('goods')(v.cargo, `${p}.trip.cargo`); int(v.by, `${p}.trip.by`); }
+        else schema(`${p}.trip`, 'needs { purse: n } or { cargo: good, by: n }');
+        break;
+      }
       case 'order':
         obj(v, `${p}.order`, { go: (x, q) => oneOf(['wait', 'on', 'home'], x, q) }, ['go']);
         if (where !== 'letter-now') schema(p, 'an order goes only in a letter choice\'s now list');
@@ -305,6 +312,8 @@ export function validateContent(raw, { art } = {}) {
       score: (v, p) => obj(v, p, { wealthScale: (x, q) => arr(x, q, () => {}), ranks: (x, q) => arr(x, q, () => {}) }),
       stills: (v, p) => dict(v, p, str, (x, q) => { str(x, q); artRef(x, q); }),
       priceNews: bool,
+      // the stops that make a road far (MER-168): a trip whose route goes to one is dealt a road card at its first opening; with no list, a route of 4 seasons or more is far
+      far: (v, p) => arr(v, p, refOf('stops'), 1),
       // the recorded direction of trade (DECISIONS 2026-11-17 10:25): `from` lists stops cheapest first, an inner list is a tier that ties among itself; the lint checks base prices against it
       gradients: (v, p) => arr(v, p, (g, q) => obj(g, q, { good: refOf('goods'), from: (x, r) => arr(x, r, (t, u) => (Array.isArray(t) ? arr(t, u, refOf('stops'), 1) : refOf('stops')(t, u)), 2), note: str, sources }, ['good', 'from', 'note', 'sources'])),
       // what the map calls each group of close stops (stops.json's `cluster`), in words a twelve-year-old reads; an id with no name here is shown as the id
