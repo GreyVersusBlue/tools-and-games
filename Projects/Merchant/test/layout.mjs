@@ -1529,6 +1529,72 @@ try {
       await page.close();
     }
   }
+  // MER-170 (M4g play a015, a036, a140: Aleppo, Hormuz and Quseir change side between seasons; MER-163 saw the flips and could not say why): a label
+  // keeps its place over a season that puts a party on the road or takes it off. Each frame shows the map with nobody out, then with one party on a road
+  // (and so a piece, and on the board a caption and a leader, somewhere on it); a label whose resting place has nothing within GAP px of it, in the map
+  // that has the party, has not moved; and a label that does give its place up lies near it (the board's Constantinople lay 175 px away, on the far side
+  // of its dot, and Aydhab 103). The cause was the order labels were placed in: a label that yielded freed a place for the next one to take.
+  if (!ONLY.length || ONLY.includes('map-labels-stay')) {
+    const MAP170 = [['cairo-alexandria', 0], ['cairo-damascus', 1], ['cairo-aleppo', 1], ['cairo-tabriz', 2], ['cairo-aydhab', 1]];
+    const measure = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const labels = {}, dots = {}, solid = [], leads = [];
+      for (const l of document.querySelectorAll('.stop-label')) if (!l.hidden && l.checkVisibility()) labels[l.dataset.stop ?? l.dataset.cluster] = box(l);
+      for (const d of document.querySelectorAll('.dot')) dots[d.dataset.stop ?? d.dataset.cluster] = box(d);
+      for (const t of document.querySelectorAll('.token')) {
+        const pc = box(t.querySelector('.token-piece')), cap = t.querySelector('.token-label');
+        solid.push(pc);
+        if (Number(t.dataset.count) > 1) solid.push({ left: pc.right - 16, right: pc.right + 10, top: pc.top - 10, bottom: pc.top + 16 });   // a stack's number
+        if (cap.offsetWidth) {
+          const c = box(cap), cx = (pc.left + pc.right) / 2, cy = (pc.top + pc.bottom) / 2;
+          solid.push(c);
+          if (!t.querySelector('.token-leader').hidden) {
+            const px = Math.max(c.left, Math.min(cx, c.right)), py = Math.max(c.top, Math.min(cy, c.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 6));
+            for (let j = 0; j <= n; j++) { const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n; leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
+          }
+        }
+      }
+      return { labels, dots, solid, leads };
+    };
+    const GAP170 = 3, near = (a, b) => a.left < b.right + GAP170 && b.left < a.right + GAP170 && a.top < b.bottom + GAP170 && b.top < a.bottom + GAP170;
+    for (const frame of FRAMES.filter(f => f.name === 'board' || f.name === 'phone-side')) {
+      const { page } = await open(frame);
+      const read = async state => {
+        await load(page, '#map', { state });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 400)));   // a token slides to its place over the token-move time
+        return page.evaluate(measure);
+      };
+      const rest = await read(tripsOn([]));
+      for (const [route, leg] of MAP170) {
+        const tag = `map-labels-stay @ ${frame.name}: ${route} leg ${leg}`;
+        const got = await read(tripsOn([['yusuf', route, leg, 1]]));
+        await test(`${tag}: a label whose place has nothing on it has not moved`, async () => {
+          const moved = [];
+          for (const [id, a] of Object.entries(rest.labels)) {
+            const b = got.labels[id];
+            if (b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.top - b.top) < 0.6) continue;
+            const covered = got.solid.some(q => near(a, q)) || got.leads.some(q => near(a, q))
+              || Object.entries(got.dots).some(([o, d]) => o !== id && near(a, d)) || Object.entries(got.labels).some(([o, d]) => o !== id && near(a, d));
+            if (!covered) moved.push(`${id}${b ? '' : ' (hidden)'}`);
+          }
+          eq(moved, [], 'a label left a place that nothing was on');
+        });
+        await test(`${tag}: a label that gives its place up lies within 60 px of it`, async () => {
+          const far = [];
+          for (const [id, a] of Object.entries(rest.labels)) {
+            const b = got.labels[id];
+            if (!b) { far.push(`${id} (hidden)`); continue; }
+            const d = Math.hypot((a.left + a.right - b.left - b.right) / 2, (a.top + a.bottom - b.top - b.bottom) / 2);
+            if (d > 60) far.push(`${id} ${Math.round(d)} px`);
+          }
+          eq(far, [], 'a label lies far from the place it had');
+        });
+      }
+      await page.close();
+    }
+  }
 } finally {
   await browser.close();
   server.close();
