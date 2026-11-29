@@ -2268,7 +2268,7 @@ const SV2_156B = [
     // the real crowd state: the "Cannot make…" figure drawn for the crowd-aware answer, saying it is a what-if
     await page.waitForFunction(() => {
       const figure = document.querySelector('#inspector [data-panel="summary"] [data-figure="late"]');
-      return Boolean(figure) && /^Cannot make a transition in time/.test(figure.textContent) && /Crowd-aware routes \(a what-if\)/.test(figure.textContent);
+      return Boolean(figure) && /^Cannot make a transition in time/.test(figure.textContent) && /On crowd-aware routes \(a what-if\)/.test(figure.textContent);
     }, { timeout: 30000 });
   }),
   // the Routes control and its note, with Change open, at 390
