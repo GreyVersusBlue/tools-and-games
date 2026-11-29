@@ -1005,8 +1005,19 @@
           ]
         },
         {
-          "stock": "gold",
-          "gte": 1
+          "any": [
+            {
+              "stock": "gold",
+              "gte": 1
+            },
+            {
+              "road": [
+                "tuat",
+                "walata",
+                "gao"
+              ]
+            }
+          ]
         }
       ]
     },

@@ -4757,14 +4757,40 @@ try {
           return rows.map(r => ({ house: r.querySelector('input').value, src: r.querySelector('img.seal')?.getAttribute('src') ?? null, plain: !!r.querySelector('.seal-plain'), ok: !!r.querySelector('img.seal')?.naturalWidth }));
         });
         eq(got.map(x => x.house), nodeContent.houses.map(x => x.id), 'one row for each house');
-        for (const x of got) { ok(x.src && x.ok && !x.plain, `${x.house}: seal ${x.src}, loaded ${x.ok}, plain disc ${x.plain}`); ok(/assets\/art\/seal-[1-8]\.webp$/.test(x.src), `${x.house}: ${x.src}`); }
+        for (const x of got) { ok(x.src && x.ok && !x.plain, `${x.house}: seal ${x.src}, loaded ${x.ok}, plain disc ${x.plain}`); ok(x.src === `assets/art/seal-house-${x.house}.webp`, `${x.house}: the house's own seal, not an agent's: ${x.src}`); }
         eq(new Set(got.map(x => x.src)).size, got.length, 'each house has its own seal');
         // the manifest says each seal is final: a placeholder seal is not worn by a house
         const manifest = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'art', 'manifest.json'), 'utf8'));
         for (const x of got) eq(manifest.assets.find(a => `assets/art/${a.file}` === x.src)?.final, true, `${x.house}'s seal is a final picture`);
+        // MER-167: a sender who is no agent wears the mark that fits; anyone else keeps the disc
+        const marks = await page.evaluate(async () => {
+          const { markOf, senderOf } = await import('./js/ui/screens/paper.js');
+          const f = name => markOf({ name });
+          return { clerk: f('Bishr, your clerk'), clerk2: f('Old Sabir, the clerk'), broker: f('Nabil, the broker'), broker2: f('A broker at Pera'), neighbour: f('Hajar, a neighbour'),
+            sultan: f('A clerk of the sultan'), merchant: f('Isaac, a trader'),
+            news: senderOf({}, { kind: 'news' }).seal, accounts: senderOf({}, { kind: 'accounts' }).seal };
+        });
+        eq(marks, { clerk: 'mark-clerk', clerk2: 'mark-clerk', broker: 'mark-broker', broker2: 'mark-broker', neighbour: 'mark-neighbour', sultan: null, merchant: null, news: 'mark-broker', accounts: 'mark-accounts' }, 'who wears which mark');
         // a paper from someone with no seal keeps the disc
         const plain = await page.evaluate(async () => { const { seal } = await import('./js/ui/screens/paper.js'); return seal({ art: new Map() }, null).className; });
         ok(/seal-plain/.test(plain), `a sender with no seal: ${plain}`);
+      });
+      // MER-167: a real clerk's, broker's and neighbour's paper on the desk each show their own mark, and a merchant's paper keeps the disc
+      await test('MER-167: a clerk\'s, a broker\'s and a neighbour\'s paper each show their mark; a trader\'s keeps the plain disc', async () => {
+        const base = eng.newGame(nodeContent, { seed: SEED, length: 'acts', house: 'spice' });
+        const wants = [['muhtasib-visit', 'mark-clerk'], ['broker-bales', 'mark-broker'], ['hajar-pilgrim', 'mark-neighbour'], ['yusuf-offer', null]];
+        const trader = nodeContent.cards.find(c => /a trader|a merchant/.test(c.from?.name ?? '') && !c.from.seal);
+        wants[3][0] = trader.id;
+        for (const [ref, mark] of wants) {
+          ok(nodeContent.cards.some(c => c.id === ref), `${ref} is a card`);
+          const st = structuredClone(base); st.desk = [{ id: 'p9-0', state: 'open', kind: 'card', ref }];
+          await page.goto(GAME, { waitUntil: 'load' });
+          await page.evaluate((x, v) => { localStorage.clear(); localStorage.setItem('merchant-save', JSON.stringify({ ...x, __v: v })); }, JSON.parse(JSON.stringify(st)), SAVE_VERSION);
+          await page.goto(GAME + '#desk', { waitUntil: 'load' });
+          await page.waitForSelector('.sheet .sheet-head');
+          const got = await page.$eval('.sheet .sheet-head', e => ({ src: e.querySelector('img.seal')?.getAttribute('src') ?? null, plain: !!e.querySelector('.seal-plain'), sender: e.querySelector('.sender').textContent }));
+          if (mark) eq(got.src, `assets/art/${mark}.webp`, `${ref} (${got.sender}) shows ${mark}`); else ok(got.plain && !got.src, `${ref} (${got.sender}) keeps the plain disc: ${JSON.stringify(got)}`);
+        }
       });
       await test('MER-132: nothing offsite, no console error', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
       await page.close();

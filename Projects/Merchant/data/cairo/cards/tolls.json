@@ -247,7 +247,7 @@
       "seal": null
     },
     "title": "Papers for the road",
-    "body": "Nabil belongs to the Karimi, a loose group of merchants who trade spices. One writer says a spice office gave them papers for the road. It took 2.5 in every hundred of their goods. He says he could carry two loads for your house under his papers.",
+    "body": "Nabil belongs to the Karimi, a loose group of merchants who trade spices. One writer says a spice office gave them papers for the road. It took 2.5 in every hundred of their goods. He says your house could travel under his papers.",
     "when": {
       "all": [
         {
@@ -267,8 +267,8 @@
     "choices": [
       {
         "id": "papers",
-        "label": "Send two loads under his papers",
-        "hint": "It costs 5 dinars for the papers. Nabil will be glad to help.",
+        "label": "Travel under his papers",
+        "hint": "It costs 5 dinars for a place under his papers. Nabil will be glad to help.",
         "requires": {
           "money": {
             "gte": 5
@@ -1038,7 +1038,7 @@
       {
         "id": "mint",
         "label": "Take the silver to the mint",
-        "hint": "It costs 5 dinars now, the mint fee. Foreign merchants see that you pay what is owed.",
+        "hint": "It costs 5 dinars now, the mint fee on the bars. Foreign merchants see that you pay what is owed.",
         "requires": {
           "money": {
             "gte": 5
@@ -1089,8 +1089,8 @@
       },
       {
         "id": "goldsmith",
-        "label": "Sell the bars to a goldsmith",
-        "hint": "It costs 8 dinars now, a low price. It is quick, and partners like quick money.",
+        "label": "Have a goldsmith change the bars",
+        "hint": "It costs 8 dinars now, the goldsmith's cut on the bars. It is quick, and partners like quick money.",
         "requires": {
           "money": {
             "gte": 8
