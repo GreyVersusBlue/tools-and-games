@@ -180,10 +180,12 @@ describe('a filter that matches nothing leaves nothing of the last picture on th
     const before = await panel();
     assert.ok(before.selected !== null && before.rings > 0, 'the case needs a place chosen and rings on the map: ' + JSON.stringify(before));
     assert.ok(await marksInk(page) > 0, 'the marks have ink before the filter');
+    const drawnBefore = await page.$eval('.mov-marks', (el) => Number(el.dataset.drawn));
     await change(page, { toRoomId: 'rsample303' });
     assert.equal(await line(page), 'Room 303 has no class on A Day.');
     // the marks' canvas is drawn again with nothing on it: the settled state, not a frame in between
-    await page.waitForFunction(() => document.querySelector('#inspector [data-panel="hotspots"]').hotspots.rings.length === 0, { timeout: 10000 });
+    await page.waitForFunction((was) => Number(document.querySelector('.mov-marks').dataset.drawn) > was && document.querySelector('#inspector [data-panel="hotspots"]').hotspots.rings.length === 0, { timeout: 10000 }, drawnBefore);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const after = await panel();
     assert.deepEqual(after, { selected: null, rings: 0 }, 'a ring or a chosen place is still held');
     assert.equal(await marksInk(page), 0, 'the marks’ canvas still has ink: a ring or an outline from the picture before');
