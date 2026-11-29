@@ -1212,7 +1212,8 @@ const roadWorld = (n = 3, edit = () => {}) => variant(c => {
 const HILL = { agent: 'mira', route: 'harbour-hilltown', cargo: { wool: 10 }, purse: 0, contract: 'own', sell: ['wool'], buy: [] };
 const SALT = { ...HILL, route: 'harbour-saltmarsh', sell: [] };
 const sent = (c, plan = HILL, over = {}) => outfit(newGame(c, { seed: 7, length: 'full', house: 'plain', ...over }), c, plan);
-const roadRefs = s => s.desk.filter(p => p.kind === 'card' && p.expedition);
+const carried = s => s.desk.filter(p => p.kind === 'card' && p.expedition);   // every card carrying a trip, slot or pool (MER-168c)
+const roadRefs = s => carried(s).filter(p => s.expeditions.some(x => x.id === p.expedition && x.roadCard === p.ref));   // the slot's cards only
 test('(MER-168a) a far trip is dealt one road card at its first opening, and the paper carries the trip', () => {
   const c = roadWorld(), s0 = sent(c);
   eq(s0.desk.filter(p => p.expedition).length, 0, 'the season the trip is sent has no road card');
@@ -1241,7 +1242,21 @@ test('(MER-168a) a full desk takes no road card, and the trip keeps its claim fo
 test('(MER-168a) a near road is dealt no road card', () => {
   const c = roadWorld(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) k.when = { road: ['saltmarsh'] }; });
   const s1 = endSeason(answer(sent(c, SALT), c), c);
-  eq([roadRefs(s1).length, s1.expeditions[0]?.roadCard], [0, undefined]);
+  eq([s1.expeditions[0]?.roadCard, s1.desk.some(p => p.kind === 'card' && p.expedition && s1.expeditions[0].roadCard === p.ref)], [undefined, false], 'the slot deals none and marks no trip');
+});
+// MER-168c: a road card dealt from the pool carries the trip too (the slot's rules above are unchanged)
+test('(MER-168c) a road card dealt from the pool carries the trip its road leaf names, so its trip choices open', () => {
+  const c = roadWorld(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) k.when = { road: ['saltmarsh'] }; });
+  const s1 = endSeason(answer(sent(c, SALT), c), c), got = carried(s1);
+  ok(got.length >= 1, 'a pool deal of a near-road card');
+  for (const p of got) { eq(p.expedition, s1.expeditions[0].id); ok(paperChoices(s1, c, p.id).some(k => k.id === 'pay' && holds(k.requires, s1, c)), 'a trip choice is open'); }
+  eq(s1.expeditions[0].roadCard, undefined, 'a pool deal is not the slot: the trip is not marked');
+});
+test('(MER-168c) with no trip out, a road card is dealt with no expedition and keeps its trip choices closed', () => {
+  const c = roadWorld(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) { k.when = { any: [{ road: ['saltmarsh'] }, { season: ['spring', 'summer', 'autumn', 'winter'] }] }; k.choices = k.choices.filter(y => y.id === 'none' || y.id === 'pay'); } });
+  const s1 = endSeason(answer(newGame(c, { seed: 7, length: 'full', house: 'plain' }), c), c), cards = s1.desk.filter(p => p.kind === 'card' && p.ref.startsWith('road-'));
+  ok(cards.length >= 1, 'a road card was dealt');
+  for (const p of cards) eq([p.expedition, paperChoices(s1, c, p.id).map(k => k.id)], [undefined, ['none', 'pay']], 'no trip: no expedition (the choices stay as they were, closed to a trip effect)');
 });
 test('(MER-168a) a trip that sees no opening is dealt nothing: one sent before the Years pass is settled by it, and a trip already home gets no card', () => {
   const c = roadWorld();
