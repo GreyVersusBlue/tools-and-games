@@ -666,4 +666,22 @@ test('MER-160 (2) the line a far-end sale writes says the trip is not home, and 
   for (const e of kept.log.filter(x => x.kind === 'worth')) ok(Number.isInteger(e.at) && Math.abs(e.change) >= 10 && e.text, JSON.stringify(e));
 });
 
-await done();
+await test('(MER-168a) the return paper says what a road card changed on the trip, one row a change, and the account still adds up', () => {
+  const card = { id: 'road-toll', group: 'road-toll', kind: 'world', from: { name: 'A tollkeeper', role: 'Road' }, title: 'A toll on the road', body: 'A keeper stops the party.', when: { road: ['hilltown'] }, weight: 1000, repeat: false,
+    choices: [{ id: 'pay', label: 'Pay', now: [{ trip: { purse: -5 } }, { trip: { cargo: 'wool', by: -2 } }] }, { id: 'none', label: 'Say nothing', now: [] }],
+    note: 'An invented card for testing.', sources: [{ src: 'testport-fiction' }] };
+  const c = withCards(card), plan = { ...WOOL, purse: 12 };
+  let s = endSeason(answer(outfit(game(c), c, plan), c), c);
+  const road = s.desk.find(p => p.kind === 'card' && p.expedition);
+  ok(road, 'the trip is dealt its road card');   // `answer` takes the first choice the house can take: the card's Pay
+  s = playTo(endSeason(answer(s, c), c), c, q => q.desk.some(p => p.kind === 'return'));
+  const paper = s.desk.find(p => p.kind === 'return'), rows = paper.data.account, mine = rows.filter(r => r.label === 'On the road');
+  eq(mine.length, 2, 'one row for the purse, one for the cargo');
+  ok(/5 .*left the purse at Hilltown|left the purse at/.test(mine[0].text) && mine[0].text.includes('5'), mine[0].text);
+  ok(/2 loads? of wool taken from the cargo/.test(mine[1].text) || /wool.*taken from the cargo/.test(mine[1].text), mine[1].text);
+  ok(mine.every(r => r.detail), 'detail rows: their money is inside the rows that sum');
+  eq(sums(paper.data).reduce((a, r) => a + r.amount, 0), paper.data.houseNet, 'the rows with no detail still come to the house\'s net');
+  eq(paper.data.purse + rows.filter(r => r.detail && Number.isFinite(r.amount)).reduce((a, r) => a + r.amount, 0), paper.data.moneyBack, 'the purse sent, with the rows inside it, leaves what came back');
+  eq(paper.data.account.filter(r => r.label === 'Sent out').length, 1);
+});
+done();

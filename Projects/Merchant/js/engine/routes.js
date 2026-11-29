@@ -1982,6 +1982,12 @@ function returnPaper(s, content, r) {
   if (tollMoney) rows.push({ label: 'Tolls', text: `${coins(content, tollMoney)} paid on the road${book.tolls > tollMoney ? `, of ${coins(content, book.tolls)} in tolls` : ''}`, amount: -tollMoney, detail: true });
   // a toll the purse could not cover was paid in goods, and the keeper gave change: the load that left the cargo is a row, not a gap (MER-139, play problem 6)
   if (Object.keys(book.paidInGoods ?? {}).length) rows.push({ label: 'Paid in goods', text: `${cargoText(content, book.paidInGoods)} given to the toll-keepers${book.tollChange ? `, with ${coins(content, book.tollChange)} given back as change` : ''}`, amount: book.tollChange ?? 0, detail: true });
+  // what a road card changed on the trip (MER-168a): one row a change, in the order they came; the money is inside the Back home row, so these are detail
+  for (const e of book.road ?? []) {
+    const where = e.at ? ` at ${stopName(content, e.at)}` : '';
+    if (e.purse !== undefined) rows.push({ label: 'On the road', text: e.purse > 0 ? `${coins(content, e.purse)} came into the purse${where}` : `${coins(content, -e.purse)} left the purse${where}`, amount: e.purse, detail: true });
+    else rows.push({ label: 'On the road', text: e.by > 0 ? `${qty(content, e.good, e.by)} added to the cargo${where}` : `${qty(content, e.good, -e.by)} taken from the cargo${where}`, detail: true });
+  }
   if (upkeepMoney) rows.push({ label: 'Waiting', text: `${words(x.waiting)} ${plural(x.waiting, 'season', 'seasons')} at a stop, kept at ${coins(content, UPKEEP)} a season`, amount: -upkeepMoney, detail: true });
   if (book.lost && Object.keys(book.lost).length) rows.push({ label: 'Lost', text: cargoText(content, book.lost) });
   const back = [];

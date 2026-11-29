@@ -33,6 +33,7 @@ const kindOf = id => content.cards.find(c => c.id === id)?.kind;
 const cardsAt = s => s.desk.filter(p => p.kind === 'card');
 
 const seasons = [], trips = [], broke = [];
+let roadCards = 0;
 let game = null;
 
 // watch the opening: what the draw added, what the letters step delivered, which trips came home
@@ -52,7 +53,10 @@ steps.drawCards = (s, c, ...a) => {
   const before = s.desk.length, live = s.expeditions.length > 0 || s.desk.some(p => p.kind === 'return' || p.kind === 'lost');
   drawCards(s, c, ...a);
   if (s.t === 0) return;                                    // the first season is written (the opening), not drawn
-  const pool = s.desk.slice(before).filter(p => p.kind === 'card');
+  // the road slot's card (MER-168a) carries the trip it is for and is dealt outside the pool's limits: count it apart
+  const dealt = s.desk.slice(before).filter(p => p.kind === 'card');
+  const pool = dealt.filter(p => !p.expedition), road = dealt.length - pool.length;
+  roadCards += road;
   const kinds = pool.map(p => kindOf(p.ref));
   const favoursBefore = s.desk.slice(0, before).filter(p => p.kind === 'card' && kindOf(p.ref) === 'favour').length;
   const favours = cardsAt(s).filter(p => kindOf(p.ref) === 'favour').length;
@@ -86,6 +90,7 @@ console.log(`    with an early letter: ${early} (${pct(early)} percent)`);
 console.log(`    with a with-him letter only: ${himOnly} (${pct(himOnly)} percent)`);
 console.log(`    with none: ${none} (${pct(none)} percent)`);
 console.log(`  pool cards a season: ${fmt(mean(seasons.map(x => x.pool)))} in all, ${fmt(mean(live.map(x => x.pool)))} while a trip is live (${live.length} seasons), ${fmt(mean(idle.map(x => x.pool)))} with none (${idle.length})`);
+console.log(`  road-slot cards dealt (not pool cards): ${roadCards}`);
 console.log(`  favours on the desk a season: ${fmt(mean(seasons.map(x => x.favours)))} on average, most ${Math.max(0, ...seasons.map(x => x.favours))}; seasons with two or more: ${seasons.filter(x => x.favours > 1).length}`);
 
 let failed = false;

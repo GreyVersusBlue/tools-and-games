@@ -207,7 +207,8 @@ export function apply(state, content, effect, ctx = {}) {
       if (ctx.dry) return;   // a trial run of a later effect checks references only: the trip it will find then is not the trip now
       const x = ctx.expedition && state.expeditions.find(e => e.id === ctx.expedition);
       if (!x || x.status === 'home') throw new Error('The party is no longer on the road, so this cannot change its trip');
-      const log = entry => { if (x.book) (x.book.road ??= []).push(entry); };
+      const route = (content.routes ?? []).find(r => r.id === x.route), at = route?.legs?.[x.leg]?.from;
+      const log = entry => { if (x.book) (x.book.road ??= []).push(at ? { ...entry, at } : entry); };
       if (shape === 'purse') {
         if (n < 0 && -n > x.purse) throw new Error(`The party carries ${coinWords(content, x.purse)}; this takes ${coinWords(content, -n)}`);
         x.purse += n;
