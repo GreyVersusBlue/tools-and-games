@@ -1544,11 +1544,14 @@
 }
 
 .mov-ctl--routes {
-  /* the line under the choice (DESIGN 17.4): one line where the window has the width, wrapping where it has not */
-  grid-template-columns: minmax(0, max-content);
-  grid-template-areas: "label" "choice" "hint";
+  /* the line beside the choice, on the rest of the row it shares with Day type: one line where the window has the width (a 1900 px
+     one), wrapping where it has not, and no taller than a control either way (the stage's room is measured from the controls) */
+  grid-template-columns: auto minmax(12rem, 1fr);
+  grid-template-areas: "label hint" "choice hint";
   align-items: start;
-  max-width: 100%;
+  column-gap: var(--s-4);
+  flex: 1 1 34rem;
+  max-width: none;
 }
 
 .mov-ctl--routes > .mov-ctl__label {
@@ -1561,7 +1564,7 @@
 
 .mov-ctl--routes > .mov-routes__hint {
   grid-area: hint;
-  align-self: start;
+  align-self: center;
 }
 
 .mov-routes__hint {
