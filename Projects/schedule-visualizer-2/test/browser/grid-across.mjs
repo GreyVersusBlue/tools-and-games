@@ -1645,6 +1645,20 @@ test('pressing a teacher’s name on a row that is only partly in sight does not
   const was = await scrolled();
   await page.mouse.move(geometry.x, geometry.y);
   await page.mouse.down();
+  // (a scroll may be smooth: wait until nothing has moved for a run of frames, the state a scroll leaves, not for a time)
+  await page.evaluate(() => new Promise((resolve) => {
+    const read = () => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop;
+    let last = read();
+    let still = 0;
+    const frame = () => {
+      const now = read();
+      still = now === last ? still + 1 : 0;
+      last = now;
+      if (still >= 12) resolve();
+      else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }));
   assert.equal(await scrolled(), was, 'pressing the name did not scroll anything (' + JSON.stringify(place) + ')');
   assert.equal(await activeKey(page), 'grid:tsample009:name', 'the cell has the focus');
   await page.mouse.up();
