@@ -251,6 +251,19 @@ export function remember(projectId) {
   if (draft.steps.length > STEPS) draft.steps.shift();
 }
 
+// What the step just remembered did, in words, so Ctrl+Z and Ctrl+Shift+Z can
+// say what came back or was put back (DESIGN 17.7 item 1: say a loss first,
+// and the same sentence is what an undo names). Text only.
+export function saying(projectId, text) {
+  const draft = draftFor(projectId);
+  if (draft.steps && draft.steps.length > 0) draft.steps[draft.steps.length - 1].said = text;
+}
+
+// The words of the step the last takeBack or putBack moved ('' when it had none).
+export function lastSaid(projectId) {
+  return draftFor(projectId).lastSaid || '';
+}
+
 // What was taken back belongs to the project as it stood then. The store
 // hands out a new project object for every change it makes (an edit on
 // another tab, the shell's Undo or Redo), so a different object here means
@@ -273,8 +286,10 @@ export function takeBack(projectId, project) {
   const step = draft.steps && draft.steps.pop();
   if (!step) return false;
   undoneStillHolds(draft, project);
-  draft.undone.push(snapshot(draft));
-  Object.assign(draft, step);
+  const { said, ...rest } = step;
+  draft.undone.push({ ...snapshot(draft), said });
+  Object.assign(draft, rest);
+  draft.lastSaid = said || '';
   touch(projectId);
   return true;
 }
@@ -289,8 +304,10 @@ export function putBack(projectId, project) {
   const step = draft.undone.pop();
   if (!step) return false;
   if (!draft.steps) draft.steps = [];
-  draft.steps.push(snapshot(draft));
-  Object.assign(draft, step);
+  const { said, ...rest } = step;
+  draft.steps.push({ ...snapshot(draft), said });
+  Object.assign(draft, rest);
+  draft.lastSaid = said || '';
   touch(projectId);
   return true;
 }

@@ -28,10 +28,10 @@ import { applyGridEdits, makeOwnCopy } from '../../../engine/actions.js';
 import { ownDayTypes, isOwnCopy, effectiveDayType } from '../../../engine/day-types.js';
 import { allRooms } from '../../../engine/schema.js';
 import { fill, apply, button, keyed, emptyState, roomLabel } from '../common.js';
-import { draftFor, gridEditsPending, anyGridEditsPending, preview, payloadOf, touch, discard, remember, takeBack, putBack, forgetSteps, stageSlot, stageField, stageAdd, stageRemove, stageKeep } from './staged.js';
+import { draftFor, gridEditsPending, anyGridEditsPending, preview, payloadOf, touch, discard, remember, saying, lastSaid, takeBack, putBack, forgetSteps, stageSlot, stageField, stageAdd, stageRemove, stageKeep } from './staged.js';
 import { sheetModel, namesOf, newGroup } from './model.js';
 import { sheet as makeSheet, cellKey } from './sheet.js';
-import { acrossModel, runAcross, wordsFor, plain, followersLeft } from './across.js';
+import { acrossModel, runAcross, wordsFor, lossWords, plain, followersLeft } from './across.js';
 import { printButtons, buttonLabel } from '../../prints/index.js';
 import { readGridDay, writeGridDay } from '../../../storage/device.js';
 import { printButton } from '../../components/print-preview.js';
@@ -130,6 +130,9 @@ export function mount(env) {
   // while the page is open, like the cursor.
   if (!view.grid) view.grid = { rows: 'groups', at: null, anchor: null, fields: false, day: null, dayName: null, gone: null };
   const state = view.grid;
+  // words about an Apply belong to the visit that said them
+  state.applied = null;
+  state.undoneApply = null;
   // the cursor of each of the other two sets of rows, kept like the Groups one
   if (!state.across) state.across = { teachers: { at: null, anchor: null, fields: false }, rooms: { at: null, anchor: null, fields: false } };
   // this device's Day type, read once a visit; the page's when it keeps none
@@ -205,10 +208,47 @@ export function mount(env) {
     ctx.announce(text);
   }
 
-  function stage(ops, said) {
+  // Escape, and a change made outside the grid, take the words off the line
+  // and off the bar (nothing is announced: it is taking away, not saying).
+  // An edit's loss or refusal on the bar goes with them, since it was said of
+  // the edit just made.
+  function hush() {
+    status.textContent = '';
+    if (state.note) {
+      state.note = null;
+      paintAbove();
+    }
+  }
+
+  // What a step of the Groups rows did, for an Undo or Redo to name when the
+  // edit was staged without a sentence of its own: "6B’s colour is now #0a0b0c".
+  function stepWords(ops) {
+    if (ops.length !== 1 || !model) return ops.length + ' changes in the grid';
+    const [op] = ops;
+    const row = model.rows.find((each) => each.id === op.groupId);
+    const who = row ? row.group.name : op.op === 'add' ? op.group.name : 'A group';
+    if (op.op === 'add') return 'Added ' + who;
+    if (op.op === 'field') return who + '’s ' + (FIELD_WORDS[op.field] || op.field) + ' is now ' + (op.value === '' ? 'empty' : op.value);
+    const column = model.columns.find((each) => each.kind === 'slot' && each.dayTypeId === op.dayTypeId && each.period === op.period);
+    const room = op.fields && (op.fields.roomText || (op.fields.room ? roomOf(op.fields.room) : ''));
+    return who + '’s room' + (column ? ' in ' + column.label : '') + (room === undefined ? ' changed' : room === '' ? ' is now empty' : ' is now ' + room);
+  }
+  const FIELD_WORDS = { name: 'name', grade: 'grade', headCount: 'head count', colour: 'colour' };
+  const roomOf = (id) => {
+    const found = model.after ? allRooms(model.after).find((each) => each.id === id) : null;
+    return found ? found.number : '';
+  };
+
+  const textOf = (said) => (Array.isArray(said) ? plain(said) : said);
+  const withoutTail = (text) => text.replace(/ It is not applied yet\.$/, '');
+
+  // `note`: what the edit lost or was refused, for the bar (across() says it)
+  function stage(ops, said, note) {
     const id = projectId();
+    state.note = note || null;
     if (ops.length > 0) {
       remember(id);
+      saying(id, said ? withoutTail(textOf(said)) : stepWords(ops));
       for (const op of ops) {
         if (op.op === 'add') stageAdd(id, { ...op.group });
         else if (op.op === 'field') stageField(id, op.groupId, op.field, op.value);
@@ -238,8 +278,12 @@ export function mount(env) {
     const project = ctx.store.project;
     const staged = preview(project, project.id, ctx);
     const refused = (why) => {
-      // a field open under the slot says it there; the rest say it on the line
+      // a field open under the slot says it there (and the line says it too);
+      // the rest say it on the line. The bar keeps it beside its count, so a
+      // refusal is never only "2 groups changed" (DESIGN 17.7 item 1)
       if (how !== 'edit') say(why);
+      state.note = { kind: 'refused', text: why };
+      paintAbove();
       return { ok: false, why };
     };
     if (staged.refusal) return refused(whileRefused(staged));
@@ -252,12 +296,18 @@ export function mount(env) {
     const left = extra && extra.followers && extra.followers.length > 0 ? ' ' + followersLeft(staged.project, extra.followers) + '.' : '';
     const run = extra && extra.runOff > 0 ? ' ' + count(extra.runOff) + ' ran past the table’s end and ' + (extra.runOff === 1 ? 'was' : 'were') + ' left out.' : '';
     if (n === 0) {
+      if (state.note) {
+        state.note = null;
+        paintAbove();
+      }
       say(lead + 'Nothing changed: it is already so.' + notes + run + left);
       return { ok: true, why: null, staged: false };
     }
+    const lost = lossWords(staged.project, block, cells);
+    const note = lost === '' ? null : { kind: 'lost', text: lost };
     const words = wordsFor(staged.project, block, cells, how === 'edit' ? 3 : 4);
     const said = [lead].concat(words || ['Changed ' + count(n) + '.'], [notes + run + left, ' It is not applied yet.']);
-    stage(block.slots.map(({ groupId, dayTypeId, period, fields }) => ({ op: 'slot', groupId, dayTypeId, period, fields })), said);
+    stage(block.slots.map(({ groupId, dayTypeId, period, fields }) => ({ op: 'slot', groupId, dayTypeId, period, fields })), said, note);
     return { ok: true, why: null, staged: true };
   }
 
@@ -267,15 +317,20 @@ export function mount(env) {
     say,
     roomLabel,
     focusCursor: (key) => env.focusAfter(key),
+    hush,
     undo() {
       if (!takeBack(projectId(), ctx.store.project)) return false;
-      say('Took back the last change in the grid.');
+      state.note = null;
+      const said = lastSaid(projectId());
+      say(said === '' ? 'Took back the last change in the grid.' : 'Took back: ' + said);
       env.render();
       return true;
     },
     redo() {
       if (!putBack(projectId(), ctx.store.project)) return false;
-      say('Brought back the last change taken back in the grid.');
+      state.note = null;
+      const said = lastSaid(projectId());
+      say(said === '' ? 'Brought back the last change taken back in the grid.' : 'Brought back: ' + said);
       env.render();
       return true;
     },
@@ -326,7 +381,10 @@ export function mount(env) {
     if (!apply(env, applyGridEdits, payloadOf(draftFor(project.id)))) return;
     discard(project.id);
     forgetSteps(project.id);
+    state.note = null;
     say('Applied to the schedule: ' + staged.text + '.');
+    // these words are true until the schedule changes again, by an Undo or anything else
+    state.applied = { project: ctx.store.project, text: staged.text };
     ctx.toast({ text: 'Applied to the schedule: ' + staged.text + '.', action: { label: 'Undo', run: ctx.undo } });
     env.render(activeSheet().keyOfCursor());
   }
@@ -345,6 +403,7 @@ export function mount(env) {
     if (!ok) return;
     discard(project.id);
     forgetSteps(project.id);
+    state.note = null;
     say('Discarded the changes in the grid.');
     env.render(activeSheet().keyOfCursor());
   }
@@ -520,7 +579,9 @@ export function mount(env) {
 
   function bar(staged) {
     return h('div', { class: 'grd-bar', role: 'group', 'aria-label': 'Changes not applied' },
-      h('p', { class: 'grd-bar__text' }, h('strong', null, 'Not applied yet: '), staged.text + (staged.refusal ? '. ' + staged.refusal : '')),
+      h('p', { class: 'grd-bar__text' }, h('strong', null, 'Not applied yet: '), staged.text + (staged.refusal ? '. ' + staged.refusal : ''),
+        // what the last edit lost or was refused: a count of groups changed would hide it
+        state.note ? h('span', { class: 'grd-bar__note', data: { kind: state.note.kind } }, '. ', h('strong', null, state.note.kind === 'lost' ? 'Lost: ' : 'Not taken: '), state.note.text) : null),
       button('Apply', applyAll, { primary: true, key: 'grid-apply', action: 'apply' }),
       button('Discard', discardAll, { key: 'grid-discard', action: 'discard' }));
   }
@@ -572,8 +633,39 @@ export function mount(env) {
   const below = h('div', { class: 'grd-below' });
   element.append(above, sheet.element, sheets.teachers.element, sheets.rooms.element, below, status);
 
+  // What is above the table. Drawn again on its own when only the bar's note
+  // changes (a refusal with the field still open must not redraw the table).
+  let shownAbove = null;
+  function paintAbove() {
+    if (!shownAbove) return;
+    const { project, staged, sheetShown, pending, same } = shownAbove;
+    fill(above,
+      toolbar(),
+      state.gone ? h('p', { class: 'sch-hint grd-gone' }, state.gone) : null,
+      sheetShown ? keyHint() : null,
+      pending ? bar(staged) : null,
+      same.length === 0 ? null : h('p', { class: 'sch-hint grd-same' }, list(same.map((dayType) => dayType.name + ' is the same as ' + effectiveDayType(project, dayType.id).name)) + ', so ' + (same.length === 1 ? 'it has' : 'they have') + ' no columns of ' + (same.length === 1 ? 'its' : 'their') + ' own here. Change that on the Day tab.'));
+  }
+
   function draw(project) {
     settleDay(project);
+    // "Applied to the schedule" stops being said once the schedule is changed
+    // again (an Undo, or an edit elsewhere): said of a schedule no longer there
+    if (state.undoneApply && project !== state.undoneApply.project) {
+      if (status.textContent === state.undoneApply.words) status.textContent = '';
+      state.undoneApply = null;
+    }
+    if (state.applied && project !== state.applied.project) {
+      const { text } = state.applied;
+      state.applied = null;
+      if (ctx.store.canRedo) {
+        const words = 'Took back the Apply (' + text + '): the schedule is as it was before. Redo brings it back.';
+        status.textContent = words;
+        state.undoneApply = { project, words };
+      } else {
+        status.textContent = '';
+      }
+    }
     const staged = preview(project, project.id, ctx);
     const pending = gridEditsPending(project.id);
     model = sheetModel(project, staged.project, draftFor(project.id), shownIds(staged.project));
@@ -593,12 +685,8 @@ export function mount(env) {
       sheets[rows].draw(rows === 'groups' ? model : acrossModel(rows, project, staged.project, model.findings, shownAcross(staged.project), pending));
     }
     const same = rows === 'groups' && sheetShown && gridDayOf(project, state.day) === 'all' ? project.dayTypes.filter((dayType) => !isOwnCopy(project, dayType.id)) : [];
-    fill(above,
-      toolbar(),
-      state.gone ? h('p', { class: 'sch-hint grd-gone' }, state.gone) : null,
-      sheetShown ? keyHint() : null,
-      pending ? bar(staged) : null,
-      same.length === 0 ? null : h('p', { class: 'sch-hint grd-same' }, list(same.map((dayType) => dayType.name + ' is the same as ' + effectiveDayType(project, dayType.id).name)) + ', so ' + (same.length === 1 ? 'it has' : 'they have') + ' no columns of ' + (same.length === 1 ? 'its' : 'their') + ' own here. Change that on the Day tab.'));
+    shownAbove = { project, staged, sheetShown, pending, same };
+    paintAbove();
     fill(below, body(project, staged));
     if (editNext && sheetShown && rows === 'groups') sheet.startEditing(editNext, 'name');
     editNext = null;
