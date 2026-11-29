@@ -311,6 +311,8 @@ export function createDesk(app) {
           h('p', { class: 'sheet-body', dataset: { settled: x.expedition, result: x.result } }, x.text),
           ...(cargoLine(x.cargo) ? [h('p', { class: 'sheet-body', id: `cargo-${x.expedition}` }, cargoLine(x.cargo))] : []),
           ...(backLine(x) ? [h('p', { class: 'sheet-body', id: `back-${x.expedition}` }, backLine(x))] : []),
+          // a loss the years took has its own paper on the desk, with what went out, what was lost and the money (MER-172); the line says so only when the paper is there
+          ...(x.paper ? [h('p', { class: 'sheet-body', id: `paper-${x.expedition}` }, x.result === 'lost' ? 'A paper on the desk tells what went out and what was lost.' : 'A paper on the desk tells what the road took.')] : []),
           // what the sheet hoped and the one reason for the gap, as the return paper will say it (MER-119)
           ...(x.why ? [h('p', { class: 'sheet-body', id: `hoped-${x.expedition}` }, returnLead(content, { kind: 'return', data: { hoped: x.hoped, why: x.why } }))] : []),
         ]),

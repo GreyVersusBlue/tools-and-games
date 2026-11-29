@@ -305,7 +305,8 @@ const bumpKnown = (s, stop, good, p, at) => {
   if (!k[good] || k[good].at <= at) k[good] = { p, at };
 };
 
-function lostPaper(s, content, x, loss, leg) {
+function lostPaper(s, content, x, loss, leg, { at = null } = {}) {
+  const idx = at ?? seasonIndex(s, content);   // the closing the loss fell in; the Years pass passes the last season before the gap (MER-172)
   const agent = agentOf(content, x.agent), route = routeOf(content, x.route);
   const goods = cargoText(content, loss.cargo);
   const parts = [];
@@ -317,16 +318,24 @@ function lostPaper(s, content, x, loss, leg) {
   const headline = loss.whole
     ? `${agent.name}'s ${VESSEL[leg.by] ?? 'party'} was lost on the way from ${stopName(content, leg.from)} to ${stopName(content, leg.to)}. ${loss.survived ? `${agent.name} survived and is home.` : `${agent.name} did not come back.`}`
     : `Part of ${agent.name}'s cargo was lost on ${way}. ${agent.name} goes on.`;
-  const lines = [{ label: 'Lost', text: lost }];
+  // the account (MER-172, M4g play problem 3: 493 of 1,328 dinars gone with no account): what went out, what was lost, what is left
+  const book = x.book ?? {}, sent = book.cargo ?? {};
+  const lines = [];
+  if (Object.keys(sent).length || book.purse) lines.push({ label: 'Sent out', text: `${Object.keys(sent).length ? cargoText(content, sent) : 'no goods'}${book.purse ? `, ${coins(content, book.purse)} to spend` : ''}${book.capital ? `: ${coins(content, book.capital)} of the house's and its partners' money in all` : ''}` });
+  lines.push({ label: 'Lost', text: lost });
+  if (loss.whole) lines.push({ label: 'Came back', text: 'nothing of the trip' });
+  else {
+    const left = [Object.keys(x.cargo ?? {}).length ? cargoText(content, x.cargo) : null, x.purse ? coins(content, x.purse) : null].filter(Boolean);
+    lines.push({ label: 'Goes on', text: left.length ? left.join(' and ') : 'nothing more of the load' });
+  }
   const worth = lossWorth(s, content, loss), says = lossLine(content, x, loss, worth, costs);
   if (says) lines.push({ label: 'In dinars', text: says });
   if (x.contract.kind === 'qirad') {
     lines.push({ label: 'The house', text: `${coins(content, costs.house)} of its money` });
     lines.push({ label: 'The partners', text: `${coins(content, costs.partners)} of theirs` });
   }
-  const idx = seasonIndex(s, content);
   // an order the loss overtook says what became of it, in one sentence (MER-88)
-  const line = orderLine(content, x, seasonIndex(s, content), leg);
+  const line = orderLine(content, x, idx, leg);
   if (line) lines.push({ label: 'Your order', text: line });
   const trip = tripFacts(content, x.agent, route, leg.to, mainGoodOf(x.book?.cargo ?? x.cargo), idx + 1 - x.sent, x.id);
   const entry = pickEntry(s, content, 'loss', { by: leg.by, cause: causeOf(leg, loss), whole: loss.whole, survived: loss.survived, agent: x.agent, to: leg.to, good: trip.good, seasons: trip.seasons, contract: x.contract.kind });
@@ -376,14 +385,26 @@ export function pickEntry(s, content, paper, facts) {
 
 /** The `choices` slot of a paper: the entry's title, body and choices with the trip's words filled in ({agent}, {to},
     {good}, {route}, {seasons}). The effects are the entry's own; nothing runs until a choice is made. */
-export function askOf(content, entry, trip) {
+export function askOf(content, entry, trip, loss = null) {
   if (!entry) return { entry: null, ask: null, choices: [] };
   const fill = text => (text === undefined ? text : fillTrip(content, text, trip));
   return {
     entry: entry.id,
     ask: { title: fill(entry.title) ?? null, body: fill(entry.body) ?? null },
-    choices: entry.choices.map(c => ({ ...structuredClone(c), label: fill(c.label), ...(c.hint !== undefined ? { hint: fill(c.hint) } : {}), ...(c.result !== undefined ? { result: fill(c.result) } : {}) })),
+    choices: entry.choices.map(c => capTake({ ...structuredClone(c), label: fill(c.label), ...(c.hint !== undefined ? { hint: fill(c.hint) } : {}), ...(c.result !== undefined ? { result: fill(c.result) } : {}) }, loss, content)),
   };
+}
+
+/** A choice that takes money back after a loss ("Take 20 dinars from Matteo's next pay") never takes more than the loss it answers
+    (MER-172, M4g play 2 problem 13: 20 dinars taken after a 7-dinar loss). `loss` is the dinars the trip lost; a money effect in `now`
+    above it is cut to it, and the same number in the label and the hint is changed to match. No loss given (a card, a trip that made money): the choice stands. */
+function capTake(c, loss, content) {
+  if (!Number.isFinite(loss) || loss <= 0) return c;
+  const now = (c.now ?? []).map(e => (Number.isInteger(e.money) && e.money > loss ? { ...e, money: loss, was: e.money } : e));
+  const cut = now.find(e => e.was !== undefined);
+  if (!cut) return c;
+  const was = coins(content, cut.was), cap = coins(content, cut.money);
+  return { ...c, label: c.label?.replaceAll(was, cap), ...(c.hint !== undefined ? { hint: c.hint.replaceAll(was, cap) } : {}), now: now.map(({ was: w, ...e }) => e) };
 }
 
 /** Where an order's answer found the agent, in words: "at <stop>" or "on the road to <stop>". */
@@ -2022,7 +2043,7 @@ function returnPaper(s, content, r) {
     kind: 'return', ref: 'return', agent: x.agent, expedition: x.id,
     data: {
       headline: line ? `${line} ${headline}` : headline,
-      orderLine: line, trip, ...askOf(content, entry, asking),
+      orderLine: line, trip, ...askOf(content, entry, asking, n < 0 ? -n : null),
       route: `${homeName} to ${dest} and back, ${words(seasons)} ${plural(seasons, 'season', 'seasons')}`,
       facts, purse: book.purse ?? 0, moneyBack: r.moneyBack ?? 0, account: rows, goodsBack: Object.fromEntries(Object.entries(r.goodsBack).filter(([, q]) => q > 0)), cargoValue: Math.round(r.cargoValue), houseNet: n, outcome: n > 0 ? 'profit' : n < 0 ? 'loss' : 'even',
       hoped: x.hoped ?? null, why: x.hoped === undefined ? null : whyLine(s, content, x, r),   // what the sheet said at sending, and one sentence for the gap (DESIGN 2.2 rule 2)
@@ -2057,7 +2078,7 @@ export function returns(s, content) {
 /** What the expedition would have done from where it is: trade at the far end at the prices of
     that stop when it left (no glut), one roll of each leg's risk left, each toll. Returns "home"
     with the expedition changed, or "lost" (the agent's fate is in `fate`). */
-function settle(s, content, x) {
+function settle(s, content, x, losses = []) {
   const route = routeOf(content, x.route), legs = route.legs, agent = agentOf(content, x.agent);
   const far = outEnd(route);
   if (x.leg <= far) {
@@ -2083,6 +2104,7 @@ function settle(s, content, x) {
       const loss = loseSome(s, content, x);
       x.book.lost = x.book.lost ?? {};
       for (const [g, n] of Object.entries(loss.cargo)) x.book.lost[g] = (x.book.lost[g] ?? 0) + n;
+      if (loss.whole || loss.purse || Object.keys(loss.cargo).length) losses.push({ loss, leg });   // the Years pass gives each its paper, as the season desk does (MER-172)
       if (loss.whole) return { result: 'lost', loss, leg };
     }
     x.book.tolls += leg.toll;
@@ -2108,14 +2130,22 @@ function settledLine(s, content, x, out, r) {
 }
 
 /** Settles `x` (settle, then bring it home or write it off). Returns its line. */
-function settleAndClose(s, content, x, elapsed, { papers = null, at = null, counted = null } = {}) {
+function settleAndClose(s, content, x, elapsed, { papers = null, at = null, counted = null, owners = null } = {}) {
   const wasHome = x.status === 'home';   // it finished its road before the years passed; otherwise the jump settles it by quotes
-  const out = settle(s, content, x);
+  const losses = [];
+  const out = settle(s, content, x, losses);
+  // A trip the years took a loss on gets the same 'lost' paper the season desk makes (MER-172: the Years pass wrote one line and no account,
+  // because a paper was only made in the closing's `risk` step, which the jump does not run). `owners` lets the jump say, once the desk has
+  // had its say, whether the paper is there to be read.
+  const lostPapers = papers ? losses.map(({ loss, leg }) => lostPaper(s, content, x, loss, leg, { at })) : [];
+  for (const paper of lostPapers) papers.push(paper);
   if (out.result === 'lost') {
     out.fate = out.loss.survived ? 'survived' : 'died';
     s.agents[x.agent].where = out.loss.survived ? homeOf(content) : 'dead';
     if (out.loss.survived && x.contract.kind === 'own' && !x.contract.prepaid) pay(s, content, x.out * (agentOf(content, x.agent).wage ?? 0));
-    return settledLine(s, content, x, out);
+    const dead = settledLine(s, content, x, out);
+    for (const paper of lostPapers) owners.set(paper, dead);
+    return dead;
   }
   const r = bringHome(s, content, x, { elapsed, at: papers && wasHome ? at : null, reset: !!papers });
   // the wage is for `elapsed` (the one count the sheet's estimate and the prepay use, DECISIONS 2026-11-21 12:03); the page, the paper's road
@@ -2125,6 +2155,7 @@ function settleAndClose(s, content, x, elapsed, { papers = null, at = null, coun
   // a trip that came home while the years passed leaves its paper for the first desk after the interlude (MER-98), with
   // what the sheet hoped and one sentence for the gap, which the interlude page carries too (MER-119)
   const line = { ...settledLine(s, content, x, out, r), quoted: !wasHome };   // `quoted`: settled by the prices it left with, not home before the years passed
+  for (const paper of lostPapers) owners.set(paper, line);
   if (papers) {
     const paper = returnPaper(s, content, r);
     papers.push(paper);
@@ -2159,6 +2190,7 @@ export function jump(s, content) {
   const money0 = s.money, worth0 = W.worthOf(s, content);
 
   // 1. every expedition on the road is settled
+  const owners = new Map();   // a loss paper -> the settled line that points to it (MER-172)
   const papers = [];   // the return papers of the ones that came home, put on the desk once step 3 has said who is still in the house's service
   // The years pass while it finishes, so an expedition still out is charged the wage of its whole road
   // (every leg's seasons, there and back), not of the seasons it had ridden when the jump came (MER-51b).
@@ -2167,7 +2199,7 @@ export function jump(s, content) {
     const road = routeOf(content, x.route) ? wholeRoad(content, x) : 0;
     const counted = countedSeasons(content, x);   // read before `out` is raised to the road: it is what the trip has done so far
     x.out = Math.max(x.out, road);
-    entry.settled.push(settleAndClose(s, content, x, Math.max(1, x.out), { papers, at: from, counted }));
+    entry.settled.push(settleAndClose(s, content, x, Math.max(1, x.out), { papers, at: from, counted, owners }));
     close(s, content, x, to);
   }
   s.expeditions = [];
@@ -2196,7 +2228,9 @@ export function jump(s, content) {
   // a paper left for the first desk (MER-98): an agent who left or retired at the jump is not asked about again, and gets no bonus
   for (const paper of papers) {
     if (!s.agents[paper.agent]?.hired) Object.assign(paper.data, askOf(content, null, paper.data.trip));
-    put(s, paper, { atJump: true });
+    const shown = put(s, paper, { atJump: true });
+    const line = owners.get(paper);
+    if (line && shown) line.paper = true;   // the Years pass page points to the paper only when it is on the desk
   }
 
   const priorWorth = W.holdings(s, content);   // for the line the reset's move of worth gets (MER-146)
