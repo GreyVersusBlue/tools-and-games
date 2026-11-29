@@ -478,3 +478,73 @@ test('"is there from Period 1 and stays" is said only of a group that does stay,
   const all = lineFor(project, { toRoomId: roomId('1H') });
   assert.equal(all.text, 'Nobody walks into Room 1H on A Day: ' + project.groups[0].name + ' is there from Period 1 and stays.');
 });
+
+// ---- the same, with Who narrowed (SV2-157b, H2): the groups shown are the ones the sentence speaks of, never the project's
+
+// every group in 1H all day; the first two in their own rooms all day (they never walk anywhere), the third walks into 1H in Period 3
+function crowdedRoom(project, day) {
+  const [a, b, c] = project.groups;
+  for (const group of project.groups) group.days[day] = group.days[day].map((slot) => ({ ...slot, room: roomId('1H') }));
+  a.days[day] = a.days[day].map((slot) => ({ ...slot, room: roomId('1B') }));
+  b.days[day] = b.days[day].map((slot) => ({ ...slot, room: roomId('1C') }));
+  c.days[day] = c.days[day].map((slot, i) => ({ ...slot, room: i < 2 ? roomId('1D') : roomId('1H') }));
+  return { a, b, c };
+}
+
+test('Who narrowed: groups that never meet in the room are not said to be there, whoever else is', () => {
+  const { project } = plan();
+  const day = project.dayTypes[0].id;
+  const { a, b, c } = crowdedRoom(project, day);
+  const two = lineFor(project, { who: 'groups', groupIds: [a.id, b.id], toRoomId: roomId('1H') });
+  assert.equal(two.picture.emptyBecause, 'filter');
+  assert.equal(two.text, a.name + ' and ' + b.name + ' do not meet in Room 1H on A Day.');
+  const one = lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H') });
+  assert.equal(one.text, a.name + ' does not meet in Room 1H on A Day.');
+  assert.ok(!/ is there | already there/.test(two.text + one.text), 'a group that is not in the room is said to be there');
+  // the group that walks in at Period 3 is not said to be there, since its walk is a walk
+  const walker = lineFor(project, { who: 'groups', groupIds: [c.id], toRoomId: roomId('1H') });
+  assert.notEqual(walker.picture.emptyBecause, 'filter', 'a group that walks in has a walk');
+});
+
+test('Who narrowed, a subject filter: "do not meet in Science rooms", for a grade it is "Grade 7 does not meet"', () => {
+  const { project, science } = plan();
+  const day = project.dayTypes[0].id;
+  const [a, b] = project.groups;
+  for (const group of project.groups) group.days[day] = group.days[day].map((slot) => ({ ...slot, room: roomId('1A') }));
+  a.days[day] = a.days[day].map((slot) => ({ ...slot, room: roomId('1H') }));
+  b.days[day] = b.days[day].map((slot) => ({ ...slot, room: roomId('1H') }));
+  a.grade = '7';
+  b.grade = '7';
+  for (const group of project.groups.slice(2)) group.grade = '8';
+  const groups = lineFor(project, { who: 'groups', groupIds: [a.id, b.id], subjectId: science.id });
+  assert.equal(groups.picture.emptyBecause, 'filter');
+  assert.equal(groups.text, a.name + ' and ' + b.name + ' do not meet in ' + project.subjects[0].name + ' rooms on A Day.');
+  const grade = lineFor(project, { who: 'grade', grade: '7', subjectId: science.id });
+  assert.equal(grade.text, 'Grade 7 does not meet in ' + project.subjects[0].name + ' rooms on A Day.');
+});
+
+test('Who narrowed, the group is there all day: "Nobody walks into ... by 7C" with the group named, in the transition too', () => {
+  const { project } = plan();
+  const day = project.dayTypes[0].id;
+  const { a } = crowdedRoom(project, day);
+  a.days[day] = a.days[day].map((slot) => ({ ...slot, room: roomId('1H') }));
+  const all = lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H') });
+  assert.equal(all.picture.emptyBecause, 'filter');
+  assert.equal(all.text, 'Nobody walks into Room 1H by ' + a.name + ' on A Day: ' + a.name + ' is there from Period 1 and stays.');
+  const step = lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H'), transition: 0 });
+  assert.equal(step.text, 'Nobody walks into Room 1H by ' + a.name + ' in Period 1 to Period 2 on A Day.');
+  // the project's other groups changed nothing: the same with only the shown one in the room
+  const other = project.groups[3];
+  other.days[day] = other.days[day].map((slot) => ({ ...slot, room: roomId('1E') }));
+  assert.equal(lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H') }).text, all.text);
+});
+
+test('Who narrowed to a group that walks in but whose route was not found says that, not that it is there', () => {
+  const { project } = plan();
+  const day = project.dayTypes[0].id;
+  const [a] = project.groups;
+  a.days[day] = a.days[day].map((slot, i) => ({ ...slot, room: i < 2 ? roomId('1B') : roomId('1H') }));
+  const { picture } = lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H') });
+  if (picture.emptyBecause !== 'filter') return; // its route was found: the walk is drawn, and there is nothing to say
+  assert.match(textOf(picture.filter.empty), /comes into it in Period 3, but no route into it was found\.$/);
+});
