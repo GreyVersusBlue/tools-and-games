@@ -1356,6 +1356,27 @@ test('Ms. Halloran’s tall row: the In field is straight under the field typed 
 
 // ---------------------------------------------------------------- SV2-158b: the review's findings
 
+// A case that is its own: a browser and a page of its own, in front, the plain sample as the planner opens it. A change made in one tab of a
+// browser is taken in by the others, and a page behind another has its frames held back; these cases wait on neither.
+async function onOwnPage(size, body) {
+  const alone = await launch();
+  let turn = null;
+  let failed = null;
+  try {
+    turn = await openGrid(size, alone);
+    await turn.page.bringToFront();
+    await body(turn.page);
+  } catch (error) {
+    failed = error;
+  }
+  try {
+    if (turn) await shut(turn, failed);
+    else if (failed) throw failed;
+  } finally {
+    await alone.close();
+  }
+}
+
 // A press, the way a hand does it: the pointer moved to the middle of the
 // thing and the button held. The caller lets go.
 async function pressDown(page, selector) {
@@ -1402,9 +1423,7 @@ const replaced = (page) => page.evaluate(() => {
 
 const refusedOnBar = (page) => page.waitForFunction(() => { const el = document.querySelector('.grd-bar__note[data-kind="refused"]'); return Boolean(el) && !el.hidden; }, { timeout: 5000 });
 
-test('a refusal as the field is left never draws the bar or the toolbar again under the press: Apply is pressed on a refused edit, and Discard, Rows and Day type are pressed (SV2-158b H1)', async () => {
-  const { page } = desk;
-  await page.bringToFront();
+test('a refusal as the field is left never draws the bar or the toolbar again under the press: Apply is pressed on a refused edit, and Discard, Rows and Day type are pressed (SV2-158b H1)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
   await rowsAre(page, 'rooms');
   await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
   await stagedIs(page, true);
@@ -1454,11 +1473,9 @@ test('a refusal as the field is left never draws the bar or the toolbar again un
   await undo(page, 1);
   assert.equal(await schedule(page), before, 'the Undo took the Apply back');
   await rowsAre(page, 'groups');
-});
+}));
 
-test('the bar’s loss stays with the staged edits: a second edit, an Undo of it, Escape and a Redo of a losing edit keep it, and a later edit that gives the room back takes it off (SV2-158b M1)', async () => {
-  const { page } = desk;
-  await page.bringToFront();
+test('the bar’s loss stays with the staged edits: a second edit, an Undo of it, Escape and a Redo of a losing edit keep it, and a later edit that gives the room back takes it off (SV2-158b M1)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
   await rowsAre(page, 'rooms');
   const lostWords = /Lost: 8B now has no room in Period 2 on A Day \(was 101\)\./;
   await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
@@ -1500,11 +1517,9 @@ test('the bar’s loss stays with the staged edits: a second edit, an Undo of it
   await discard(page);
   assert.equal(await exists(page, '.grd-bar'), false);
   await rowsAre(page, 'groups');
-});
+}));
 
-test('a refusal’s line and the bar’s note go with its edit: when it is fixed, with Rows and Day type, on leaving and coming back, and when the schedule changes or the shell undoes (SV2-158b M2)', async () => {
-  const { page } = desk;
-  await page.bringToFront();
+test('a refusal’s line and the bar’s note go with its edit: when it is fixed, with Rows and Day type, on leaving and coming back, and when the schedule changes or the shell undoes (SV2-158b M2)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
   await rowsAre(page, 'rooms');
   await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
   await stagedIs(page, true);
@@ -1566,11 +1581,9 @@ test('a refusal’s line and the bar’s note go with its edit: when it is fixed
   await gone('after the shell’s Undo');
   await discard(page);
   await rowsAre(page, 'groups');
-});
+}));
 
-test('Ms. Halloran’s row at its natural height and at others: the In field is straight under the field typed in, with no gap, and never over the next row where the slot has room for it (SV2-158b M5)', async () => {
-  const { page } = desk;
-  await page.bringToFront();
+test('Ms. Halloran’s row at its natural height and at others: the In field is straight under the field typed in, with no gap, and never over the next row where the slot has room for it (SV2-158b M5)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
   await change(page, 'setRoomTeachers', { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
   try {
     await rowsAre(page, 'teachers');
@@ -1614,11 +1627,9 @@ test('Ms. Halloran’s row at its natural height and at others: the In field is 
     await undo(page, 1);
     await rowsAre(page, 'groups');
   }
-});
+}));
 
-test('pressing a teacher’s name on a row that is only partly in sight does not scroll the table, so the click still follows the link (SV2-158b M6)', async () => {
-  const { page } = desk;
-  await page.bringToFront();
+test('pressing a teacher’s name on a row that is only partly in sight does not scroll the table, so the click still follows the link (SV2-158b M6)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
   await rowsAre(page, 'teachers');
   const link = 'th[data-key="grid:tsample009:name"] a';
   const full = { width: 1280, height: 800 };
@@ -1671,7 +1682,7 @@ test('pressing a teacher’s name on a row that is only partly in sight does not
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => location.hash === '#schedule/grid' && document.querySelector('.grd .grd-cell') && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 5000 });
   await rowsAre(page, 'groups');
-});
+}));
 
 for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 x 844', { width: 390, height: 844, mobile: true }]]) {
   test('at ' + name + ' the line at the foot of the window is not under a message, covers no cell the keys reach and no refusal box (SV2-158b M7)', async () => {
