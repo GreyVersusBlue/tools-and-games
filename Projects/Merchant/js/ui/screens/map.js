@@ -406,7 +406,9 @@ export function createMap(app, nav) {
     for (const p of pairs) p.label.hidden = false;   // a redraw must measure every label whole, not the 0 by 0 of one a pass hid
     const marks = pairs.map(p => ({ p, at: centre(p.dot), w: p.label.offsetWidth, h: p.label.offsetHeight })).sort((a, b) => a.p.rank - b.p.rank);
     const placed = [];
-    const placeLabel = m => {
+    // MER-170: `anchor` is the box this label has when nothing is out (its resting place). A label that has to give its resting place up takes the
+    // nearest free place to it, in the first tier that has one, not the first free place in the list (which was the other side of its dot)
+    const placeLabel = (m, anchor = null) => {
       // its own side, then every side close in, then every side one step further out (a crowd of dots on a phone leaves no room beside them)
       const out2 = Object.values(SIDES).map(t => ({ ...t, dx: t.dx * 1.7, dy: t.dy * 1.7 })), out3 = Object.values(SIDES).map(t => ({ ...t, dx: t.dx * 3.4, dy: t.dy * 3.4 }));
       // MER-147: and last, the label slid along each side of its dot, at four gaps out to MAX_AWAY (a crowded phone leaves the plain sides no room, and a label
@@ -431,7 +433,8 @@ export function createMap(app, nav) {
         : [{ dots: false, cover: 'all' }, { dots: false, cover: 'core' }, { dots: false, cover: 'pieces' }, { dots: true, cover: 'pieces' }];   // a stop's label never lies over a caption: it is hidden first (the dot keeps the name)
       const mid = q => { const k = (q.right - q.left) / 4; return { left: q.left + k, right: q.right - k, top: q.top + k, bottom: q.bottom - k }; };
       for (const { dots: overDots, cover, reach = 1, badge = false } of tiers) {
-        let fewest = Infinity;      // a tier that may cover dots takes the cheapest side, not the first
+        let fewest = Infinity, near = Infinity;      // a tier that may cover dots takes the cheapest side, not the first
+        const nearness = r => anchor ? Math.hypot((r.left + r.right - anchor.left - anchor.right) / 2, (r.top + r.bottom - anchor.top - anchor.bottom) / 2) : 0;
         for (const t of tries) {
           const left = m.at.x + t.dx + t.ax * m.w, top = m.at.y + t.dy + t.ay * m.h;
           const r = { left, top, right: left + m.w, bottom: top + m.h };
@@ -444,11 +447,15 @@ export function createMap(app, nav) {
           const hitDots = dots.filter(o => o.el !== m.p.dot && hits(r, o.r)), under = hitDots.length ? hitDots.reduce((n, o) => n + 1 + Math.hypot((o.r.left + o.r.right) / 2 - m.at.x, (o.r.top + o.r.bottom) / 2 - m.at.y) / 30, 0) : 0;
           if (!overDots && under) continue;
           if (taken.some(q => (cover === 'all' || (cover !== 'any' && !q.piece && !q.badge) || (cover === 'core' && q.piece)) && hits(r, cover === 'core' && q.piece ? mid(q) : q))) continue;
-          if (!overDots) { won = { t, r }; break; }
-          if (under < fewest) { fewest = under; won = { t, r }; }
+          if (!overDots && !anchor) { won = { t, r }; break; }
+          const d = nearness(r);
+          if (!overDots ? d < near : under < fewest || (under === fewest && d < near)) { fewest = under; near = d; won = { t, r }; }
         }
         if (won) break;
       }
+      show(m, won);
+    };
+    const show = (m, won) => {
       const el = m.p.label;
       el.hidden = !won;
       if (won) {
@@ -461,9 +468,36 @@ export function createMap(app, nav) {
     // MER-145: a caption that had to lie over a label (a stack's is 310 px wide, and a crowd of stops round Cairo leaves it no clear place within 90 px of its
     // piece) takes its least-covering place, and the labels are placed again round it: a label has sides to choose from, a caption of that size has none
     const base = taken.slice();
+    // MER-170 (play a015, a036; MER-163 found the flips and did not find why): labels were placed one after another, each taking the first free place in
+    // its list, so when a party's piece moved one label (Qus's, by a stack), a label placed after it found a better place of its own free (Aydhab's, above
+    // its dot) and took it, and the next one after that (Jeddah's) lost the place it had and moved too, with nothing on their old places. Now the places
+    // the labels have when nothing is out are found first (m.rest, the same choice as before for an empty map); then a label keeps its resting place
+    // unless a piece, a stack's number, a caption or its leader, or another stop's dot is on it, and only the labels that cannot keep theirs choose again,
+    // each the nearest free place to its own. If that hides a label the old way would have shown, the old way is used for that state.
+    taken.length = 0; placed.length = 0;
+    for (const m of marks) {
+      placeLabel(m);
+      const el = m.p.label;
+      m.rest = el.hidden ? null : { ...placed[placed.length - 1], t: { dx: Number(el.style.getPropertyValue('--dx')), dy: Number(el.style.getPropertyValue('--dy')), ax: parseFloat(el.style.getPropertyValue('--ax')) / 100, ay: parseFloat(el.style.getPropertyValue('--ay')) / 100 } };
+      if (m.rest) { delete m.rest.el; m.rest.dots = dots.some(o => o.el !== m.p.dot && hits(m.rest, o.r)); }
+    }
+    let reservedNow = [];
+    const stays = (m, a) => inside(a, clip) && !walls.some(w => hits(a, w)) && !placed.some(q => hits(a, q)) && !taken.some(q => hits(a, q)) && (a.dots || !dots.some(o => o.el !== m.p.dot && hits(a, o.r)));
+    // `first` are the labels that an earlier try left without a place: they choose before the others that must move
+    const layout = (anchored, first = []) => {
+      taken.length = 0; taken.push(...base, ...reservedNow); placed.length = 0;
+      const moving = [];
+      for (const m of marks) { if (anchored && m.rest && stays(m, m.rest)) show(m, { t: m.rest.t, r: m.rest }); else moving.push(m); }
+      moving.sort((a, b) => first.includes(b) - first.includes(a));
+      for (const m of moving) placeLabel(m, anchored ? m.rest : null);
+      return marks.filter(m => m.p.label.hidden);
+    };
     const run = reserved => {
-      taken.length = 0; taken.push(...base, ...reserved); placed.length = 0;
-      for (const m of marks) placeLabel(m);
+      reservedNow = reserved;
+      let lost = layout(true);
+      // a label with no place left (the labels that moved took its places) goes first in the next try; three tries, then the old way if it hides fewer
+      for (let i = 0, tried = new Set(); lost.length && i < 3 && !lost.every(m => tried.has(m)); i++) { lost.forEach(m => tried.add(m)); lost = layout(true, [...tried]); }
+      if (lost.length) { const was = lost.length, anchoredHidden = lost; if (layout(false).length >= was) layout(true, [...anchoredHidden]); }
       squeezed.length = 0; chosen.length = 0; placeCaptions();
     };
     run([]);
