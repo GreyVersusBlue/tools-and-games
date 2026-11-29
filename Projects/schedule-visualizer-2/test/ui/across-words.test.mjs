@@ -14,9 +14,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setDayTypeKind, setRoomTeachers, editGroup, setSlot } from '../../engine/actions.js';
-import { acrossModel, cellState, cellText, acrossOptions, namesUnknown, teacherRooms, defaultRoom, cellRequest, cellsOf, followersLeft, runAcross, wordsFor, plain, copiedAs, withoutDuties } from '../../ui/schedule/grid/across.js';
+import { acrossModel, cellState, cellText, acrossOptions, namesUnknown, teacherRooms, defaultRoom, cellRequest, cellsOf, followersLeft, runAcross, wordsFor, lossList, lossWords, stillLost, capText, plain, copiedAs, withoutDuties } from '../../ui/schedule/grid/across.js';
 import { school, ctx } from '../engine/helpers.mjs';
 import { sampleSchool } from '../../data/sample-school.js';
+import { bigProject } from '../fixtures/big.mjs';
 
 const A = 'dsample00a';
 const B = 'dsample00b';
@@ -301,4 +302,48 @@ test('a co-teacher based in the room a teacher’s slot takes a group into is ne
   const words = plain(wordsFor(project, block, cells));
   assert.match(words, /Ms\. Halloran is no longer named on 6A there \(Dr\. Quillfeather has it now\)\./, words);
   assert.doesNotMatch(words, /not based in/, 'Ms. Halloran is based in 101: ' + words);
+});
+
+// ---------------------------------------------------------------- the bar's words are capped
+
+test('what an edit lost is capped for the bar: three sentences and "And N more.", on the big school emptying every room at once', () => {
+  const project = bigProject({ seed: 1 });
+  const model = rooms(project);
+  const cells = [];
+  for (const row of model.rows) {
+    for (const column of model.columns) {
+      if (column.kind === 'slot' && !column.follows && cellText(model, row, column) !== '') cells.push(cellRequest(model, row, column, ''));
+    }
+  }
+  const block = runAcross(project, cells);
+  assert.equal(block.refused, null);
+  const all = lossList(project, block, cells).map((each) => each.text);
+  assert.ok(all.length > 10, 'emptying every room loses many classes: ' + all.length);
+  const words = lossWords(project, block, cells);
+  const entries = lossList(project, block, cells);
+  assert.equal(words, all.slice(0, 3).join(' ') + ' And ' + (all.length - 3) + ' more.', 'three sentences, then how many more');
+  assert.ok(words.length < 600, 'short enough for a bar: ' + words.length);
+  // a smaller loss says all of it, and no loss says nothing
+  assert.equal(capText(['a.', 'b.', 'c.']), 'a. b. c.');
+  assert.equal(capText(['a.', 'b.', 'c.', 'd.']), 'a. b. c. And 1 more.');
+  assert.equal(capText(['a.', 'b.', 'c.', 'd.'], 2), 'a. b. And 2 more.');
+  assert.equal(capText([]), '');
+  const small = [cellRequest(rooms(school()), rowOf(rooms(school()), 'rsample101'), columnOf(rooms(school()), A + ':1'), '6A')];
+  assert.equal(lossWords(school(), runAcross(school(), small), small), '8B now has no room in Period 2 on A Day (was 101).');
+});
+
+test('a loss is said while it holds: a later edit that gives the group a room again takes it off', () => {
+  const project = school();
+  const model = rooms(project);
+  const first = [cellRequest(model, rowOf(model, 'rsample101'), columnOf(model, A + ':1'), '6A')];
+  const block = runAcross(project, first);
+  const lost = lossList(project, block, first);
+  assert.deepEqual([lost.length, lost[0].dayTypeId, lost[0].period], [1, A, 1]);
+  assert.equal(lost[0].text, '8B now has no room in Period 2 on A Day (was 101).');
+  assert.equal(stillLost(block.project, lost).length, 1, 'while 8B has no room it is said');
+  const second = [cellRequest(rooms(block.project), rowOf(rooms(block.project), 'rsample102'), columnOf(rooms(block.project), A + ':1'), '8B')];
+  const after = runAcross(block.project, second);
+  assert.equal(after.refused, null);
+  assert.equal(stillLost(after.project, lost).length, 0, '8B has a room again, so nothing is lost any more');
+  assert.equal(stillLost(project, lost).length, 0, 'in the schedule as it stands 8B has its room');
 });
