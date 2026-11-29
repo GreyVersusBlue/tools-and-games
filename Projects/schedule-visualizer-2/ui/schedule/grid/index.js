@@ -554,7 +554,7 @@ export function mount(env) {
     if (state.rows !== 'groups') {
       const room = state.rows === 'rooms';
       return h('p', { class: 'sch-hint grd-hint' },
-        h('span', { class: 'grd-hint__keys' }, 'Arrow keys move. Type to replace who is ' + (room ? 'in the room' : 'with the teacher') + '; Enter or F2 edits the slot; Escape leaves it as it was. Shift with the arrows selects a block. '
+        h('span', { class: 'grd-hint__keys' }, 'Arrow keys move. Type to replace who is ' + (room ? 'in the room' : 'with the teacher') + '; Enter or F2 edits the slot; ' + (room ? '' : 'on a teacher’s name Enter opens Movement; ') + 'Escape leaves it as it was. Shift with the arrows selects a block. '
           + MOD + 'C and ' + MOD + 'V copy and paste, to and from a spreadsheet; Delete takes ' + (room ? 'the class out of the room' : 'the class away from the teacher') + '; ' + MOD + 'Z takes back the last change here. '
           + 'Typing replaces who is ' + (room ? 'in the room' : 'there') + '; to add a class, type both: 7-3, 7-1. Fill down is for Groups rows. '),
         'Group names are typed as they are in the Groups rows. A dotted line under a name is a group the schedule does not have.');

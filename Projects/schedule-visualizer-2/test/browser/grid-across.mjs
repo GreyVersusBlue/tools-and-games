@@ -406,6 +406,41 @@ test('a teacher with two rooms has an In field in the edit, starting at the room
   }
 });
 
+// axe's two defects of the field (SV2-156c): a listbox holds only options, and a slot holding fields has no closed label
+test('a picker with no match hides its list and says so in a plain line the field is described by; a slot with the In field open has no closed label until it closes', async () => {
+  const { page } = desk;
+  await change(page, 'setRoomTeachers', { roomId: 'rsample201', teacherIds: ['tsample005', 'tsample008'] });
+  try {
+    await rowsAre(page, 'teachers');
+    await settled(page);
+    const cell = slot('tsample008', DAY_A, 1);
+    const closed = await page.$eval(cell, (el) => el.getAttribute('aria-label'));
+    assert.match(closed, /^Mme\. Dufrêne, Period 2/);
+    await page.focus(cell);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.grd-in');
+    assert.equal(await page.$eval(cell, (el) => el.hasAttribute('aria-label')), false, 'the slot holding fields keeps no closed label');
+    // a name no group has: no list, one line outside it
+    await page.keyboard.press('End');
+    await page.keyboard.type(', zzqq');
+    await page.waitForFunction(() => !document.querySelector('.grd-nomatch')?.hidden, { timeout: 5000 });
+    assert.equal(await page.$eval('.grd-input', (el) => el.getAttribute('aria-expanded')), 'false');
+    assert.equal(await page.$eval('.grd-list', (el) => el.hidden || el.children.length === 0), true, 'no list is open, and none holds a line that is not an option');
+    assert.equal(await page.$eval('.grd-list', (el) => el.querySelectorAll('[role="presentation"]').length), 0);
+    const line = await page.$eval('.grd-input', (el) => document.getElementById(el.getAttribute('aria-describedby')).textContent);
+    assert.equal(line, 'No group matches. Add a group in the Groups rows first.');
+    assert.equal(await page.$eval('.grd-nomatch', (el) => el.closest('[role="listbox"]') === null), true);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((selector) => !document.querySelector('.grd-input') && document.querySelector(selector).hasAttribute('aria-label'), { timeout: 5000 }, cell);
+    assert.equal(await page.$eval(cell, (el) => el.getAttribute('aria-label')), closed, 'the label is back when the field closes');
+    assert.equal(await page.$eval('.grd-nomatch', (el) => el.hidden), true);
+    await discard(page);
+  } finally {
+    await undo(page, 1);
+    await rowsAre(page, 'groups');
+  }
+});
+
 // ---------------------------------------------------------------- Delete, paste, Ctrl+D
 
 test('Delete takes the class out of a room, or away from a teacher, and says where it was; each is one staged step', async () => {
@@ -1074,6 +1109,42 @@ test('a teacher’s name in the Teachers rows is a link to that teacher in Movem
   // the Rooms rows' names are not links
   await rowsAre(page, 'rooms');
   assert.equal(await page.$$eval('.grd-sheet[data-role="rooms"] .grd-table tbody tr th a', (all) => all.length), 0);
+  await rowsAre(page, 'groups');
+});
+
+// Only Enter on a teacher's name follows the link: a letter, F2, a double click and Shift/Ctrl-click keep the sheet's own behaviour.
+test('on a teacher’s name a letter and F2 stay in the Grid and say where names are made; Shift-click and Ctrl-click extend the selection and open nothing', async () => {
+  const { page } = desk;
+  const name = (id) => 'th[data-key="grid:' + id + ':name"]';
+  const link = (id) => name(id) + ' a';
+  const said = () => page.waitForFunction(() => document.querySelector('.grd-status')?.textContent === 'Teachers are named in the Teachers tab. Change a name there.', { timeout: 5000 });
+  const stays = async () => {
+    await settled(page);
+    assert.equal(await page.evaluate(() => location.hash), '#schedule/grid');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.grd-input').length), 0, 'no field opened');
+    assert.equal(page.context().pages().length, 1, 'no tab or window opened');
+  };
+  await rowsAre(page, 'teachers');
+  await page.focus(name('tsample001'));
+  assert.equal(await activeKey(page), 'grid:tsample001:name');
+  await page.keyboard.press('a');
+  await said();
+  await stays();
+  await page.evaluate(() => { document.querySelector('.grd-status').textContent = ''; });
+  await page.keyboard.press('F2');
+  await said();
+  await stays();
+  // Shift-click on another name extends the selection from the cursor and goes nowhere
+  await reach(page, link('tsample005'));
+  await page.click(link('tsample005'), { modifiers: ['Shift'] });
+  await page.waitForFunction(() => document.querySelector('th[data-key="grid:tsample005:name"]')?.getAttribute('aria-selected') === 'true');
+  assert.equal(await page.$eval(name('tsample001'), (el) => el.getAttribute('aria-selected')), 'true', 'the block runs from the cursor to the name clicked');
+  await stays();
+  // Ctrl-click does not open a new tab either
+  await page.click(link('tsample005'), { modifiers: ['Control'] });
+  await settled(page);
+  await stays();
+  await page.click(slot('tsample001', DAY_A, 0));
   await rowsAre(page, 'groups');
 });
 

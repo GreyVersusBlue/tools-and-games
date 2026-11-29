@@ -67,7 +67,10 @@ export function sheet(options) {
   const list = h('ul', { class: 'picker__list grd-list', role: 'listbox', id: listId, 'aria-label': across ? 'Groups' : 'Rooms', hidden: true });
   // an edit the schedule refused is said under the slot, where the field is
   const refusal = h('p', { class: 'grd-refusal', role: 'alert', hidden: true });
-  const element = h('div', { class: 'grd-sheet', data: { role } }, scroll, list, refusal);
+  // what a picker says when nothing matches: a plain line the field is described by,
+  // never an item inside the listbox (a listbox holds only options)
+  const nomatch = h('p', { class: 'picker__list grd-list picker__empty grd-nomatch', id: listId + '-none', hidden: true });
+  const element = h('div', { class: 'grd-sheet', data: { role } }, scroll, list, nomatch, refusal);
   // (watched from the first drawing, so a table never drawn adds nothing to the page)
   let watched = false;
   if (across) {
@@ -638,8 +641,17 @@ export function sheet(options) {
     }
     editor.active = Math.min(editor.active, editor.shown.length - 1);
     editor.input.classList.toggle('is-unknown', !known);
-    if (editor.shown.length === 0) {
-      list.replaceChildren(h('li', { class: 'picker__empty', role: 'presentation' }, editor.across ? 'No group matches. Add a group in the Groups rows first.' : 'No room matches. It is kept as typed, and marked as not in the building.'));
+    const none = editor.shown.length === 0;
+    editor.input.setAttribute('aria-expanded', String(!none));
+    if (none) {
+      list.replaceChildren();
+      nomatch.textContent = editor.across ? 'No group matches. Add a group in the Groups rows first.' : 'No room matches. It is kept as typed, and marked as not in the building.';
+      editor.input.setAttribute('aria-describedby', nomatch.id);
+    } else {
+      editor.input.removeAttribute('aria-describedby');
+    }
+    if (none) {
+      // the line says it; the list is not drawn
     } else if (editor.across) {
       list.replaceChildren(...editor.shown.map((option, index) => h('li', {
         class: 'picker__option',
@@ -696,7 +708,10 @@ export function sheet(options) {
   function placeList() {
     const base = element.getBoundingClientRect();
     const box = editor.cell.getBoundingClientRect();
-    list.hidden = false;
+    const none = editor.shown.length === 0;
+    list.hidden = none;
+    nomatch.hidden = !none;
+    const shownList = none ? nomatch : list;
     refusal.style.left = Math.max(0, Math.min(box.left - base.left, base.width - refusal.offsetWidth)) + 'px';
     refusal.style.top = box.bottom - base.top + 'px';
     // the In field of a teacher with several rooms is the first thing under the slot
@@ -704,8 +719,8 @@ export function sheet(options) {
     const under = field ? field.offsetHeight : 0;
     refusal.style.top = box.bottom - base.top + under + 'px';
     const below = (refusal.hidden ? 0 : refusal.offsetHeight) + under;
-    list.style.left = Math.max(0, Math.min(box.left - base.left, base.width - list.offsetWidth)) + 'px';
-    list.style.top = box.bottom - base.top + below + 'px';
+    shownList.style.left = Math.max(0, Math.min(box.left - base.left, base.width - shownList.offsetWidth)) + 'px';
+    shownList.style.top = box.bottom - base.top + below + 'px';
   }
 
   // The schedule's own words for why an edit was not taken, under the slot,
@@ -741,9 +756,11 @@ export function sheet(options) {
     const column = model.columns[c];
     const cell = cellAt(r, c);
     if (column.kind === 'name' && model.kind === 'teacher') {
-      // the name is a link to the teacher's walks: Enter follows it
+      // the name is a link to the teacher's walks: only Enter follows it;
+      // a letter, F2, a double click and a second tap say where names are made
       const link = cell.querySelector('a');
-      if (link) link.click();
+      if (how && how.follow && link) link.click();
+      else options.say(notTyped(column));
       return;
     }
     if (column.kind !== 'slot') {
@@ -781,6 +798,11 @@ export function sheet(options) {
     }
     editor = { across: true, row, column, cell, input, into, was, kept: Array.from(cell.childNodes), shown: [], active: -1, typed: opts.text !== undefined, from: 0 };
     cell.dataset.editing = 'true';
+    // with the In field open the slot holds a field of its own: its closed label would not name them
+    if (into && cell.hasAttribute('aria-label')) {
+      editor.label = cell.getAttribute('aria-label');
+      cell.removeAttribute('aria-label');
+    }
     cell.replaceChildren(input, ...(into ? [h('label', { class: 'grd-in__field' }, h('span', { class: 'grd-in__label' }, 'In'), into)] : []));
     input.addEventListener('input', () => {
       relent();
@@ -918,9 +940,11 @@ export function sheet(options) {
   // then this is what the cell shows.
   function closeEditor(text) {
     if (!editor) return;
-    const { cell, kept, column } = editor;
+    const { cell, kept, column, label } = editor;
     editor = null;
+    if (label) cell.setAttribute('aria-label', label);
     list.hidden = true;
+    nomatch.hidden = true;
     refusal.hidden = true;
     refusal.textContent = '';
     delete cell.dataset.editing;
@@ -1246,7 +1270,7 @@ export function sheet(options) {
       goTo(moves[event.key][0], moves[event.key][1], event.shiftKey);
     } else if (event.key === 'Enter' || event.key === 'F2') {
       event.preventDefault();
-      openEditor(at.r, at.c);
+      openEditor(at.r, at.c, event.key === 'Enter' ? { follow: true } : undefined);
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       clear();
@@ -1316,6 +1340,16 @@ export function sheet(options) {
   };
   table.addEventListener('pointerup', endDrag);
   table.addEventListener('pointercancel', endDrag);
+
+  // Shift-click and Ctrl/Cmd-click on a teacher's name extend the selection;
+  // they never open a browser tab or window, and the link is not dragged
+  table.addEventListener('click', (event) => {
+    const link = event.target.closest && event.target.closest('a.grd-teacher-link');
+    if (link && (event.shiftKey || event.ctrlKey || event.metaKey)) event.preventDefault();
+  });
+  table.addEventListener('dragstart', (event) => {
+    if (event.target.closest && event.target.closest('a.grd-teacher-link')) event.preventDefault();
+  });
 
   // A double click edits; so does a second tap on the cell the cursor is on.
   table.addEventListener('click', (event) => {
