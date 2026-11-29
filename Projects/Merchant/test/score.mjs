@@ -331,6 +331,18 @@ test('score: the house multiplier is on the sum, and the rank follows the total'
   eq(lifted.rank, 'A respected house');
 });
 
+test('score: Cairo\'s notebook rate and rank cut points are pinned together (MER-171)', () => {
+  // The notebook rate, the cut points and the wealth scale are tied (DECISIONS 2026-11-27 19:13): a bot that reads every page it finds must not get
+  // over half its median total from the notebook, and careful's median must still reach 'A respected house'. Move one, rerun the bots, move the pins.
+  eq(NOTEBOOK_POINTS, 0.75, 'the notebook rate: points per page opened and read');
+  eq(cairo.city.score.ranks.map(r => r.from), [0, 35, 70, 105, 135], 'the cut points of the five ranks');
+  eq(cairo.city.score.ranks.map(r => r.name), ['A house that kept its doors open', 'A small but steady house', 'A respected house', 'A great house of Cairo', 'A house whose name travelled to many ports']);
+  eq(cairo.city.score.wealthScale.at(-1), [8000, 70], 'the wealth scale is unchanged by MER-171: 70 points at 8,000 dinars');
+  const rankAt = total => { const sc = cairo.city.score.ranks; return sc.reduce((r, k) => (total >= k.from ? k.name : r), sc[0].name); };
+  eq(rankAt(69), 'A small but steady house'); eq(rankAt(70), 'A respected house');
+  eq(rankAt(134), 'A great house of Cairo'); eq(rankAt(135), 'A house whose name travelled to many ports');
+});
+
 test('score: it is pure, and the state it reads is left alone', () => {
   const s = bare({ money: 900 }); const before = structuredClone(s);
   const one = score(s, testport), two = score(s, testport);
