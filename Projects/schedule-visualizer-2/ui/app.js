@@ -544,7 +544,7 @@ async function boot() {
   let shownKey = null;
   let traverseTo = null; // the key of the entry a Back or Forward is going to, until route() has been told
   let restoring = null; // the restore running: { cancel }
-  const restoreState = { runs: 0, ended: 0 }; // for the tests: how many restores began, and how many have ended (running when they differ)
+  const restoreState = { runs: 0, ended: 0, describe: null, find: null }; // for the tests: how many restores began and ended (running when they differ), and the control finder
   if (nav) {
     nav.addEventListener('navigate', (event) => {
       traverseTo = event.navigationType === 'traverse' && event.destination ? event.destination.key : null;
@@ -578,6 +578,8 @@ async function boot() {
     });
     return same.length === 1 ? same[0] : null;
   }
+  restoreState.describe = describeControl;
+  restoreState.find = findControl;
   function leave(toKey) {
     if (shownKey === null || shownKey === toKey || current === null) return;
     left.delete(shownKey);
@@ -637,14 +639,14 @@ async function boot() {
     // key or touch, and an interrupted frame stops before it applies anything
     const deadline = performance.now() + RESTORE_MS;
     let steady = 0;
-    const tick = () => {
+    const restoreTick = () => {
       if (ended) return;
       apply();
       steady = inPlace() ? steady + 1 : 0;
       if (steady >= RESTORE_STEADY || performance.now() >= deadline) end();
-      else requestAnimationFrame(tick);
+      else requestAnimationFrame(restoreTick);
     };
-    tick();
+    restoreTick();
   }
 
   function route() {
