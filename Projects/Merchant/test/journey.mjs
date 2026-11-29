@@ -3539,6 +3539,60 @@ try {
     await page.close();
   }
 
+  // ---- MER-172: a trip lost inside the years pass. The state is played in Node on cairo with every road at risk 0.5 and a whole loss at the jump
+  // (the engine finds the seed: the first whose jump loses a trip and puts its paper on the desk); the page between acts points to the paper, and
+  // the first desk after it shows the lost paper with the account, as a loss on the season desk does.
+  {
+    const lossy = await loadContent('cairo', { fs: await import('node:fs/promises') });
+    for (const r of lossy.routes) for (const l of r.legs) l.risk = 0.5;
+    lossy.city.jump = { ...(lossy.city.jump ?? {}), wholeLoss: 1, survivesWhole: 1 };
+    const cLoss = eng.validateContent(lossy);
+    const find = seed => {
+      let g = eng.newGame(cLoss, { seed, length: 'acts', house: 'spice' });
+      for (let guard = 0; guard < 40 && !g.log.some(e => e.kind === 'jump'); guard++) {
+        for (const p of g.desk) {
+          if (p.state !== 'open') continue;
+          const c = nodeChoices(g, cLoss, p.id).find(x => { try { eng.choose(g, cLoss, p.id, x.id); return true; } catch { return false; } });
+          g = eng.choose(g, cLoss, p.id, c.id);
+          if (c.ui === 'outfit-first') { const plan = sheetPlan(g, cLoss, 'damascus'); if (plan) g = eng.outfit(g, cLoss, plan); }
+        }
+        const plan = !g.expeditions.length && g.agents.yusuf.hired && g.agents.yusuf.where === cLoss.city.home && eng.suggestPlan(g, cLoss, 'damascus');
+        if (plan) g = eng.outfit(g, cLoss, plan);
+        g = eng.endSeason(g, cLoss);
+      }
+      const j = g.log.find(e => e.kind === 'jump');
+      return j?.settled.some(x => x.result === 'lost' && x.paper) && g.phase === 'interlude' ? g : null;
+    };
+    let g = null;
+    for (let seed = 1; seed <= 80 && !g; seed++) g = find(seed);
+    const { page, consoleErrors } = await open(FRAMES[0]);
+    await test('MER-172: a trip lost in the years pass is named on the page between acts, which points to its paper; the desk after shows the account', async () => {
+      ok(g, 'no seed in 80 lost a trip at the jump with its paper on the desk, or this case checks nothing');
+      const line = g.log.find(e => e.kind === 'jump').settled.find(x => x.result === 'lost' && x.paper);
+      await page.goto(GAME, { waitUntil: 'load' });
+      await page.evaluate((st, v) => { localStorage.clear(); localStorage.setItem('merchant-save', JSON.stringify({ ...st, __v: v })); }, JSON.parse(JSON.stringify(g)), SAVE_VERSION);
+      await page.goto(GAME + '#desk', { waitUntil: 'load' });
+      await page.waitForSelector('#btn-open-house');
+      eq(await page.$eval(`#paper-${line.expedition}`, e => e.textContent), 'A paper on the desk tells what went out and what was lost.', 'the page points to the paper');
+      const paper = g.desk.find(p => p.kind === 'lost');
+      eq(paper.data.lines.map(r => r.label).slice(0, 1), ['Sent out']);
+      // the paper itself, on the desk the player opens next
+      await page.click('#btn-open-house');
+      await page.waitForSelector('.sheet');
+      // the lost paper may lie lower in the stack: raise papers by their edges until it is the open sheet (at most the desk's six)
+      for (let i = 0; i < 6 && !(await page.$('.paper.kind-lost')); i++) {
+        const edge = await page.$('button.edge');
+        if (!edge) break;
+        await edge.click();
+        await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'));
+      }
+      const shown = await page.evaluate(() => [...document.querySelectorAll('.paper.kind-lost .accounts-table th, .paper.kind-lost .accounts-table td')].map(e => e.textContent.trim()));
+      ok(shown.includes('Sent out') && shown.includes('Lost') && shown.includes('Came back'), `the lost paper's account is on the desk: ${JSON.stringify(shown)}`);
+    });
+    await test('MER-172: no console error, nothing offsite', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+    await page.close();
+  }
+
   // ---- MER-77: the desk reads a card's filled words (view().cards) and opens the outfit sheet from an
   // `outfit` effect. No cairo card carries slots or the effect yet (MER-75 is writing them), so two
   // cards of the test's own go into the page's `followups.json` request and into the Node content, and
