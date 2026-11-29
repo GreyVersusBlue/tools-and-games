@@ -303,14 +303,27 @@ export function unsoldLine(d, content = null) {
   return `${cap(what)} ${one ? 'is' : 'are'} in the warehouse, worth about ${worth} at ${place}'s price.`;
 }
 
-/** Who a paper is from: the agent's seal on a return or a loss, a plain mark on the rest. */
+/** The mark of a sender who is no agent (MER-167, art batch 5), told by the words of the `from` name, since a card's role is its place.
+    The clerk ("Bishr, your clerk", "Old Sabir, the clerk"), a broker ("Nabil, the broker", "A broker at Pera") and a neighbour ("Hajar, a neighbour")
+    each have a mark. Anyone else (a merchant, an official, "A clerk of the sultan") keeps the plain disc. */
+export function markOf(from) {
+  const name = from?.name ?? '';
+  if (/\b(your|the) clerk\b/i.test(name)) return 'mark-clerk';
+  if (/\bbrokers?\b/i.test(name)) return 'mark-broker';
+  if (/\bneighbou?rs?\b/i.test(name)) return 'mark-neighbour';
+  return null;
+}
+
+/** Who a paper is from: the agent's seal on a return or a loss; the Accounts paper, the price letters and the clerk, a broker or a neighbour
+    each with their mark; a plain disc on the rest. */
 export function senderOf(content, paper) {
   const agent = paper.agent && (content.agents ?? []).find(a => a.id === paper.agent);
   if (agent && paper.kind === 'letter') return { name: agent.name, role: 'Word from the road', seal: agent.seal };
   if (agent && paper.kind !== 'notice') return { name: agent.name, role: paper.kind === 'lost' ? 'Bad news from the road' : 'Home from the road', seal: agent.seal };
-  if (paper.kind === 'news') return { name: 'Price letters', role: 'Cairo', seal: null };
-  if (paper.kind === 'accounts') return { name: 'Your clerk', role: 'The house, Cairo', seal: null };
-  return sourceOf(content, paper).from ?? null;
+  if (paper.kind === 'news') return { name: 'Price letters', role: 'Cairo', seal: 'mark-broker' };
+  if (paper.kind === 'accounts') return { name: 'Your clerk', role: 'The house, Cairo', seal: 'mark-accounts' };
+  const from = sourceOf(content, paper).from ?? null;
+  return from && !from.seal ? { ...from, seal: markOf(from) } : from;
 }
 
 /** What a letter says about itself, from the engine's view (DESIGN 4.5): where and when it was

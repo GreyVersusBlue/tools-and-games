@@ -5,10 +5,9 @@ import { h } from '../dom.js';
 import { seal } from './paper.js';
 
 const DIFFICULTY = { 1: 'Easier', 2: 'Middle', 3: 'Harder' };
-/** Each house's own seal (MER-132). A16 drew eight seals, one for each agent (ART.md), and the three houses are not agents, so each takes
-    the seal of an agent who comes late in a game and is rarely on the same desk as the house's first season. A house row that carries a
-    `seal` of its own wins; a house with no entry here and no `seal` keeps the plain disc. */
-export const HOUSE_SEALS = { spice: 'seal-8', cloth: 'seal-6', newcomer: 'seal-7' };
+/** Each house's own seal (MER-167, art batch 5): the spice house, the cloth house and the newcomer each have their own picture, none borrowed from an agent.
+    A house row that carries a `seal` of its own wins; a house with no entry here and no `seal` keeps the plain disc. */
+export const HOUSE_SEALS = { spice: 'seal-house-spice', cloth: 'seal-house-cloth', newcomer: 'seal-house-newcomer' };
 
 /** The body of the panel. onBegin({ length, house }) and onCancel() are called by the buttons. */
 export function newGameBody({ content, art = new Map(), onBegin, onCancel }) {
