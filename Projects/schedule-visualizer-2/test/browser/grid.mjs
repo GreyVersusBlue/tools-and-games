@@ -265,7 +265,7 @@ test('Ctrl+Z in the grid takes back the last staged change, not the last change 
   await page.keyboard.up('Control');
   await settled();
   assert.equal(await shown(key(B6, 'colour')), '#0072b2');
-  assert.equal(await statusText(), 'Took back the last change in the grid.');
+  assert.equal(await statusText(), 'Took back: ' + HOSTILE + '’s colour is now #0a0b0c', 'the line says what was taken back (SV2-158)');
   assert.equal(await exists('.toast'), false, 'the shell did not undo anything');
 });
 
@@ -622,4 +622,34 @@ test('the grid’s print follows its Day type select: one day type chosen prints
   await page.select('.grd-day', 'all');
   await settled();
   assert.deepEqual(await sheets(), ['Groups: A Day', 'Groups: B Day']);
+});
+
+test('Escape takes the line away, a Redo says what was put back, and an Apply that is then undone does not leave "Applied" on the line (SV2-158)', async () => {
+  const cell = slot(A6, DAY_A, 2);
+  await focusCell(cell);
+  await page.keyboard.type('102');
+  await page.waitForSelector('.grd-input');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  await page.focus(cell);
+  await page.keyboard.down('Control');
+  await page.keyboard.press('z');
+  await page.keyboard.up('Control');
+  await stagedIs(false);
+  assert.equal(await statusText(), 'Took back: 6A’s room in A Day, Period 3 is now 102');
+  await page.focus(cell);
+  await page.keyboard.down('Control');
+  await page.keyboard.press('y');
+  await page.keyboard.up('Control');
+  await stagedIs(true);
+  assert.equal(await statusText(), 'Brought back: 6A’s room in A Day, Period 3 is now 102', 'a Redo says what was put back');
+  await page.focus(cell);
+  await page.keyboard.press('Escape');
+  assert.equal(await statusText(), '', 'Escape took the line away');
+  await click('.grd-bar [data-action="apply"]');
+  await stagedIs(false);
+  assert.match(await statusText(), /^Applied to the schedule: /);
+  await page.evaluate(() => globalThis.sv2.store.undo());
+  await shows(() => !document.querySelector('.grd-status').textContent.startsWith('Applied'));
+  assert.match(await statusText(), /^Took back the Apply \(/);
 });
