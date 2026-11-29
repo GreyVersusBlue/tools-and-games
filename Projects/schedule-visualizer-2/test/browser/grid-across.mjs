@@ -37,6 +37,7 @@ const FULL_CORES = 6;
 
 let server;
 let browser;
+let beside;
 let desk;
 let phone;
 
@@ -203,13 +204,17 @@ before(async () => {
   server = await startServer();
   browser = await launch();
   desk = await openGrid({ width: 1280, height: 800 });
-  phone = await openGrid({ width: 390, height: 760, mobile: true });
+  // the phone is in a browser of its own: two tabs of one browser take in each other's changes, and a change made in one (an Apply, an Undo) can arrive in the other
+  // as a project loaded, which ends what the first was in the middle of (a Redo, a toast's Undo)
+  beside = await launch();
+  phone = await openGrid({ width: 390, height: 760, mobile: true }, beside);
 });
 
 after(async () => {
   const problems = [desk, phone].filter(Boolean).map((session) => session.problems());
   if (big) problems.push(big.session.problems());
   if (big) await big.browser.close();
+  if (beside) await beside.close();
   if (browser) await browser.close();
   if (server) await server.close();
   for (const found of problems) assert.deepEqual(found, { errors: [], blocked: [], shimmed: [] });
