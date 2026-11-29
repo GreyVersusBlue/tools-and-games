@@ -1269,7 +1269,9 @@ test('after an Apply the "Applied" words do not stay once it is undone, and the 
   assert.equal(await status(page), 'Applied to the schedule: 1 group changed.');
   await undo(page, 1);
   assert.equal(await schedule(page), before, 'the Undo took it back');
-  await page.waitForFunction(() => !document.querySelector('.grd-status').textContent.startsWith('Applied'), { timeout: 5000 });
+  await page.waitForFunction(() => !document.querySelector('.grd-status').textContent.startsWith('Applied'), { timeout: 5000 }).catch(async (error) => {
+    throw new Error(error.message + ' (the line: ' + (await status(page)) + '; ' + (await page.evaluate(() => JSON.stringify({ pending: document.querySelector('.sch').dataset.pending, redo: globalThis.sv2.store.canRedo, undo: globalThis.sv2.store.undoLabel, redoLabel: globalThis.sv2.store.redoLabel, rows: document.querySelector('.grd').dataset.rows, hidden: document.querySelector('.grd-status').closest('.grd')?.isConnected }))) + ')');
+  });
   const words = await status(page);
   assert.doesNotMatch(words, /^Applied/, 'the words about the Apply do not stay: ' + words);
   assert.equal(words, 'Took back the Apply (1 group changed): the schedule is as it was before. Redo brings it back.');
@@ -1316,15 +1318,19 @@ test('Escape in the grid, with nothing being edited, takes the line and the bar�
   await rowsAre(page, 'groups');
 });
 
-test('Ms. Halloran’s tall row: the In field is straight under the field typed in, inside the slot, not over the next row; and a name link is a whole cell tall for a finger', async () => {
+test('Ms. Halloran’s tall row: the In field is straight under the field typed in, inside the slot, not over the next row', async () => {
   const { page } = desk;
-  // a second room, so the In field opens; her row is five lines tall (Period 5)
+  // a second room, so the In field opens
   await change(page, 'setRoomTeachers', { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
   try {
     await rowsAre(page, 'teachers');
     const cell = slot('tsample001', DAY_A, 0);
     await reach(page, cell);
+    await settled(page);
+    // her row is tall when a Period holds five classes; the height is set here so the case does not depend on how the words wrap
+    await page.$eval(cell, (el) => { el.closest('tr').style.height = '130px'; });
     await page.focus(cell);
+    await page.waitForFunction((key) => document.activeElement?.dataset.key === key && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 }, 'grid:tsample001:' + DAY_A + ':0');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.grd-in');
     const geometry = await page.$eval('.grd-input', (el) => {
