@@ -1632,21 +1632,36 @@
       {
         "id": "hold",
         "label": "Hold it to the last week",
-        "hint": "It costs 3 dinars now, for storage. Buyers come from far away at the end, and partners hear of the good price.",
+        "hint": "It costs 3 dinars now, for storage. Salim keeps the lot until the last week, when buyers come from far away. In two seasons he pays you 123 dinars, and partners hear of the good price.",
         "requires": {
-          "money": {
-            "gte": 3
-          }
+          "all": [
+            {
+              "money": {
+                "gte": 3
+              }
+            },
+            {
+              "stock": "pepper",
+              "gte": 1
+            }
+          ]
         },
         "now": [
           {
             "money": -3
+          },
+          {
+            "stock": "pepper",
+            "by": -1
           }
         ],
         "later": [
           {
             "in": 2,
             "do": [
+              {
+                "money": 123
+              },
               {
                 "rep": "partners",
                 "by": 1
@@ -1658,18 +1673,18 @@
       {
         "id": "early",
         "label": "Sell early",
-        "hint": "Salim sells 1 lot of pepper for 60 dinars now. The price is low, and partners hear of that too.",
+        "hint": "Salim sells 1 lot of pepper for 116 dinars now. The price is low in a slow market, and foreign buyers hear that your house sells at once.",
         "now": [
           {
-            "money": 60
+            "money": 116
           },
           {
             "stock": "pepper",
             "by": -1
           },
           {
-            "rep": "partners",
-            "by": -1
+            "rep": "foreign",
+            "by": 1
           }
         ],
         "requires": {
@@ -2418,10 +2433,10 @@
       {
         "id": "sea",
         "label": "Send a ship in winter",
-        "hint": "It costs 240 dinars now. That is 220 for 2 lots of pepper at the winter price and 20 for the risk of the sea. The pepper reaches your warehouse in two seasons, and foreign houses admire your nerve.",
+        "hint": "It costs 240 dinars now. That is 220 for 2 lots of pepper at the winter price and 20 for the risk of the sea. The shipowner takes 40 dinars in two seasons, his share for a winter voyage. The pepper reaches your warehouse in two seasons, and foreign houses admire your nerve.",
         "requires": {
           "money": {
-            "gte": 240
+            "gte": 280
           }
         },
         "now": [
@@ -2433,6 +2448,9 @@
           {
             "in": 2,
             "do": [
+              {
+                "money": -40
+              },
               {
                 "stock": "pepper",
                 "by": 2
@@ -2532,15 +2550,15 @@
       {
         "id": "aleppo",
         "label": "Order from the glass houses of Aleppo",
-        "hint": "It costs 100 dinars now for 2 lots of the clearest glass. The glass reaches your warehouse in two seasons, and foreign houses hear of it.",
+        "hint": "It costs 80 dinars now for 2 lots of the clearest glass. The glass reaches your warehouse in two seasons, and foreign houses hear of it.",
         "requires": {
           "money": {
-            "gte": 100
+            "gte": 80
           }
         },
         "now": [
           {
-            "money": -100
+            "money": -80
           }
         ],
         "later": [
@@ -2562,15 +2580,15 @@
       {
         "id": "alexandria",
         "label": "Order from Alexandria",
-        "hint": "It costs 70 dinars now for 2 lots of plainer glass. It is cheaper and less clear, and partners like the price. It reaches your warehouse in two seasons.",
+        "hint": "It costs 76 dinars now for 2 lots of plainer glass. It is cheaper and less clear, and partners like the price. It reaches your warehouse in two seasons.",
         "requires": {
           "money": {
-            "gte": 70
+            "gte": 76
           }
         },
         "now": [
           {
-            "money": -70
+            "money": -76
           }
         ],
         "later": [
