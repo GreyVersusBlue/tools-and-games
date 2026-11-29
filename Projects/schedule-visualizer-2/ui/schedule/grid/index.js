@@ -217,14 +217,47 @@ export function mount(env) {
   // goes with it.
   let refusal = null;
   // the schedule as the staged edits leave it, as last drawn: what the bar's loss is checked against
-  const shown = { project: ctx.store.project };
+  const shown = { project: ctx.store.project, refused: false };
   const dotEl = document.createTextNode('');
   const lostEl = h('span', { class: 'grd-bar__note', data: { kind: 'lost' }, hidden: true });
   const gapEl = document.createTextNode('');
   const refusedEl = h('span', { class: 'grd-bar__note', data: { kind: 'refused' }, hidden: true });
 
-  function paintNote() {
-    const lost = capText(stillLost(shown.project, lostOf(projectId())).map((each) => each.text));
+  // A pointer that is down holds the bar's note still: a refusal comes during
+  // the blur of the field the press leaves, and a note that grows (a long
+  // sentence on a phone is several lines) would carry Apply and Discard down
+  // from under the finger. The note is painted when the press is over, a
+  // moment after its click (SV2-158c). A press that never says it is over
+  // (a release outside the window, a menu) is let go of after three seconds.
+  let pressedAt = 0;
+  let owed = false;
+  const pressing = () => pressedAt !== 0 && Date.now() - pressedAt < 3000;
+  const onDown = () => {
+    pressedAt = Date.now();
+  };
+  const onUp = () => {
+    if (pressedAt === 0) return;
+    // (the click comes in the task of the release: this is after it)
+    setTimeout(() => {
+      pressedAt = 0;
+      if (owed && element.isConnected) paintNote();
+    }, 0);
+  };
+  document.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('pointerup', onUp, true);
+  document.addEventListener('pointercancel', onUp, true);
+
+  // `force`: the bar is being drawn, and what it shows is what is true now.
+  function paintNote(force) {
+    if (pressing() && !force) {
+      owed = true;
+      return;
+    }
+    owed = false;
+    // A refused draft leaves the schedule as it is, so what its edits lost
+    // cannot be read off it: the loss is said as it is staged (reconcile in
+    // staged.js has dropped the ones no staged edit holds any more).
+    const lost = capText((shown.refused ? lostOf(projectId()) : stillLost(shown.project, lostOf(projectId()))).map((each) => each.text));
     lostEl.hidden = lost === '';
     lostEl.replaceChildren(...(lost === '' ? [] : [h('strong', null, 'Lost: '), lost]));
     refusedEl.hidden = !refusal;
@@ -245,10 +278,24 @@ export function mount(env) {
   // Take a refusal off the line and the bar: its edit is over. A line that is
   // another sentence by now stays.
   function relent() {
+    // what a field said of itself (no group matches, a Groups cell refused) goes with the edit
+    if (editorSaid !== null) {
+      if (status.textContent === editorSaid) status.textContent = '';
+      editorSaid = null;
+    }
     if (!refusal) return;
     if (status.textContent === refusal.text) status.textContent = '';
     refusal = null;
     paintNote();
+  }
+
+  // A sentence the open field said of itself, on the line: no group matches
+  // what is typed, or a cell of the Groups rows refused its text. It is the
+  // field's, so it goes when the edit ends (relent) or the project changes.
+  let editorSaid = null;
+  function sayEditor(text) {
+    say(text);
+    editorSaid = text;
   }
 
   // Escape takes the words off the line and a refusal off the bar (nothing is
@@ -256,6 +303,7 @@ export function mount(env) {
   // is still staged.
   function hush() {
     status.textContent = '';
+    editorSaid = null;
     refusal = null;
     paintNote();
   }
@@ -358,6 +406,7 @@ export function mount(env) {
     ids: ctx.ids,
     stage,
     say,
+    sayEditor,
     roomLabel,
     focusCursor: (key) => env.focusAfter(key),
     hush,
@@ -638,7 +687,7 @@ export function mount(env) {
     // the count's sentence comes first in the line, then the note's two nodes
     // (kept by paintNote, which sets the stop between them)
     const text = h('p', { class: 'grd-bar__text' }, h('strong', null, 'Not applied yet: '), count, dotEl, lostEl, gapEl, refusedEl);
-    paintNote();
+    paintNote(true);
     return h('div', { class: 'grd-bar', role: 'group', 'aria-label': 'Changes not applied' }, text,
       button('Apply', applyAll, { primary: true, key: 'grid-apply', action: 'apply' }),
       button('Discard', discardAll, { key: 'grid-discard', action: 'discard' }));
@@ -691,39 +740,65 @@ export function mount(env) {
   const below = h('div', { class: 'grd-below' });
   element.append(above, sheet.element, sheets.teachers.element, sheets.rooms.element, below, status);
 
-  // A cell the keys have reached, a field opened in one or the box under it
-  // is never left under the line: the scrolling boxes round it are moved,
-  // the nearest first, by as much as they can, until it is clear (the browser's
-  // own scroll-margin is kept too, but a table's own scroll box that is at its
-  // end cannot give it room, and the line is over the foot of the window).
-  function clearOfLine(el) {
-    // (an empty line takes no room; and no box is asked for before it is known there is a line: an arrow key asks the page for none, grid-pass)
-    if (!el || !el.isConnected || status.textContent === '' || !element.isConnected) return;
-    const line = status.getBoundingClientRect();
-    const box = el.getBoundingClientRect();
-    let over = box.bottom - line.top + 4;
-    if (box.top >= line.bottom || over <= 4) return;
-    for (let box = el.parentElement; box && over > 0; box = box.parentElement) {
-      if (!(box.scrollHeight > box.clientHeight + 1) || !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) continue;
-      const before = box.scrollTop;
-      box.scrollTop = before + over;
-      over -= box.scrollTop - before;
+  // What the keys or an edit have brought into sight (the cursor's slot, a
+  // field opened in one, the In field or the refusal box under it) is not left
+  // under the line at the window's foot: the scrolling boxes round it are
+  // moved, the nearest first, by as much as each can give, until it is clear.
+  // There is no scroll-margin on the cells (it moved the focus scroll of a
+  // table with no line to clear), and a table's own scroll box that is at its
+  // end cannot give the room, so the page's box gives the rest. Everything is
+  // read first and then written, so it is one layout whatever is asked of it.
+  // `grow`: { el, px, was }, a margin under the sheet for the room a refusal or
+  // the In field takes, written with the scrolling (a box that holds the sheet
+  // has that much more to give).
+  function clearOfLine(els, grow) {
+    const write = () => {
+      if (grow) grow.el.style.marginBottom = grow.px === 0 ? '' : grow.px + 'px';
+    };
+    // (an empty line takes no room; and no box is asked for before it is known there is a line: an arrow key asks the page for none, grid-pass; a pointer that is down is never scrolled from under, SV2-158b M6)
+    if (pressing()) return;
+    if (status.textContent === '' || !element.isConnected) {
+      write();
+      return;
     }
+    const line = status.getBoundingClientRect();
+    const plan = new Map();
+    const extra = grow ? grow.px - grow.was : 0;
+    for (const el of els) {
+      if (!el || !el.isConnected) continue;
+      const box = el.getBoundingClientRect();
+      let over = box.bottom - line.top + 4;
+      if (box.top >= line.bottom || over <= 4) continue;
+      for (let parent = el.parentElement; parent && over > 0; parent = parent.parentElement) {
+        if (!(parent.scrollHeight > parent.clientHeight + 1) || !/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) continue;
+        const room = parent.scrollHeight - parent.clientHeight - parent.scrollTop + (grow && parent.contains(grow.el) ? extra : 0);
+        const take = Math.max(0, Math.min(over, room));
+        if (take > (plan.get(parent) || 0)) plan.set(parent, take);
+        over -= take;
+      }
+    }
+    write();
+    for (const [parent, take] of plan) parent.scrollTop += take;
   }
 
   // The line stays at the foot of the window (grid.css). A message (the
   // toast) is bottom left of the surface while it is up: --grd-lift, on the
   // line alone (a variable on the table would be worked out again for each of
   // its cells), is how far the message reaches up from the foot, so the line
-  // sits above it and neither covers the other.
+  // sits above it and neither covers the other. It is worked out when the grid
+  // is put on the page (a message already up covers nothing then) and again
+  // whenever a message comes or goes.
   const toasts = document.querySelector('.toasts');
+  let stopWatching = () => {};
   if (toasts && typeof MutationObserver === 'function') {
+    let attached = false;
     const lift = () => {
       if (!element.isConnected) {
-        watching.disconnect();
-        window.removeEventListener('resize', lift);
+        // not on the page yet: the first call waits for it; one that was and is not has been left
+        if (attached) stopWatching();
         return;
       }
+      attached = true;
       const toast = toasts.querySelector('.toast:not(.toast--over)');
       const reach = toast ? toast.offsetHeight + (parseFloat(getComputedStyle(toasts).bottom) || 0) + 8 : 0;
       status.style.setProperty('--grd-lift', reach + 'px');
@@ -731,6 +806,26 @@ export function mount(env) {
     const watching = new MutationObserver(lift);
     watching.observe(toasts, { childList: true, subtree: true, characterData: true });
     window.addEventListener('resize', lift);
+    // attach: the tab's element is put on the page just after this returns
+    let waiting = 0;
+    const onAttach = () => {
+      if (element.isConnected) lift();
+      else if ((waiting += 1) < 30) requestAnimationFrame(onAttach);
+    };
+    requestAnimationFrame(onAttach);
+    stopWatching = () => {
+      watching.disconnect();
+      window.removeEventListener('resize', lift);
+      waiting = 30;
+    };
+  }
+  // The tab leaves the page (ui/schedule/index.js calls this): nothing of the
+  // grid's is left listening.
+  function unmount() {
+    stopWatching();
+    document.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('pointerup', onUp, true);
+    document.removeEventListener('pointercancel', onUp, true);
   }
 
   function draw(project) {
@@ -761,6 +856,7 @@ export function mount(env) {
     }
     const staged = preview(project, project.id, ctx);
     shown.project = staged.project;
+    shown.refused = Boolean(staged.refusal);
     const pending = gridEditsPending(project.id);
     model = sheetModel(project, staged.project, draftFor(project.id), shownIds(staged.project));
     const rows = state.rows;
@@ -802,5 +898,5 @@ export function mount(env) {
     }, 400);
   }
 
-  return { element, update: draw };
+  return { element, update: draw, unmount };
 }

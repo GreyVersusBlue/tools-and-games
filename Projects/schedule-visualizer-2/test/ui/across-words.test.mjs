@@ -18,6 +18,7 @@ import { acrossModel, cellState, cellText, acrossOptions, namesUnknown, teacherR
 import { school, ctx } from '../engine/helpers.mjs';
 import { sampleSchool } from '../../data/sample-school.js';
 import { bigProject } from '../fixtures/big.mjs';
+import { draftFor, stageSlot, stageField, stageLost, lostOf, reconcile, preview, discard, remember, takeBack, putBack } from '../../ui/schedule/grid/staged.js';
 
 const A = 'dsample00a';
 const B = 'dsample00b';
@@ -346,4 +347,70 @@ test('a loss is said while it holds: a later edit that gives the group a room ag
   assert.equal(after.refused, null);
   assert.equal(stillLost(after.project, lost).length, 0, '8B has a room again, so nothing is lost any more');
   assert.equal(stillLost(project, lost).length, 0, 'in the schedule as it stands 8B has its room');
+});
+
+// ---------------------------------------------------------------- what the draft keeps of a loss (SV2-158c)
+
+// Typing 6A into Room 101 in Period 2 on A Day, staged the way the grid
+// stages it: the slots of the block, the loss, and (as a second kind of edit)
+// a head count, so the draft is not only the loss.
+function stagedLoss(project, id) {
+  const model = rooms(project);
+  const cells = [cellRequest(model, rowOf(model, 'rsample101'), columnOf(model, A + ':1'), '6A')];
+  const block = runAcross(project, cells);
+  assert.equal(block.refused, null);
+  remember(id);
+  for (const { groupId, dayTypeId, period, fields } of block.slots) stageSlot(id, groupId, dayTypeId, period, fields);
+  stageLost(id, lossList(project, block, cells));
+  stageField(id, 'gsample06b', 'headCount', 31);
+  return block;
+}
+
+const emptyIn = (project, groupId, period) => setSlot(project, { groupId, dayTypeId: A, period, slot: { room: null, roomText: '' } }, ctx());
+
+test('a loss goes when the schedule itself is changed so that nothing is lost, and does not come back when the draft is emptied and a slot is emptied again later', () => {
+  const id = 'draft-loss-one';
+  const project = school();
+  stagedLoss(project, id);
+  assert.equal(lostOf(id).length, 1, 'the edit lost 8B its room');
+  assert.equal(preview(project, id, ctx()).refusal, null);
+  assert.equal(lostOf(id).length, 1, 'while the draft takes the room away it is said');
+  // the schedule's own change: 8B has no room in Period 2 there already
+  const changed = emptyIn(project, 'gsample08b', 1);
+  const after = preview(changed, id, ctx());
+  assert.equal(after.refusal, null);
+  assert.deepEqual(lostOf(id), [], 'the schedule holds no room there, so the draft takes none: nothing is lost');
+  // the draft is emptied; later another edit empties the slot again, and the old sentence does not return
+  discard(id);
+  assert.deepEqual(lostOf(id), []);
+  stageSlot(id, 'gsample08b', A, 1, { room: null, roomText: '' });
+  reconcile(changed, draftFor(id));
+  assert.deepEqual(lostOf(id), [], 'nothing resurfaces');
+});
+
+test('a loss goes when a later staged edit gives the group a room there again, and an Undo of that edit says it again', () => {
+  const id = 'draft-loss-two';
+  const project = school();
+  stagedLoss(project, id);
+  preview(project, id, ctx());
+  remember(id);
+  // 8B is given Room 102 in Period 2 (the staged slot is no longer an emptying)
+  stageSlot(id, 'gsample08b', A, 1, { room: 'rsample102', roomText: '' });
+  reconcile(project, draftFor(id));
+  assert.deepEqual(lostOf(id), [], 'the group has a room in the draft: nothing is lost');
+  assert.equal(takeBack(id, project), true);
+  assert.equal(lostOf(id).length, 1, 'taking that edit back brings the loss with it');
+  assert.equal(putBack(id, project), true);
+  reconcile(project, draftFor(id));
+  assert.deepEqual(lostOf(id), [], 'and bringing it back takes it off again');
+  discard(id);
+});
+
+test('a loss goes with a group the schedule no longer has', () => {
+  const id = 'draft-loss-three';
+  const project = school();
+  stagedLoss(project, id);
+  reconcile({ ...project, groups: project.groups.filter((group) => group.id !== 'gsample08b') }, draftFor(id));
+  assert.deepEqual(lostOf(id), [], 'the group is gone: nothing of it is lost');
+  discard(id);
 });

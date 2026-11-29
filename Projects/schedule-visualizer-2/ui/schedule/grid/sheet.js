@@ -5,7 +5,7 @@
 // key with ":edit" after it, so when the tab is drawn again mid-word the
 // section puts the text and the caret back (ui/schedule/index.js).
 //
-// sheet({ role, view, ids, stage(ops, said), edit(cells, kind), undo(), redo(), remove(row), keep(row), say(text), roomLabel(room), focusCursor(key), makeOwn(dayType) })
+// sheet({ role, view, ids, stage(ops, said), edit(cells, kind), undo(), redo(), remove(row), keep(row), say(text), sayEditor(text), clear(els, grow), roomLabel(room), focusCursor(key), makeOwn(dayType) })
 //   role    'groups' (the default), 'teachers' or 'rooms': what a row is. The
 //           last two are the same sheet drawn from the other sides
 //           (across.js): the same cursor and keys, a slot that holds group
@@ -346,7 +346,7 @@ export function sheet(options) {
       // (a press on a name does not scroll: the link would move from under the finger, and the click would land elsewhere)
       if (scroll !== false) {
         cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        clearLater(cell);
+        clearLater();
       }
     }
     // the row the cursor has left is not kept any more: the rows drawn are the
@@ -616,7 +616,8 @@ export function sheet(options) {
       } else if (hidden[place(view.anchor).c]) {
         view.anchor = { row: view.anchor.row, col: model.columns[0].id };
       }
-      paint();
+      paint();      // the cursor's slot is not left under the line by this drawing (a frame on, once)
+      clearLater();
     }
     const again = place(reopen);
     if (again) openEditor(again.r, again.c, { focus: false });
@@ -653,7 +654,7 @@ export function sheet(options) {
       nomatch.textContent = editor.across ? 'No group matches. Add a group in the Groups rows first.' : 'No room matches. It is kept as typed, and marked as not in the building.';
       editor.input.setAttribute('aria-describedby', nomatch.id);
       // said once as the line appears (placeList shows it), not again with each key while it stays
-      if (nomatch.hidden) options.say(nomatch.textContent);
+      if (nomatch.hidden) options.sayEditor(nomatch.textContent);
     } else {
       editor.input.removeAttribute('aria-describedby');
     }
@@ -713,63 +714,66 @@ export function sheet(options) {
   // list that reached past its edge would go under whatever is beside it. A
   // refusal is the first thing under the slot, the list under that.
   function placeList() {
-    const base = element.getBoundingClientRect();
-    const box = editor.cell.getBoundingClientRect();
     const none = editor.shown.length === 0;
     list.hidden = none;
     // one box under the slot: a refusal says why, and the line for no match would say the same again
     nomatch.hidden = !none || !refusal.hidden;
     const shownList = none ? nomatch : list;
-    // (the refusal is placed first, and a hidden line takes no room under it)
-    refusal.style.left = Math.max(0, Math.min(box.left - base.left, base.width - refusal.offsetWidth)) + 'px';
-    refusal.style.top = box.bottom - base.top + 'px';
-    // the In field of a teacher with several rooms is the first thing under the slot
-    // It sits straight under the field being typed in, in a row of any height:
-    // in a tall row inside the slot, in a middling one reaching a little past
-    // it and over the top of the next row's slot (a floating line, as the
-    // refusal and the list are), in a row of one line hanging under it. `under`
-    // is how far it reaches past the slot, where the refusal and the list begin.
+    // Every box is read and then every position is written, so a key typed
+    // with the In field or a refusal open is one layout and not one for each
+    // box (SV2-158c). The boxes are 18 rem wide whatever they hold, so what is
+    // read of them is not changed by where the others are put.
+    const base = element.getBoundingClientRect();
+    const box = editor.cell.getBoundingClientRect();
     const field = editor.cell.querySelector('.grd-in__field');
-    let under = 0;
-    if (field) {
-      const typing = editor.input.getBoundingClientRect();
-      field.style.top = typing.bottom - box.top + 'px';
-      under = Math.max(0, typing.bottom + field.offsetHeight - box.bottom);
-    }
+    const typing = field ? editor.input.getBoundingClientRect() : null;
+    const fieldHeight = field ? field.offsetHeight : 0;
+    const refusalWidth = refusal.offsetWidth;
+    const refusalHeight = refusal.hidden ? 0 : refusal.offsetHeight;
+    const listWidth = shownList.offsetWidth;
+    // The In field of a teacher with several rooms sits straight under the
+    // field being typed in, in a row of any height: in a tall row inside the
+    // slot, in a middling one reaching a little past it and over the top of
+    // the next row's slot (a floating line, as the refusal and the list are),
+    // in a row of one line hanging under it. `under` is how far it reaches
+    // past the slot, where the refusal and the list begin.
+    const under = field ? Math.max(0, typing.bottom + fieldHeight - box.bottom) : 0;
+    const below = refusalHeight + under;
+    if (field) field.style.top = typing.bottom - box.top + 'px';
+    refusal.style.left = Math.max(0, Math.min(box.left - base.left, base.width - refusalWidth)) + 'px';
     refusal.style.top = box.bottom - base.top + under + 'px';
-    const below = (refusal.hidden ? 0 : refusal.offsetHeight) + under;
-    shownList.style.left = Math.max(0, Math.min(box.left - base.left, base.width - shownList.offsetWidth)) + 'px';
+    shownList.style.left = Math.max(0, Math.min(box.left - base.left, base.width - listWidth)) + 'px';
     shownList.style.top = box.bottom - base.top + below + 'px';
-    clearLater(null);
+    clearLater();
   }
 
   // What is moved into sight, or opened under a slot, is not left under the
   // line at the window's foot (index.js: options.clear). It is done once the
   // page has drawn and laid out, a frame later and once for any number of
   // asks: laying a table of a thousand slots out for it in the middle of an
-  // edit's drawing would be a layout more (ARCHITECTURE 23.12).
-  let clearing = null;
-  function clearLater(cell) {
-    if (!options.clear) return;
-    if (cell) clearing = cell;
-    if (clearingFrame) return;
+  // edit's drawing would be a layout more (ARCHITECTURE 23.12). The cursor's
+  // slot is found again by its key in that frame, since the drawing between
+  // has put new elements in the place of the old ones.
+  function clearLater() {
+    if (!options.clear || clearingFrame) return;
     clearingFrame = requestAnimationFrame(() => {
       clearingFrame = 0;
-      const moved = clearing;
-      clearing = null;
+      if (!model) return;
       if (editor) {
         // A refusal or the In field of the last row hangs below the sheet: the
         // sheet is given the room it takes, so what follows it (the line under
         // the table) is below it and not under it.
         const field = editor.cell.querySelector('.grd-in__field');
-        const reaches = [field, refusal.hidden ? null : refusal].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
-        element.style.marginBottom = reaches.length === 0 ? '' : Math.max(0, Math.ceil(Math.max(...reaches) - element.getBoundingClientRect().bottom)) + 'px';
-        options.clear(editor.input);
-        if (field) options.clear(field);
-        if (!refusal.hidden) options.clear(refusal);
-      } else if (moved) {
-        options.clear(moved);
+        const shownRefusal = refusal.hidden ? null : refusal;
+        const reaches = [field, shownRefusal].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
+        const px = reaches.length === 0 ? 0 : Math.max(0, Math.ceil(Math.max(...reaches) - element.getBoundingClientRect().bottom));
+        options.clear([editor.input, field, shownRefusal], { el: element, px, was: parseFloat(element.style.marginBottom) || 0 });
+        return;
       }
+      const at = place(view.at);
+      const cell = at ? cellAt(at.r, at.c) : null;
+      // (only the slot that has the focus: the cursor of a sheet nobody is in is not scrolled to)
+      if (cell && cell === document.activeElement) options.clear([cell]);
     });
   }
   let clearingFrame = 0;
@@ -980,7 +984,11 @@ export function sheet(options) {
     input.addEventListener('keydown', editorKey);
     input.addEventListener('blur', () => {
       if (drawing || !editor || editor.input !== input) return;
-      if (!commit(0, 0, true)) cancel(false);
+      // refused on the way out: the field goes, and its sentence stays on the line until something ends the edit (the next one, or a change to the schedule)
+      if (!commit(0, 0, true)) {
+        editor.leftRefused = true;
+        cancel(false);
+      }
     });
     if (opts.focus !== false) {
       input.focus();
@@ -1048,7 +1056,7 @@ export function sheet(options) {
     const read = readCell(model, row, column, text, namesOf(model));
     if (!read.ok) {
       input.setAttribute('aria-invalid', 'true');
-      options.say(read.why);
+      options.sayEditor(read.why);
       return false;
     }
     drawing = true;
