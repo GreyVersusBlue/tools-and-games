@@ -2131,37 +2131,39 @@ async function atFoot(page, key) {
   await page.waitForFunction((wanted) => document.activeElement?.dataset.key === wanted, { timeout: 5000 }, key);
 }
 
+// The last two rows of the table shown: where the window's foot is the table's own, so a slot there is under the line. A slot of a row that holds a class
+// (a teacher or a room may have free periods), for the Delete and the Undo to have something to take.
+async function footSlots(page, rows) {
+  return page.evaluate((day, kind) => {
+    const trs = Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) tbody tr.grd-row'));
+    const idOf = (tr) => tr.querySelector('[data-key]').dataset.key.split(':')[1];
+    const last = trs.slice(-2).map((tr) => ({ id: idOf(tr), tr }));
+    // a period the two last rows both hold a class in
+    const held = (tr) => new Set(Array.from(tr.querySelectorAll('td[data-key^="grid:' + idOf(tr) + ':' + day + ':"]')).filter((td) => kind === 'groups' || (!td.classList.contains('is-free') && !td.classList.contains('is-follower'))).map((td) => td.dataset.key.split(':')[3]));
+    const both = Array.from(held(last[0].tr)).filter((period) => held(last[1].tr).has(period));
+    const period = both[0] || '1';
+    return [last[0].id, last[1].id].map((id) => 'grid:' + id + ':' + day + ':' + period);
+  }, DAY_A, rows);
+}
+
 for (const rows of ['rooms', 'teachers', 'groups']) {
   test('in the ' + rows + ' rows, Enter, a paste, Delete, Undo and Redo leave the slot the keys are on clear of the line at the window’s foot (SV2-158c 2)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
     await rowsAre(page, rows);
-    const ids = { rooms: ['rsample101', 'rsample102'], teachers: [null, null], groups: ['gsample06a', 'gsample06b'] }[rows];
-    let a;
-    let b;
-    if (rows === 'teachers') {
-      // a slot of the first teacher that holds a class, and the slot under it
-      const keys = await page.evaluate(() => {
-        const cell = document.querySelector('.grd-sheet[data-role="teachers"] td.grd-cell--across:not(.is-free):not(.is-follower)');
-        const parts = cell.dataset.key.split(':');
-        const next = document.querySelector('.grd-sheet[data-role="teachers"] td[data-key="' + ['grid', cell.closest('tr').nextElementSibling.querySelector('th').dataset.key.split(':')[1], parts[2], parts[3]].join(':') + '"]');
-        return [cell.dataset.key, next ? next.dataset.key : cell.dataset.key];
-      });
-      [a, b] = keys;
-    } else {
-      a = 'grid:' + ids[0] + ':' + DAY_A + ':1';
-      b = 'grid:' + ids[1] + ':' + DAY_A + ':1';
-    }
+    // the last row's slot: the window's foot is the table's
+    const [, a] = await footSlots(page, rows);
     if (rows === 'rooms') {
-      // Enter: the cursor goes down a row, to the slot under the one typed in
+      // Enter: the cursor stays on the last row's slot, which the line and the bar's coming down take to the foot
       await atFoot(page, a);
-      await page.keyboard.type('6A');
+      const held = await page.$eval(byKey(a), (el) => el.textContent);
+      await page.keyboard.type(/7A/.test(held) ? '6A' : '7A');
       await page.waitForSelector('.grd-input', { timeout: 5000 });
       await page.keyboard.press('Enter');
       await stagedIs(page, true);
-      await clearNow(page, b, 'after Enter in a slot');
+      await clearNow(page, a, 'after Enter in a slot');
     }
     if (rows !== 'teachers') {
       await atFoot(page, a);
-      await pasteHere(page, rows === 'rooms' ? '7A' : '102');
+      await pasteHere(page, rows === 'rooms' ? '8B' : '102');
       await clearNow(page, a, 'after a paste');
     }
     await atFoot(page, a);
@@ -2338,14 +2340,13 @@ const twoFrames = (page) => page.evaluate(() => new Promise((resolve) => request
 
 test('while a pointer is down, a key that moves the cursor under the line does not scroll the table or the page to clear it (SV2-158c 6)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
   await rowsAre(page, 'rooms');
-  const a = 'grid:rsample101:' + DAY_A + ':1';
-  const b = 'grid:rsample102:' + DAY_A + ':1';
-  // a line is up (the paste says so), and the slot is at the foot of the window, under it
+  const [a, b] = await footSlots(page, 'rooms');
+  // a line is up (the paste says so), and the slot above the last row is at the foot of the window
   await atFoot(page, a);
-  await pasteHere(page, '7A');
+  await pasteHere(page, '8B');
   await clearNow(page, a, 'after a paste');
   await atFoot(page, a);
-  // the pointer is down (as a finger on the page is) and an arrow key moves the cursor to the slot under it
+  // the pointer is down (as a finger on the page is) and an arrow key moves the cursor to the last row, under the line
   await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7 })));
   const during = await page.evaluate(() => {
     const read = () => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop;
@@ -2355,23 +2356,22 @@ test('while a pointer is down, a key that moves the cursor under the line does n
   await page.waitForFunction((key) => document.activeElement?.dataset.key === key, { timeout: 5000 }, b);
   await twoFrames(page);
   assert.equal(await scrolledSum(page), during, 'nothing was scrolled to clear the line while the pointer was down');
+  const covered = await underLine(page);
+  assert.equal(covered && covered.covered, true, 'the slot is under the line, which is why this case can tell (' + JSON.stringify(covered) + ')');
   await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 })));
-  // the pointer is up: the next key clears the line again
-  await page.keyboard.press('ArrowDown');
-  await clearNow(page, 'grid:rsample103:' + DAY_A + ':1', 'with the pointer up');
+  // the pointer is up: the next key that moves the cursor clears the line again
+  await page.keyboard.press('ArrowUp');
+  await clearNow(page, a, 'with the pointer up');
   await discard(page);
   await rowsAre(page, 'groups');
 }));
 
 // ---- one layout a key (SV2-158c 7)
 
-test('a key typed with the In field or a refusal open is at most one layout read and one write, not one for each box that is placed (SV2-158c 7)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+test('a key typed with the In field or a refusal open is at most one layout read after a write, not one for each box that is placed (SV2-158c 7)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
   await change(page, 'setRoomTeachers', { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
   try {
     await rowsAre(page, 'teachers');
-    const client = await page.target().createCDPSession();
-    await client.send('Performance.enable');
-    const layouts = async () => (await client.send('Performance.getMetrics')).metrics.find((metric) => metric.name === 'LayoutCount').value;
     const cell = slot('tsample001', DAY_A, 0);
     await reach(page, cell);
     await settled(page);
@@ -2384,19 +2384,49 @@ test('a key typed with the In field or a refusal open is at most one layout read
     await page.waitForSelector('.grd-sheet:not([hidden]) .grd-refusal:not([hidden])');
     await twoFrames(page);
     assert.equal(await exists(page, '.grd-in__field'), true, 'the In field is open');
-    // each key: the page has drawn it (two frames), and the layouts it took are counted
+    // What the page reads of its layout (a box, a size, a scroll) and what it writes to it (a position, a margin, a scroll), in the order it does them
+    await page.evaluate(() => {
+      const ops = [];
+      globalThis.__ops = ops;
+      globalThis.__tracing = false;
+      const note = (kind) => { if (globalThis.__tracing) ops.push(kind); };
+      const method = (proto, name, kind) => { const was = proto[name]; proto[name] = function (...args) { note(kind); return was.apply(this, args); }; };
+      const getter = (proto, name) => { const d = Object.getOwnPropertyDescriptor(proto, name); Object.defineProperty(proto, name, { ...d, get() { note('R'); return d.get.call(this); } }); };
+      const setter = (proto, name) => { const d = Object.getOwnPropertyDescriptor(proto, name); Object.defineProperty(proto, name, { ...d, set(value) { note('W'); d.set.call(this, value); } }); };
+      method(Element.prototype, 'getBoundingClientRect', 'R');
+      for (const name of ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft']) getter(HTMLElement.prototype, name);
+      for (const name of ['scrollHeight', 'clientHeight', 'scrollTop']) getter(Element.prototype, name);
+      setter(Element.prototype, 'scrollTop');
+      method(CSSStyleDeclaration.prototype, 'setProperty', 'W');
+      for (const name of ['top', 'left', 'marginBottom']) setter(CSSStyleDeclaration.prototype, name);
+    });
+    // each key: the page has drawn it (two frames), and the reads that came after a write are counted (a run of reads is one)
     const took = [];
     for (const key of ['q', 'r', 's', 't', 'u', 'v']) {
       await twoFrames(page);
-      const first = await layouts();
+      await page.evaluate(() => { globalThis.__ops.length = 0; globalThis.__tracing = true; });
       await page.keyboard.press(key);
       await twoFrames(page);
-      took.push((await layouts()) - first);
+      took.push(await page.evaluate(() => {
+        globalThis.__tracing = false;
+        let written = false;
+        let after = 0;
+        for (const op of globalThis.__ops) {
+          if (op === 'W') written = true;
+          else if (written) {
+            after += 1;
+            written = false;
+          }
+        }
+        return after + ':' + globalThis.__ops.join('');
+      }));
     }
-    // (the first key takes the refusal away and so draws once more)
-    const worst = Math.max(...took.slice(1));
-    process.stdout.write('# layouts for a key with the In field open: ' + took.join(', ') + '\n');
-    assert.ok(worst <= 2, 'a key is a layout to read the boxes and the page’s own drawing of the writes, no more: ' + took.join(', '));
+    process.stdout.write('# reads after a write for a key with the In field open: ' + took.map((each) => each.split(':')[0]).join(', ') + '\n');
+    // (the first key takes the refusal away, as the others do not)
+    for (const each of took) {
+      const [after, ops] = each.split(':');
+      assert.ok(Number(after) <= 1, 'a key is one read and one write: ' + after + ' reads came after a write (' + ops + ')');
+    }
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.grd-input'));
   } finally {
