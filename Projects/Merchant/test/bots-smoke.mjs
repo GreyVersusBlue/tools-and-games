@@ -331,16 +331,19 @@ test('smoke: the table prints the score quantiles, the parts and the ranks reach
 const withScore = (bot, scores) => doctored(r => { r.results[bot].forEach((g, i) => { g.score = scores[i % scores.length]; }); });
 const rowOf = (c, start) => c.rows.find(x => x.name.startsWith(start));
 
-test('score check: careful\'s median in "A respected house" passes, one point under 80 and 120 or over are breaches', () => {
-  ok(rowOf(withScore('careful', [80]), 'careful: median score ends in').ok);
-  ok(rowOf(withScore('careful', [119]), 'careful: median score ends in').ok);
-  ok(!rowOf(withScore('careful', [79]), 'careful: median score ends in').ok);
-  ok(!rowOf(withScore('careful', [120]), 'careful: median score ends in').ok);
+// the rank cuts come from the content, not from a copy of them here (MER-171 moved them and these cases stood on 80 and 120)
+const [, , RESPECTED, GREAT] = content.city.score.ranks.map(r => r.from);
+
+test('score check: careful\'s median in "A respected house" passes, one point under its cut and the next cut or over are breaches', () => {
+  ok(rowOf(withScore('careful', [RESPECTED]), 'careful: median score ends in').ok);
+  ok(rowOf(withScore('careful', [GREAT - 1]), 'careful: median score ends in').ok);
+  ok(!rowOf(withScore('careful', [RESPECTED - 1]), 'careful: median score ends in').ok);
+  ok(!rowOf(withScore('careful', [GREAT]), 'careful: median score ends in').ok);
 });
 
-test('score check: random\'s median under 80 passes and at 80 is a breach', () => {
-  ok(rowOf(withScore('random', [79]), 'random: median score').ok);
-  ok(!rowOf(withScore('random', [80]), 'random: median score').ok);
+test('score check: random\'s median under that cut passes and at it is a breach', () => {
+  ok(rowOf(withScore('random', [RESPECTED - 1]), 'random: median score').ok);
+  ok(!rowOf(withScore('random', [RESPECTED]), 'random: median score').ok);
 });
 
 test('score check: no game in the top rank is a breach, and so is more than one game in a hundred', () => {
