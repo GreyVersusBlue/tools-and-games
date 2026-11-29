@@ -212,9 +212,10 @@ def dune_sand(colour=(0.80, 0.56, 0.33), ripple=0.16, wind_deg=20.0):
     return b.m
 
 
-def rock_snow_mat(snow_from=0.0, slope=0.62, name="rock_snow"):
+def rock_snow_mat(snow_from=0.0, slope=0.62, name="rock_snow", drift=0.0, snow_col=(0.82, 0.85, 0.90)):
     """Snow lying wherever the ground is flatter than `slope` (normal Z),
-    bare rock on the steep faces."""
+    bare rock on the steep faces. drift > 0 adds wind-cut ripples and soft
+    drifts to the snow (bump only) so flat snow is not a blank plane."""
     b = C._NB(name)
     # build both looks in one tree: rock texture colour vs snow white
     diff, nor, rough, disp = C._tex_paths("rock_face")
@@ -232,7 +233,7 @@ def rock_snow_mat(snow_from=0.0, slope=0.62, name="rock_snow"):
     m = b.ramp(thr, (0, 0, 0), (1, 1, 1), slope - 0.04, slope + 0.04)
     rc = b.n("ShaderNodeHueSaturation", Saturation=0.45, Value=1.0)
     b.link(t.outputs["Color"], rc.inputs["Color"])
-    col = b.mix(m.outputs[0], rc.outputs[0], (0.82, 0.85, 0.90))
+    col = b.mix(m.outputs[0], rc.outputs[0], snow_col)
     b.link(col, b.bsdf.inputs["Base Color"])
     rr = b.mix(m.outputs[0], (0.85, 0.85, 0.85), (0.55, 0.55, 0.55))
     b.link(rr, b.bsdf.inputs["Roughness"])
@@ -243,7 +244,20 @@ def rock_snow_mat(snow_from=0.0, slope=0.62, name="rock_snow"):
     b.link(vec, tn.inputs["Vector"])
     nm = b.n("ShaderNodeNormalMap", Strength=1.5)
     b.link(tn.outputs["Color"], nm.inputs["Color"])
-    b.link(nm.outputs[0], b.bsdf.inputs["Normal"])
+    if drift > 0:
+        # ripples stretched across the wind (x), and broad soft drifts
+        mp = b.n("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (1.0, 4.0, 1.0)
+        b.link(b.coords(1.0), mp.inputs["Vector"])
+        rip = b.noise(mp.outputs[0], 1.6, 5, 0.6)
+        big = b.noise(b.coords(1.0), 0.04, 3, 0.5)
+        hgt = b.math("ADD", b.math("MULTIPLY", rip.outputs["Fac"], 0.35), big.outputs["Fac"])
+        bm = b.n("ShaderNodeBump", Strength=drift, Distance=0.4)
+        b.link(hgt, bm.inputs["Height"])
+        b.link(nm.outputs[0], bm.inputs["Normal"])
+        b.link(bm.outputs[0], b.bsdf.inputs["Normal"])
+    else:
+        b.link(nm.outputs[0], b.bsdf.inputs["Normal"])
     b.set(Subsurface_Weight=0.15, Subsurface_Radius=(0.3, 0.4, 0.5), Subsurface_Scale=0.02)
     return b.m
 
@@ -491,6 +505,10 @@ def flakes(name, cam, n=6000, near=2.0, far=60.0, size=0.012, seed=0, mat=None, 
         verts += [p - rx - ry, p + rx - ry, p + rx + ry, p - rx + ry]
         faces.append((o, o + 1, o + 2, o + 3))
     ob = C.mesh_object(name, verts, faces, mat or C.M("snowflake"))
+    # batch 5: each quad gets the unit square as UVs so the flake material
+    # can fade it to a soft round dot (square flakes read as noise)
+    uv = ob.data.uv_layers.new(name="UVMap")
+    uv.data.foreach_set("uv", [0, 0, 1, 0, 1, 1, 0, 1] * len(faces))
     ob.visible_shadow = False
     return ob
 

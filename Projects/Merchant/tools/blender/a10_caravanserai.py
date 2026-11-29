@@ -16,6 +16,7 @@ import common as C          # noqa: E402
 import kit_arch as A        # noqa: E402
 import kit_figures as F     # noqa: E402
 import kit_props as P       # noqa: E402
+import kit_models as KM     # noqa: E402
 import bpy                  # noqa: E402
 
 HALF = 24.0                 # half the court's width (inner face of the arcades)
@@ -23,8 +24,15 @@ DEPTH = 4.5                 # depth of each arcade bay to the back wall
 F1 = 5.6                    # height of the gallery floor
 F2 = 10.2                   # roof
 BAYS = 9
-EXPOSURE = 1.6
+EXPOSURE = 1.9
 LAMP_W = 30.0
+# Batch 5, request 19: the moonlit sky photo (Poly Haven qwantani_moonrise,
+# CC0) replaces the near-black flat sky, so the roofline stands against a deep
+# blue and its light fills the arcades; the court is paved with a real stone
+# texture, so the moonlit floor is no longer a flat grey slab.
+SKY_PHOTO = "qwantani_moonrise_puresky"
+SKY_STRENGTH = 0.06
+SKY_TINT = (0.55, 0.68, 1.0)
 
 
 def side(name, length, stone, dark, gate=False):
@@ -105,8 +113,10 @@ def build():
     # a low moon (18 degrees, not the preset's 38): it rakes the far arcades
     # and leaves much of the court floor in the shadow of the near side
     C.sky("moon", sun_turn=-35.0, strength=7.0, elev=18.0)
+    # the moon lamp stays; the world becomes the moonlit sky photo
+    KM.sky_photo(SKY_PHOTO, sun_turn=-35.0, strength=SKY_STRENGTH, tint=SKY_TINT, res="8k")
     stone = C.M("pale_block", scale=0.35)
-    ablaq = C.M("striped_stone", course=0.38, dark=(0.30, 0.26, 0.24))
+    ablaq = C.M("striped_stone", course=0.38, light=(0.52, 0.47, 0.39), dark=(0.20, 0.17, 0.15))
     dark = C.M("dark", colour=(0.015, 0.012, 0.01))
     wood = C.M("plank_hull", colour=(0.20, 0.13, 0.08), plank=0.25)
     iron = C.M("dark", colour=(0.05, 0.05, 0.055))
@@ -133,7 +143,7 @@ def build():
             C.box_mesh("Corner%d%d" % (sx, sy), (DEPTH + 0.8, DEPTH + 0.8, F2 + 0.45),
                        (sx * (HALF + DEPTH / 2 + 0.4), sy * (HALF + DEPTH / 2 + 0.4), (F2 + 0.45) / 2), stone)
     # court floor and the basin
-    C.box_mesh("Court", (L + 2 * DEPTH + 4, L + 2 * DEPTH + 4, 0.3), (0, 0, -0.15), C.M("limestone", colour=(0.30, 0.28, 0.25), scale=0.5))
+    C.box_mesh("Court", (L + 2 * DEPTH + 4, L + 2 * DEPTH + 4, 0.3), (0, 0, -0.15), C.M("court_paving"))
     basin = C.lathe("Basin", [(0, 0.0), (2.6, 0.0), (2.6, 0.7), (2.25, 0.7), (2.25, 0.15), (0, 0.15)], 8, stone, False)
     basin.rotation_euler = (0, 0, math.pi / 8)
     C.lathe("BasinWater", [(0, 0.5), (2.25, 0.5), (2.25, 0.52), (0, 0.52)], 8, C.M("open_sea", colour=(0.01, 0.02, 0.025)))
