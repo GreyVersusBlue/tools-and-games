@@ -397,7 +397,7 @@ export function askOf(content, entry, trip, loss = null) {
   };
 }
 
-/** A choice that takes money back after a loss ("Take 20 dinars from Matteo's next pay") never takes more than the loss it answers
+/** A choice that takes money back after a loss ("Take 20 dinars from the agent's next pay") never takes more than the loss it answers
     (MER-172, M4g play 2 problem 13: 20 dinars taken after a 7-dinar loss). `loss` is the dinars the trip lost; a money effect in `now`
     above it is cut to it, and the same number in the label and the hint is changed to match. No loss given (a card, a trip that made money): the choice stands. */
 function capTake(c, loss, content) {
