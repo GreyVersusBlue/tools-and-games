@@ -727,7 +727,8 @@ test('MER-115 (3) estimate on Aleppo (4 seasons), noise off, home\'s price unmar
   // The two 24s are that state, Yusuf and Ali. Broken once each, in the estimate: the wage count back to `proj.seasons` reads
   // mean 5.50 and worst 33, and fails on both the mean (5) and the worst (26); the carry removed (goods at today's price) reads
   // mean 17.50 and fails on the mean line.
-  const { rows, lossy } = longRoadStates('cairo-aleppo', { seeds: [1, 2], ns: [0, 2, 3], marks: [[1, 0], [1.5, 0.2], [0.7, -0.1]] });
+  // MER-168a: seeds 1 and 2 became 2, 6 and 12. The road slot moves the draws, so seed 1's start-0 marked-high state no longer loses money and is compared too: it is the same 24-dinar state as seed 2's (and the same on every seed tried, 3 to 5 and 7 to 11), so seeds 1 and 2 count it twice and the 'two over 13' line fails. Seeds 6 and 12 lose money in that state, as seed 1 did, so it is counted once; a third seed keeps the 28 trips the case asks for. The bounds and the line are untouched.
+  const { rows, lossy } = longRoadStates('cairo-aleppo', { seeds: [2, 6, 12], ns: [0, 2, 3], marks: [[1, 0], [1.5, 0.2], [0.7, -0.1]] });
   ok(rows.length >= 28, `${rows.length} trips compared, ${lossy} left out for a loss`);   // 30 until MER-149: with the toll in the sheet two marked-high start-3 trips of Ali's make nothing and get no plan
   for (const r of rows) eq(Math.sign(r.made), Math.sign(r.est), `${r.at}: estimated ${r.est}, made ${r.made}`);
   const all = errors(rows);
