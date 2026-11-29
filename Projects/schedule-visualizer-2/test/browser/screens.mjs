@@ -2151,6 +2151,7 @@ async function w8bCrowd(page, patch) {
 }
 
 // the same, with the lane's answer made to leave one more group late than the usual routes do, so the first line says "groups late 0 → 1"
+// (it stubs derived.crowd, so the answer it shows is made up to leave one more group late: no other screen's)
 async function w8bLateRising(page) {
   await w8School(page, 'halls');
   await page.evaluate(() => {
@@ -2244,7 +2245,9 @@ const SV2_156B = [
   ...w8Both('w8b-crowd-late-rising', '#movement', w8bLateRising),
   ...w8Both('w8b-crowd-hotspots', '#movement', async (page) => {
     await w8bCrowd(page);
-    await w8Tab('hotspots', '#inspector [data-panel="hotspots"] table')(page);
+    // the crowd marker: the what-if line the panel shows only with crowd-aware routes, over a table that has its rows
+    await w8Tab('hotspots', '#inspector [data-panel="hotspots"] [data-hotspots="what-if"]:not([hidden])')(page);
+    await page.waitForSelector('#inspector [data-panel="hotspots"] table tbody tr', { timeout: 30000 });
   }),
   ...w8Both('w8b-crowd-cell-card', '#movement', async (page) => {
     await w8bCrowd(page);
@@ -2261,7 +2264,12 @@ const SV2_156B = [
   }),
   ...w8Both('w8b-crowd-summary', '#movement', async (page) => {
     await w8bCrowd(page);
-    await w8Tab('summary', '#inspector [data-summary="late"], #inspector [data-panel="summary"]')(page);
+    await w8Tab('summary', '#inspector [data-panel="summary"]')(page);
+    // the real crowd state: the "Cannot make…" figure drawn for the crowd-aware answer, saying it is a what-if
+    await page.waitForFunction(() => {
+      const figure = document.querySelector('#inspector [data-panel="summary"] [data-figure="late"]');
+      return Boolean(figure) && /^Cannot make a transition in time/.test(figure.textContent) && /Crowd-aware routes \(a what-if\)/.test(figure.textContent);
+    }, { timeout: 30000 });
   }),
   // the Routes control and its note, with Change open, at 390
   { id: 'w8b-routes-controls-phone', hash: '#movement', viewport: PHONE, open: async (page) => {
