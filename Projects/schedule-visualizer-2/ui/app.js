@@ -584,14 +584,14 @@ async function boot() {
       }
     };
     // the section may lay out after it is drawn (a table of rows, a panel that comes after its data): the scroll and the focus are
-    // put back at once and again each frame until the page is where it was, for half a second at most, and never against the
+    // put back at once and again each frame until the page is where it was, for a second and a half at most, and never against the
     // reader's own scroll or key
     let frames = 0;
     const tick = () => {
       apply();
       frames += 1;
       const there = Math.abs(main.scrollTop - found.scrollTop) <= 1 && (focused || !found.focus || lastInput === 'touch');
-      if (frames < 30 && !there && !interrupted) requestAnimationFrame(tick);
+      if (frames < 90 && !there && !interrupted) requestAnimationFrame(tick);
       else for (const name of events) window.removeEventListener(name, stop, true);
     };
     tick();

@@ -279,7 +279,10 @@ for (const { size, mode } of CASES) {
         await scheduleSettled(page);
         await page.waitForSelector(button);
         // the scroll is put back as the section is drawn, then once more after the next frame
-        await page.waitForFunction((expected) => Math.abs(document.querySelector('main').scrollTop - expected) <= 2, { timeout: 5000 }, before);
+        await page.waitForFunction((expected) => Math.abs(document.querySelector('main').scrollTop - expected) <= 2, { timeout: 5000 }, before).catch(async (error) => {
+          const now = await page.evaluate(() => ({ top: document.querySelector('main').scrollTop, height: document.querySelector('main').scrollHeight, client: document.querySelector('main').clientHeight }));
+          throw new Error('the scroll was ' + before + ' and is ' + JSON.stringify(now) + ': ' + error.message);
+        });
         const focused = await page.evaluate(() => ({ label: (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).replace(/\s+/g, ' ').trim(), action: document.activeElement.dataset.action || '', row: document.activeElement.closest('tr') ? document.activeElement.closest('tr').dataset.teacher : null }));
         assert.equal(focused.action, 'movement', 'the focus is not on the Movement button: ' + JSON.stringify(focused));
         assert.equal(focused.row, last, 'the focus is on another teacher’s button');
