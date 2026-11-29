@@ -2399,9 +2399,27 @@ test('a key typed with the In field or a refusal open is at most one layout read
       for (const name of ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft']) getter(HTMLElement.prototype, name);
       for (const name of ['scrollHeight', 'clientHeight', 'scrollTop']) getter(Element.prototype, name);
       setter(Element.prototype, 'scrollTop');
-      const styles = Object.getPrototypeOf(document.body.style);
-      method(owner(styles, 'setProperty'), 'setProperty', 'W');
-      for (const name of ['top', 'left', 'marginBottom']) setter(styles, name);
+      // (an element's style is a window on its properties that the browser answers by name, so what is written to it goes through a stand-in)
+      const at = owner(HTMLElement.prototype, 'style');
+      const d = Object.getOwnPropertyDescriptor(at, 'style');
+      Object.defineProperty(at, 'style', {
+        ...d,
+        get() {
+          const real = d.get.call(this);
+          return new Proxy(real, {
+            get(target, key) {
+              const value = target[key];
+              if (typeof value !== 'function') return value;
+              return key === 'setProperty' || key === 'removeProperty' ? (...args) => { note('W'); return value.apply(target, args); } : value.bind(target);
+            },
+            set(target, key, value) {
+              if (key === 'top' || key === 'left' || key === 'marginBottom') note('W');
+              target[key] = value;
+              return true;
+            },
+          });
+        },
+      });
     });
     // each key: the page has drawn it (two frames), and the reads that came after a write are counted (a run of reads is one)
     const took = [];
