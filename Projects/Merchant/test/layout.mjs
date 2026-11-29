@@ -117,8 +117,8 @@ const playUntil = want => {
 const FIRST = { 'opening-letter': 'begin', 'first-expedition': 'wait', 'linen-neighbour': 'keep' };
 const states = {
   start: fresh(),
-  // the season in the first ten with the most papers on the desk (the desk never holds more than five)
-  full: (() => { let best = fresh(), s = best; for (let i = 0; i < 10; i++) { if (s.phase !== 'desk') break; if (openPapers(s) > openPapers(best)) best = s; s = playSeason(s); } return best; })(),
+  // the season in the first fourteen steps (the interlude between acts is one of them) with the most papers on the desk (the desk never holds more than five) and a letter or a card first, whose sheet has choices to read: MER-166's letters move the draws; in the first ten the five-paper desks opened on the accounts or the news, which this screen's opening check (.sheet .choice) does not measure, and the first desk with four papers and a card first comes after the interlude, at step twelve
+  full: (() => { let best = fresh(), s = best; for (let i = 0; i < 14; i++) { if (s.phase === 'interlude') { s = eng.openSeason(s, content); continue; } if (s.phase !== 'desk') break; if (openPapers(s) > openPapers(best) && ['letter', 'card'].includes(s.desk.find(x => x.state === 'open').kind)) best = s; s = playSeason(s); } return best; })(),
   ret: playUntil(s => s.phase === 'desk' && s.desk.some(p => p.kind === 'return' && p.state === 'open')),
   firstDone: (() => { let s = fresh(); for (const p of s.desk) if (p.state === 'open') s = eng.choose(s, content, p.id, FIRST[p.ref]); return s; })(),
   interlude: playUntil(s => s.phase === 'interlude'),
