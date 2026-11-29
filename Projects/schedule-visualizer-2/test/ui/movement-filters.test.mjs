@@ -452,6 +452,11 @@ test('articleFor: as the name is spoken (European, US, Unified, Honors, 8th, ESL
   for (const word of ['Science', '7th', '9th', 'Band', 'PE', 'CTE', 'World Languages', '', 'Hall']) assert.equal(articleFor(word), 'a', word);
 });
 
+test('articleFor: a word typed in capitals is a word, not its letters (SV2-157c); an abbreviation is spoken by its letters', () => {
+  for (const word of ['STEM', 'MATH', 'SCIENCE', 'HISTORY', 'SPANISH', 'PE', 'CTE', 'US']) assert.equal(articleFor(word), 'a', word);
+  for (const word of ['ENGLISH', 'ART', 'ESL', 'ELL', 'ELA', 'FBLA', 'F.B.L.A.', 'MBA', 'AP', 'IB', 'ROTC', 'HR', 'SAT', 'SAT2']) assert.equal(articleFor(word), 'an', word);
+});
+
 test('destinationWords: "an English room", never "a English room"', () => {
   const { project, art } = plan();
   art.name = 'English';

@@ -100,13 +100,16 @@ function roomParts(room) {
 // "an 8th room", "an ESL room"). A name is typed by a person, so this is a guess from its first word, the spoken one that is
 // least often wrong: a vowel letter begins a vowel sound except "eu", "uni", "use", "one" and "U.S."; an "h" is silent in
 // "hon-" and "hour"; a number is a vowel sound at 8, 11 and 18 (8th, 80, 11th, 18); a capital-letter abbreviation is spoken by
-// its letters, which begin with a vowel sound for A E F H I L M N O R S X.
+// its letters, which begin with a vowel sound for A E F H I L M N O R S X. Only one of three letters or fewer, or one in SPELLED,
+// is taken for an abbreviation: a longer word in capitals (STEM, MATH, SCIENCE) is a word, spoken as one.
+const SPELLED = new Set(['ESL', 'ELL', 'ELA', 'FBLA', 'MBA', 'AP', 'IB', 'ROTC', 'HR', 'SAT', 'PE', 'CTE']);
 export function articleFor(word) {
   const first = String(word).trim().split(/\s+/)[0] || '';
   if (/^(eu|uni|use|usu|uti|ubi|one|once|u\.s\b|us\b)/i.test(first)) return 'a';
   if (/^(honou?r|hour|heir)/i.test(first)) return 'an';
   if (/^(8|11|18)(?!\d)/.test(first) || /^8\d*(?!\d)/.test(first)) return 'an';
-  if (/^[A-Z][A-Z0-9.]+$/.test(first) && first.replace(/\./g, '').length >= 2) return /^[AEFHILMNORSX]/.test(first) ? 'an' : 'a';
+  const letters = first.replace(/[^A-Z]/g, '');
+  if (/^[A-Z][A-Z0-9.]+$/.test(first) && first.replace(/\./g, '').length >= 2 && (letters.length <= 3 || SPELLED.has(letters))) return /^[AEFHILMNORSX]/.test(first) ? 'an' : 'a';
   return /^[aeiou]/i.test(first) ? 'an' : 'a';
 }
 
