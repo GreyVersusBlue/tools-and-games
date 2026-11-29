@@ -252,8 +252,8 @@
       "all": [
         {
           "year": [
-            1328,
-            1330
+            1335,
+            1347
           ]
         },
         {
@@ -274,15 +274,13 @@
       {
         "id": "carriers",
         "label": "Pay for water carriers",
-        "hint": "It costs 6 dinars now. The pilgrims remember your house.",
-        "requires": {
-          "money": {
-            "gte": 6
-          }
-        },
+        "hint": "It costs 1 load of copper, paid to the water carriers. The pilgrims remember your house.",
         "now": [
           {
-            "money": -6
+            "trip": {
+              "cargo": "copper",
+              "by": -1
+            }
           }
         ],
         "later": [
@@ -351,7 +349,8 @@
       "term-pilgrimage",
       "term-dinar",
       "place-jeddah",
-      "person-ibn-battuta"
+      "person-ibn-battuta",
+      "term-load"
     ],
     "sources": [
       {

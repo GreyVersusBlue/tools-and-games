@@ -26,6 +26,19 @@
     "letter": "first-road-letter",
     "cards": 1
   },
+  "far": [
+    "venice",
+    "constantinople",
+    "aydhab",
+    "jeddah",
+    "aden",
+    "calicut",
+    "hormuz",
+    "tabriz",
+    "samarkand",
+    "walata",
+    "gao"
+  ],
   "contracts": {
     "qirad": {
       "agentShare": [

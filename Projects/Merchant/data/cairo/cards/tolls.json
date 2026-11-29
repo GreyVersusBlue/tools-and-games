@@ -466,15 +466,13 @@
       {
         "id": "pay",
         "label": "Pay as the list says",
-        "hint": "It costs 5 dinars now. Isaac sends his accounts in two seasons, and foreign houses think well of you.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "hint": "It costs 1 load of copper, the customs on the party's goods. Isaac sends his accounts in two seasons, and foreign houses think well of you.",
         "now": [
           {
-            "money": -5
+            "trip": {
+              "cargo": "copper",
+              "by": -1
+            }
           }
         ],
         "later": [
@@ -553,7 +551,8 @@
     "unlocks": [
       "term-customs",
       "term-dinar",
-      "place-aydhab"
+      "place-aydhab",
+      "term-load"
     ],
     "sources": [
       {
@@ -584,15 +583,13 @@
       {
         "id": "both",
         "label": "Share the cost in cloth and coin",
-        "hint": "It costs 5 dinars now. The town has water, and foreign houses hear of it.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "hint": "It costs 1 load of linen for the cloth, and the coin comes out of the trip. The town has water, and foreign houses hear of it.",
         "now": [
           {
-            "money": -5
+            "trip": {
+              "cargo": "linen",
+              "by": -1
+            }
           }
         ],
         "later": [
@@ -663,7 +660,8 @@
     "note": "At Aden the bedouins often cut off the way to the water tanks. They kept the townspeople from the water until they bought the bedouins' consent with money and cloth.",
     "unlocks": [
       "term-dinar",
-      "place-aden"
+      "place-aden",
+      "term-load"
     ],
     "sources": [
       {
@@ -694,15 +692,12 @@
       {
         "id": "anchor",
         "label": "Anchor and give the present",
-        "hint": "It costs 5 dinars now. The ship sails on safe, and foreign houses hear of it.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "hint": "It costs 5 dinars from the trip's money. The ship sails on safe, and foreign houses hear of it.",
         "now": [
           {
-            "money": -5
+            "trip": {
+              "purse": -5
+            }
           }
         ],
         "later": [
@@ -813,15 +808,12 @@
       {
         "id": "pay",
         "label": "Pay the customs and ship",
-        "hint": "It costs 8 dinars now. The goods go safe, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 8
-          }
-        },
+        "hint": "It costs 8 dinars from the trip's money. The goods go safe, and partners hear of it.",
         "now": [
           {
-            "money": -8
+            "trip": {
+              "purse": -8
+            }
           }
         ],
         "later": [
@@ -1277,15 +1269,13 @@
       {
         "id": "genoese",
         "label": "Ship as a Genoese partner's goods",
-        "hint": "It costs 10 dinars now, a share for the Genoese. You pay no customs, and foreign houses think well of you.",
-        "requires": {
-          "money": {
-            "gte": 10
-          }
-        },
+        "hint": "It costs 1 load of sugar, a share for the Genoese. You pay no customs, and foreign houses think well of you.",
         "now": [
           {
-            "money": -10
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
           }
         ],
         "later": [
@@ -1357,7 +1347,8 @@
     "unlocks": [
       "term-customs",
       "term-dinar",
-      "place-constantinople"
+      "place-constantinople",
+      "term-load"
     ],
     "sources": [
       {
@@ -1867,15 +1858,13 @@
       {
         "id": "pay",
         "label": "Pay as asked",
-        "hint": "It costs 9 dinars now. There is no delay, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 9
-          }
-        },
+        "hint": "It costs 1 load of glass, paid at the stages. There is no delay, and partners hear of it.",
         "now": [
           {
-            "money": -9
+            "trip": {
+              "cargo": "glass",
+              "by": -1
+            }
           }
         ],
         "later": [

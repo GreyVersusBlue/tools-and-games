@@ -734,15 +734,12 @@
       {
         "id": "full",
         "label": "Buy food for seventy nights",
-        "hint": "It costs 9 dinars now. Nobody goes hungry, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 9
-          }
-        },
+        "hint": "It costs 9 dinars from the trip's money. Nobody goes hungry, and partners hear of it.",
         "now": [
           {
-            "money": -9
+            "trip": {
+              "purse": -9
+            }
           }
         ],
         "later": [
@@ -849,15 +846,12 @@
       {
         "id": "hire",
         "label": "Hire him and carry water",
-        "hint": "It costs 9 dinars now. The caravan crosses, and partners think well of you.",
-        "requires": {
-          "money": {
-            "gte": 9
-          }
-        },
+        "hint": "It costs 9 dinars from the trip's money. The caravan crosses, and partners think well of you.",
         "now": [
           {
-            "money": -9
+            "trip": {
+              "purse": -9
+            }
           }
         ],
         "later": [
@@ -968,15 +962,12 @@
       {
         "id": "runner",
         "label": "Hire a runner to go ahead",
-        "hint": "It costs 5 dinars now. Houses and water are ready, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "hint": "It costs 5 dinars from the trip's money. Houses and water are ready, and partners hear of it.",
         "now": [
           {
-            "money": -5
+            "trip": {
+              "purse": -5
+            }
           }
         ],
         "later": [

@@ -662,15 +662,18 @@
       {
         "id": "turn",
         "label": "Turn back and sell what you brought",
-        "hint": "It costs 3 dinars now, a loss on the sale. Your goods come home safe, and partners like that.",
-        "requires": {
-          "money": {
-            "gte": 3
-          }
-        },
+        "hint": "You sell 1 load of glass for 30 dinars, a loss on the sale, and the trip keeps the money. Your goods come home safe, and partners like that.",
         "now": [
           {
-            "money": -3
+            "trip": {
+              "cargo": "glass",
+              "by": -1
+            }
+          },
+          {
+            "trip": {
+              "purse": 30
+            }
           }
         ],
         "later": [
@@ -743,7 +746,8 @@
       "term-dinar",
       "place-aydhab",
       "person-beja",
-      "person-ibn-battuta"
+      "person-ibn-battuta",
+      "term-load"
     ],
     "sources": [
       {

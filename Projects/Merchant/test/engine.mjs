@@ -8,7 +8,7 @@ import * as rng from '../js/engine/rng.js';
 import * as cal from '../js/engine/calendar.js';
 import { freshState, addPaper } from '../js/engine/state.js';
 import { apply } from '../js/engine/effects.js';
-import { holds, roadStops } from '../js/engine/conditions.js';
+import { holds, roadStops, isFar } from '../js/engine/conditions.js';
 import { steps } from '../js/engine/turn.js';
 import { playGame, BOTS, roadLeaves, namedCards, inYears, yearsOf } from '../tools/bots.mjs';
 import { validateContent } from '../js/engine/content.js';
@@ -1118,6 +1118,56 @@ test('road cards: a card whose years never meet a season of the game fails the c
   const card = structuredClone(cairoContent.cards.find(c => roadLeaves(c.when).length));
   card.when = { all: [card.when, { year: [1900, 1901] }] };
   ok(roadDealt(cairoContent, card), 'a card dated outside the game is reported');
+});
+
+// ---- MER-168b: the far-road cards (Venice, Jeddah and the rest of city.far) are dealt by the road slot, and their trip choices answer
+const farRoute = (c, card) => c.routes.find(r => isFar(c, { route: r.id }) && roadLeaves(card.when).some(st => roadStops(c, r.id).has(st)));
+/** The season at which `card`, alone in the pool, is dealt by the road slot to a far trip with plenty of goods and money; its paper, or null. */
+function slotDealt(c, card, route) {
+  const only = structuredClone(c); for (const k of only.cards) if (k.id !== card.id) k.weight = 0;   // the others stay, so the card's own follow-ups exist
+  const agent = c.agents[0].id, load = Object.fromEntries(c.goods.map(g => [g.id, 5]));
+  for (const length of Object.keys(c.calendar.lengths)) for (let t = 1; t < cal.playedSeasons(c.calendar, length).length; t++) {
+    const s = freshState(only, { seed: 5, length, house: only.houses[0].id });
+    s.t = t; s.agents[agent].hired = true;
+    s.expeditions.push({ id: 'x1', agent, route: route.id, leg: 0, left: 1, status: 'out', cargo: { ...load }, book: { cargo: { ...load } }, purse: 200, sent: 0, contract: { kind: 'own' }, staked: { house: 0, partners: 0 }, orders: [] });
+    steps.drawCards(s, only);
+    const p = s.desk.find(x => x.ref === card.id && x.expedition === 'x1');
+    if (p) return { s, p, only };
+  }
+  return null;
+}
+test('far road cards: every card of a far road is dealt by the road slot, and each of its choices answers with goods and money on the trip', () => {
+  const far = cairoContent.cards.filter(c => farRoute(cairoContent, c));
+  ok(far.length >= 40, `${far.length} cards on far roads`);
+  const bad = [];
+  for (const card of far) {
+    const got = slotDealt(cairoContent, card, farRoute(cairoContent, card));
+    if (!got) { bad.push(`${card.id}: the road slot never deals it`); continue; }
+    for (const ch of card.choices.filter(x => (x.now ?? []).some(e => e.trip))) {
+      try { choose(got.s, got.only, got.p.id, ch.id); } catch (e) { bad.push(`${card.id}/${ch.id}: ${e.message}`); }
+    }
+  }
+  eq(bad, [], 'a far-road card no trip can be dealt, or a choice that cannot be taken with a full hold and purse, is a fault in the card');
+});
+test('far road cards: the Venice and Jeddah cards respect their years: Venice by the ban and the reopening, Jeddah never in act one', () => {
+  const by = id => cairoContent.cards.find(c => c.id === id);
+  const years = c => { const out = []; const walk = w => { if (w?.year) out.push(w.year); (w?.all ?? []).forEach(walk); (w?.any ?? []).forEach(walk); }; walk(c.when); return out[0]; };
+  const venice = cairoContent.cards.filter(c => roadLeaves(c.when).includes('venice') && !c.id.startsWith('venice-pope'));
+  ok(venice.length >= 5 && venice.length <= 8, `${venice.length} Venice road cards`);
+  for (const c of venice) { const [a, b] = years(c); ok(a >= 1324 && (b <= 1336 || a >= 1345), `${c.id} is dated ${a} to ${b}: the ban is acts 1 and 2, the reopening act 3`); }
+  const jeddah = cairoContent.cards.filter(c => roadLeaves(c.when).includes('jeddah'));
+  ok(jeddah.length >= 5, `${jeddah.length} Jeddah road cards`);
+  for (const c of jeddah) { const [a] = years(c); ok(a >= 1335, `${c.id} is dated from ${a}: none in act one (1324 to 1325)`); }
+  ok(by('jeddah-dry-year'), 'the dry year stays');
+});
+test('far road cards: no choice on a far road gives goods away for nothing: a trip effect that takes loads says so in its hint', () => {
+  const bad = [];
+  for (const c of cairoContent.cards) for (const ch of c.choices ?? []) {
+    const takes = (ch.now ?? []).some(e => e.trip?.cargo && e.trip.by < 0), pays = (ch.now ?? []).some(e => e.trip?.purse > 0);
+    if (takes && !pays && !/It costs \d+ loads? of/.test(ch.hint)) bad.push(`${c.id}/${ch.id}: takes loads and the hint does not name the cost`);
+    if (takes && pays && !/You sell/.test(ch.hint)) bad.push(`${c.id}/${ch.id}: sells loads and the hint does not say so`);
+  }
+  eq(bad, []);
 });
 
 // ---- MER-162: the bots' 1% row leaves out a weight-0 card a parent deals and a card dated outside the length, so each must be real
