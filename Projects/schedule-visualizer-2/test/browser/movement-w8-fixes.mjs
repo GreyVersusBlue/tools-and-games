@@ -425,9 +425,10 @@ describe('a teacher at 1440', () => {
       return place ? { inside: place.x > 0 && place.x < box.width && place.y > 0 && place.y < box.height } : null;
     }, period);
     const late = await page.evaluate(() => document.querySelector('.mov').movement.picture.teacher.walks.find((each) => each.late === true && each.failed !== true).period);
+    // the zoom button, as a reader does it (a map moved any other way is still "fitted" and is fitted again at the next layout)
+    for (let i = 0; i < 4; i += 1) await page.click('.mov-zoom__btn[data-action="zoom-in"]');
     await page.evaluate(() => {
       const { view } = document.querySelector('.mov').movement;
-      view.zoomAbout(view.zoom * 6, 0, 0);
       view.panBy(-view.width * 6, -view.height * 6);
     });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
