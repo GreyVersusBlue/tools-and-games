@@ -1621,48 +1621,53 @@ test('pressing a teacher’s name on a row that is only partly in sight does not
   await page.bringToFront();
   await rowsAre(page, 'teachers');
   const link = 'th[data-key="grid:tsample009:name"] a';
-  await reach(page, link);
-  // scroll so only a sliver of that name is in the window: the window's bottom edge is across the link
-  const place = await page.$eval(link, (el) => {
-    let scroller = el.parentElement;
-    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
-    const target = scroller || document.scrollingElement;
-    const edge = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
-    const box = el.getBoundingClientRect();
-    target.scrollTop += box.top - (edge - 7);
-    return { found: Boolean(scroller), top: target.scrollTop };
+  const full = { width: 1280, height: 800 };
+  // the window's foot is put across the name: the table is at its top, and the window cut to end 8 px into the link
+  const top = await page.$eval(link, (el) => {
+    let box = el.parentElement;
+    while (box) {
+      if (box.scrollTop > 0) box.scrollTop = 0;
+      box = box.parentElement;
+    }
+    document.scrollingElement.scrollTop = 0;
+    return el.getBoundingClientRect().top;
   });
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const geometry = await page.$eval(link, (el) => {
-    const box = el.getBoundingClientRect();
-    return { x: box.left + 4, y: box.top + 3, hit: el.contains(document.elementFromPoint(box.left + 4, box.top + 3)), visible: Math.round(window.innerHeight - box.top) };
-  });
-  assert.equal(geometry.hit, true, 'the part of the name that is in sight is the link (' + JSON.stringify(geometry) + ')');
-  const scrolled = () => page.evaluate(() => {
-    const all = [document.scrollingElement].concat(Array.from(document.querySelectorAll('*')).filter((el) => el.scrollTop > 0));
-    return all.map((el) => el.scrollTop).join(',');
-  });
-  const was = await scrolled();
-  await page.mouse.move(geometry.x, geometry.y);
-  await page.mouse.down();
-  // (a scroll may be smooth: wait until nothing has moved for a run of frames, the state a scroll leaves, not for a time)
-  await page.evaluate(() => new Promise((resolve) => {
-    const read = () => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop;
-    let last = read();
-    let still = 0;
-    const frame = () => {
-      const now = read();
-      still = now === last ? still + 1 : 0;
-      last = now;
-      if (still >= 12) resolve();
-      else requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  }));
-  assert.equal(await scrolled(), was, 'pressing the name did not scroll anything (' + JSON.stringify(place) + ')');
-  assert.equal(await activeKey(page), 'grid:tsample009:name', 'the cell has the focus');
-  await page.mouse.up();
-  await page.waitForFunction(() => location.hash.startsWith('#movement'), { timeout: 5000 });
+  try {
+    await page.setViewport({ ...full, height: Math.round(top + 8), deviceScaleFactor: 1, hasTouch: false, isMobile: false });
+    await page.waitForFunction((wanted) => {
+      const box = document.querySelector(wanted).getBoundingClientRect();
+      return box.top < window.innerHeight - 4 && box.bottom > window.innerHeight + 4;
+    }, { timeout: 5000 }, link);
+    const geometry = await page.$eval(link, (el) => {
+      const box = el.getBoundingClientRect();
+      return { x: box.left + 4, y: box.top + 3, hit: el.contains(document.elementFromPoint(box.left + 4, box.top + 3)), shown: Math.round(window.innerHeight - box.top), of: Math.round(box.height) };
+    });
+    assert.equal(geometry.hit, true, 'the part of the name that is in sight is the link (' + JSON.stringify(geometry) + ')');
+    const scrolled = () => page.evaluate(() => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop);
+    const was = await scrolled();
+    await page.mouse.move(geometry.x, geometry.y);
+    await page.mouse.down();
+    // (a scroll may be smooth: wait until nothing has moved for a run of frames, the state a scroll leaves, not for a time)
+    await page.evaluate(() => new Promise((resolve) => {
+      const read = () => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop;
+      let last = read();
+      let still = 0;
+      const frame = () => {
+        const now = read();
+        still = now === last ? still + 1 : 0;
+        last = now;
+        if (still >= 12) resolve();
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }));
+    assert.equal(await scrolled(), was, 'pressing the name did not scroll anything (' + JSON.stringify(geometry) + ')');
+    assert.equal(await activeKey(page), 'grid:tsample009:name', 'the cell has the focus');
+    await page.mouse.up();
+    await page.waitForFunction(() => location.hash.startsWith('#movement'), { timeout: 5000 });
+  } finally {
+    await page.setViewport({ ...full, deviceScaleFactor: 1, hasTouch: false, isMobile: false });
+  }
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => location.hash === '#schedule/grid' && document.querySelector('.grd .grd-cell') && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 5000 });
   await rowsAre(page, 'groups');
