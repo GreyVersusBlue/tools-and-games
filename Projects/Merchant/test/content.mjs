@@ -737,4 +737,10 @@ test('MER-140 rule 18: no sum the house keeps, no label that has the house trave
   eq(rulesOf(edit('karimi-papers', 'alone', 'hint', 'It costs less. Nabil may feel left out.')).filter(r => r === 18), [18], 'a cost with no figure');
 });
 
+// ---- MER-168a: a road card's `trip` effect is a rule-4 axis, so a choice that changes the trip is not "dominated" by one that does nothing
+test('lint: a trip effect is an axis of its own for the dominated-choice rule', () => {
+  eq(choiceVector({ now: [{ trip: { purse: -5 } }, { trip: { cargo: 'wool', by: 2 } }] }), { 'trip:purse': -5, 'trip:wool': 2 });
+  ok(!dominates(choiceVector({ now: [] }), choiceVector({ now: [{ trip: { purse: 5 } }] })), 'doing nothing does not beat a gift to the trip');
+});
+
 await done();
