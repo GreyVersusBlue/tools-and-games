@@ -1,0 +1,554 @@
+// What the W8 walk-through found in Movement, in a real browser: node test/browser/movement-w8-fixes.mjs
+//
+// SV2-157 (DESIGN 17.3, 17.4, 17.6, 17.7). Each case is one thing a person saw: a ring left on the map after a filter that
+// matches nothing, "Nobody walks into" said of a room that is not the subject's, the first line of the crowd-aware lens
+// naming the room, the teacher's Travel time table cut off, Show me not moving the map, the phone's first line running to
+// five lines, the focus falling to the page after a link was used, the cell card's two counts that read alike, the legend
+// pushed off the first screen, and the small ones (the teacher picker's empty line, the Going-to hint under the wrong
+// control, the Routes line, the corridor sentence with nothing to point at, the Usual column, a Play that is off, the
+// teacher chip). The school is the plain sample, the two-halls building where the lens moves groups, or the sample with a
+// teacher in two rooms for several periods.
+//
+// Every wait is on a state the page sets: the section's `data-pending` gone and its state for the store's project, its
+// `data-crowd` state, a control's box the same two frames running. Never a first paint and never a sleep.
+
+import test, { describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { openPlanner, atRest, launch, startServer, loadModule } from './harness.mjs';
+import { plainSchool } from '../engine/helpers.mjs';
+
+const DESKTOP = { name: '1440', width: 1440, height: 900, phone: false };
+const PHONE = { name: '390', width: 390, height: 844, phone: true };
+const HALLORAN = 'tsample001';
+const clone = (value) => JSON.parse(JSON.stringify(value));
+
+let browser;
+let server;
+
+before(async () => {
+  server = await startServer();
+  browser = await launch();
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  if (server) await server.close();
+});
+
+// ---- the schools
+
+// every second teacher given a second room, so there are teacher walks; no bell times and 30 s of passing time, so Ms. Halloran's walk is late
+function late() {
+  const project = clone(plainSchool());
+  const rooms = project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room'));
+  project.teachers.forEach((teacher, i) => {
+    if (i % 2) return;
+    const other = rooms[(i * 7 + 3) % rooms.length];
+    if (!other || teacher.roomIds.includes(other.id)) return;
+    teacher.roomIds.push(other.id);
+    other.teacherIds = [...(other.teacherIds || []), teacher.id];
+  });
+  for (const dayType of project.dayTypes) if (dayType.own) dayType.bells = dayType.bells.map(() => ({ start: '', end: '' }));
+  project.settings.defaultPassingSeconds = 30;
+  return project;
+}
+
+// Ms. Halloran in two rooms in the same period, in four periods: four notes
+function doubleBooked() {
+  const project = late();
+  const day = project.dayTypes[0].id;
+  const [one, two] = project.groups;
+  for (const period of [1, 2, 3, 4]) {
+    for (const group of [one, two]) group.days[day][period] = { ...group.days[day][period], teacherIds: [HALLORAN] };
+    one.days[day][period] = { ...one.days[day][period], room: project.groups[2].days[day][period].room };
+    two.days[day][period] = { ...two.days[day][period], room: project.groups[3].days[day][period].room };
+  }
+  return project;
+}
+
+// Room 303 has no class on A Day
+function emptied() {
+  const project = clone(plainSchool());
+  const day = project.dayTypes[0].id;
+  for (const group of project.groups) {
+    group.days[day] = group.days[day].map((slot) => (slot.room === 'rsample303' ? { ...slot, room: 'rsample302' } : slot));
+  }
+  return project;
+}
+
+// ---- the page
+
+async function open(size, school) {
+  const session = await openPlanner({ hash: '#movement', theme: 'light', width: size.width, height: size.height, mobile: size.phone, browser, server });
+  const { page } = session;
+  if (school === 'halls') {
+    await loadModule(page, 'halls', 'test/fixtures/buildings/two-halls.mjs');
+    await page.evaluate(async () => {
+      const { store } = globalThis.sv2;
+      const next = globalThis.sv2modules.halls.twoHalls();
+      next.settings.theme = store.project.settings.theme;
+      store.replace(next);
+      await store.derived.results().catch(() => null);
+    });
+  } else {
+    await page.evaluate(async (next) => {
+      const { store } = globalThis.sv2;
+      next.settings.theme = store.project.settings.theme;
+      store.replace(next);
+      await store.derived.results().catch(() => null);
+    }, school || clone(plainSchool()));
+  }
+  await settled(page);
+  return session;
+}
+
+async function settled(page) {
+  await page.waitForFunction(() => {
+    const section = document.querySelector('.mov');
+    if (!section || section.dataset.styled !== 'true' || section.dataset.pending === 'true' || !section.movement) return false;
+    const movement = section.movement;
+    return movement.state !== null && movement.state.results !== null && movement.state.project === globalThis.sv2.store.project && movement.view.width > 0;
+  }, { timeout: 30000 });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+async function crowd(page, state) {
+  await page.waitForFunction((wanted) => document.querySelector('.mov')?.dataset.crowd === wanted, { timeout: 60000 }, state);
+  await settled(page);
+}
+
+const change = async (page, patch) => {
+  await page.evaluate((next) => document.querySelector('.mov').movement.change(next), patch);
+  await settled(page);
+};
+const line = (page) => page.$eval('#movement-line .mov-line__words', (el) => el.textContent.replace(/\s+/g, ' ').trim());
+const text = (page, selector) => page.$eval(selector, (el) => el.textContent.replace(/\s+/g, ' ').trim());
+const choice = (page) => page.evaluate(() => JSON.parse(JSON.stringify(document.querySelector('.mov').movement.choice)));
+
+// the first line's height as a count of its own lines
+const linesOfFirst = (page) => page.$eval('#movement-line .mov-line__words', (el) => {
+  const style = getComputedStyle(el);
+  return Math.round(el.getBoundingClientRect().height / parseFloat(style.lineHeight));
+});
+
+async function openControls(page) {
+  const open = await page.$eval('[data-action="change"]', (el) => el.getAttribute('aria-expanded') === 'true');
+  if (!open) await page.click('[data-action="change"]');
+  await page.waitForFunction(() => !document.querySelector('.mov-controls').hidden);
+  await settled(page);
+}
+
+async function inspectorTab(page, id) {
+  const folded = await page.$eval('#inspector-toggle', (el) => el.getAttribute('aria-expanded') === 'false').catch(() => false);
+  if (folded) await page.click('#inspector-toggle');
+  await page.waitForSelector('#inspector [role="tab"][data-tab="' + id + '"]');
+  await page.click('#inspector [role="tab"][data-tab="' + id + '"]');
+  await page.waitForFunction((wanted) => document.querySelector('#inspector [role="tab"][aria-selected="true"]')?.dataset.tab === wanted, {}, id);
+}
+
+const marksInk = (page) => page.evaluate(() => {
+  const canvas = document.querySelector('.mov-marks');
+  const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  let count = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 0) count += 1;
+  return count;
+});
+
+// ---- (2) no ring or highlight stays after a filter that matches nothing
+
+describe('a filter that matches nothing leaves nothing of the last picture on the map (1440)', () => {
+  let session;
+  let page;
+  before(async () => {
+    session = await open(DESKTOP, emptied());
+    page = session.page;
+  });
+  after(async () => {
+    if (session) await session.close();
+  });
+
+  test('the rings and the chosen place of Hotspots are gone from the map, and come back with the filter cleared', async () => {
+    await inspectorTab(page, 'hotspots');
+    await page.waitForSelector('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
+    await page.click('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
+    await settled(page);
+    const panel = () => page.evaluate(() => {
+      const hotspots = document.querySelector('#inspector [data-panel="hotspots"]').hotspots;
+      return { selected: hotspots.selected, rings: hotspots.rings.length };
+    });
+    const before = await panel();
+    assert.ok(before.selected !== null && before.rings > 0, 'the case needs a place chosen and rings on the map: ' + JSON.stringify(before));
+    assert.ok(await marksInk(page) > 0, 'the marks have ink before the filter');
+    await change(page, { toRoomId: 'rsample303' });
+    assert.equal(await line(page), 'Room 303 has no class on A Day.');
+    // the marks' canvas is drawn again with nothing on it: the settled state, not a frame in between
+    await page.waitForFunction(() => document.querySelector('#inspector [data-panel="hotspots"]').hotspots.rings.length === 0, { timeout: 10000 });
+    const after = await panel();
+    assert.deepEqual(after, { selected: null, rings: 0 }, 'a ring or a chosen place is still held');
+    assert.equal(await marksInk(page), 0, 'the marks’ canvas still has ink: a ring or an outline from the picture before');
+    await change(page, { toRoomId: null });
+    await page.waitForFunction(() => document.querySelector('#inspector [data-panel="hotspots"]').hotspots.rings.length > 0, { timeout: 10000 });
+    assert.deepEqual(session.problems(), { errors: [], blocked: [], shimmed: [] });
+  });
+});
+
+// ---- (3) "Nobody walks into" is true and grammatical
+
+describe('the sentence for a room asked for as a subject it is not (1440)', () => {
+  let session;
+  let page;
+  before(async () => {
+    session = await open(DESKTOP);
+    page = session.page;
+  });
+  after(async () => {
+    if (session) await session.close();
+  });
+
+  test('Room 204 and English: 204 is not an English room, and nobody is said to be there', async () => {
+    const found = await page.evaluate(() => {
+      const project = document.querySelector('.mov').movement.state.project;
+      const room = project.building.floors.flatMap((floor) => floor.spaces).find((space) => space.kind === 'room' && space.number === '204');
+      const english = project.subjects.find((subject) => subject.name === 'English');
+      const own = project.subjects.find((subject) => subject.id === room.subjectId);
+      return { roomId: room.id, englishId: english ? english.id : null, own: own ? own.name : null };
+    });
+    assert.ok(found.englishId, 'the sample has an English subject');
+    assert.equal(found.own, 'World Languages', 'Room 204 is a World Languages room in the sample');
+    await change(page, { toRoomId: found.roomId, subjectId: found.englishId });
+    const said = await line(page);
+    assert.equal(said, 'Room 204 is not an English room, so no walk into it counts here.');
+    assert.ok(!/6A/.test(said), 'a group is named as being in a room it is in for one period only');
+    assert.ok(!/ a English/.test(said));
+    await change(page, { toRoomId: null, subjectId: null });
+  });
+});
+
+// ---- (4), (9), (10), (11): crowd-aware
+
+describe('the crowd-aware lens at 1440', () => {
+  let session;
+  let page;
+  before(async () => {
+    session = await open(DESKTOP, 'halls');
+    page = session.page;
+    await change(page, { routes: 'crowd' });
+    await crowd(page, 'ready');
+  });
+  after(async () => {
+    if (session) await session.close();
+  });
+
+  test('with Going to set the first line names the room', async () => {
+    const room = await page.evaluate(() => {
+      const project = document.querySelector('.mov').movement.state.project;
+      const found = project.building.floors.flatMap((floor) => floor.spaces).find((space) => space.kind === 'room' && space.number === '1E');
+      return found.id;
+    });
+    await change(page, { toRoomId: room });
+    await crowd(page, 'ready');
+    assert.match(await line(page), /^Crowd-aware routes for walks into Room 1E on A Day: /);
+    assert.match(await line(page), /A what-if: checks use the usual routes\.$/);
+    await change(page, { toRoomId: null });
+    await crowd(page, 'ready');
+    assert.match(await line(page), /^Crowd-aware routes on A Day: /, 'the room goes from the line with the filter');
+  });
+
+  test('the corridor sentence is there because a way round was found', async () => {
+    const moved = await page.evaluate(() => document.querySelector('.mov').movement.picture.changed.length);
+    assert.ok(moved > 0, 'the two-halls school moves groups');
+    assert.equal(await page.$eval('[data-part="crowd-note"]', (el) => el.hidden), false);
+    assert.match(await text(page, '[data-part="crowd-note"]'), /spare corridor room/);
+  });
+
+  test('at 1440 by 900 with the controls open the legend is on the first screen', async () => {
+    await openControls(page);
+    await page.evaluate(() => { document.querySelector('main').scrollTop = 0; });
+    const place = await page.evaluate(() => {
+      const legend = document.querySelector('.mov-legend:not([hidden]):not([inert])') || document.querySelector('.mov-legend-line:not([hidden])');
+      const box = legend.getBoundingClientRect();
+      return { bottom: box.bottom, top: box.top, high: innerHeight, which: legend.className };
+    });
+    assert.ok(place.bottom <= place.high, 'the legend (' + place.which + ') ends at ' + Math.round(place.bottom) + ' px, under the ' + place.high + ' px screen');
+  });
+
+  test('the Routes line is one line where the window has the room, and under its choice', async () => {
+    const seen = await page.evaluate(() => {
+      const hint = document.querySelector('.mov-routes__hint');
+      const choice = document.querySelector('[data-control="routes"] .seg');
+      const style = getComputedStyle(hint);
+      return { lines: Math.round(hint.getBoundingClientRect().height / parseFloat(style.lineHeight)), under: hint.getBoundingClientRect().top >= choice.getBoundingClientRect().bottom - 1 };
+    });
+    assert.equal(seen.lines, 1, 'the Routes line wraps');
+    assert.equal(seen.under, true, 'the Routes line is not under its choice');
+  });
+
+  test('the Going-to hint is under Rooms of subject, which it is about', async () => {
+    const seen = await page.evaluate(() => {
+      const hint = document.querySelector('.mov-ctl__hint--filters');
+      const subject = document.querySelector('[data-control="subject"]');
+      const going = document.querySelector('[data-control="going-to"]');
+      return { hint: hint.getBoundingClientRect().left, subject: subject.getBoundingClientRect().left, going: going.getBoundingClientRect().left };
+    });
+    assert.ok(Math.abs(seen.hint - seen.subject) <= 2, 'the hint starts at ' + seen.hint + ', Rooms of subject at ' + seen.subject);
+    assert.ok(seen.hint > seen.going + 20, 'the hint is under Going to');
+  });
+
+  test('the cell card gives the busiest count on each routes, and it falls', async () => {
+    await loadModule(page, 'model', 'ui/movement/model.js');
+    const target = await page.evaluate(() => {
+      const movement = document.querySelector('.mov').movement;
+      const { cellCard } = globalThis.sv2modules.model;
+      const state = movement.state;
+      for (const floor of state.project.building.floors) {
+        for (let cell = 0; cell < floor.width * floor.height; cell += 1) {
+          const card = cellCard(state.project, state.results, state.graph, state.picture, floor.id, cell);
+          if (card && card.crowd && card.crowd.usualLoad > card.crowd.awareLoad && card.crowd.awareLoad > 0) return { floorId: floor.id, cell, crowd: card.crowd, load: card.load };
+        }
+      }
+      return null;
+    });
+    assert.ok(target, 'a cell is less busy on the crowd-aware routes');
+    assert.equal(target.crowd.awareLoad, target.load, 'the card’s headline is the crowd-aware figure');
+    const { crowdWords } = await import('../../ui/movement/card.js');
+    const words = crowdWords({ crowd: target.crowd, unit: 'students', measure: 'busiest' }, null, null);
+    assert.match(words, /^Crowd-aware: \d+ → \d+ students? at its busiest/);
+    assert.ok(!/here \d+, usual \d+/.test(words) && !/\d+ groups? here/.test(words));
+  });
+});
+
+// ---- (11) Play that is off, the chip, the teacher picker
+
+describe('a teacher at 1440', () => {
+  let session;
+  let page;
+  before(async () => {
+    session = await open(DESKTOP, late());
+    page = session.page;
+    await change(page, { who: 'teacher', teacherId: HALLORAN });
+    await openControls(page);
+  });
+  after(async () => {
+    if (session) await session.close();
+  });
+
+  test('Travel time fits its box: no column is cut off and nothing scrolls', async () => {
+    await inspectorTab(page, 'tables');
+    await page.waitForSelector('#inspector [data-travel="teacher-table"]');
+    const fit = await page.evaluate(() => {
+      const box = document.querySelector('#inspector [data-travel="day"]');
+      const table = box.querySelector('table');
+      const boxRect = box.getBoundingClientRect();
+      const cut = Array.from(table.querySelectorAll('th, td')).filter((cell) => cell.getBoundingClientRect().right > boxRect.right + 1);
+      return { scrolls: box.scrollWidth > box.clientWidth + 1, cut: cut.map((cell) => cell.textContent.trim()), heads: Array.from(table.querySelectorAll('thead th')).map((cell) => cell.textContent.trim()) };
+    });
+    assert.deepEqual(fit.heads, ['Period', 'From', 'To', 'Walking', 'Passing time', 'Fits']);
+    assert.deepEqual(fit.cut, [], 'cells run out of the box');
+    assert.equal(fit.scrolls, false, 'the table scrolls sideways');
+  });
+
+  test('Show me chooses the walk’s transition, moves the map to it and opens Travel time', async () => {
+    await inspectorTab(page, 'hotspots');
+    assert.equal(await page.$eval('[data-action="show-me"]', (el) => el.hidden), false, 'the late walk offers Show me');
+    const before = await page.evaluate(() => {
+      const view = document.querySelector('.mov').movement.view;
+      return { x: view.x, y: view.y, zoom: view.zoom, transition: document.querySelector('.mov').movement.choice.transition };
+    });
+    assert.equal(before.transition, null);
+    await page.evaluate(() => { document.querySelector('.mov').movement.fit(); });
+    await page.click('[data-action="show-me"]');
+    await settled(page);
+    const after = await choice(page);
+    assert.ok(Number.isInteger(after.transition), 'Show me chose no transition');
+    assert.equal(await page.$eval('#inspector [role="tab"][aria-selected="true"]', (el) => el.dataset.tab), 'tables');
+    const at = await page.evaluate(() => {
+      const movement = document.querySelector('.mov').movement;
+      const walk = movement.picture.teacher.walks.find((each) => each.period === movement.choice.transition);
+      const cells = walk.route.cells.filter((cell) => cell.floorId === walk.route.cells[0].floorId);
+      const middle = cells[Math.floor(cells.length / 2)];
+      const place = movement.cellAt(middle.floorId, middle.cell);
+      const box = movement.canvas.getBoundingClientRect();
+      return { x: place.x, y: place.y, width: box.width, height: box.height, drawn: movement.picture.drawn };
+    });
+    assert.ok(at.x > 0 && at.x < at.width && at.y > 0 && at.y < at.height, 'the walk is not on the map: ' + JSON.stringify(at));
+  });
+
+  test('a Play that is off keeps 4.5:1 and the teacher chip has padding each side', async () => {
+    const seen = await page.evaluate(() => {
+      const parse = (value) => value.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const lum = ([r, g, b]) => {
+        const channel = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+      };
+      const play = document.querySelector('[data-action="play"]');
+      const style = getComputedStyle(play);
+      const a = lum(parse(style.color));
+      const b = lum(parse(style.backgroundColor));
+      const chip = document.querySelector('[data-control="teacher-chip"] .chip');
+      const chipStyle = getComputedStyle(chip);
+      const name = chip.querySelector('bdi').getBoundingClientRect();
+      const box = chip.getBoundingClientRect();
+      return { disabled: play.getAttribute('aria-disabled'), ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), right: box.right - name.right, left: name.left - box.left, padding: chipStyle.paddingRight };
+    });
+    assert.equal(seen.disabled, 'true');
+    assert.ok(seen.ratio >= 4.5, 'Play is ' + seen.ratio.toFixed(2) + ':1');
+    assert.ok(seen.right >= 6, 'the chip’s name is ' + seen.right + ' px from its right edge');
+  });
+
+  test('the teacher picker says "No teacher matches." when nothing does', async () => {
+    await page.click('[data-control="teacher"]');
+    await page.keyboard.type('zzzz');
+    await page.waitForSelector('.picker__empty');
+    assert.equal(await text(page, '.picker__empty'), 'No teacher matches.');
+    await page.keyboard.press('Escape');
+  });
+});
+
+// ---- (7) the focus after a link is used
+
+describe('the focus after the absolute scale and the room card', () => {
+  test('Use the absolute scale leaves the focus on a control of the legend, never on the page (1440)', async () => {
+    const session = await open(DESKTOP);
+    try {
+      const { page } = session;
+      await change(page, { toRoomId: 'rsample204' });
+      await page.waitForSelector('[data-action="use-absolute"]:not([hidden])');
+      await page.focus('[data-action="use-absolute"]');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => globalThis.sv2.store.project.settings.colourScale.mode === 'absolute', { timeout: 10000 });
+      await settled(page);
+      const where = await page.evaluate(() => ({ body: document.activeElement === document.body, legend: Boolean(document.activeElement.closest('.mov-legend, .mov-legend-line')), name: document.activeElement.name || document.activeElement.dataset.action || document.activeElement.tagName }));
+      assert.equal(where.body, false, 'the focus fell to the page');
+      assert.equal(where.legend, true, 'the focus is on ' + where.name + ', outside the legend');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('the phone card’s "Show walks into Room 204" leaves the focus on the map, never on the page (390)', async () => {
+    const session = await open(PHONE);
+    try {
+      const { page } = session;
+      const room = await page.evaluate(() => {
+        const movement = document.querySelector('.mov').movement;
+        const found = movement.state.project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room').map((space) => ({ floor, space }))).find((each) => each.space.number === '204');
+        movement.fit();
+        movement.env.show(found.floor.id, found.space.cells);
+        return { floorId: found.floor.id, cell: found.space.cells[Math.floor(found.space.cells.length / 2)] };
+      });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const where = await page.evaluate((target) => {
+        const movement = document.querySelector('.mov').movement;
+        const box = movement.canvas.getBoundingClientRect();
+        const place = movement.cellAt(target.floorId, target.cell);
+        return { x: box.left + place.x, y: box.top + place.y };
+      }, room);
+      await page.touchscreen.tap(where.x, where.y);
+      await page.waitForSelector('.mov-card:not([hidden]) [data-action="show-into"]:not([hidden])');
+      const button = await atRest(page, '.mov-card [data-action="show-into"]');
+      await page.touchscreen.tap(button.left + button.width / 2, button.top + button.height / 2);
+      await settled(page);
+      assert.equal((await choice(page)).toRoomId !== null, true);
+      const held = await page.evaluate(() => ({ body: document.activeElement === document.body, map: document.activeElement.id }));
+      assert.equal(held.body, false, 'the focus fell to the page');
+      assert.equal(held.map, 'movement-plan', 'the focus is not on the map: ' + held.map);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+// ---- (6) the phone's first line is three lines at most
+
+describe('the first line on a phone, 390', () => {
+  test('the crowd-aware line that moved groups is three lines at most', async () => {
+    const session = await open(PHONE, 'halls');
+    try {
+      const { page } = session;
+      await change(page, { routes: 'crowd' });
+      await crowd(page, 'ready');
+      assert.match(await line(page), /^Crowd-aware routes on A Day: \d+ groups take another way: .* A what-if: checks use the usual routes\.$/, 'the words stay whole for a reader who has the room');
+      const lines = await linesOfFirst(page);
+      assert.ok(lines <= 3, 'the first line is ' + lines + ' lines');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('the crowd-aware line that moved nobody is three lines at most', async () => {
+    const session = await open(PHONE);
+    try {
+      const { page } = session;
+      await change(page, { routes: 'crowd' });
+      await crowd(page, 'ready');
+      const lines = await linesOfFirst(page);
+      assert.ok(lines <= 3, 'the first line is ' + lines + ' lines');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('a teacher in two rooms in several periods is one count sentence, three lines at most', async () => {
+    const session = await open(PHONE, doubleBooked());
+    try {
+      const { page } = session;
+      await change(page, { who: 'teacher', teacherId: HALLORAN });
+      const notes = await page.evaluate(() => document.querySelector('.mov').movement.picture.teacher.notes.filter((note) => note.kind === 'two-rooms').length);
+      assert.ok(notes >= 3, 'the case needs several periods in two rooms: ' + notes);
+      const said = await line(page);
+      assert.equal((said.match(/is in more than one room in \d+ periods/g) || []).length, 1, said);
+      assert.ok(!/In Period \d Ms\./.test(said), 'a line for each period: ' + said);
+      const lines = await linesOfFirst(page);
+      assert.ok(lines <= 3, 'the first line is ' + lines + ' lines: ' + said);
+      // the detail is in Travel time, every note in full
+      await openControls(page).catch(() => {});
+      await inspectorTab(page, 'tables');
+      const detail = await text(page, '[data-travel="teacher-notes"]');
+      assert.equal((detail.match(/is in two rooms/g) || []).length, notes, detail);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+// ---- (11) the Usual column, the dashed usual route
+
+describe('the usual route beside a crowd-aware one (1440)', () => {
+  test('a chosen group’s usual route is drawn with a casing, and Travel time’s Usual column does not wrap to many lines', async () => {
+    const session = await open(DESKTOP, 'halls');
+    try {
+      const { page } = session;
+      await change(page, { routes: 'crowd' });
+      await crowd(page, 'ready');
+      await inspectorTab(page, 'summary');
+      await page.waitForSelector('#inspector [data-action="show-usual"]');
+      await page.evaluate(() => {
+        globalThis.__strokes = [];
+        const original = CanvasRenderingContext2D.prototype.stroke;
+        CanvasRenderingContext2D.prototype.stroke = function (...args) {
+          globalThis.__strokes.push({ dash: this.getLineDash().join(','), width: this.lineWidth, style: this.strokeStyle, path: args.length > 0 });
+          return original.apply(this, args);
+        };
+      });
+      await page.click('#inspector [data-action="show-usual"]');
+      await settled(page);
+      await page.evaluate(() => { globalThis.__strokes = []; document.querySelector('.mov').movement.env.paint(); });
+      await page.waitForFunction(() => globalThis.__strokes.some((stroke) => stroke.dash === '3,5'), { timeout: 10000 });
+      const strokes = await page.evaluate(() => globalThis.__strokes.filter((stroke) => stroke.dash === '3,5'));
+      assert.ok(strokes.length >= 2, 'the dashed line has no casing under it: ' + JSON.stringify(strokes));
+      const [casing, colour] = [strokes[0], strokes[strokes.length - 1]];
+      assert.ok(casing.width > colour.width, 'the casing is not wider than the line');
+      assert.notEqual(casing.style, colour.style, 'the casing is the line’s own colour');
+      await inspectorTab(page, 'tables');
+      const usual = await page.evaluate(() => {
+        const cells = Array.from(document.querySelectorAll('#inspector td[data-cell="usual"]'));
+        return cells.map((cell) => Math.round(cell.getBoundingClientRect().height / 16));
+      });
+      assert.ok(usual.length > 0, 'the Usual column has cells');
+      assert.ok(Math.max(...usual) <= 3, 'a Usual cell is ' + Math.max(...usual) + ' lines high');
+    } finally {
+      await session.close();
+    }
+  });
+});

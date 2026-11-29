@@ -226,6 +226,7 @@ export const GROUPS = {
     'browser/movement-w8.mjs', // SV2-153
     'browser/crowd-aware.mjs', // SV2-154
     'browser/w8-ways-in.mjs', // SV2-156
+    'browser/movement-w8-fixes.mjs', // SV2-157
     'browser/hotspots.mjs', // SV2-18
     'browser/playback.mjs', // SV2-19
     'browser/m3-pass.mjs', // SV2-43
@@ -332,7 +333,8 @@ export const BROWSER_SECONDS = {
   'browser/staff-calendar.mjs': 13,
   'browser/movement.mjs': 13,
   'browser/movement-w8.mjs': 240, // 100 cases in one run, about 4 min on two slow cores (SV2-153)
-  'browser/w8-ways-in.mjs': 15, // SV2-156
+  'browser/w8-ways-in.mjs': 25, // SV2-156, three cases more in SV2-157
+  'browser/movement-w8-fixes.mjs': 15, // SV2-157
   'browser/crowd-aware.mjs': 240, // 55 cases at 390 and 51 at 1280 in one run, three modes each (SV2-154)
   'browser/staff-views-a.mjs': 13,
   'browser/calendar-review.mjs': 13,
