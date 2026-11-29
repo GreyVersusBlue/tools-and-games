@@ -977,7 +977,7 @@ function emptyFilterWords(project, picture, choice) {
       if (found && ids.has(found.id)) periods.push(p);
     });
     if (periods.length > 0) {
-      there = { group, periods };
+      there = { group, periods, count: slots.length };
       break;
     }
   }
@@ -993,9 +993,12 @@ function emptyFilterWords(project, picture, choice) {
   if (picture.transition) return [...parts, { text: ' in ' + picture.transition.name + ' on ' }, ...day, ...via, { text: '.' }];
   parts.push({ text: ' on ' }, ...day, ...via, { text: ': ' });
   const run = there.periods.every((period, i) => i === 0 || period === there.periods[i - 1] + 1);
-  // "there from Period 1 and stays" is only true of a group in the room from the first period; one that is in it
-  // from a later period has walked in (and so is not what makes the filter empty)
-  if (run && filter.toRoomId !== null && there.periods[0] === 0) parts.push({ text: there.group.name, name: true }, { text: ' is there from ' + periodName(project.settings, there.periods[0]) + ' and stays.' });
+  // Only a group in the room from the first period has not walked into it. It "stays" if it is there to the last period; one that
+  // leaves is said to be there for the periods it is (neither is what makes the filter empty if it arrived later).
+  const first = there.periods[0] === 0;
+  const last = periodName(project.settings, there.periods[there.periods.length - 1]);
+  if (run && filter.toRoomId !== null && first && there.periods[there.periods.length - 1] === there.count - 1) parts.push({ text: there.group.name, name: true }, { text: ' is there from ' + periodName(project.settings, 0) + ' and stays.' });
+  else if (run && filter.toRoomId !== null && first) parts.push({ text: there.group.name, name: true }, { text: there.periods.length === 1 ? ' is there in ' + last + '.' : ' is there from ' + periodName(project.settings, 0) + ' to ' + last + '.' });
   else parts.push({ text: 'the groups that meet in ' + (filter.toRoomId !== null ? 'it' : 'them') + ' are already there.' });
   return parts;
 }
