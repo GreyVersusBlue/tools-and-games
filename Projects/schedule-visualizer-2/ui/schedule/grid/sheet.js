@@ -1323,7 +1323,9 @@ export function sheet(options) {
     lastPointer = { type: event.pointerType, onCursor: Boolean(view.at) && view.at.row === cell.dataset.row && view.at.col === cell.dataset.col && document.activeElement === cell };
     // the button or the colour box in a cell does its own thing; the cursor comes along
     const inner = event.target.closest('button, input, a');
-    goTo(at.r, at.c, event.shiftKey, !inner);
+    // on a teacher's name, Ctrl- and Cmd-click extend like Shift-click (the click handler below keeps the link shut)
+    const onName = Boolean(inner) && inner.matches('a.grd-teacher-link');
+    goTo(at.r, at.c, event.shiftKey || (onName && (event.ctrlKey || event.metaKey)), !inner);
     if (!inner && event.pointerType !== 'touch') drag = { id: event.pointerId };
   });
 

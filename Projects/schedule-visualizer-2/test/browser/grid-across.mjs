@@ -1143,11 +1143,14 @@ test('on a teacher’s name a letter and F2 stay in the Grid and say where names
   await page.waitForFunction(() => document.querySelector('th[data-key="grid:tsample005:name"]')?.getAttribute('aria-selected') === 'true');
   assert.equal(await page.$eval(name('tsample001'), (el) => el.getAttribute('aria-selected')), 'true', 'the block runs from the cursor to the name clicked');
   await stays();
-  // Ctrl-click does not open a new tab either
+  // Ctrl-click on a further name extends the block too, and does not open a new tab either
+  await reach(page, link('tsample007'));
   await page.keyboard.down('Control');
-  await page.click(link('tsample005'));
+  await page.click(link('tsample007'));
   await page.keyboard.up('Control');
-  await settled(page);
+  await page.waitForFunction(() => document.querySelector('th[data-key="grid:tsample007:name"]')?.getAttribute('aria-selected') === 'true');
+  assert.equal(await page.$eval(name('tsample001'), (el) => el.getAttribute('aria-selected')), 'true', 'Ctrl-click grew the block from the cursor to the name clicked');
+  assert.equal(await page.$eval(name('tsample005'), (el) => el.getAttribute('aria-selected')), 'true', 'the names between stay in the block');
   await stays();
   await page.click(slot('tsample001', DAY_A, 0));
   await rowsAre(page, 'groups');
