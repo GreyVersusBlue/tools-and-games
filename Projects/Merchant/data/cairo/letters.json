@@ -2421,5 +2421,361 @@
         "at": "pp. 136 to 137; the treaty of 1345 and the galley service resumed in 1345"
       }
     ]
+  },
+  {
+    "id": "qus-desert-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "On the road"
+    },
+    "title": "The desert road, in person",
+    "body": "I am at Qus. The camel men talk of the desert road to Quseir, and I have a plan for it. A letter would reach you in the same season that I do, so I will bring the news home myself.",
+    "when": {
+      "at": "qus"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for it in writing too",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A note of Gibb's calls Quseir the port nearest the Nile valley, five days from Qus. Another note, citing Ibn Jubayr, gives 19 days from Qus to Aydhab.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, p. 413 n. 3, Quseir five days from Qus; vol. 1, p. 59 n. 185, continued on p. 60, 19 days from Qus to Aydhab"
+      }
+    ]
+  },
+  {
+    "id": "qus-camel-men-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "On the road"
+    },
+    "title": "What the camel men said",
+    "body": "I am at Qus. The camel men told me how long the desert road takes, and what they charge. I will tell you all of it when I am home, because a letter would not come before me.",
+    "when": {
+      "at": "qus"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for the camel men's names",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A note of Gibb's calls Quseir the port nearest the Nile valley, five days from Qus. Another note, citing Ibn Jubayr, gives 19 days from Qus to Aydhab.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, p. 413 n. 3, Quseir five days from Qus; vol. 1, p. 59 n. 185, continued on p. 60, 19 days from Qus to Aydhab"
+      }
+    ]
+  },
+  {
+    "id": "alexandria-customs-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "On the road"
+    },
+    "title": "The customs men, in person",
+    "body": "I am at Alexandria. The customs men have told me what they take on goods that come in. A letter would reach you the season I come home, so I will tell you myself, and show you the paper they gave me.",
+    "when": {
+      "at": "alexandria"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for a copy of the paper",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A handbook for merchants from about 1340 says goods put in at Alexandria paid 20 in every hundred. Goods going out paid nothing. What a merchant really paid could be less than the list.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "pegolotti-1936",
+        "at": "1766 printing p. 58, the duty at Alexandria, 20 percent on entry and nothing on leaving; the figure is small type in the print and a modern reading agrees on 20; the 1936 Evans page (p. 72) not seen"
+      }
+    ]
+  },
+  {
+    "id": "alexandria-buyers-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "On the road"
+    },
+    "title": "News from the harbour",
+    "body": "I am at Alexandria. I have news of the buyers at the harbour and the price of the goods I carry. It would come to you only when I do, so I will keep it and tell you at home.",
+    "when": {
+      "at": "alexandria"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for the buyers' names",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A handbook for merchants from about 1340 says goods put in at Alexandria paid 20 in every hundred. Goods going out paid nothing. What a merchant really paid could be less than the list.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "pegolotti-1936",
+        "at": "1766 printing p. 58, the duty at Alexandria, 20 percent on entry and nothing on leaving; the figure is small type in the print and a modern reading agrees on 20; the 1936 Evans page (p. 72) not seen"
+      }
+    ]
+  },
+  {
+    "id": "damascus-rates-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "Damascus"
+    },
+    "title": "The money-changer, in person",
+    "body": "I am at Damascus. The money-changers here have given me their rate. The road is long and a letter would arrive with me, so I will tell you the figures myself when I am home.",
+    "when": {
+      "at": "damascus"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for the rate in writing",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "The dirham was a silver coin, only about two thirds to three quarters of it silver. In the account books 20 dirhams made a dinar. In the market in the 1320s and 1330s, 22 to 25 dirhams bought a dinar of gold.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "jacoby-2018",
+        "at": "pp. 121 to 123"
+      },
+      {
+        "src": "pegolotti-1936",
+        "at": "print p. 72; 23 to 25 dirhams to the bezant"
+      },
+      {
+        "src": "levtzion-hopkins-1981",
+        "at": "pp. 269 to 273; 25 and 22 dirhams to the mithqal"
+      }
+    ]
+  },
+  {
+    "id": "damascus-caravan-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "Damascus"
+    },
+    "title": "The caravan, in person",
+    "body": "I am at Damascus. I have talked with the caravan men about the road, and I have much to tell. A letter would not beat me home, so I will bring the news myself.",
+    "when": {
+      "at": "damascus"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for the caravan men's names",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A caravan was a group that travelled together, to share water and guard each other. In 1326 Ibn Battuta crossed the desert from Edfu to Aydhab in 15 days. He hired camels and went with a party of Arabs.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 1, p. 67; the desert crossing from Edfu to Aydhab in 15 days, with camels hired and a party of Arabs"
+      }
+    ]
   }
 ]
