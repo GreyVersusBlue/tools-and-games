@@ -2969,6 +2969,28 @@ export const SCREENS = [
       await page.waitForSelector('#search ~ .picker__empty:not([hidden])');
     },
   },
+  { // SV2-159b: the search box with more found than the list shows: the "And n more" row under the results
+    id: 'search-more',
+    hash: '#building',
+    open: async (page) => {
+      await page.waitForSelector('#search[data-search="ready"]');
+      await page.click('#search');
+      await page.keyboard.type('m');
+      await page.waitForSelector('#search-results:not([hidden]) #search-results-more');
+      await page.$eval('#search-results-more', (el) => el.scrollIntoView({ block: 'nearest' }));
+    },
+  },
+  { // SV2-159b: a room's Features with nothing to add: the line beside the list, no list
+    id: 'features-no-match',
+    hash: '#building',
+    open: async (page) => {
+      await roomWithFeatures(page);
+      const held = await page.$eval('#room-features-chips .bi-chip__name', (el) => el.textContent);
+      await page.focus('#room-features-add');
+      await page.keyboard.type(held);
+      await page.waitForSelector('#room-features-list-none:not([hidden])');
+    },
+  },
   { id: 'staff-preview', hash: '#staff', open: staffLive }, // SV2-24: the preview frame fed, the publish form beside it
   { // SV2-24: batch printing, in the preview sheet (SV2-45: with the sentence where a door sign's orientation would be)
     id: 'staff-batch-print',
