@@ -169,20 +169,27 @@ describe('how a restore after Back ends (SV2-157b)', () => {
     await page.evaluate(() => {
       // only the restore's own frame is held (its function is named restoreTick); the page's other frames run
       const real = window.requestAnimationFrame.bind(window);
-      globalThis.__realFrame = real;
-      window.requestAnimationFrame = (fn) => (globalThis.__hold && fn.name === 'restoreTick' ? (globalThis.__held = fn, 0) : real(fn));
+      // the clock stands still while the restore is held, so its deadline does not run out meanwhile
+      const realNow = performance.now.bind(performance);
+      let lost = 0;
+      globalThis.__heldAt = null;
+      performance.now = () => (globalThis.__heldAt === null ? realNow() : globalThis.__heldAt) - lost;
+      globalThis.__release = () => {
+        globalThis.__hold = false;
+        if (globalThis.__heldAt !== null) lost += realNow() - globalThis.__heldAt;
+        globalThis.__heldAt = null;
+        const next = globalThis.__held;
+        globalThis.__held = null;
+        if (next) real(next);
+      };
+      window.requestAnimationFrame = (fn) => (globalThis.__hold && fn.name === 'restoreTick' ? (globalThis.__held = fn, globalThis.__heldAt = realNow(), 0) : real(fn));
       globalThis.__hold = true;
     });
     await page.goBack();
     await page.waitForFunction(() => globalThis.sv2.restore.runs > globalThis.sv2.restore.ended && globalThis.__held, { timeout: 15000 });
     return { session, page, top, last };
   }
-  const letRun = (page) => page.evaluate(() => {
-    globalThis.__hold = false;
-    const next = globalThis.__held;
-    globalThis.__held = null;
-    if (next) globalThis.__realFrame(next);
-  });
+  const letRun = (page) => page.evaluate(() => globalThis.__release());
   const ended = (page) => page.waitForFunction(() => globalThis.sv2.restore.runs === globalThis.sv2.restore.ended, { timeout: 8000 });
 
   test('a wheel, a key or a touch between two frames ends it before it applies (M1)', async () => {
@@ -221,7 +228,9 @@ describe('how a restore after Back ends (SV2-157b)', () => {
   test('a focus that moves elsewhere ends it, and the restore’s own focus does not (M2)', async () => {
     const { session, page, top } = await backIntoRestore();
     try {
+      // the scroll is moved with the focus, so a restore that went on would be seen to put it back
       await page.evaluate(() => {
+        document.querySelector('main').scrollTop = 3;
         const other = document.querySelector('.rail__item[data-section="building"]');
         other.focus();
       });
@@ -230,7 +239,7 @@ describe('how a restore after Back ends (SV2-157b)', () => {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const now = await page.evaluate(() => ({ held: document.activeElement.dataset.section || '', top: document.querySelector('main').scrollTop }));
       assert.equal(now.held, 'building', 'the restore took the focus back from where the reader put it');
-      assert.ok(top >= 0);
+      assert.ok(Math.abs(now.top - 3) <= 1 && Math.abs(now.top - top) > 5, 'the restore applied after the focus moved: the scroll is ' + now.top + ' (it was at ' + top + ')');
     } finally {
       await session.close();
     }
@@ -239,13 +248,15 @@ describe('how a restore after Back ends (SV2-157b)', () => {
   test('it ends by itself, once the scroll and the focus are in place and steady, within 1.5 s (M3)', async () => {
     const { session, page, last } = await backIntoRestore();
     try {
-      await letRun(page);
+      await scheduleSettled(page);
+      // timed from the frame it is let run, with its whole deadline still before it: an end at the deadline is not under a second
       const took = await page.evaluate(() => new Promise((resolve) => {
+        globalThis.__release();
         const began = performance.now();
         const watch = () => (globalThis.sv2.restore.runs === globalThis.sv2.restore.ended ? resolve(performance.now() - began) : requestAnimationFrame(watch));
         watch();
       }));
-      assert.ok(took <= 1600, 'the restore ran for ' + Math.round(took) + ' ms');
+      assert.ok(took < 1000, 'the restore ran for ' + Math.round(took) + ' ms: it did not end early');
       assert.equal(await page.evaluate(() => document.activeElement.closest('tr') && document.activeElement.closest('tr').dataset.teacher), last, 'the focus is not on the button that was pressed');
     } finally {
       await session.close();
