@@ -134,6 +134,20 @@ export function reconcile(project, draft) {
     if (difference) draft.slots.set(key, difference);
     else draft.slots.delete(key);
   }
+  // What the edits lost is said while a staged edit still takes the room away,
+  // and not after: the slot's staged edit is gone (the schedule was changed to
+  // the same, the group or day type left, a later edit gave the room back), or
+  // the schedule itself has no room there now, or has another (a loss that
+  // went away must not come back when a slot is emptied again later).
+  if (draft.lost && draft.lost.length > 0) {
+    draft.lost = draft.lost.filter((each) => {
+      const staged = draft.slots.get(slotKeyOf(each.groupId, each.dayTypeId, each.period));
+      if (!staged || staged.room !== null || (staged.roomText !== undefined && staged.roomText !== '')) return false;
+      const group = groups.get(each.groupId);
+      const current = group && group.days[each.dayTypeId] ? group.days[each.dayTypeId][each.period] : null;
+      return Boolean(current) && (current.room !== null || current.roomText !== '');
+    });
+  }
 }
 
 // How many staged slot changes a project has waiting on one day type. The

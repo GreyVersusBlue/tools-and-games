@@ -1356,8 +1356,10 @@ test('Ms. Halloran’s tall row: the In field is straight under the field typed 
 
 // ---------------------------------------------------------------- SV2-158b: the review's findings
 
-// A case that is its own: a browser and a page of its own, in front, the plain sample as the planner opens it. A change made in one tab of a
-// browser is taken in by the others, and a page behind another has its frames held back; these cases wait on neither.
+// A case that is its own: a browser and a page of its own, in front, the plain sample as the planner opens it. Tabs do not take each
+// other's changes in: of the pages of one browser only one edits and the rest are read-only (the storage lock,
+// SPEC 3.10), and a read-only tab shows what it was given. What the browser of its own is for is isolation: its own
+// storage, and no other page in front of it, since a page behind another has its frames held back.
 async function onOwnPage(size, body) {
   const alone = await launch();
   let turn = null;
@@ -1421,6 +1423,8 @@ const replaced = (page) => page.evaluate(() => {
   return Object.entries(globalThis.__nodes).filter(([name, el]) => el !== document.querySelector(now[name])).map(([name]) => name);
 });
 
+// (the blur of a press has run: the field is gone; the bar's note is held until the press is over, SV2-158c)
+const fieldGone = (page) => page.waitForFunction(() => !document.querySelector('.grd-input') && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 });
 const refusedOnBar = (page) => page.waitForFunction(() => { const el = document.querySelector('.grd-bar__note[data-kind="refused"]'); return Boolean(el) && !el.hidden; }, { timeout: 5000 });
 
 test('a refusal as the field is left never draws the bar or the toolbar again under the press: Apply is pressed on a refused edit, and Discard, Rows and Day type are pressed (SV2-158b H1)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
@@ -1432,7 +1436,7 @@ test('a refusal as the field is left never draws the bar or the toolbar again un
   await refusedOpen(page);
   await bringIntoView(page, '.grd-bar [data-action="discard"]');
   await pressDown(page, '.grd-bar [data-action="discard"]');
-  await refusedOnBar(page);
+  await fieldGone(page);
   assert.deepEqual(await replaced(page), [], 'the press found the Discard button it went down on');
   await page.mouse.up();
   await page.waitForSelector('dialog[open]', { timeout: 5000 });
@@ -1451,7 +1455,7 @@ test('a refusal as the field is left never draws the bar or the toolbar again un
   await refusedOpen(page);
   await bringIntoView(page, '.grd-toolbar input[value="teachers"]');
   await pressDown(page, '.grd-toolbar input[value="teachers"]');
-  await refusedOnBar(page);
+  await fieldGone(page);
   assert.deepEqual(await replaced(page), [], 'the Rows choice was not drawn again');
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector('.grd').dataset.rows === 'teachers' && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 });
@@ -1462,7 +1466,7 @@ test('a refusal as the field is left never draws the bar or the toolbar again un
   await refusedOpen(page);
   await bringIntoView(page, '.grd-bar [data-action="apply"]');
   await pressDown(page, '.grd-bar [data-action="apply"]');
-  await refusedOnBar(page);
+  await fieldGone(page);
   assert.deepEqual(await replaced(page), [], 'the press found the Apply button it went down on');
   await page.mouse.up();
   await stagedIs(page, false);
@@ -1686,7 +1690,7 @@ test('pressing a teacher’s name on a row that is only partly in sight does not
 
 for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 x 844', { width: 390, height: 844, mobile: true }]]) {
   test('at ' + name + ' the line at the foot of the window is not under a message, covers no cell the keys reach and no refusal box (SV2-158b M7)', async () => {
-    // a browser of its own: in a tab beside the others a change made by one is taken in by the rest, and a message that follows the project closes with it
+    // a browser of its own: the pages of one browser share its storage and only one of them edits, and a message that follows the project closes with it
     const alone = await launch();
     const turn = await openGrid(size, alone);
     let failed = null;
@@ -2014,3 +2018,440 @@ test('a scroll or a resize with the focus on the cursor’s slot leaves the curs
   await rowsAre(page, 'groups');
 });
 
+
+// ---------------------------------------------------------------- SV2-158c: the review's findings on SV2-158b
+
+const placeOf = (page, selector) => page.$eval(selector, (el) => {
+  const box = el.getBoundingClientRect();
+  return [Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)];
+});
+const noteShown = (page) => page.waitForFunction(() => { const el = document.querySelector('.grd-bar__note[data-kind="refused"]'); return Boolean(el) && !el.hidden; }, { timeout: 5000 });
+const dialogGone = (page) => page.waitForFunction(() => !document.querySelector('dialog[open]'), { timeout: 5000 });
+
+// A draft that stands refused (6A is Zed in it, and then 6B is Zed in the schedule) that also holds a loss (6A into Room 101 in Period 2 leaves 8B no room), so
+// the sentence an edit made now is refused with is the bar's long one.
+async function refusedDraftWithLoss(page) {
+  await rowsAre(page, 'rooms');
+  await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
+  await stagedIs(page, true);
+  await rowsAre(page, 'groups');
+  await settled(page);
+  await page.focus('[data-key="grid:gsample06a:name"]');
+  await page.keyboard.type('Zed');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('.grd-input') && /Zed/.test(document.querySelector('[data-key="grid:gsample06a:name"]')?.textContent || '') && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 });
+  await change(page, 'editGroup', { id: 'gsample06b', name: 'Zed' });
+  await rowsAre(page, 'rooms');
+  await page.waitForFunction(() => /cannot be applied as they stand/.test(document.querySelector('.grd-bar__text')?.textContent || ''), { timeout: 5000 });
+}
+
+for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 x 844', { width: 390, height: 844, mobile: true }]]) {
+  test('at ' + name + ' the bar’s buttons do not move between the press and the click when a refusal or a loss comes with it: Discard on a refused draft with its long sentence, and Apply on a draft with a refused field (SV2-158c 1, 8)', () => onOwnPage({ ...size, fullSample: true }, async (page) => {
+    // -- a refused draft: its refusal's sentence is long, and the loss is still said
+    await refusedDraftWithLoss(page);
+    assert.match(await bar(page), /^Not applied yet: changes that cannot be applied as they stand\. [^]*Lost: 8B now has no room in Period 2 on A Day \(was 101\)\./, 'a refused draft’s bar still says what its edits lost (SV2-158c 8)');
+    await refusedOpen(page);
+    await bringIntoView(page, '.grd-bar [data-action="discard"]');
+    const there = await placeOf(page, '.grd-bar [data-action="discard"]');
+    const whole = await placeOf(page, '.grd-bar');
+    await pressDown(page, '.grd-bar [data-action="discard"]');
+    await fieldGone(page);
+    assert.deepEqual(await placeOf(page, '.grd-bar [data-action="discard"]'), there, 'Discard is where the press went down on it');
+    assert.deepEqual(await placeOf(page, '.grd-bar'), whole, 'and the bar has not grown under the finger');
+    await page.mouse.up();
+    await page.waitForSelector('dialog[open]', { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await dialogGone(page);
+    await noteShown(page);
+    assert.match(await noteOf(page, 'refused'), /^Not taken: Not applied yet: changes that cannot be applied as they stand\. [^]*Fix that, or Discard, before changing the schedule here\.$/, 'the sentence was said once the press was over');
+    assert.ok((await placeOf(page, '.grd-bar'))[3] > whole[3], 'the bar is taller with it (' + whole[3] + ' to ' + (await placeOf(page, '.grd-bar'))[3] + '): the hold was needed');
+    await page.keyboard.press('Escape');
+    await undo(page, 1);
+    await discard(page);
+    // -- a draft that is not refused, a field refused as the press leaves it: Apply lands, and the schedule has the change
+    await rowsAre(page, 'rooms');
+    await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
+    await stagedIs(page, true);
+    const before = await schedule(page);
+    await refusedOpen(page);
+    await bringIntoView(page, '.grd-bar [data-action="apply"]');
+    const apply = await placeOf(page, '.grd-bar [data-action="apply"]');
+    await pressDown(page, '.grd-bar [data-action="apply"]');
+    await fieldGone(page);
+    assert.deepEqual(await placeOf(page, '.grd-bar [data-action="apply"]'), apply, 'Apply is where the press went down on it');
+    await page.mouse.up();
+    await stagedIs(page, false);
+    assert.notEqual(await schedule(page), before, 'the press landed on Apply: the change is in the schedule');
+    await page.evaluate(() => document.querySelector('.toast__close')?.click());
+    await undo(page, 1);
+    await rowsAre(page, 'groups');
+  }));
+}
+
+// ---- the cell the keys are on is clear of the line (SV2-158c 2)
+
+const selectAll = async (page) => {
+  await page.keyboard.down('Control');
+  await page.keyboard.press('a');
+  await page.keyboard.up('Control');
+};
+const byKey = (key) => '[data-key="' + key + '"]';
+// the focused slot against the line at the foot of the window: null when there is no line or no slot to measure
+const underLine = (page) => page.evaluate(() => {
+  const cell = document.activeElement;
+  const line = document.querySelector('.grd-status');
+  if (!cell || !cell.dataset.key || !line || line.textContent === '' || line.getClientRects().length === 0) return null;
+  const a = cell.getBoundingClientRect();
+  const b = line.getBoundingClientRect();
+  return { key: cell.dataset.key, covered: a.bottom > b.top + 1 && a.top < b.bottom, cell: [Math.round(a.top), Math.round(a.bottom)], line: [Math.round(b.top), Math.round(b.bottom)] };
+});
+// The state asked for: the slot `key` has the focus, the line is said, and the line is not over it. A cell left under the line never comes to it.
+async function clearNow(page, key, when) {
+  try {
+    await page.waitForFunction((wanted) => {
+      const cell = document.activeElement;
+      const line = document.querySelector('.grd-status');
+      if (!cell || cell.dataset.key !== wanted || !line || line.textContent === '' || line.getClientRects().length === 0) return false;
+      if (document.querySelector('.sch').dataset.pending === 'true') return false;
+      const a = cell.getBoundingClientRect();
+      const b = line.getBoundingClientRect();
+      return !(a.bottom > b.top + 1 && a.top < b.bottom);
+    }, { timeout: 4000 }, key);
+  } catch (error) {
+    throw new Error(when + ': the slot ' + key + ' is not clear of the line (' + JSON.stringify(await underLine(page)) + ')');
+  }
+}
+// the slot at the foot of the window, where the line will be over it, with the focus (and the page as it was)
+async function atFoot(page, key) {
+  await settled(page);
+  await page.$eval(byKey(key), (el) => {
+    el.scrollIntoView({ block: 'end', inline: 'nearest' });
+    el.focus({ preventScroll: true });
+  });
+  await page.waitForFunction((wanted) => document.activeElement?.dataset.key === wanted, { timeout: 5000 }, key);
+}
+
+// The last two rows of the table shown: where the window's foot is the table's own, so a slot there is under the line. A slot of a row that holds a class
+// (a teacher or a room may have free periods), for the Delete and the Undo to have something to take.
+async function footSlots(page, rows) {
+  return page.evaluate((day, kind) => {
+    const trs = Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) tbody tr.grd-row'));
+    const idOf = (tr) => tr.querySelector('[data-key]').dataset.key.split(':')[1];
+    const last = trs.slice(-2).map((tr) => ({ id: idOf(tr), tr }));
+    // a period the two last rows both hold a class in
+    const held = (tr) => new Set(Array.from(tr.querySelectorAll('td[data-key^="grid:' + idOf(tr) + ':' + day + ':"]')).filter((td) => kind === 'groups' || (!td.classList.contains('is-free') && !td.classList.contains('is-follower'))).map((td) => td.dataset.key.split(':')[3]));
+    const both = Array.from(held(last[0].tr)).filter((period) => held(last[1].tr).has(period));
+    const period = both[0] || '1';
+    return [last[0].id, last[1].id].map((id) => 'grid:' + id + ':' + day + ':' + period);
+  }, DAY_A, rows);
+}
+
+for (const rows of ['rooms', 'teachers', 'groups']) {
+  test('in the ' + rows + ' rows, Enter, a paste, Delete, Undo and Redo leave the slot the keys are on clear of the line at the window’s foot (SV2-158c 2)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+    await rowsAre(page, rows);
+    // the last row's slot: the window's foot is the table's
+    const [, a] = await footSlots(page, rows);
+    if (rows === 'rooms') {
+      // Enter: the cursor stays on the last row's slot, which the line and the bar's coming down take to the foot
+      await atFoot(page, a);
+      const held = await page.$eval(byKey(a), (el) => el.textContent);
+      await page.keyboard.type(/7A/.test(held) ? '6A' : '7A');
+      await page.waitForSelector('.grd-input', { timeout: 5000 });
+      await page.keyboard.press('Enter');
+      await stagedIs(page, true);
+      await clearNow(page, a, 'after Enter in a slot');
+    }
+    if (rows !== 'teachers') {
+      await atFoot(page, a);
+      await pasteHere(page, rows === 'rooms' ? '8B' : '102');
+      await clearNow(page, a, 'after a paste');
+    }
+    await atFoot(page, a);
+    await page.keyboard.press('Delete');
+    await clearNow(page, a, 'after Delete');
+    await atFoot(page, a);
+    await ctrlZ(page);
+    await clearNow(page, a, 'after Undo');
+    await atFoot(page, a);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('y');
+    await page.keyboard.up('Control');
+    await settled(page);
+    await clearNow(page, a, 'after Redo');
+    await discard(page);
+    await rowsAre(page, 'groups');
+  }));
+}
+
+// ---- the loss on the bar goes with the staged loss (SV2-158c 3)
+
+test('the bar’s loss goes when the schedule is changed so that the draft takes nothing away, stays gone with the shell’s Undo, and does not come back (SV2-158c 3)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+  await rowsAre(page, 'rooms');
+  await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
+  await stagedIs(page, true);
+  assert.match(await bar(page), /Lost: 8B now has no room in Period 2 on A Day \(was 101\)\./);
+  // a head count in the Groups rows, so the draft does not end with the loss
+  await rowsAre(page, 'groups');
+  await settled(page);
+  await page.focus('[data-key="grid:gsample06c:headCount"]');
+  await page.keyboard.type('29');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /3 groups changed/.test(document.querySelector('.grd-bar__text')?.textContent || ''), { timeout: 5000 });
+  // the schedule is changed (as the Groups tab or another tab would): 8B has no room in Period 2 there already
+  await change(page, 'setSlot', { groupId: 'gsample08b', dayTypeId: DAY_A, period: 1, slot: { room: null, roomText: '' } });
+  await page.waitForFunction(() => document.querySelector('.grd-bar__text') && !/Lost:/.test(document.querySelector('.grd-bar__text').textContent), { timeout: 5000 });
+  assert.equal(await noteOf(page, 'lost'), '', 'the schedule holds the loss itself: the draft loses nothing of it');
+  // the shell's Undo of that change: the draft's edit of the slot was dropped when it became pointless, and the loss does not come back
+  await undo(page, 1);
+  await page.waitForFunction(() => document.querySelector('.grd-bar__text'), { timeout: 5000 });
+  assert.equal(await noteOf(page, 'lost'), '', 'and it does not come back with the Undo');
+  // the head count is all that is left; emptied, the draft is empty, and a later edit of another slot says nothing of the old loss
+  await discard(page);
+  await rowsAre(page, 'rooms');
+  await typeInto(page, slot('rsample102', DAY_A, 0), '7C');
+  await stagedIs(page, true);
+  assert.doesNotMatch(await bar(page), /8B now has no room/, 'nothing resurfaces');
+  await discard(page);
+  await rowsAre(page, 'groups');
+}));
+
+// ---- Groups rows: a refused edit's sentence, and "No group matches." (SV2-158c 4)
+
+test('in the Groups rows a refused edit’s sentence goes with the edit, and "No group matches." does not outlast a blur of unchanged text (SV2-158c 4)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+  const REFUSED = /^A head count is a whole number/;
+  const head = 'grid:gsample06c:headCount';
+  await rowsAre(page, 'groups');
+  const refuseHeadCount = async () => {
+    await settled(page);
+    await page.focus(byKey(head));
+    await page.keyboard.type('abc');
+    await page.waitForSelector('.grd-input');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /^A head count/.test(document.querySelector('.grd-status').textContent), { timeout: 5000 });
+  };
+  // Escape ends the edit
+  await refuseHeadCount();
+  await page.keyboard.press('Escape');
+  assert.equal(await status(page), '', 'Escape takes the sentence off');
+  // the field fixed
+  await refuseHeadCount();
+  await selectAll(page);
+  await page.keyboard.type('28');
+  await page.keyboard.press('Enter');
+  await stagedIs(page, true);
+  assert.doesNotMatch(await status(page), REFUSED, 'a fixed edit leaves nothing of its refusal');
+  // left refused (the focus goes elsewhere): the sentence stays until the schedule changes
+  await refuseHeadCount();
+  await page.focus('.grd-day');
+  await page.waitForFunction(() => !document.querySelector('.grd-input'), { timeout: 5000 });
+  assert.match(await status(page), REFUSED, 'a field left refused says why until something ends the edit');
+  await change(page, 'setRoomTeachers', { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
+  assert.doesNotMatch(await status(page), REFUSED, 'a change to the schedule ends it');
+  await undo(page, 1);
+  await discard(page);
+  // "No group matches." in the Rooms rows, and the text put back to what it was before the blur
+  await rowsAre(page, 'rooms');
+  const cell = slot('rsample101', DAY_A, 1);
+  await settled(page);
+  await page.focus(cell);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.grd-input');
+  const was = await page.$eval('.grd-input', (el) => el.value);
+  await selectAll(page);
+  await page.keyboard.type('zzz');
+  await page.waitForFunction(() => /^No group matches/.test(document.querySelector('.grd-status').textContent), { timeout: 5000 });
+  await selectAll(page);
+  await page.keyboard.type(was);
+  await page.focus('.grd-day');
+  await page.waitForFunction(() => !document.querySelector('.grd-input'), { timeout: 5000 });
+  assert.equal(await status(page), '', 'the text is as it was: nothing was said of it that is still true');
+  await rowsAre(page, 'groups');
+}));
+
+// ---- a message already up, and what is left listening (SV2-158c 5)
+
+test('a message already up when the Grid is entered does not cover the line, and leaving the tab disconnects what watches for messages and the window’s size (SV2-158c 5)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+  const toTab = async (tab) => {
+    await page.evaluate((hash) => { location.hash = hash; }, '#schedule/' + tab);
+    if (tab === 'grid') await page.waitForFunction(() => document.querySelector('.grd .grd-cell') && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 5000 });
+    else await page.waitForFunction(() => !document.querySelector('.grd') && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 5000 });
+  };
+  // watched from before the grid is mounted: what it listens with is counted
+  await toTab('teachers');
+  await page.evaluate(() => {
+    // a message that stays while the tab is left and entered again
+    globalThis.sv2.ctx.toast({ text: 'A message that is already up', duration: 120000 });
+    globalThis.__watch = { observed: 0, disconnected: 0, resizeOn: 0, resizeOff: 0 };
+    const w = globalThis.__watch;
+    const observe = MutationObserver.prototype.observe;
+    const disconnect = MutationObserver.prototype.disconnect;
+    MutationObserver.prototype.observe = function (target, ...rest) {
+      if (target && target.classList && target.classList.contains('toasts')) {
+        this.__toasts = true;
+        w.observed += 1;
+      }
+      return observe.call(this, target, ...rest);
+    };
+    MutationObserver.prototype.disconnect = function () {
+      if (this.__toasts) w.disconnected += 1;
+      return disconnect.call(this);
+    };
+    const add = window.addEventListener;
+    const remove = window.removeEventListener;
+    window.addEventListener = function (type, ...rest) { if (type === 'resize') w.resizeOn += 1; return add.call(this, type, ...rest); };
+    window.removeEventListener = function (type, ...rest) { if (type === 'resize') w.resizeOff += 1; return remove.call(this, type, ...rest); };
+  });
+  await page.waitForSelector('.toast', { timeout: 5000 });
+  await toTab('grid');
+  // entered with the message up: the line is lifted over it with nothing else changing (no message comes or goes)
+  await page.waitForFunction(() => parseFloat(document.querySelector('.grd-status').style.getPropertyValue('--grd-lift')) > 0, { timeout: 5000 });
+  let watch = await page.evaluate(() => globalThis.__watch);
+  assert.equal(watch.observed, 1, 'the tab entered watches the messages once: ' + JSON.stringify(watch));
+  assert.equal(watch.resizeOn, 1, 'and the window’s size once: ' + JSON.stringify(watch));
+  await toTab('teachers');
+  // the tab left: its observer is disconnected and its resize listener removed then, not at the next message
+  watch = await page.evaluate(() => globalThis.__watch);
+  assert.equal(watch.disconnected, 1, 'the observer of the tab left was disconnected: ' + JSON.stringify(watch));
+  assert.equal(watch.resizeOff, 1, 'the resize listener of the tab left was removed: ' + JSON.stringify(watch));
+  await toTab('grid');
+  await page.waitForFunction(() => parseFloat(document.querySelector('.grd-status').style.getPropertyValue('--grd-lift')) > 0, { timeout: 5000 });
+  await rowsAre(page, 'rooms');
+  await settled(page);
+  await page.focus(slot('rsample101', DAY_A, 1));
+  await page.keyboard.press('Delete');
+  await stagedIs(page, true);
+  await page.waitForFunction(() => {
+    const t = document.querySelector('.toast:not(.toast--over)');
+    const l = document.querySelector('.grd-status');
+    if (!t || !l || l.textContent === '') return false;
+    const a = t.getBoundingClientRect();
+    const b = l.getBoundingClientRect();
+    return !(a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5 && a.left < b.right - 0.5 && a.right > b.left + 0.5);
+  }, { timeout: 5000 });
+  await discard(page);
+  await page.evaluate(() => document.querySelector('.toast__close')?.click());
+  await rowsAre(page, 'groups');
+}));
+
+// ---- no scrolling from under a press (SV2-158c 6)
+
+const scrolledSum = (page) => page.evaluate(() => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop);
+const twoFrames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+
+test('while a pointer is down, a key that moves the cursor under the line does not scroll the table or the page to clear it (SV2-158c 6)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+  await rowsAre(page, 'rooms');
+  const [a, b] = await footSlots(page, 'rooms');
+  // a line is up (the paste says so), and the slot above the last row is at the foot of the window
+  await atFoot(page, a);
+  await pasteHere(page, '8B');
+  await clearNow(page, a, 'after a paste');
+  await atFoot(page, a);
+  // the pointer is down (as a finger on the page is) and an arrow key moves the cursor to the last row, under the line
+  await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7 })));
+  const during = await page.evaluate(() => {
+    const read = () => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop;
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    return read();
+  });
+  await page.waitForFunction((key) => document.activeElement?.dataset.key === key, { timeout: 5000 }, b);
+  await twoFrames(page);
+  assert.equal(await scrolledSum(page), during, 'nothing was scrolled to clear the line while the pointer was down');
+  const covered = await underLine(page);
+  assert.equal(covered && covered.covered, true, 'the slot is under the line, which is why this case can tell (' + JSON.stringify(covered) + ')');
+  await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 })));
+  // the pointer is up: the next key that moves the cursor clears the line again
+  await page.keyboard.press('ArrowUp');
+  await clearNow(page, a, 'with the pointer up');
+  await discard(page);
+  await rowsAre(page, 'groups');
+}));
+
+// ---- one layout a key (SV2-158c 7)
+
+test('a key typed with the In field or a refusal open is at most one layout read after a write, not one for each box that is placed (SV2-158c 7)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+  await change(page, 'setRoomTeachers', { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
+  try {
+    await rowsAre(page, 'teachers');
+    const cell = slot('tsample001', DAY_A, 0);
+    await reach(page, cell);
+    await settled(page);
+    await page.focus(cell);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.grd-in');
+    // a refusal is up under the slot with the In field: a name that is no group, entered
+    await page.keyboard.type('zz');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.grd-sheet:not([hidden]) .grd-refusal:not([hidden])');
+    await twoFrames(page);
+    assert.equal(await exists(page, '.grd-in__field'), true, 'the In field is open');
+    // What the page reads of its layout (a box, a size, a scroll) and what it writes to it (a position, a margin, a scroll), in the order it does them
+    await page.evaluate(() => {
+      const ops = [];
+      globalThis.__ops = ops;
+      globalThis.__tracing = false;
+      const note = (kind) => { if (globalThis.__tracing) ops.push(kind); };
+      const method = (proto, name, kind) => { const was = proto[name]; proto[name] = function (...args) { note(kind); return was.apply(this, args); }; };
+      // (the interface a property is on is found by walking up from an object that has it)
+      const owner = (from, name) => { let at = from; while (at && !Object.getOwnPropertyDescriptor(at, name)) at = Object.getPrototypeOf(at); return at; };
+      const getter = (proto, name) => { const at = owner(proto, name); const d = Object.getOwnPropertyDescriptor(at, name); Object.defineProperty(at, name, { ...d, get() { note('R'); return d.get.call(this); } }); };
+      const setter = (proto, name) => { const at = owner(proto, name); const d = Object.getOwnPropertyDescriptor(at, name); Object.defineProperty(at, name, { ...d, set(value) { note('W'); d.set.call(this, value); } }); };
+      method(Element.prototype, 'getBoundingClientRect', 'R');
+      for (const name of ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft']) getter(HTMLElement.prototype, name);
+      for (const name of ['scrollHeight', 'clientHeight', 'scrollTop']) getter(Element.prototype, name);
+      setter(Element.prototype, 'scrollTop');
+      // (an element's style is a window on its properties that the browser answers by name, so what is written to it goes through a stand-in)
+      const at = owner(HTMLElement.prototype, 'style');
+      const d = Object.getOwnPropertyDescriptor(at, 'style');
+      Object.defineProperty(at, 'style', {
+        ...d,
+        get() {
+          const real = d.get.call(this);
+          return new Proxy(real, {
+            get(target, key) {
+              const value = target[key];
+              if (typeof value !== 'function') return value;
+              return key === 'setProperty' || key === 'removeProperty' ? (...args) => { note('W'); return value.apply(target, args); } : value.bind(target);
+            },
+            set(target, key, value) {
+              if (key === 'top' || key === 'left' || key === 'marginBottom') note('W');
+              target[key] = value;
+              return true;
+            },
+          });
+        },
+      });
+    });
+    // each key: the page has drawn it (two frames), and the reads that came after a write are counted (a run of reads is one)
+    const took = [];
+    for (const key of ['q', 'r', 's', 't', 'u', 'v']) {
+      await twoFrames(page);
+      await page.evaluate(() => { globalThis.__ops.length = 0; globalThis.__tracing = true; });
+      await page.keyboard.press(key);
+      await twoFrames(page);
+      took.push(await page.evaluate(() => {
+        globalThis.__tracing = false;
+        let written = false;
+        let after = 0;
+        for (const op of globalThis.__ops) {
+          if (op === 'W') written = true;
+          else if (written) {
+            after += 1;
+            written = false;
+          }
+        }
+        return after + ':' + globalThis.__ops.join('');
+      }));
+    }
+    process.stdout.write('# reads after a write for a key with the In field open: ' + took.map((each) => each.split(':')[0]).join(', ') + '\n');
+    // (the first key takes the refusal away, as the others do not)
+    for (const each of took) {
+      const [after, ops] = each.split(':');
+      assert.ok(Number(after) <= 1, 'a key is one read and one write: ' + after + ' reads came after a write (' + ops + ')');
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.grd-input'));
+  } finally {
+    await undo(page, 1);
+    await rowsAre(page, 'groups');
+  }
+}));
