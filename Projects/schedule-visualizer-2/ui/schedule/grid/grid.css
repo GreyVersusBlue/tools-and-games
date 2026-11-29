@@ -402,12 +402,31 @@
   animation: rise var(--dur-1) var(--ease);
 }
 
+.grd-bar__note {
+  display: block;
+  margin-top: var(--s-1);
+}
+
+/* What an edit did, or why it was not taken (DESIGN 17.7 item 1), stays at
+   the foot of the window while any of the grid is on screen: a table of a
+   hundred rows has its line far below the cell that was edited. With nothing
+   said the line is not there. */
 .grd-status {
-  min-height: 1.35em;
-  margin-top: var(--s-2);
+  position: sticky;
+  bottom: 0;
+  z-index: 8;
+  margin: var(--s-2) 0 0;
+  padding: var(--s-2) var(--s-3);
+  background: var(--card);
+  border-top: var(--border);
+  box-shadow: 0 -2px 6px color-mix(in srgb, var(--ink) 10%, transparent);
   font-size: var(--t-sm);
   line-height: var(--lh-sm);
-  color: var(--ink-2);
+  color: var(--ink);
+}
+
+.grd-status:empty {
+  display: none;
 }
 
 @media (pointer: coarse) {
@@ -590,6 +609,13 @@
 
 @media (pointer: coarse) {
   .grd-in {
+    min-height: 2.75rem;
+  }
+
+  /* the name is a link: a finger gets the cell's whole height, not a line of text */
+  .grd-teacher-link {
+    display: flex;
+    align-items: center;
     min-height: 2.75rem;
   }
 }

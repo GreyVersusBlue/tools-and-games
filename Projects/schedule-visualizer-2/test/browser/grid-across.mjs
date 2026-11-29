@@ -290,7 +290,8 @@ test('typing a group into a Rooms slot replaces who is there: the loss is said f
   await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
   await stagedIs(page, true);
   assert.equal(await status(page), '8B now has no room in Period 2 on A Day (was 101). 6A moves from 103 to 101 in Period 2 on A Day. It is not applied yet.');
-  assert.equal(await bar(page), 'Not applied yet: 2 groups changed');
+  // the bar says what was lost, not only how many groups changed (SV2-158)
+  assert.equal(await bar(page), 'Not applied yet: 2 groups changed. Lost: 8B now has no room in Period 2 on A Day (was 101).');
   assert.equal(await held(page, slot('rsample101', DAY_A, 1)), '6A', 'the slot shows the schedule as it would be');
   assert.equal(await held(page, slot('rsample103', DAY_A, 1)), '', 'Room 103 has lost 6A');
   assert.equal(await page.$eval(slot('rsample101', DAY_A, 1), (el) => el.classList.contains('is-staged')), true, 'the slot is marked staged');
@@ -465,7 +466,7 @@ test('Delete takes the class out of a room, or away from a teacher, and says whe
   await page.keyboard.press('Delete');
   await stagedIs(page, true);
   assert.equal(await status(page), 'Emptied 1 slot. 7C has no room in Period 1 on A Day now (it was in 302 with Mr. Larkspur). It is not applied yet.');
-  assert.equal(await bar(page), 'Not applied yet: 2 groups changed');
+  assert.equal(await bar(page), 'Not applied yet: 2 groups changed. Lost: 7C has no room in Period 1 on A Day now (it was in 302 with Mr. Larkspur).', 'the bar names what the last edit lost');
   // two steps: the first Ctrl+Z takes back the teacher's, the second the room's
   await ctrlZ(page);
   assert.equal(await bar(page), 'Not applied yet: 1 group changed');
@@ -890,7 +891,7 @@ test('a step taken back with Ctrl+Z comes back with Ctrl+Shift+Z or Ctrl+Y, a ne
     assert.equal(await bar(page), 'Not applied yet: 1 group changed');
     assert.equal(await held(page, slot('rsample101', DAY_A, 3)), '7A');
     assert.equal(await held(page, slot('rsample102', DAY_A, 3)), '');
-    assert.match(await status(page), /^Brought back the last change taken back in the grid\.$/);
+    assert.match(await status(page), /^Brought back: 7A moves from 102 to 101 in Period 4 on A Day\.$/);
     await redo('y');
     await page.waitForFunction(() => document.querySelector('.grd-bar__text')?.textContent === 'Not applied yet: 2 groups changed');
     assert.equal(await held(page, slot('rsample102', DAY_A, 3)), '7B');
@@ -938,7 +939,7 @@ test('a staged step taken back, then Ctrl+Z on to the shell’s Undo: Ctrl+Shift
     // the staged step taken back
     await ctrlZ(page);
     await stagedIs(page, false);
-    assert.match(await status(page), /^Took back the last change in the grid\.$/);
+    assert.match(await status(page), /^Took back: 7A moves from 102 to 101 in Period 4 on A Day\.$/);
     // nothing staged is left to take back: Ctrl+Z falls through to the shell's Undo
     await page.focus(slot('rsample101', DAY_A, 3));
     await ctrlZ(page);
@@ -1162,6 +1163,194 @@ test('on a teacher’s name a letter and F2 stay in the Grid and say where names
   assert.equal(await page.$eval(name('tsample005'), (el) => el.getAttribute('aria-selected')), 'true', 'the names between stay in the block');
   await stays();
   await page.click(slot('tsample001', DAY_A, 0));
+  await rowsAre(page, 'groups');
+});
+
+// ---------------------------------------------------------------- SV2-158: the walk-through's Grid fixes
+
+// Is this element wholly in the window, and the thing at its middle (so nothing is over it)?
+const inSight = (page, selector) => page.$eval(selector, (el) => {
+  const rect = el.getBoundingClientRect();
+  const view = window.visualViewport;
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  return { whole: rect.height > 0 && rect.top >= 0 && rect.bottom <= view.height + 1, hit: Boolean(hit) && el.contains(hit), top: Math.round(rect.top), bottom: Math.round(rect.bottom), height: view.height };
+});
+const visibleBoxes = (page) => page.evaluate(() => Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) .grd-refusal, .grd-sheet:not([hidden]) .grd-nomatch')).filter((el) => !el.hidden && el.getClientRects().length > 0).map((el) => el.className));
+
+for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 x 844', { width: 390, height: 844, mobile: true }]]) {
+  test('at ' + name + ' a refusal or a loss in the Rooms rows is said where it can be read without scrolling, one box for a refusal, gone on Escape, and the bar says the loss', async () => {
+    const turn = await openGrid(size);
+    let failed = null;
+    try {
+      const { page } = turn;
+      await rowsAre(page, 'rooms');
+      // the Library's slot is far down the table, and so is the line under it
+      const target = slot('rsamplelib', DAY_A, 2);
+      await reach(page, target);
+      await page.focus(target);
+      await page.keyboard.type('7-9');
+      await page.waitForSelector('.grd-input');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.grd-sheet:not([hidden]) .grd-refusal:not([hidden])');
+      const said = 'No class is called 7-9. Add it in the Groups rows first.';
+      assert.equal(await status(page), said);
+      const seen = await inSight(page, '.grd-status');
+      assert.deepEqual([seen.whole, seen.hit], [true, true], 'the line is in the window (' + JSON.stringify(seen) + ')');
+      assert.deepEqual(await visibleBoxes(page), ['grd-refusal'], 'one box, not two near the same words');
+      // Escape: the field goes, and the words with it
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.grd-input'));
+      assert.equal(await status(page), '', 'Escape took the line away');
+      assert.equal(await page.$eval('.grd-status', (el) => getComputedStyle(el).display), 'none', 'an empty line takes no room');
+      // a loss: 6A into the Library's slot where 7A is takes 7A's room away
+      const held7 = await held(page, target);
+      assert.ok(held7.length > 0, 'the last room holds a class in the slot');
+      await typeInto(page, target, '6A');
+      await stagedIs(page, true);
+      const loss = await status(page);
+      assert.match(loss, /^\S+ now has no room in /, 'a loss comes first: ' + loss);
+      const after = await inSight(page, '.grd-status');
+      assert.deepEqual([after.whole, after.hit], [true, true], 'the loss is in the window (' + JSON.stringify(after) + ')');
+      assert.match(await bar(page), /^Not applied yet: \d+ groups? changed\. Lost: \S+ now has no room in /, 'the bar says it too');
+      await discard(page);
+    } catch (error) {
+      failed = error;
+    }
+    await shut(turn, failed);
+  });
+}
+
+test('after Shift-click and Ctrl-click on a teacher’s name the focus is on the cell, so Down, F2 and Delete work there', async () => {
+  const { page } = desk;
+  const name = (id) => 'th[data-key="grid:' + id + ':name"]';
+  const link = (id) => name(id) + ' a';
+  await rowsAre(page, 'teachers');
+  await page.focus(name('tsample001'));
+  await reach(page, link('tsample005'));
+  await page.keyboard.down('Shift');
+  await page.click(link('tsample005'));
+  await page.keyboard.up('Shift');
+  await page.waitForFunction(() => document.querySelector('th[data-key="grid:tsample005:name"]')?.getAttribute('aria-selected') === 'true');
+  assert.equal(await activeKey(page), 'grid:tsample005:name', 'Shift-click: the focus is on the name’s cell, not on the link');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await activeKey(page), 'grid:tsample006:name', 'Down moves a row');
+  await page.keyboard.press('F2');
+  await page.waitForFunction(() => document.querySelector('.grd-status')?.textContent === 'Teachers are named in the Teachers tab. Change a name there.', { timeout: 5000 });
+  // Ctrl-click on a further name: the same
+  await reach(page, link('tsample007'));
+  await page.keyboard.down('Control');
+  await page.click(link('tsample007'));
+  await page.keyboard.up('Control');
+  await page.waitForFunction(() => document.querySelector('th[data-key="grid:tsample007:name"]')?.getAttribute('aria-selected') === 'true');
+  assert.equal(await activeKey(page), 'grid:tsample007:name', 'Ctrl-click: the focus is on the name’s cell');
+  assert.equal(await page.evaluate(() => location.hash), '#schedule/grid');
+  // and Delete works from there: one step right, onto a slot that holds a class
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await activeKey(page), 'grid:tsample007:' + DAY_A + ':0');
+  assert.equal(await held(page, slot('tsample007', DAY_A, 0)), '6B in 203');
+  await page.keyboard.press('Delete');
+  await stagedIs(page, true);
+  assert.equal(await held(page, slot('tsample007', DAY_A, 0)), '', 'Delete emptied the slot');
+  await discard(page);
+  await page.click(slot('tsample001', DAY_A, 0));
+  await rowsAre(page, 'groups');
+});
+
+test('after an Apply the "Applied" words do not stay once it is undone, and the line says what the Undo took back', async () => {
+  const { page } = desk;
+  await rowsAre(page, 'rooms');
+  const before = await schedule(page);
+  await typeInto(page, slot('rsample101', DAY_A, 3), '7A');
+  await stagedIs(page, true);
+  await page.evaluate(() => {
+    document.querySelector('.grd-bar [data-action="apply"]').click();
+  });
+  await stagedIs(page, false);
+  assert.equal(await status(page), 'Applied to the schedule: 1 group changed.');
+  await undo(page, 1);
+  assert.equal(await schedule(page), before, 'the Undo took it back');
+  await page.waitForFunction(() => !document.querySelector('.grd-status').textContent.startsWith('Applied'), { timeout: 5000 });
+  const words = await status(page);
+  assert.doesNotMatch(words, /^Applied/, 'the words about the Apply do not stay: ' + words);
+  assert.equal(words, 'Took back the Apply (1 group changed): the schedule is as it was before. Redo brings it back.');
+  // a Redo takes those words away too: it is not a line about what is there now
+  await page.evaluate(() => globalThis.sv2.store.redo());
+  await page.waitForFunction(() => document.querySelector('.grd-status').textContent === '', { timeout: 5000 });
+  await undo(page, 1);
+  assert.equal(await schedule(page), before);
+  await rowsAre(page, 'groups');
+});
+
+test('Ctrl+Z and Ctrl+Shift+Z in the Rooms rows say what was taken back and what was brought back', async () => {
+  const { page } = desk;
+  await rowsAre(page, 'rooms');
+  const edit = '8B now has no room in Period 2 on A Day (was 101). 6A moves from 103 to 101 in Period 2 on A Day.';
+  await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
+  await stagedIs(page, true);
+  assert.equal(await status(page), edit + ' It is not applied yet.');
+  await page.focus(slot('rsample101', DAY_A, 1));
+  await ctrlZ(page);
+  await stagedIs(page, false);
+  assert.equal(await status(page), 'Took back: ' + edit);
+  await page.focus(slot('rsample101', DAY_A, 1));
+  await page.keyboard.down('Control');
+  await page.keyboard.press('y');
+  await page.keyboard.up('Control');
+  await stagedIs(page, true);
+  assert.equal(await status(page), 'Brought back: ' + edit);
+  await discard(page);
+  await rowsAre(page, 'groups');
+});
+
+test('Escape in the grid, with nothing being edited, takes the line and the bar’s note away', async () => {
+  const { page } = desk;
+  await rowsAre(page, 'rooms');
+  await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
+  await stagedIs(page, true);
+  assert.match(await bar(page), /Lost: 8B now has no room/);
+  await page.focus(slot('rsample101', DAY_A, 1));
+  await page.keyboard.press('Escape');
+  assert.equal(await status(page), '');
+  assert.equal(await bar(page), 'Not applied yet: 2 groups changed', 'the count stays; the note about the last edit goes');
+  await discard(page);
+  await rowsAre(page, 'groups');
+});
+
+test('Ms. Halloran’s tall row: the In field is straight under the field typed in, inside the slot, not over the next row; and a name link is a whole cell tall for a finger', async () => {
+  const { page } = desk;
+  // a second room, so the In field opens; her row is five lines tall (Period 5)
+  await change(page, 'setRoomTeachers', { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
+  try {
+    await rowsAre(page, 'teachers');
+    const cell = slot('tsample001', DAY_A, 0);
+    await reach(page, cell);
+    await page.focus(cell);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.grd-in');
+    const geometry = await page.$eval('.grd-input', (el) => {
+      const td = el.closest('td').getBoundingClientRect();
+      const typing = el.getBoundingClientRect();
+      const field = el.closest('td').querySelector('.grd-in__field').getBoundingClientRect();
+      const next = el.closest('tr').nextElementSibling.getBoundingClientRect();
+      return { gap: Math.round(field.top - typing.bottom), tall: Math.round(td.height), inside: field.bottom <= td.bottom + 1, overNext: field.bottom > next.top + 1 };
+    });
+    assert.ok(geometry.tall > 80, 'the row is tall: ' + geometry.tall);
+    assert.ok(Math.abs(geometry.gap) <= 1, 'no gap under the field typed in: ' + geometry.gap);
+    assert.equal(geometry.inside, true, 'the In field is inside the slot');
+    assert.equal(geometry.overNext, false, 'and does not reach the next row');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.grd-input'));
+  } finally {
+    await undo(page, 1);
+    await rowsAre(page, 'groups');
+  }
+});
+
+test('on a coarse pointer a teacher’s name link is at least 44 px tall', async () => {
+  const { page } = phone;
+  await rowsAre(page, 'teachers');
+  const height = await page.$eval('th[data-key="grid:tsample001:name"] a', (el) => el.getBoundingClientRect().height);
+  assert.ok(height >= 44, 'the link is ' + height + ' px tall');
   await rowsAre(page, 'groups');
 });
 

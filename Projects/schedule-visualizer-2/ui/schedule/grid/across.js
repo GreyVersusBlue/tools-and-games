@@ -18,6 +18,7 @@
 //   withoutDuties(model, block, copy)  a pasted block with the copy's duty columns dropped
 //   followersLeft(project, columns)    the sentence for slots of a day type that follows another
 //   wordsFor(project, block, cells)    the sentence for an edit: segments
+//   lossWords(project, block, cells)   only what it lost, as text
 //   plain(segments)                    the same as text
 
 import { ownDayTypes, effectiveDayType, isOwnCopy } from '../../../engine/day-types.js';
@@ -263,6 +264,26 @@ function inPeriod(project, dayTypeId, period) {
 // sentences past `limit` end "and 3 more." A refusal, or an edit that
 // changed nothing, has no sentence here (null).
 export function wordsFor(project, block, cells, limit) {
+  const found = sentencesFor(project, block, cells);
+  if (!found) return null;
+  const all = found.lost.concat(found.moved);
+  const cap = limit || 3;
+  const shown = all.slice(0, cap);
+  const out = [];
+  shown.forEach((sentence, index) => out.push(...(index === 0 ? [] : [' ']), ...sentence));
+  if (all.length > cap) out.push(' And ' + (all.length - cap) + ' more.');
+  return out;
+}
+
+// Only what the edit lost, as text ("7-3 now has no room in Period 3 (was
+// 204)."), for the bar over the table to say beside its count; '' when it lost
+// nothing.
+export function lossWords(project, block, cells) {
+  const found = sentencesFor(project, block, cells);
+  return found ? found.lost.map(plain).join(' ') : '';
+}
+
+function sentencesFor(project, block, cells) {
   if (block.refused || block.slots.length === 0) return null;
   const only = cells.length === 1 ? cells[0] : null;
   const teacher = only && only.kind === 'teacher' ? project.teachers.find((each) => each.id === only.teacherId) : null;
@@ -301,12 +322,5 @@ export function wordsFor(project, block, cells, limit) {
       moved.push([named(group.name), ' moves from ', named(was), ' to ', named(now), ...when, '.', ...dropWords]);
     }
   }
-  const all = lost.concat(moved);
-  if (all.length === 0) return null;
-  const cap = limit || 3;
-  const shown = all.slice(0, cap);
-  const out = [];
-  shown.forEach((sentence, index) => out.push(...(index === 0 ? [] : [' ']), ...sentence));
-  if (all.length > cap) out.push(' And ' + (all.length - cap) + ' more.');
-  return out;
+  return lost.length + moved.length === 0 ? null : { lost, moved };
 }

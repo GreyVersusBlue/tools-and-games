@@ -713,13 +713,24 @@ export function sheet(options) {
     const box = editor.cell.getBoundingClientRect();
     const none = editor.shown.length === 0;
     list.hidden = none;
-    nomatch.hidden = !none;
+    // one box under the slot: a refusal says why, and the line for no match would say the same again
+    nomatch.hidden = !none || !refusal.hidden;
     const shownList = none ? nomatch : list;
+    // (the refusal is placed first, and a hidden line takes no room under it)
     refusal.style.left = Math.max(0, Math.min(box.left - base.left, base.width - refusal.offsetWidth)) + 'px';
     refusal.style.top = box.bottom - base.top + 'px';
     // the In field of a teacher with several rooms is the first thing under the slot
+    // It sits straight under the field being typed in; a tall row has room
+    // for it there, inside the slot, so it is neither far from the field nor
+    // over the next row. A row of one line has none, and it hangs under the slot.
     const field = editor.cell.querySelector('.grd-in__field');
-    const under = field ? field.offsetHeight : 0;
+    let under = 0;
+    if (field) {
+      const typing = editor.input.getBoundingClientRect();
+      const fits = box.bottom - typing.bottom >= field.offsetHeight;
+      field.style.top = fits ? typing.bottom - box.top + 'px' : '100%';
+      under = fits ? 0 : field.offsetHeight;
+    }
     refusal.style.top = box.bottom - base.top + under + 'px';
     const below = (refusal.hidden ? 0 : refusal.offsetHeight) + under;
     shownList.style.left = Math.max(0, Math.min(box.left - base.left, base.width - shownList.offsetWidth)) + 'px';
@@ -1025,6 +1036,7 @@ export function sheet(options) {
       event.preventDefault();
       event.stopPropagation();
       cancel();
+      options.hush();
     } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !inField) {
       event.preventDefault();
       if (!slot) {
@@ -1283,6 +1295,7 @@ export function sheet(options) {
         event.preventDefault();
         goTo(at.r, at.c, false);
       }
+      options.hush();
     } else if (mod && !event.altKey && event.key.toLowerCase() === 'd') {
       event.preventDefault();
       fillDown();
@@ -1328,7 +1341,9 @@ export function sheet(options) {
     const inner = event.target.closest('button, input, a');
     // on a teacher's name, Ctrl- and Cmd-click extend like Shift-click (the click handler below keeps the link shut)
     const onName = Boolean(inner) && inner.matches('a.grd-teacher-link');
-    goTo(at.r, at.c, event.shiftKey || (onName && (event.ctrlKey || event.metaKey)), !inner);
+    // (on the name the focus goes to the cell too, not to the link: with it
+    // on the link the arrows, F2 and Delete would have nothing to act on)
+    goTo(at.r, at.c, event.shiftKey || (onName && (event.ctrlKey || event.metaKey)), !inner || onName);
     if (!inner && event.pointerType !== 'touch') drag = { id: event.pointerId };
   });
 
@@ -1351,6 +1366,11 @@ export function sheet(options) {
   table.addEventListener('click', (event) => {
     const link = event.target.closest && event.target.closest('a.grd-teacher-link');
     if (link && (event.shiftKey || event.ctrlKey || event.metaKey)) event.preventDefault();
+  });
+  // a press on the name does not give the link the focus: the cell has it
+  // (pointerdown above), and a plain click still follows the link
+  table.addEventListener('mousedown', (event) => {
+    if (event.target.closest && event.target.closest('a.grd-teacher-link')) event.preventDefault();
   });
   table.addEventListener('dragstart', (event) => {
     if (event.target.closest && event.target.closest('a.grd-teacher-link')) event.preventDefault();
