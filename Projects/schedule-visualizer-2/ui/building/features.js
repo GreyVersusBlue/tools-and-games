@@ -21,6 +21,7 @@ import { h, uid } from '../components/dom.js';
 import { icon } from '../components/icons.js';
 import { openDialog, confirm } from '../components/dialog.js';
 import { count } from '../components/words.js';
+import { emptyNote } from '../components/picker.js';
 import { action, ActionError, BUILDING } from '../../engine/actions.js';
 import { addFeature, renameFeature, deleteFeature, moveFeature, addCommonFeatures, setRoomFeatures, describeFeatureDelete } from '../../engine/w7-actions.js';
 import { roomFeatures, nameKey, FEATURES_MOST, FEATURE_NAME_MOST, COMMON_FEATURES } from '../../engine/schema.js';
@@ -109,6 +110,7 @@ export function featuresField(env, source) {
     data: { key: 'feature-add' },
   });
   const list = h('ul', { class: 'picker__list bi-feature-list', role: 'listbox', id: listId, 'aria-label': 'Features to add', hidden: true });
+  const empty = emptyNote(input, list);
   const edit = h('button', { type: 'button', class: 'btn btn--quiet bi-linkbutton', data: { key: 'feature-edit' }, on: { click: () => {
     const back = typeof source.back === 'function' ? source.back() : null;
     openFeaturesDialog(env, back || edit, back ? { fallbackFocus: source.backFallback } : undefined);
@@ -117,7 +119,7 @@ export function featuresField(env, source) {
     heading,
     chips,
     none,
-    h('div', { class: 'picker' }, h('label', { class: 'field__label', for: id + '-add' }, 'Add a feature'), input, list),
+    h('div', { class: 'picker' }, h('label', { class: 'field__label', for: id + '-add' }, 'Add a feature'), input, list, empty.note),
     edit,
   );
 
@@ -154,12 +156,17 @@ export function featuresField(env, source) {
 
   function draw() {
     shown = options();
+    // with nothing to pick the list is not drawn and not open: the line beside it says so
+    list.hidden = !open || shown.length === 0;
+    input.setAttribute('aria-expanded', String(!list.hidden));
     if (shown.length === 0) {
       const typed = input.value.trim();
       const same = typed !== '' && listOf(project()).find((feature) => nameKey(feature.name) === nameKey(typed));
-      list.replaceChildren(h('li', { class: 'picker__empty', role: 'presentation' }, same ? same.name + ' is on this room already.' : listOf(project()).length === 0 ? 'The school has no features yet. Type one to add it.' : 'Every feature is on this room. Type a new one to add it.'));
+      list.replaceChildren();
+      empty.say(!open ? null : same ? same.name + ' is on this room already.' : listOf(project()).length === 0 ? 'The school has no features yet. Type one to add it.' : 'Every feature is on this room. Type a new one to add it.');
       active = -1;
     } else {
+      empty.say(null);
       // with no near match the one option left is "Add", and it is the one Enter takes
       active = shown.length === 1 && shown[0].id === ADD ? 0 : Math.min(active, shown.length - 1);
       list.replaceChildren(...shown.map((option, index) => h('li', {
@@ -182,8 +189,6 @@ export function featuresField(env, source) {
 
   function show() {
     open = true;
-    list.hidden = false;
-    input.setAttribute('aria-expanded', 'true');
     draw();
   }
 
@@ -192,6 +197,7 @@ export function featuresField(env, source) {
     active = -1;
     byArrow = false;
     list.hidden = true;
+    empty.say(null);
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
   }
@@ -268,7 +274,7 @@ export function featuresField(env, source) {
       }
       if (shown.length === 0) {
         // the list's words end in their own full stop
-        ctx.announce('Nothing to add: ' + (list.textContent || 'no match.'));
+        ctx.announce('Nothing to add: ' + (empty.note.textContent || 'no match.'));
         return;
       }
       // near matches, and Enter has not been told which: say so, add nothing

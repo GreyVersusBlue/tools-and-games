@@ -17,8 +17,10 @@ let page;
 
 const text = (selector) => page.$eval(selector, (el) => el.textContent);
 const project = () => page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project)));
-const options = () => page.$$eval('#search-results [role="option"]', (all) => all.map((each) => each.textContent));
-const listOpen = () => page.$eval('#search-results', (el) => !el.hidden);
+// the results; the "And n more" row is an option too, but a disabled one (SV2-159)
+const options = () => page.$$eval('#search-results [role="option"]:not([aria-disabled="true"])', (all) => all.map((each) => each.textContent));
+// the list, or the line that stands where it would be when nothing is found
+const listOpen = () => page.evaluate(() => !document.getElementById('search-results').hidden || !document.getElementById('search-results-none').hidden);
 
 async function roomNumbered(number) {
   const now = await project();
@@ -103,6 +105,9 @@ test('a teacher\'s name finds their room on another floor, and the arrow keys mo
   await type('m');
   const many = await options();
   assert.ok(many.length > 2, 'one letter found ' + many.length);
+  // "And n more" is an option that cannot be chosen, never a presentation item in the listbox (SV2-159)
+  assert.deepEqual(await page.$$eval('#search-results > li', (all) => all.filter((el) => el.getAttribute('role') !== 'option').length), 0);
+  assert.equal(await page.$$eval('#search-results [aria-disabled="true"]', (all) => all.length), many.length === 12 ? 1 : 0);
   await page.keyboard.press('ArrowDown');
   assert.equal(await page.$eval('#search', (el) => el.getAttribute('aria-activedescendant')), 'search-results-1');
   assert.equal(await page.$$eval('#search-results [aria-selected="true"]', (all) => all.map((each) => each.id).join()), 'search-results-1');
@@ -149,7 +154,13 @@ test('a subject and an other space\'s label are found, and a result is chosen wi
 test('Escape closes the list and keeps the focus and what was typed; nothing found is said in a sentence', async () => {
   await type('zzqq');
   assert.equal(await page.$('#search-results [role="option"]'), null);
-  assert.equal(await text('#search-results .picker__empty'), 'No room or space in the building matches “zzqq”. Search looks at room numbers, teachers, subjects, wings and labels.');
+  assert.equal(await text('#search ~ .picker__empty:not([hidden])'), 'No room or space in the building matches “zzqq”. Search looks at room numbers, teachers, subjects, wings and labels.');
+  // nothing found is a paragraph beside the list, never an item in it (SV2-159)
+  assert.deepEqual(await page.evaluate(() => {
+    const list = document.getElementById('search-results');
+    const input = document.getElementById('search');
+    return { listHidden: list.hidden, items: list.children.length, expanded: input.getAttribute('aria-expanded'), described: input.getAttribute('aria-describedby'), tag: document.getElementById('search-results-none').tagName, inside: list.contains(document.getElementById('search-results-none')) };
+  }), { listHidden: true, items: 0, expanded: 'false', described: 'search-results-none', tag: 'P', inside: false });
   await page.keyboard.press('Enter');
   assert.equal(await listOpen(), true, 'Enter on nothing closed the list');
   await page.keyboard.press('Escape');

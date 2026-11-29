@@ -192,7 +192,7 @@ test('a name that is new is offered as "Add … as a new teacher", and that make
   assert.equal(await page.$('#room-teachers okonkwo-reyes'), null, 'a typed name was read as markup');
   // a name the school already has is not offered as new
   await page.keyboard.type('mx. <okonkwo-reyes>');
-  await page.waitForSelector('#inspector .picker__empty');
+  await page.waitForSelector('#inspector .picker__empty:not([hidden])');
   assert.equal(await page.$('#inspector .picker__option'), null);
   await retype('#room-teacher-add', '', 'Escape');
 });
