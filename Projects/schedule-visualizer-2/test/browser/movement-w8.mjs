@@ -327,6 +327,10 @@ for (const size of SIZES) {
         assert.equal(table.rows[0].fits, 'no');
         assert.deepEqual([table.rows[0].cells[0], table.rows[0].cells[3], table.rows[0].cells[4], table.rows[0].cells[5]], ['Period 3 to Period 4', '57 s', '30 s', 'no, 27 s over']);
         assert.equal(await page.evaluate(() => document.activeElement.closest('[data-travel="day"]') !== null), true, 'the focus is on the table');
+        // and the walk's transition is chosen, as Help says (SV2-157); the next case starts from the whole day again
+        assert.equal((await choice(page)).transition, 2, 'Show me chose no transition');
+        await page.evaluate(() => document.querySelector('.mov').movement.change({ transition: null }));
+        await settled(page);
       });
 
       test('Hotspots, Summary and Playback say what they say for a teacher', async () => {
@@ -447,8 +451,8 @@ for (const size of SIZES) {
       test('Rooms of subject: the subject\'s rooms, the heading in the legend; both filters say both', async () => {
         await act.select('[data-control="subject"]', 'ssample003', 'Science');
         assert.equal((await choice(page)).subjectId, 'ssample003');
-        // Room 201 is not a Science room, so both together match no walk, and the sentence says both
-      assert.match(await line(page), /^Nobody walks into Room 201, if it is a Science room on A Day: /);
+        // Room 201 is not a Science room, so both together match no walk, and the sentence says that, and names nobody as being there (SV2-157)
+        assert.equal(await line(page), 'Room 201 is not a Science room, so no walk into it counts here.');
         // take the room off its chip: only the subject is left
         await act.press('[data-control="room-chip"] .chip__remove');
         assert.equal((await choice(page)).toRoomId, null);
