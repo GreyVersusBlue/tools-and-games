@@ -27,15 +27,20 @@
     "cards": 1
   },
   "far": [
+    "famagusta",
     "venice",
     "constantinople",
+    "tunis",
+    "quseir",
     "aydhab",
     "jeddah",
     "aden",
     "calicut",
     "hormuz",
+    "aleppo",
     "tabriz",
     "samarkand",
+    "tuat",
     "walata",
     "gao"
   ],
