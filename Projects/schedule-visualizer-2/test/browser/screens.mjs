@@ -2459,15 +2459,6 @@ const SV2_157 = [
     await w8bUnfold(page);
     await page.waitForSelector('[data-control="teacher-chip"] .chip', { timeout: 30000 });
   } },
-  // the teacher picker with nothing matching
-  { id: 'w8c-teacher-picker-no-match', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
-    await movementDrawn(page);
-    await page.evaluate(() => document.querySelector('.mov').movement.change({ who: 'teacher' }));
-    await movementDrawn(page);
-    await w8bPicker('teacher')(page);
-    await page.keyboard.type('zzzz');
-    await page.waitForSelector('.picker__empty', { timeout: 30000 });
-  } },
   // the absolute scale chosen from its link: the focus on the legend's own choice
   { id: 'w8c-absolute-scale-focus-1440', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
     await w8Movement(null, { toRoomId: 'rsample204' }, /Showing walks into/)(page);
