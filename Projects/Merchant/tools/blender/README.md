@@ -6,7 +6,7 @@ here runs in the browser and nothing in the game imports it.
 
 - `common.py` and the `kit_*.py` files are shared by the picture scripts.
 - `aNN_*.py` makes picture `ANN` of `ART.md` section 4.
-- `render_batchN.sh` renders one batch headless. Set `BLENDER` to the
+- `render_batchN.sh` renders one batch headless (batch 5, 2026-11-27: the remakes and the house seals and paper marks of requests 18 to 23). Set `BLENDER` to the
   Blender executable if it is not the default path in the script.
 - `inputs.json` lists every outside input (textures, models, terrain), each
   CC0 or public domain, with its library and what it was used for.

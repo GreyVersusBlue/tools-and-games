@@ -27,7 +27,16 @@ CAM_DOWN = 57.0
 FSTOP = 3.2
 
 EXPOSURE = {"day": -1.6, "dusk": 0.0, "night": 0.4}
-LAMP_GLOW = 30.0                    # lit lamp, watts; lights the middle of the table at night
+LAMP_GLOW = 30.0                    # lit lamp, watts (batch 2 night); kept for reference
+# Batch 5, request 21: at night the lamp is turned round on its own spot so the
+# nozzle and flame point out to the table's right edge instead of into the
+# empty middle, and it burns lower. Moonlight through the lattice is raised so
+# the middle carries a soft cold pattern (the desk is also the winter screen
+# and must not look flat). The lamp's body does not move.
+NIGHT_LAMP_TURN = -15.0             # degrees; day and dusk keep 200
+NIGHT_LAMP_GLOW = 4.5               # watts at the flame
+NIGHT_MOON = 10.0                   # moon strength multiplier on the 'moon' preset
+NIGHT_FILL = 3.0                    # soft warm bounce from the lamp side, watts
 SUN_TURN = 18.0                     # sun beyond the window, a little to the right
 
 
@@ -40,7 +49,9 @@ def light_setup(light):
         # the top, tinted to keep the dusk colour
         C.sky("dusk", sun_turn=SUN_TURN + 6.0, elev=10.0, tint=(1.0, 0.62, 0.40))
     else:
-        C.sky("moon", sun_turn=SUN_TURN - 20.0)
+        # the moon is lower than the preset so its lattice pattern lands on
+        # the table rather than on the floor in front of it
+        C.sky("moon", sun_turn=SUN_TURN - 20.0, strength=NIGHT_MOON, elev=22.0)
 
 
 def sky_card(light):
@@ -111,7 +122,20 @@ def build(light):
     put(P.reed_pen("Reed1", 0.21, salt=61), 0.13, 0.285, 6)
     put(P.reed_pen("Reed2", 0.19, salt=62), 0.12, 0.262, 1)
     # TOP RIGHT: oil lamp (unlit by day and dusk, lit at night)
-    put(P.oil_lamp("Lamp", lit=(light == "night"), glow=LAMP_GLOW), 0.37, 0.235, 200)
+    if light == "night":
+        put(P.oil_lamp("Lamp", lit=True, glow=NIGHT_LAMP_GLOW), 0.37, 0.235, NIGHT_LAMP_TURN)
+        # the room's own bounce: a large dim warm area light over the right
+        # of the table, so the lamp's pool fades into warm dark, not black
+        import bpy
+        ld = bpy.data.lights.new("LampBounce", "AREA")
+        ld.energy = NIGHT_FILL
+        ld.size = 0.9
+        ld.color = (1.0, 0.62, 0.32)
+        lo = bpy.data.objects.new("LampBounce", ld)
+        C.link(lo)
+        lo.location = (0.30, 0.10, TABLE_Z + 0.75)
+    else:
+        put(P.oil_lamp("Lamp", lit=False, glow=LAMP_GLOW), 0.37, 0.235, 200)
     # RIGHT: folded letters tied with thread
     put(P.letter_packet("Letter1", salt=91), 0.405, 0.03, 84)
     put(P.letter_packet("Letter2", salt=92, thread=(0.45, 0.20, 0.12)), 0.42, -0.07, 97)
