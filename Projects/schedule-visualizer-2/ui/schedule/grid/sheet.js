@@ -346,7 +346,7 @@ export function sheet(options) {
       // (a press on a name does not scroll: the link would move from under the finger, and the click would land elsewhere)
       if (scroll !== false) {
         cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        if (options.clear) options.clear(cell);
+        clearLater(cell);
       }
     }
     // the row the cursor has left is not kept any more: the rows drawn are the
@@ -740,18 +740,39 @@ export function sheet(options) {
     const below = (refusal.hidden ? 0 : refusal.offsetHeight) + under;
     shownList.style.left = Math.max(0, Math.min(box.left - base.left, base.width - shownList.offsetWidth)) + 'px';
     shownList.style.top = box.bottom - base.top + below + 'px';
-    // A refusal or the In field of the last row hangs below the sheet: the
-    // sheet is given the room it takes, so what follows it (the line under the
-    // table) is below it and not under it.
-    const reaches = [field, refusal.hidden ? null : refusal].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
-    element.style.marginBottom = reaches.length === 0 ? '' : Math.max(0, Math.ceil(Math.max(...reaches) - base.bottom)) + 'px';
-    // what is under the slot is not left under the line at the window's foot
-    if (options.clear) {
-      options.clear(editor.input);
-      if (field) options.clear(field);
-      if (!refusal.hidden) options.clear(refusal);
-    }
+    clearLater(null);
   }
+
+  // What is moved into sight, or opened under a slot, is not left under the
+  // line at the window's foot (index.js: options.clear). It is done once the
+  // page has drawn and laid out, a frame later and once for any number of
+  // asks: laying a table of a thousand slots out for it in the middle of an
+  // edit's drawing would be a layout more (ARCHITECTURE 23.12).
+  let clearing = null;
+  function clearLater(cell) {
+    if (!options.clear) return;
+    if (cell) clearing = cell;
+    if (clearingFrame) return;
+    clearingFrame = requestAnimationFrame(() => {
+      clearingFrame = 0;
+      const moved = clearing;
+      clearing = null;
+      if (editor) {
+        // A refusal or the In field of the last row hangs below the sheet: the
+        // sheet is given the room it takes, so what follows it (the line under
+        // the table) is below it and not under it.
+        const field = editor.cell.querySelector('.grd-in__field');
+        const reaches = [field, refusal.hidden ? null : refusal].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
+        element.style.marginBottom = reaches.length === 0 ? '' : Math.max(0, Math.ceil(Math.max(...reaches) - element.getBoundingClientRect().bottom)) + 'px';
+        options.clear(editor.input);
+        if (field) options.clear(field);
+        if (!refusal.hidden) options.clear(refusal);
+      } else if (moved) {
+        options.clear(moved);
+      }
+    });
+  }
+  let clearingFrame = 0;
 
   // The schedule's own words for why an edit was not taken, under the slot,
   // with the field kept so the text can be fixed.

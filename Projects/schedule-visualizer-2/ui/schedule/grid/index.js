@@ -698,7 +698,7 @@ export function mount(env) {
   // end cannot give it room, and the line is over the foot of the window).
   function clearOfLine(el) {
     // (an empty line takes no room; and no box is asked for before it is known there is a line: an arrow key asks the page for none, grid-pass)
-    if (!el || status.textContent === '' || !element.isConnected) return;
+    if (!el || !el.isConnected || status.textContent === '' || !element.isConnected) return;
     const line = status.getBoundingClientRect();
     const box = el.getBoundingClientRect();
     let over = box.bottom - line.top + 4;
