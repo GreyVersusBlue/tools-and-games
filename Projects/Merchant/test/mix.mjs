@@ -19,6 +19,7 @@
 // its own trip's return paper (letters.js `deliver`), and this file looked for new letters at the end of the desk, where the paper
 // had taken their place. It compares the papers now, and test/letters.mjs plays 36 games with the same count, so CI sees the share fall.
 // Plain Node, no browser, no clock. bots.mjs reads process.argv when it is imported, so the one argument is `--games N`.
+import { isFar } from '../js/engine/conditions.js';
 import fs from 'node:fs/promises';
 import { loadContent } from '../js/data.js';
 import { steps } from '../js/engine/turn.js';
@@ -33,7 +34,7 @@ const kindOf = id => content.cards.find(c => c.id === id)?.kind;
 const cardsAt = s => s.desk.filter(p => p.kind === 'card');
 
 const seasons = [], trips = [], broke = [];
-let roadCards = 0;
+let roadCards = 0, slotSeasons = 0, slotDealt = 0;   // seasons with a far trip still waiting for its road card, and those in which one was dealt
 let game = null;
 
 // watch the opening: what the draw added, what the letters step delivered, which trips came home
@@ -51,12 +52,14 @@ steps.letters = (s, c, ...a) => {
 };
 steps.drawCards = (s, c, ...a) => {
   const before = s.desk.length, live = s.expeditions.length > 0 || s.desk.some(p => p.kind === 'return' || p.kind === 'lost');
+  const waiting = s.expeditions.filter(x => x.status !== 'home' && !x.roadCard && isFar(c, x)).length;
   drawCards(s, c, ...a);
   if (s.t === 0) return;                                    // the first season is written (the opening), not drawn
   // the road slot's card (MER-168a) carries the trip it is for and is dealt outside the pool's limits: count it apart
   const dealt = s.desk.slice(before).filter(p => p.kind === 'card');
   const pool = dealt.filter(p => !p.expedition), road = dealt.length - pool.length;
   roadCards += road;
+  if (waiting) { slotSeasons++; if (road) slotDealt++; }
   const kinds = pool.map(p => kindOf(p.ref));
   const favoursBefore = s.desk.slice(0, before).filter(p => p.kind === 'card' && kindOf(p.ref) === 'favour').length;
   const favours = cardsAt(s).filter(p => kindOf(p.ref) === 'favour').length;
@@ -90,7 +93,7 @@ console.log(`    with an early letter: ${early} (${pct(early)} percent)`);
 console.log(`    with a with-him letter only: ${himOnly} (${pct(himOnly)} percent)`);
 console.log(`    with none: ${none} (${pct(none)} percent)`);
 console.log(`  pool cards a season: ${fmt(mean(seasons.map(x => x.pool)))} in all, ${fmt(mean(live.map(x => x.pool)))} while a trip is live (${live.length} seasons), ${fmt(mean(idle.map(x => x.pool)))} with none (${idle.length})`);
-console.log(`  road-slot cards dealt (not pool cards): ${roadCards}`);
+console.log(`  road-slot cards dealt (not pool cards): ${roadCards}; seasons with a far trip waiting for its card: ${slotSeasons}, a card dealt in ${slotDealt}, none in ${slotSeasons - slotDealt} (${slotSeasons ? ((slotSeasons - slotDealt) / slotSeasons * 100).toFixed(1) : 'n/a'} percent blocked)`);
 console.log(`  favours on the desk a season: ${fmt(mean(seasons.map(x => x.favours)))} on average, most ${Math.max(0, ...seasons.map(x => x.favours))}; seasons with two or more: ${seasons.filter(x => x.favours > 1).length}`);
 
 let failed = false;
