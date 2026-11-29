@@ -197,7 +197,9 @@ describe('a filter that matches nothing leaves nothing of the last picture on th
     await page.waitForSelector('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
     await page.click('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
     await settled(page);
-    const held = () => page.evaluate(() => document.querySelector('#inspector [data-panel="hotspots"]').hotspots.selected);
+    // the panel's own element is out of the page while another tab is on show: its place is the section's hotspots mark's, read
+    // through the movement's marks (the panel hangs its readings on its element, which the section keeps)
+    const held = () => page.evaluate(() => document.querySelector('.mov').movement.hotspotsPanel().hotspots.selected);
     assert.notEqual(await held(), null, 'a place is chosen');
     // another tab is on show while the filter comes and goes: the Hotspots panel is not told of the change then
     await inspectorTab(page, 'summary');
@@ -530,7 +532,7 @@ describe('the first line on a phone, 390', () => {
       await openControls(page).catch(() => {});
       await inspectorTab(page, 'tables');
       const detail = await text(page, '[data-travel="teacher-notes"]');
-      assert.equal((detail.match(/is in two rooms/g) || []).length, notes, detail);
+      assert.equal((detail.match(/In Period \d+ /g) || []).length, notes, detail);
     } finally {
       await session.close();
     }

@@ -266,7 +266,14 @@ for (const { size, mode } of CASES) {
         }, button);
         const before = await page.evaluate(() => document.querySelector('main').scrollTop);
         assert.ok(before > 0, 'the Teachers tab does not scroll in this window, so the case proves nothing');
-        await press(page, mode === 'touch' ? 'keyboard' : mode, button);
+        // pressed where it stands: press() would scroll it to the middle first, and the scroll to come back to is the one at the press
+        if (mode === 'pointer') {
+          const box = await atRest(page, button);
+          await page.mouse.click(box.left + box.width / 2, box.top + box.height / 2);
+        } else {
+          await page.$eval(button, (el) => el.focus({ preventScroll: true }));
+          await page.keyboard.press('Enter');
+        }
         await movementShows(page, { who: 'teacher', teacherId: last });
         await back(page, '#schedule/teachers');
         await scheduleSettled(page);

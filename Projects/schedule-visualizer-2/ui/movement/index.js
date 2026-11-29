@@ -890,6 +890,8 @@ export const section = {
       // the keyboard cursor (ui/surface/cursor.js): where it is, and moveTo(x, y, visible)
       cursor: plan.cursor,
       change,
+      // the Hotspots panel's element, in the page or not (the tests read its `hotspots` readings while another tab is on show)
+      hotspotsPanel: () => panels.hotspots.element,
       fit: () => plan.fit(),
       // Where on the canvas a group's lane runs through a cell, and how wide
       // the line is, in CSS pixels; null when the group does not walk there.
