@@ -660,6 +660,32 @@
     "repeat": false,
     "choices": [
       {
+        "id": "wait",
+        "label": "Wait at Aydhab for a ship",
+        "hint": "It costs 6 dinars now, for an inn. A ship may come, and foreign houses see that you stayed.",
+        "requires": {
+          "money": {
+            "gte": 6
+          }
+        },
+        "now": [
+          {
+            "money": -6
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "turn",
         "label": "Turn back and sell what you brought",
         "hint": "You sell 1 load of glass for 30 dinars, a loss on the sale, and the trip keeps the money. Your goods come home safe, and partners like that.",
@@ -682,32 +708,6 @@
             "do": [
               {
                 "rep": "partners",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "wait",
-        "label": "Wait at Aydhab for a ship",
-        "hint": "It costs 6 dinars now, for an inn. A ship may come, and foreign houses see that you stayed.",
-        "requires": {
-          "money": {
-            "gte": 6
-          }
-        },
-        "now": [
-          {
-            "money": -6
-          }
-        ],
-        "later": [
-          {
-            "in": 3,
-            "do": [
-              {
-                "rep": "foreign",
                 "by": 1
               }
             ]
@@ -1789,6 +1789,28 @@
     "repeat": false,
     "choices": [
       {
+        "id": "keep",
+        "label": "Keep your goods and wait",
+        "hint": "It costs nothing. Marco finds another seller, and partners think you slow.",
+        "now": [
+          {
+            "flag": "venice-quiet-sale-passed",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "one",
         "label": "Sell one load of sugar to Marco",
         "hint": "You sell 1 load of sugar for 45 dinars, less than the usual 68. The money goes into the trip, and partners like a sure sale.",
@@ -1845,28 +1867,6 @@
             ]
           }
         ]
-      },
-      {
-        "id": "keep",
-        "label": "Keep your goods and wait",
-        "hint": "It costs nothing. Marco finds another seller, and partners think you slow.",
-        "now": [
-          {
-            "flag": "venice-quiet-sale-passed",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": -1
-              }
-            ]
-          }
-        ]
       }
     ],
     "note": "On 18 January 1323 Venice forbade its people to trade with Egypt and the sultan's lands. Officials were still quoted the ban in 1360 and 1374. Heyd gives no prices, so the prices here are the game's guess.",
@@ -1918,6 +1918,28 @@
     "repeat": false,
     "choices": [
       {
+        "id": "wait",
+        "label": "Wait on the shore for another boat",
+        "hint": "It costs nothing now. The party waits, and your people tire of it.",
+        "now": [
+          {
+            "flag": "jeddah-shore-waited",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "camels",
         "label": "Hire their camels for all the goods",
         "hint": "It costs 2 loads of copper, paid to the herders. The goods reach the road safe, and foreign houses hear of it.",
@@ -1965,28 +1987,6 @@
               {
                 "rep": "partners",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "wait",
-        "label": "Wait on the shore for another boat",
-        "hint": "It costs nothing now. The party waits, and your people tire of it.",
-        "now": [
-          {
-            "flag": "jeddah-shore-waited",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "agents",
-                "by": -1
               }
             ]
           }

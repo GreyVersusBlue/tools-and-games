@@ -997,6 +997,28 @@
     "repeat": false,
     "choices": [
       {
+        "id": "hide",
+        "label": "Hide the money among the goods",
+        "hint": "It costs nothing now. If a lord's man finds it, you must show him the coin, and your people are uneasy.",
+        "now": [
+          {
+            "flag": "jeddah-money-hidden",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "guard",
         "label": "Pay a guard for the party",
         "hint": "It costs 1 load of copper, paid to the guard. The money stays safe, and the court hears of it.",
@@ -1039,28 +1061,6 @@
               {
                 "rep": "foreign",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "hide",
-        "label": "Hide the money among the goods",
-        "hint": "It costs nothing now. If a lord's man finds it, you must show him the coin, and your people are uneasy.",
-        "now": [
-          {
-            "flag": "jeddah-money-hidden",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "agents",
-                "by": -1
               }
             ]
           }

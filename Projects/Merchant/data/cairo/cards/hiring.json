@@ -732,6 +732,32 @@
     "repeat": false,
     "choices": [
       {
+        "id": "less",
+        "label": "Buy less and trust to luck",
+        "hint": "It costs 4 dinars now. If the road runs long, your people go hungry.",
+        "requires": {
+          "money": {
+            "gte": 4
+          }
+        },
+        "now": [
+          {
+            "money": -4
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "full",
         "label": "Buy food for seventy nights",
         "hint": "It costs 9 dinars from the trip's money. Nobody goes hungry, and partners hear of it.",
@@ -755,32 +781,6 @@
           {
             "in": 3,
             "card": "tuat-berber-chief"
-          }
-        ]
-      },
-      {
-        "id": "less",
-        "label": "Buy less and trust to luck",
-        "hint": "It costs 4 dinars now. If the road runs long, your people go hungry.",
-        "requires": {
-          "money": {
-            "gte": 4
-          }
-        },
-        "now": [
-          {
-            "money": -4
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "agents",
-                "by": -1
-              }
-            ]
           }
         ]
       },
@@ -844,6 +844,28 @@
     "repeat": false,
     "choices": [
       {
+        "id": "cancel",
+        "label": "Do not cross the desert",
+        "hint": "It costs nothing. Yunus finds another customer.",
+        "now": [
+          {
+            "flag": "tuat-trip-cancelled",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "hire",
         "label": "Hire him and carry water",
         "hint": "It costs 9 dinars from the trip's money. The caravan crosses, and partners think well of you.",
@@ -887,28 +909,6 @@
               {
                 "rep": "foreign",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "cancel",
-        "label": "Do not cross the desert",
-        "hint": "It costs nothing. Yunus finds another customer.",
-        "now": [
-          {
-            "flag": "tuat-trip-cancelled",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": -1
               }
             ]
           }
@@ -960,6 +960,28 @@
     "repeat": false,
     "choices": [
       {
+        "id": "without",
+        "label": "Go without a runner",
+        "hint": "It costs nothing. If no one comes to meet the caravan, your people suffer.",
+        "now": [
+          {
+            "flag": "walata-no-runner",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "runner",
         "label": "Hire a runner to go ahead",
         "hint": "It costs 5 dinars from the trip's money. Houses and water are ready, and partners hear of it.",
@@ -1003,28 +1025,6 @@
               {
                 "rep": "foreign",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "without",
-        "label": "Go without a runner",
-        "hint": "It costs nothing. If no one comes to meet the caravan, your people suffer.",
-        "now": [
-          {
-            "flag": "walata-no-runner",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "agents",
-                "by": -1
               }
             ]
           }
@@ -1517,30 +1517,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "wait",
-        "label": "Wait for a good ship",
-        "hint": "It costs 1 load of sugar, paid for lodging and food. The party sails with company, and partners hear of it.",
-        "now": [
-          {
-            "trip": {
-              "cargo": "sugar",
-              "by": -1
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "first",
         "label": "Take the first ship offered",
         "hint": "It costs nothing now. The party sails alone, and your people are uneasy.",
@@ -1561,6 +1537,30 @@
               {
                 "rep": "agents",
                 "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "wait",
+        "label": "Wait for a good ship",
+        "hint": "It costs 1 load of sugar, paid for lodging and food. The party sails with company, and partners hear of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
               }
             ]
           }
@@ -1599,7 +1599,7 @@
     "sources": [
       {
         "src": "ibn-battuta-1958",
-        "at": "vol. 2, p. 413"
+        "at": "vol. 2, p. 413 (the forty days at Jeddah)"
       }
     ]
   }

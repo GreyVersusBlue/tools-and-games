@@ -464,6 +464,32 @@
     "repeat": false,
     "choices": [
       {
+        "id": "ask",
+        "label": "Ask the officials for a lower rate",
+        "hint": "It costs 2 dinars now, for gifts to the officials. They do not forget it.",
+        "requires": {
+          "money": {
+            "gte": 2
+          }
+        },
+        "now": [
+          {
+            "money": -2
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "court",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "pay",
         "label": "Pay as the list says",
         "hint": "It costs 1 load of copper, the customs on the party's goods. Isaac sends his accounts in two seasons, and foreign houses think well of you.",
@@ -488,32 +514,6 @@
           {
             "in": 2,
             "card": "aydhab-costs"
-          }
-        ]
-      },
-      {
-        "id": "ask",
-        "label": "Ask the officials for a lower rate",
-        "hint": "It costs 2 dinars now, for gifts to the officials. They do not forget it.",
-        "requires": {
-          "money": {
-            "gte": 2
-          }
-        },
-        "now": [
-          {
-            "money": -2
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "court",
-                "by": -1
-              }
-            ]
           }
         ]
       },
@@ -581,30 +581,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "both",
-        "label": "Share the cost in cloth and coin",
-        "hint": "It costs 1 load of linen for the cloth, and the coin comes out of the trip. The town has water, and foreign houses hear of it.",
-        "now": [
-          {
-            "trip": {
-              "cargo": "linen",
-              "by": -1
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "coin",
         "label": "Pay in coin only",
         "hint": "It costs 8 dinars now. Amin thanks you, and your partners hear of it.",
@@ -624,6 +600,30 @@
             "do": [
               {
                 "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "both",
+        "label": "Share the cost in cloth and coin",
+        "hint": "It costs 1 load of linen for the cloth, and the coin comes out of the trip. The town has water, and foreign houses hear of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "linen",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
                 "by": 1
               }
             ]
@@ -690,29 +690,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "anchor",
-        "label": "Anchor and give the present",
-        "hint": "It costs 5 dinars from the trip's money. The ship sails on safe, and foreign houses hear of it.",
-        "now": [
-          {
-            "trip": {
-              "purse": -5
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "sail",
         "label": "Sail on",
         "hint": "It costs nothing now and 10 dinars in two seasons, when the ruler's men chase the ship and tax it double. The ship does reach market early, and partners like that.",
@@ -743,6 +720,29 @@
           {
             "in": 2,
             "card": "calicut-wreck"
+          }
+        ]
+      },
+      {
+        "id": "anchor",
+        "label": "Anchor and give the present",
+        "hint": "It costs 5 dinars from the trip's money. The ship sails on safe, and foreign houses hear of it.",
+        "now": [
+          {
+            "trip": {
+              "purse": -5
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
           }
         ]
       },
@@ -806,6 +806,28 @@
     "repeat": false,
     "choices": [
       {
+        "id": "wait",
+        "label": "Wait",
+        "hint": "It costs nothing. Zaid sells to another house.",
+        "now": [
+          {
+            "flag": "calicut-customs-waited",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "pay",
         "label": "Pay the customs and ship",
         "hint": "It costs 8 dinars from the trip's money. The goods go safe, and partners hear of it.",
@@ -849,28 +871,6 @@
               {
                 "rep": "foreign",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "wait",
-        "label": "Wait",
-        "hint": "It costs nothing. Zaid sells to another house.",
-        "now": [
-          {
-            "flag": "calicut-customs-waited",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": -1
               }
             ]
           }
@@ -1267,30 +1267,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "genoese",
-        "label": "Ship as a Genoese partner's goods",
-        "hint": "It costs 1 load of sugar, a share for the Genoese. You pay no customs, and foreign houses think well of you.",
-        "now": [
-          {
-            "trip": {
-              "cargo": "sugar",
-              "by": -1
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "own",
         "label": "Ship under your own name",
         "hint": "It costs 4 dinars now, the customs. The court of the city notes that you pay.",
@@ -1310,6 +1286,30 @@
             "do": [
               {
                 "rep": "court",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "genoese",
+        "label": "Ship as a Genoese partner's goods",
+        "hint": "It costs 1 load of sugar, a share for the Genoese. You pay no customs, and foreign houses think well of you.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
                 "by": 1
               }
             ]
@@ -1856,30 +1856,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "pay",
-        "label": "Pay as asked",
-        "hint": "It costs 1 load of glass, paid at the stages. There is no delay, and partners hear of it.",
-        "now": [
-          {
-            "trip": {
-              "cargo": "glass",
-              "by": -1
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "haggle",
         "label": "Haggle at each stage",
         "hint": "It costs 4 dinars now. Each stage takes time, and your people tire of it.",
@@ -1900,6 +1876,30 @@
               {
                 "rep": "agents",
                 "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "pay",
+        "label": "Pay as asked",
+        "hint": "It costs 1 load of glass, paid at the stages. There is no delay, and partners hear of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "glass",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
               }
             ]
           }
@@ -1976,30 +1976,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "galley",
-        "label": "Send goods with the galleys",
-        "hint": "It costs 1 load of sugar, paid as the fee. Your goods sail in the guard of the fleet, and the court hears of it.",
-        "now": [
-          {
-            "trip": {
-              "cargo": "sugar",
-              "by": -1
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "court",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "own",
         "label": "Go by your own boat",
         "hint": "It costs nothing now. The road is yours, and your people like it, but Piero tells Venetian houses.",
@@ -2020,6 +1996,30 @@
               {
                 "rep": "foreign",
                 "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "galley",
+        "label": "Send goods with the galleys",
+        "hint": "It costs 1 load of sugar, paid as the fee. Your goods sail in the guard of the fleet, and the court hears of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "court",
+                "by": 1
               }
             ]
           }

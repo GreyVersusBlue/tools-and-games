@@ -272,6 +272,28 @@
     "repeat": false,
     "choices": [
       {
+        "id": "nothing",
+        "label": "Send nothing",
+        "hint": "It costs nothing. Qasim says the pilgrims will not forget it.",
+        "now": [
+          {
+            "flag": "jeddah-water-refused",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "carriers",
         "label": "Pay for water carriers",
         "hint": "It costs 1 load of copper, paid to the water carriers. The pilgrims remember your house.",
@@ -316,28 +338,6 @@
               {
                 "rep": "court",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "nothing",
-        "label": "Send nothing",
-        "hint": "It costs nothing. Qasim says the pilgrims will not forget it.",
-        "now": [
-          {
-            "flag": "jeddah-water-refused",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": -1
               }
             ]
           }

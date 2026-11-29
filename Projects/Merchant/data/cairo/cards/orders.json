@@ -2787,6 +2787,28 @@
     "repeat": false,
     "choices": [
       {
+        "id": "own",
+        "label": "Carry it to Venice yourself",
+        "hint": "It costs nothing now. Nikos finds another seller, and he speaks of it.",
+        "now": [
+          {
+            "flag": "venice-cyprus-own",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "all",
         "label": "Sell him two loads of sugar",
         "hint": "You sell 2 loads of sugar for 110 dinars. The money goes into the trip, and the party goes on lighter.",
@@ -2843,28 +2865,6 @@
             ]
           }
         ]
-      },
-      {
-        "id": "own",
-        "label": "Carry it to Venice yourself",
-        "hint": "It costs nothing now. Nikos finds another seller, and he speaks of it.",
-        "now": [
-          {
-            "flag": "venice-cyprus-own",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": -1
-              }
-            ]
-          }
-        ]
       }
     ],
     "note": "Heyd reasons that Venice sailed more to Lajazzo, Trebizond and Tana in the ban. Goods for Egypt went round by Cyprus, Candia or Little Armenia. The prices are the game's guess.",
@@ -2911,6 +2911,28 @@
     "weight": 3,
     "repeat": false,
     "choices": [
+      {
+        "id": "hold",
+        "label": "Keep your goods for a higher price",
+        "hint": "It costs nothing now. Anselmo goes to another seller.",
+        "now": [
+          {
+            "flag": "rialto-held",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
       {
         "id": "pepper",
         "label": "Sell one load of pepper",
@@ -2964,28 +2986,6 @@
               {
                 "rep": "partners",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "hold",
-        "label": "Keep your goods for a higher price",
-        "hint": "It costs nothing now. Anselmo goes to another seller.",
-        "now": [
-          {
-            "flag": "rialto-held",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": -1
               }
             ]
           }
