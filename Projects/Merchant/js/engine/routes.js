@@ -322,6 +322,8 @@ function lostPaper(s, content, x, loss, leg, { at = null } = {}) {
   const book = x.book ?? {}, sent = book.cargo ?? {};
   const lines = [];
   if (Object.keys(sent).length || book.purse) lines.push({ label: 'Sent out', text: `${Object.keys(sent).length ? cargoText(content, sent) : 'no goods'}${book.purse ? `, ${coins(content, book.purse)} to spend` : ''}${book.capital ? `: ${coins(content, book.capital)} of the house's and its partners' money in all` : ''}` });
+  // goods sold at the far end before the loss came are why the money lost can be more than the money sent
+  if ((book.sold ?? []).length && loss.purse) lines.push({ label: 'Sold first', text: book.sold.map(e => `${qty(content, e.good, e.q)} in ${stopName(content, e.stop)}, for ${coins(content, e.got)}`).join('; ') });
   lines.push({ label: 'Lost', text: lost });
   if (loss.whole) lines.push({ label: 'Came back', text: 'nothing of the trip' });
   else {

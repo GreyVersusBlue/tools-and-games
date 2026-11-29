@@ -8,7 +8,7 @@ import { validateContent } from '../js/engine/content.js';
 import { holds, tripOf, tripLeaf } from '../js/engine/conditions.js';
 import { apply } from '../js/engine/effects.js';
 import { lintContent, tripFailures } from '../tools/lint-content.mjs';
-import { destinations, risk, accountItem, repSentence, estimate } from '../js/engine/routes.js';
+import { destinations, risk, accountItem, repSentence, estimate, askOf } from '../js/engine/routes.js';
 import { moneyTrail, jumpWords, trailJumpWords, seasonLines, whereIsExpedition, whereIsAgent, wherePlace } from '../js/ui/screens/ledger.js';
 import { whyLine } from '../js/engine/routes.js';
 import { trail } from '../js/engine/turn.js';
@@ -280,6 +280,48 @@ test('the jump\'s settled line carries the cargo the expedition was sent with, f
   const lost = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(seed => lineFor(doomed, seed)).find(l => l?.result === 'lost');
   ok(lost, 'no seed lost it at the jump');
   eq(lost.cargo, { wool: 10 });
+});
+
+// ---- MER-172: a trip the years pass took a loss on gets its own 'lost' paper, as one lost on the season desk does
+test('MER-172: a trip lost inside the Years pass leaves a lost paper with the account, and the settled line points to it; a part loss leaves one too', () => {
+  const atJump = (c, seed, plan = WOOL) => {
+    let s = game(c, { length: 'acts', seed });
+    s = step(s, c);
+    s = outfit(s, c, plan);
+    s = playTo(s, c, q => q.phase === 'interlude' || q.phase === 'recall', 6);
+    return s.phase === 'interlude' ? s : null;
+  };
+  const hard = (jump) => variant(calm, x => { for (const r of x.routes) for (const l of r.legs) l.risk = 0.95; x.city.jump = jump; });
+  const whole = hard({ wholeLoss: 1, survivesWhole: 1 });
+  const s = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(sd => atJump(whole, sd)).find(q => q && view(q, whole).interlude.settled.some(l => l.result === 'lost'));
+  ok(s, 'no seed lost a trip at the jump');
+  const line = view(s, whole).interlude.settled.find(l => l.result === 'lost');
+  const paper = s.desk.find(p => p.kind === 'lost');
+  ok(paper, 'the desk has a lost paper');
+  eq(line.paper, true, 'the page points to the paper');
+  eq(paper.data.lines.map(r => r.label).slice(0, 4), ['Sent out', 'Sold first', 'Lost', 'Came back'], 'the account: what went out, what was lost, what came back');
+  ok(/10 loads of wool/.test(paper.data.lines[0].text) && /wool/.test(paper.data.lines[1].text) && /coins/.test(paper.data.lines[2].text), JSON.stringify(paper.data.lines));
+  ok(/was lost on the way/.test(paper.data.headline) && paper.data.whole === true, paper.data.headline);
+  // a part loss: the trip goes on, and the years pass settles it home with the paper of what the road took beside its return
+  const part = variant(calm, x => { for (const r of x.routes) for (const l of r.legs) l.risk = 0.5; x.city.jump = { wholeLoss: 0, partial: [0.5, 0.5] }; });
+  const q = Array.from({ length: 40 }, (_, i) => i + 1).map(sd => atJump(part, sd, { ...WOOL, sell: [] })).find(z => z && view(z, part).interlude.settled.some(l => l.result === 'home' && l.paper));
+  ok(q, 'no seed lost part of a load at the jump');
+  const pp = q.desk.filter(p => p.kind === 'lost').at(-1);   // the jump's paper is the last one put
+  eq([pp.data.whole, pp.data.lines.map(r => r.label).includes('Goes on')], [false, true]);
+  ok(q.desk.some(p => p.kind === 'return'), 'its return paper is there too');
+  eq(view(q, part).interlude.settled.find(l => l.result === 'home').paper, true);
+});
+
+test('MER-172: "Take 20 dinars from {agent}\'s next pay" takes at most the loss it answers, and says the number it takes', async () => {
+  const cairo = await loadContent('cairo', { fs });
+  const entry = cairo.returns.find(e => e.id === 'return-loss-forgive');
+  const trip = { agent: 'ali', to: 'damascus', good: 'pepper', seasons: 3, from: 'cairo' };
+  const dock = loss => askOf(cairo, entry, trip, loss).choices.find(c => c.id === 'dock');
+  const money = c => c.now.find(e => e.money !== undefined).money;
+  eq([money(dock(7)), /Take 7 dinars/.test(dock(7).label)], [7, true], 'a 7-dinar loss takes 7');
+  eq([money(dock(20)), money(dock(300)), money(dock(null))], [20, 20, 20], 'a loss of 20 or more, or none given, keeps the entry\'s 20');
+  ok(/Take 20 dinars/.test(dock(300).label), dock(300).label);
+  eq(money(dock(1)), 1);
 });
 
 // ---- MER-119: the account adds up, the return inside the years-pass page, the rest line
