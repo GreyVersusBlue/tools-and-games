@@ -857,9 +857,9 @@ test('(MER-123) a letter is not written when a card or letter with the same note
 });
 
 /** A cairo state with a return paper on the desk, and the paper. Searched over seeds; fails if none has one. */
-function homeState() {
+function homeState(alone = false) {
   for (let seed = 1; seed <= 60; seed++) {
-    const { s } = cairoGame(seed, 'acts', st => st.desk.some(p => p.kind === 'return' && p.data?.account));
+    const { s } = cairoGame(seed, 'acts', st => st.desk.some(p => p.kind === 'return' && p.data?.account) && (!alone || st.expeditions.length === 0));
     const p = s.desk.find(q => q.kind === 'return' && q.data?.account);
     if (p) return { s: structuredClone(s), p: s.desk.indexOf(p) };
   }
@@ -1166,7 +1166,8 @@ test('(MER-135) one bonus for one trip holds across letters: a letter\'s bonus c
 });
 
 test('(MER-135) a second letter in the same opening cannot take the place kept for the Accounts paper of the first one\'s money', () => {
-  const { s: base, p: k } = homeState();
+  // MER-168a: the road slot changes the draw, and the first seed's game had a second trip still out that wrote a letter of its own at this opening. The case needs the post to hold only its two letters, so it takes the first seed whose home state has no other trip out.
+  const { s: base, p: k } = homeState(true);
   const run = fillers => {
     const s = structuredClone(base), ret = s.desk[k], now = idx(s, CAIRO);
     s.desk = []; s.log = s.log.filter(e => !(e.kind === 'return' && e.ref === ret.expedition));
@@ -1188,7 +1189,8 @@ test('(MER-135) a second letter in the same opening cannot take the place kept f
 });
 
 test('(MER-134, 9) a letter that waited for room does not arrive with the agent who wrote it; one on time still comes ahead of the return paper', () => {
-  const { s: base, p: k } = homeState();
+  // MER-168a: as MER-135 above, a seed with no other trip out, so no letter of its own is written at this opening.
+  const { s: base, p: k } = homeState(true);
   const run = (arrive, written) => {
     const s = structuredClone(base), ret = s.desk[k], now = idx(s, CAIRO);
     s.desk = [ret];   // room for the letter and its Accounts paper
