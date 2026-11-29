@@ -50,9 +50,11 @@ export function movementRest(hash) {
 // day type that is the same as another gives the day it copies, since that is
 // the one with the classes); `transition` only with it, when the period is a
 // whole number that has a walk out of it (the last period has none); `bellsId`
-// too, only with a day type: the bell schedule the fifth part names when the
-// project has it, else null (the regular bells). A day type or period the
-// project does not have is left out and the teacher is still shown. `rest` is what follows "#movement/".
+// only with a transition, when the fifth part names a bell schedule the
+// project has. An address with no such part leaves `bellsId` out, so it keeps
+// the bells the view remembers rather than resetting them to the regular
+// ones. A day type, period or bell schedule the project does not have is left
+// out and the teacher is still shown. `rest` is what follows "#movement/".
 export function readMovementAddress(project, rest) {
   const parts = String(rest === undefined || rest === null ? '' : rest).split('/').map(decoded);
   if (parts[0] === 'teacher' && parts[1]) {
@@ -62,9 +64,11 @@ export function readMovementAddress(project, rest) {
     const dayType = parts[2] ? findDayType(project, parts[2]) : null;
     if (!dayType) return choice;
     choice.dayTypeId = effectiveDayType(project, dayType.id).id;
-    choice.bellsId = parts[4] && findBellSchedule(project, parts[4]) ? findBellSchedule(project, parts[4]).id : null;
     const period = /^\d+$/.test(parts[3] || '') ? Number(parts[3]) : -1;
-    if (period >= 0 && period + 1 < project.settings.periods) choice.transition = period;
+    if (!(period >= 0 && period + 1 < project.settings.periods)) return choice;
+    choice.transition = period;
+    const bells = parts[4] ? findBellSchedule(project, parts[4]) : null;
+    if (bells) choice.bellsId = bells.id;
     return choice;
   }
   if (parts[0] === 'to' && parts[1]) {

@@ -302,8 +302,8 @@ test('address: a teacher, with a day type, with a period; the transition out of 
   const project = teacherProject();
   const day = project.dayTypes[0].id;
   assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001'), { who: 'teacher', teacherId: 'tplan00001' });
-  assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, bellsId: null });
-  assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day + '/2'), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2, bellsId: null });
+  assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day });
+  assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day + '/2'), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2 });
 });
 
 test('address: a room to go to', () => {
@@ -320,19 +320,27 @@ test('address: unknown ids read as null; an unknown day type or period is left o
   assert.equal(readMovementAddress(project, 'to/'), null);
   assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/dgone000000/1'), { who: 'teacher', teacherId: 'tplan00001' }, 'a day type that is gone takes its period with it');
   for (const period of ['3', '7', '-1', 'x', '1.5', '']) {
-    assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day + '/' + period), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, bellsId: null }, 'period ' + JSON.stringify(period) + ' has no walk out of it (4 periods)');
+    assert.deepEqual(readMovementAddress(project, 'teacher/tplan00001/' + day + '/' + period), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day }, 'period ' + JSON.stringify(period) + ' has no walk out of it (4 periods)');
   }
 });
 
-test('address: the bell schedule is the fifth part; an unknown or missing one reads as null, and it is written only when set', () => {
+test('address: the bell schedule is the fifth part, read only after a period with a walk; an unknown or missing one is left out, and it is written only when set', () => {
   const project = teacherProject();
   const day = project.dayTypes[0].id;
   project.bellSchedules = [{ id: 'bplan000as', name: 'Assembly', short: '', bells: project.dayTypes[0].bells.map(() => null), off: [1] }];
   const base = 'teacher/tplan00001/' + day + '/2';
   assert.deepEqual(readMovementAddress(project, base + '/bplan000as'), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, transition: 2, bellsId: 'bplan000as' });
-  assert.equal(readMovementAddress(project, base + '/bgone000000').bellsId, null, 'bells that are gone read as the regular bells');
-  assert.equal(readMovementAddress(project, base + '/').bellsId, null);
-  assert.equal(readMovementAddress(project, base).bellsId, null, 'no part, no bells');
+  assert.equal('bellsId' in readMovementAddress(project, base + '/bgone000000'), false, 'bells that are gone are left out');
+  assert.equal('bellsId' in readMovementAddress(project, base + '/'), false);
+  assert.equal('bellsId' in readMovementAddress(project, base), false, 'a 4-part address names no bells, so the remembered ones stay');
+  assert.equal('bellsId' in readMovementAddress(project, 'teacher/tplan00001/' + day), false, 'a 3-part address names no bells');
+  for (const period of ['3', 'x', '-1', '']) {
+    assert.equal('bellsId' in readMovementAddress(project, 'teacher/tplan00001/' + day + '/' + period + '/bplan000as'), false, 'no walk out of period ' + JSON.stringify(period) + ', so its fifth part is not read');
+  }
+  for (const rest of ['teacher/tplan00001', 'teacher/tplan00001/' + day, base, base + '/', base + '/bplan000as', base + '/bgone000000', 'teacher/tplan00001/' + day + '/3/bplan000as', 'teacher/tplan00001/' + day + '/x/bplan000as', 'teacher/tplan00001/dgone000000/2/bplan000as', 'teacher/tplan%2F2%20%3F%23/' + day + '/1/bplan000as', 'to/' + roomId('1E')]) {
+    const once = readMovementAddress(project, rest);
+    assert.deepEqual(readMovementAddress(project, movementRest(movementHash(once))), once, 'read, write, read is the same for ' + JSON.stringify(rest));
+  }
   assert.equal(movementHash(readMovementAddress(project, base + '/bplan000as')), '#movement/teacher/tplan00001/' + day + '/2/bplan000as', 'a round trip');
   assert.equal(movementRest(movementHash(readMovementAddress(project, base + '/bplan000as'))), base + '/bplan000as');
   assert.equal(movementHash(readMovementAddress(project, base + '/bgone000000')), '#movement/teacher/tplan00001/' + day + '/2', 'null is not written');
