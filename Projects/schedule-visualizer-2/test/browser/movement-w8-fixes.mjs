@@ -476,8 +476,24 @@ describe('a teacher at 1440', () => {
   test('the teacher picker says "No teacher matches." when nothing does', async () => {
     await page.click('[data-control="teacher"]');
     await page.keyboard.type('zzzz');
-    await page.waitForSelector('.picker__empty');
-    assert.equal(await text(page, '.picker__empty'), 'No teacher matches.');
+    await page.waitForSelector('.picker__empty:not([hidden])');
+    assert.equal(await text(page, '.picker__empty:not([hidden])'), 'No teacher matches.');
+    // a paragraph beside the list, never an item in it; the list is shut and the field names the line (SV2-159)
+    assert.deepEqual(await page.evaluate(() => {
+      const input = document.querySelector('[data-control="teacher"]');
+      const list = document.getElementById(input.getAttribute('aria-controls'));
+      const note = document.getElementById(list.id + '-none');
+      return { tag: note.tagName, inside: list.contains(note), items: list.children.length, listHidden: list.hidden, expanded: input.getAttribute('aria-expanded'), described: input.getAttribute('aria-describedby').split(' ').includes(note.id) };
+    }), { tag: 'P', inside: false, items: 0, listHidden: true, expanded: 'false', described: true });
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.waitForSelector('.mov-ctl .picker__list:not([hidden]) li');
+    assert.equal(await page.evaluate(() => {
+      const input = document.querySelector('[data-control="teacher"]');
+      return input.getAttribute('aria-expanded') + ':' + (input.getAttribute('aria-describedby') || '').includes('-none');
+    }), 'true:false', 'the line is hidden and unnamed once teachers match again');
     await page.keyboard.press('Escape');
   });
 });
