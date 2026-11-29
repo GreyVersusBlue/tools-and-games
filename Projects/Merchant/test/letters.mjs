@@ -786,9 +786,9 @@ test('(MER-118) over 240 seeded games, no letter about an expedition is on the d
   ok(total.letters >= 300, `only ${total.letters} letters reached a desk in 240 games`);
   // MER-166: an ordinary letter now arrives before the return paper, so the same-season case is the `withHim` letter's: the same road with
   // reports that say the agent brings the news himself, written at the last opening of a trip that has written nothing
-  const hers = variant(c, x => { x.letters = x.letters.map(l => (l.kind === 'report' ? { ...l, withHim: true } : l)); });
+  const hers = variant(c, x => { x.letters = x.letters.filter(l => l.kind === 'report').map(l => ({ ...l, withHim: true })); });   // no question: a trip that wrote one has written, and a withHim letter is only for a trip that wrote nothing
   for (let seed = 1; seed <= 120; seed++) {
-    const { faults, seen } = afterReturn(play(hers, seed, { plan: { length: seed % 4 === 0 ? 'acts' : 'full', route: 'trek' }, choices: { q1: GOES_BY_SEED[seed % 3] }, n: 16 }), hers);
+    const { faults, seen } = afterReturn(play(hers, seed, { plan: { length: seed % 4 === 0 ? 'acts' : 'full', route: 'trek' }, n: 16 }), hers);
     total.sameSeason += seen.sameSeason;
     for (const f of faults) bad.push(`seed ${seed} (with him): ${f}`);
   }
@@ -806,7 +806,7 @@ test('(MER-118) a letter that could only come after its trip\'s return paper is 
   for (let seed = 1; seed <= 30; seed++) {
     const first = play(c, seed, { plan: { route: 'trek' }, choices: { q1: 'home' }, n: 2 });
     const s = structuredClone(first.at(-1));
-    s.post.push({ id: 'r5', kind: 'report', expedition: x0(s).id, agent: x0(s).agent, stop: 's2', standing: true, written: idx(s, c) - 1, lag: 9, arrive: idx(s, c) + 8 });
+    s.post.push({ id: 'r5', kind: 'report', expedition: x0(s).id, agent: x0(s).agent, stop: 's2', standing: true, written: idx(s, c) - 1, lag: 9, arrive: idx(s, c) + 12 });   // the road's plan is home in season 11, the turn-back at the first stop makes it earlier still, and this is due in season 14
     const out = [s];
     for (let i = 0; i < 14 && ['desk', 'interlude'].includes(out.at(-1).phase); i++) out.push(step(out.at(-1), c, { q1: 'home' }));
     const last = out.at(-1);
