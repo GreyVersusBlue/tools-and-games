@@ -759,7 +759,7 @@ export function sheet(options) {
       // the name is a link to the teacher's walks: only Enter follows it;
       // a letter, F2, a double click and a second tap say where names are made
       const link = cell.querySelector('a');
-      if (how && how.follow && link) link.click();
+      if (opts && opts.follow && link) link.click();
       else options.say(notTyped(column));
       return;
     }
