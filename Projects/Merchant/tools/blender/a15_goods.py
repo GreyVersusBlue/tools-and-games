@@ -264,14 +264,26 @@ def sugar():
 
 
 def incense():
-    """A bowl of pale yellow resin lumps beside a small brass burner."""
-    bw = P.bowl("ResinBowl", r=0.062, h=0.036, wall=0.005, mat=C.M("clay", colour=(0.55, 0.36, 0.24)),
+    """A bowl of whitish resin lumps, a few yellowed, beside a small brass
+    burner (batch 5, request 3: good incense is "thick, white and clean";
+    yellow is old or badly kept)."""
+    bw = P.bowl("ResinBowl", r=0.062, h=0.036, wall=0.005, mat=C.M("clay", colour=(0.36, 0.24, 0.16)),
                 foot=True, salt=181, jitter=0.012)
     bw.location = (0.030, 0.020, 0)
-    pts = P.mound_points(0.052, 0.016, 0.0085, center=(0.030, 0.020, 0.026), salt=182)
-    P.grain_mesh("Resin", pts, 0.0058, salt=183, squash=0.62, mat=C.M("resin"), detail=1, lumpy=0.35)
-    P.grain_mesh("ResinSpill", [(-0.010, -0.040, 0.003), (-0.002, -0.050, 0.0028), (0.012, -0.046, 0.003)],
-                 0.0055, salt=184, squash=0.62, mat=C.M("resin"), lumpy=0.35)
+    # irregular tears of three sizes; about one in seven has yellowed
+    pts = P.mound_points(0.044, 0.017, 0.0080, center=(0.030, 0.020, 0.029), salt=182)
+    rr = C.rng(186)
+    white, yellow = [], []
+    for p in pts:
+        (yellow if rr.random() < 0.14 else white).append(p)
+    big, small = white[0::3], [q for k, q in enumerate(white) if k % 3]
+    P.grain_mesh("Resin", small, 0.0050, salt=183, squash=0.70, mat=C.M("resin_white"), detail=1, lumpy=0.55)
+    P.grain_mesh("ResinBig", big, 0.0068, salt=187, squash=0.66, mat=C.M("resin_white"), detail=1, lumpy=0.60)
+    P.grain_mesh("ResinOld", yellow, 0.0056, salt=188, squash=0.68, mat=C.M("resin"), detail=1, lumpy=0.55)
+    P.grain_mesh("ResinSpill", [(-0.010, -0.040, 0.003), (0.012, -0.046, 0.003)],
+                 0.0055, salt=184, squash=0.62, mat=C.M("resin_white"), lumpy=0.55)
+    P.grain_mesh("ResinSpillOld", [(-0.002, -0.052, 0.0028)], 0.0048, salt=189, squash=0.62,
+                 mat=C.M("resin"), lumpy=0.55)
     # the burner: a footed brass cup with a pierced-looking domed lid
     br = C.M("brass")
     prof = [(0.0, 0.0), (0.020, 0.0), (0.021, 0.003), (0.012, 0.006), (0.007, 0.012), (0.007, 0.020),
