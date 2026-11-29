@@ -531,8 +531,57 @@ async function boot() {
     document.title = (label === '' ? '' : label + ' · ') + current.section.name + ' · ' + (name === '' ? TOOL_NAME : name + ' · ' + TOOL_NAME);
   }
 
+  // ---- Back puts the page as it was left (SV2-157, DESIGN 17.7 item 10): the scroll of the section and the control that held the focus,
+  // kept by address when the address changes, and put back when the browser's Back or Forward returns to that address. A link
+  // followed from another section (Schedule's Movement button, a finding's Show) leaves the Teachers tab, or Checks, where it was.
+  const left = new Map();
+  const LEFT_KEPT = 24;
+  let shownHash = null;
+  let traversing = false;
+  window.addEventListener('popstate', () => {
+    traversing = true;
+  });
+  function describeControl(el) {
+    if (!el || el === document.body || !(el instanceof Element) || !(main.contains(el) || inspector.contains(el))) return null;
+    const label = (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 120);
+    return { tag: el.tagName, label, action: el.dataset ? el.dataset.action || '' : '', inInspector: inspector.contains(el) };
+  }
+  function findControl(found) {
+    const scope = found.inInspector ? inspector : main;
+    return Array.from(scope.querySelectorAll(found.tag.toLowerCase())).find((el) => {
+      if (el.hidden || el.closest('[hidden]') || el.closest('[inert]')) return false;
+      if ((el.dataset ? el.dataset.action || '' : '') !== found.action) return false;
+      return (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 120) === found.label;
+    }) || null;
+  }
+  function leave(toHash) {
+    if (shownHash === null || shownHash === toHash || current === null) return;
+    left.delete(shownHash);
+    left.set(shownHash, { scrollTop: main.scrollTop, focus: describeControl(document.activeElement) });
+    if (left.size > LEFT_KEPT) left.delete(left.keys().next().value);
+  }
+  // put back, after the section is drawn: the scroll at once and again once the page has laid out, the focus on the control
+  // (a touch keeps the rule of no auto-focus, so only the scroll is put back there)
+  function putBack(found) {
+    let focused = false;
+    const apply = () => {
+      main.scrollTop = found.scrollTop;
+      if (focused || !found.focus || lastInput === 'touch') return;
+      const control = findControl(found.focus);
+      if (control) {
+        control.focus({ preventScroll: true });
+        focused = true;
+      }
+    };
+    apply();
+    requestAnimationFrame(apply);
+  }
+
   function route() {
     const { id, rest } = parseHash(location.hash);
+    const comingBack = traversing;
+    traversing = false;
+    if (SECTIONS.some((each) => each.id === id)) leave(location.hash);
     const wanted = SECTIONS.find((each) => each.id === id);
     if (!wanted) {
       const last = SECTIONS.some((each) => each.id === device.lastSection) ? device.lastSection : 'building';
@@ -571,6 +620,12 @@ async function boot() {
       announcer.textContent = wanted.name;
       if (device.lastSection !== wanted.id) writeDevice({ lastSection: wanted.id });
     }
+    const back = comingBack && !same ? left.get(location.hash) : null;
+    if (back) {
+      left.delete(location.hash);
+      putBack(back);
+    }
+    shownHash = location.hash;
     if (held && (document.activeElement === null || document.activeElement === document.body)) placeFocus();
   }
 

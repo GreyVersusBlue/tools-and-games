@@ -1052,7 +1052,7 @@ function teacherSentence(project, picture) {
       else if (fits.state === 'pending') parts.push({ text: 'not worked out yet.' });
       else parts.push({ text: formatDuration(walk.walking + (walk.riding || 0)) + ' for a ' + formatDuration(walk.passingSeconds) + ' passing time. ' + (fits.state === 'no' ? 'It does not fit.' : 'It fits.') });
       tail();
-      return { parts, showMe: walk.failed === true || fits.state === 'no', showTab: walk.failed === true ? 'summary' : 'tables' };
+      return { parts, showMe: walk.failed === true || fits.state === 'no', showTab: walk.failed === true ? 'summary' : 'tables', showPeriod: walk.period };
     }
     const here = trail ? trail.stops.find((stop) => stop.period === transition.period) : null;
     const next = trail ? trail.stops.find((stop) => stop.period === (Number.isInteger(transition.toPeriod) ? transition.toPeriod : transition.period + 1)) : null;
@@ -1098,7 +1098,8 @@ function teacherSentence(project, picture) {
     parts.push({ text: ', ' + formatDuration(walk.walking + (walk.riding || 0)) + ' for a ' + formatDuration(walk.passingSeconds) + ' passing time.' });
   }
   tail();
-  return { parts, showMe: failed.length > 0 || over.length > 0, showTab: failed.length > 0 ? 'summary' : 'tables' };
+  // Show me goes to the first of them: its transition is chosen, so the map draws that walk, and the map moves to it
+  return { parts, showMe: failed.length > 0 || over.length > 0, showTab: failed.length > 0 ? 'summary' : 'tables', showPeriod: failed.length > 0 ? failed[0].period : over.length > 0 ? over[0].period : null };
 }
 
 // The words for what is on screen when a filter is set, in pieces: "Showing walks into Room 204 by grade 7 on A Day, all transitions: 6 groups, 9 walks."

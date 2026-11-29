@@ -297,8 +297,15 @@ export const section = {
         change({ who: 'groups', groupIds: [], transition: null, teacherId: null, toRoomId: null, subjectId: null });
         ctx.announce('Cleared: nothing is shown.');
       },
-      showMe(tab) {
-        // a teacher's walk that does not fit is shown in Travel time, a failed route in Summary
+      showMe(tab, period) {
+        // a teacher's walk that does not fit is shown in Travel time, a failed route in Summary; the walk's transition is chosen, so
+        // the map draws that walk, and the map moves to where it goes (Help: "Show me opens the first")
+        if (Number.isInteger(period) && choice.who === 'teacher') {
+          if (choice.transition !== period) change({ transition: period });
+          const walk = picture && picture.teacher ? picture.teacher.walks.find((each) => each.period === period) : null;
+          const cells = walk && walk.route && walk.route.ok === true && Array.isArray(walk.route.cells) ? walk.route.cells : [];
+          if (cells.length > 0) plan.show(cells[0].floorId, cells.filter((at) => at.floorId === cells[0].floorId).map((at) => at.cell));
+        }
         const to = tab === 'tables' ? 'tables' : 'summary';
         // a sheet over the map on a phone: open it, so what is focused is there to be seen
         ctx.openInspector();
@@ -428,6 +435,8 @@ export const section = {
     // the card's "Show walks into Room 204": the filter, nothing else changed
     function showWalksInto(roomId) {
       change({ toRoomId: roomId });
+      // the card (and the button that was pressed in it) goes with the choice: the focus goes to the map, which now shows the walks
+      plan.focus();
       const room = store.project.building.floors.flatMap((floor) => floor.spaces).find((space) => space.id === roomId);
       ctx.announce('Showing walks into ' + (room && typeof room.number === 'string' && room.number.trim() !== '' ? 'room ' + room.number : 'that room') + '.');
     }
@@ -724,30 +733,38 @@ export const section = {
       themeColours(theme);
       g.save();
       g.setLineDash([3, 5]);
-      g.globalAlpha = 0.55;
       g.lineCap = 'round';
       g.lineJoin = 'round';
-      g.lineWidth = Math.max(2, Math.min(4, view.size * 0.14));
-      g.strokeStyle = lineColour(usualFor, theme);
+      const width = Math.max(2, Math.min(4, view.size * 0.14));
+      // each period's way as one path, drawn twice: a casing in the paper's colour under the group's colour, so the dashes show on the
+      // red band of the busiest corridor as they do on a pale one (SV2-157)
+      const paths = [];
       for (const period of periods) {
         const found = usualRouteOf(state.results, usualFor, period);
         if (!found || found.ok !== true || !Array.isArray(found.cells)) continue;
         let last = null;
-        g.beginPath();
+        const path = new Path2D();
         for (const step of found.cells) {
           const at = given.point(step.floorId, step.cell);
           // a step onto a floor that is not on the map, or onto another floor, starts the line again
           if (!at || (last && last.floorId !== step.floorId)) {
             last = at ? { floorId: step.floorId } : null;
-            if (at) g.moveTo(at.x, at.y);
+            if (at) path.moveTo(at.x, at.y);
             continue;
           }
-          if (last) g.lineTo(at.x, at.y);
-          else g.moveTo(at.x, at.y);
+          if (last) path.lineTo(at.x, at.y);
+          else path.moveTo(at.x, at.y);
           last = { floorId: step.floorId };
         }
-        g.stroke();
+        paths.push(path);
       }
+      g.globalAlpha = 0.9;
+      g.lineWidth = width + 3;
+      g.strokeStyle = theme.paper;
+      for (const path of paths) g.stroke(path);
+      g.lineWidth = width;
+      g.strokeStyle = lineColour(usualFor, theme);
+      for (const path of paths) g.stroke(path);
       g.restore();
     });
 

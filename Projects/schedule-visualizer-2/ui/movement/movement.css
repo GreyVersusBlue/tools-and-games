@@ -731,6 +731,14 @@
   min-width: 5rem;
 }
 
+/* a Play that is off (a teacher's day, nothing to play) reads as set aside, and keeps 4.5:1: the shared dashed button on the
+   card's colour, not grey words on the primary button's teal (SV2-157) */
+.mov-pb__play[aria-disabled="true"] {
+  background: var(--card);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+}
+
 .mov-pb__step {
   min-width: 36px;
   padding: 0;
@@ -1633,6 +1641,17 @@
   white-space: normal;
 }
 
+/* the total on one line and the late words under it (not six lines of one word each) */
+.mov-travel__usual-total {
+  white-space: nowrap;
+}
+
+.mov-travel__usual-late {
+  display: block;
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+}
+
 /* On a phone the first line is three lines at most (DESIGN 17.6): the clauses of
    the crowd-aware comparison that a phone can do without are left out (the
    walking summed over the walks, the groups late), and Summary and Hotspots
@@ -1641,4 +1660,38 @@
   .mov-line__long {
     display: none;
   }
+}
+
+/* A teacher's walks (DESIGN 17.2): six columns in the inspector's width, so none is cut off and nothing scrolls for the sample
+   school (SV2-157). The columns share what there is; a word too long for its share breaks rather than push a column out. */
+.mov-travel__table--teacher {
+  width: 100%;
+}
+
+.mov-travel__table--teacher thead th {
+  width: auto;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: var(--t-xs);
+  padding-right: var(--s-1);
+}
+
+.mov-travel__table--teacher thead th.table__num {
+  text-align: right;
+}
+
+.mov-travel__table--teacher td,
+.mov-travel__table--teacher tbody th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-right: var(--s-1);
+}
+
+/* the teacher's chip has no remove button: its padding is the same each side */
+.mov-chip--plain {
+  padding-right: var(--s-2);
+  padding-block: var(--s-1);
 }

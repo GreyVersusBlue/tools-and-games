@@ -55,7 +55,8 @@ export function controls(options) {
   // ---- the sentence
   const words = h('span', { class: 'mov-line__words' });
   let showTab = 'summary';
-  const showMe = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'show-me' }, on: { click: () => options.showMe(showTab) } }, 'Show me');
+  let showPeriod = null;
+  const showMe = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'show-me' }, on: { click: () => options.showMe(showTab, showPeriod) } }, 'Show me');
   // a filter that matches nothing: the one way out, beside the sentence that says so
   const clearFilter = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'clear-filter' }, on: { click: () => options.change({ toRoomId: null, subjectId: null }) } }, 'Clear the filter');
   // the way to Crowd-aware where Routes is folded away and some place has waiting (DESIGN 17.7 item 9)
@@ -321,7 +322,7 @@ export function controls(options) {
     filtersBox.hidden = choice.who === 'teacher';
     const teacher = choice.teacherId === null ? null : findById(project.teachers, choice.teacherId);
     teacherChip.hidden = !teacher;
-    teacherChip.replaceChildren(...(teacher ? [h('li', { class: 'chip', data: { teacher: teacher.id } },
+    teacherChip.replaceChildren(...(teacher ? [h('li', { class: 'chip mov-chip--plain', data: { teacher: teacher.id } },
       h('span', { class: 'mov-swatch', style: 'background:' + (teacherColourOf(project, teacher) || 'var(--ink)') }),
       h('bdi', null, teacher.name))] : []));
     teacherPick.input.placeholder = teacher ? 'Change teacher' : project.teachers.length === 0 ? 'No teachers yet' : 'Choose a teacher';
@@ -397,6 +398,7 @@ export function controls(options) {
       drawTry();
       showMe.hidden = !sentence.showMe;
       showTab = sentence.showTab || 'summary';
+      showPeriod = Number.isInteger(sentence.showPeriod) ? sentence.showPeriod : null;
       clearFilter.hidden = sentence.clearFilter !== true;
       who.set(choice.who);
       const grades = gradesOf(project);
