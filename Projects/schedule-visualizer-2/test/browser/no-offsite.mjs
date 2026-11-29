@@ -9,14 +9,18 @@
 // 3. Every request the page made is counted here, not by the harness, and each
 //    must be for a file inside this tool's own folder: the harness lets
 //    anything on 127.0.0.1 through, so its lists alone do not prove that.
+//
+// Several pages visit the screens at a time, and SV2_SWEEP_ONLY visits part of
+// them: test/sweep.mjs.
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { openPlanner, visit, TOOL_DIR, TOOL_PATH } from './harness.mjs';
+import { visit, TOOL_DIR, TOOL_PATH } from './harness.mjs';
 import { SCREENS } from './screens.mjs';
+import { openPages, sweep, sweepPages, sweepScreens } from '../sweep.mjs';
 
 // What the page can load. test/ and the markdown files are not part of it.
 const SHIPPED = ['index.html', 'manifest.webmanifest', 'icon.svg', 'ui', 'engine', 'data', 'storage', 'staff', 'vendor'];
@@ -87,36 +91,44 @@ test('no file the page can load names an address outside the tool', () => {
   assert.deepEqual(hits, []);
 });
 
-let session;
+// the screens this run visits (SV2-161)
+const VISITED = sweepScreens(SCREENS);
+let pages;
+let run;
 
 before(async () => {
-  session = await openPlanner({ intercept: true });
+  pages = await openPages(Math.min(sweepPages(), VISITED.length), { intercept: true });
+  run = sweep(pages.sessions, VISITED, checkScreen);
 });
 
 after(async () => {
-  if (session) await session.close();
+  if (run) await run.done();
+  if (pages) await pages.close();
 });
 
-for (const screen of SCREENS) {
-  test('screen ' + screen.id + ' asks for nothing outside the tool\'s folder', async () => {
-    session.requests.length = 0;
-    session.page.__blocked.length = 0;
-    session.page.__shimmed.length = 0;
-    session.page.__errs.length = 0;
-    try {
-      await visit(session, screen);
-    } finally {
-      // the other tab a screen opened (the read-only one, SV2-32g1) is shut
-      if (screen.close) await screen.close(session.page);
-    }
-    const { errors, blocked, shimmed } = session.problems();
-    assert.deepEqual(blocked, [], 'offsite requests the harness refused');
-    assert.deepEqual(shimmed, [], 'font requests the harness answered itself; a real visit sends these offsite');
-    const own = session.base + TOOL_PATH;
-    // an address the page made itself is no request to anywhere: the staff preview's frame is a blob: page, and each font inside it a data: one
-    const made = session.requests.filter((url) => url !== 'about:blank' && !/^(blob|data):/.test(url));
-    assert.ok(made.length > 0, 'the page made no request at all, so nothing was counted');
-    assert.deepEqual(made.filter((url) => !url.startsWith(own)), [], 'requests outside ' + own);
-    assert.deepEqual(errors, [], 'errors on the page');
-  });
+async function checkScreen(session, screen, say, ready) {
+  session.requests.length = 0;
+  session.page.__blocked.length = 0;
+  session.page.__shimmed.length = 0;
+  session.page.__errs.length = 0;
+  try {
+    await ready();
+    await visit(session, screen);
+  } finally {
+    // the other tab a screen opened (the read-only one, SV2-32g1) is shut
+    if (screen.close) await screen.close(session.page);
+  }
+  const { errors, blocked, shimmed } = session.problems();
+  assert.deepEqual(blocked, [], 'offsite requests the harness refused');
+  assert.deepEqual(shimmed, [], 'font requests the harness answered itself; a real visit sends these offsite');
+  const own = session.base + TOOL_PATH;
+  // an address the page made itself is no request to anywhere: the staff preview's frame is a blob: page, and each font inside it a data: one
+  const made = session.requests.filter((url) => url !== 'about:blank' && !/^(blob|data):/.test(url));
+  assert.ok(made.length > 0, 'the page made no request at all, so nothing was counted');
+  assert.deepEqual(made.filter((url) => !url.startsWith(own)), [], 'requests outside ' + own);
+  assert.deepEqual(errors, [], 'errors on the page');
+}
+
+for (const screen of VISITED) {
+  test('screen ' + screen.id + ' asks for nothing outside the tool\'s folder', (t) => run.screen(screen, (text) => t.diagnostic(text)));
 }

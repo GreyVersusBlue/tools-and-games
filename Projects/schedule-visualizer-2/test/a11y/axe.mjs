@@ -13,14 +13,18 @@
 //
 // axe also returns "incomplete" results: things it could not decide (text
 // over a gradient, for one). They are printed, not failed.
+//
+// Several pages visit the screens at a time, and SV2_SWEEP_ONLY visits part of
+// them: test/sweep.mjs.
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { openPlanner, visit, go, launch, startServer, TOOL_DIR, sameOrigin } from '../browser/harness.mjs';
+import { visit, go, launch, startServer, TOOL_DIR, sameOrigin } from '../browser/harness.mjs';
 import { SCREENS } from '../browser/screens.mjs';
+import { openPages, sweep, sweepPages, sweepScreens } from '../sweep.mjs';
 
 const AXE = path.join(TOOL_DIR, 'test', 'vendor', 'axe-core', 'axe.min.js');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
@@ -44,6 +48,10 @@ const DEVICE_KEY = 'sv2:device';
 // { rule, screen (optional, an id from screens.mjs), where (optional:
 // 'print' for the document inside the print preview; the page otherwise), reason }
 const ALLOW = [];
+
+// the screens this run visits, and how many pages visit them at a time (SV2-161)
+const VISITED = sweepScreens(SCREENS);
+const PAGES = sweepPages();
 
 const used = new Set();
 let browser;
@@ -177,53 +185,57 @@ function unallowed(violations, screen, where) {
   });
 }
 
+const checkScreen = (pass) => async (session, screen, say, ready) => {
+  const chosen = pass.choose ? {
+    ...screen,
+    open: async (page) => {
+      await choose(page, pass, screen.hash);
+      if (screen.open) await screen.open(page);
+    },
+  } : screen;
+  try {
+    // a page that has just been emptied has no theme to forget
+    const emptied = await ready();
+    if (pass.choose && !emptied) await forget(session);
+    // inside the try, so a screen whose open() throws still has its
+    // close() run: a second tab left holding the project would make
+    // every later screen read-only (no-offsite.mjs does the same)
+    await visit(session, chosen);
+    await atRest(session.page);
+    const scheme = await session.page.evaluate(() => ({ scheme: getComputedStyle(document.documentElement).colorScheme, theme: document.documentElement.dataset.theme }));
+    assert.equal(scheme.scheme, pass.expect, 'the page should be in the ' + pass.expect + ' theme, ' + (pass.choose ? 'chosen by the person' : 'following the device'));
+    if (pass.choose) assert.equal(scheme.theme, pass.expect, 'the theme should be the one chosen, not the device\'s');
+    await session.page.addScriptTag({ path: AXE });
+    const result = await session.page.evaluate((tags) => globalThis.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations', 'incomplete'] }), TAGS);
+    assert.ok(result.passes.length > 10, 'axe ran very few rules (' + result.passes.length + '), so it did not check the page');
+    const violations = unallowed(result.violations, screen, 'page');
+    if (result.incomplete.length > 0) say(screen.id + ' (' + pass.name + '): axe could not decide ' + result.incomplete.map((item) => item.id + ' ×' + item.nodes.length).join(', '));
+    const paper = await inFrame(session.page, screen);
+    let printed = [];
+    if (paper) {
+      // what the frame draws, not what the markup says (data-theme is written there and could not fail)
+      assert.equal(paper.scheme, 'light', 'the print preview\'s document should be in the light colour scheme, whatever the screen');
+      assert.equal(paper.ground, LIGHT_PAPER, 'the print preview\'s sheets should lie on the light paper (' + LIGHT_PAPER + '), whatever the screen');
+      assert.ok(paper.passes > 5, 'axe ran very few rules inside the print preview (' + paper.passes + '), so it did not check the document');
+      printed = unallowed(paper.violations, screen, 'print');
+      if (paper.incomplete.length > 0) say(screen.id + ' (' + pass.name + ', print preview): axe could not decide ' + paper.incomplete.map((item) => item.id + ' ×' + item.nodes).join(', '));
+    }
+    assert.equal(violations.length, 0, 'axe found ' + violations.length + ' violation' + (violations.length === 1 ? '' : 's') + ' on ' + screen.id + ' in the ' + pass.name + ':\n' + violations.map(describe).join('\n'));
+    assert.equal(printed.length, 0, 'axe found ' + printed.length + ' violation' + (printed.length === 1 ? '' : 's') + ' inside the print preview of ' + screen.id + ' in the ' + pass.name + ':\n' + printed.map(describe).join('\n'));
+  } finally {
+    if (screen.close) await screen.close(session.page);
+  }
+};
+
 for (const pass of PASSES) {
   test(pass.name, async (t) => {
-    const session = await openPlanner({ browser, server, theme: pass.device });
+    const pages = await openPages(Math.min(PAGES, VISITED.length), { browser, server, theme: pass.device });
+    const run = sweep(pages.sessions, VISITED, checkScreen(pass));
     try {
-      for (const screen of SCREENS) {
-        await t.test(screen.id, async () => {
-          const chosen = pass.choose ? {
-            ...screen,
-            open: async (page) => {
-              await choose(page, pass, screen.hash);
-              if (screen.open) await screen.open(page);
-            },
-          } : screen;
-          try {
-            if (pass.choose) await forget(session);
-            // inside the try, so a screen whose open() throws still has its
-            // close() run: a second tab left holding the project would make
-            // every later screen read-only (no-offsite.mjs does the same)
-            await visit(session, chosen);
-            await atRest(session.page);
-            const scheme = await session.page.evaluate(() => ({ scheme: getComputedStyle(document.documentElement).colorScheme, theme: document.documentElement.dataset.theme }));
-            assert.equal(scheme.scheme, pass.expect, 'the page should be in the ' + pass.expect + ' theme, ' + (pass.choose ? 'chosen by the person' : 'following the device'));
-            if (pass.choose) assert.equal(scheme.theme, pass.expect, 'the theme should be the one chosen, not the device\'s');
-            await session.page.addScriptTag({ path: AXE });
-            const result = await session.page.evaluate((tags) => globalThis.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations', 'incomplete'] }), TAGS);
-            assert.ok(result.passes.length > 10, 'axe ran very few rules (' + result.passes.length + '), so it did not check the page');
-            const violations = unallowed(result.violations, screen, 'page');
-            if (result.incomplete.length > 0) t.diagnostic(screen.id + ' (' + pass.name + '): axe could not decide ' + result.incomplete.map((item) => item.id + ' ×' + item.nodes.length).join(', '));
-            const paper = await inFrame(session.page, screen);
-            let printed = [];
-            if (paper) {
-              // what the frame draws, not what the markup says (data-theme is written there and could not fail)
-              assert.equal(paper.scheme, 'light', 'the print preview\'s document should be in the light colour scheme, whatever the screen');
-              assert.equal(paper.ground, LIGHT_PAPER, 'the print preview\'s sheets should lie on the light paper (' + LIGHT_PAPER + '), whatever the screen');
-              assert.ok(paper.passes > 5, 'axe ran very few rules inside the print preview (' + paper.passes + '), so it did not check the document');
-              printed = unallowed(paper.violations, screen, 'print');
-              if (paper.incomplete.length > 0) t.diagnostic(screen.id + ' (' + pass.name + ', print preview): axe could not decide ' + paper.incomplete.map((item) => item.id + ' ×' + item.nodes).join(', '));
-            }
-            assert.equal(violations.length, 0, 'axe found ' + violations.length + ' violation' + (violations.length === 1 ? '' : 's') + ' on ' + screen.id + ' in the ' + pass.name + ':\n' + violations.map(describe).join('\n'));
-            assert.equal(printed.length, 0, 'axe found ' + printed.length + ' violation' + (printed.length === 1 ? '' : 's') + ' inside the print preview of ' + screen.id + ' in the ' + pass.name + ':\n' + printed.map(describe).join('\n'));
-          } finally {
-            if (screen.close) await screen.close(session.page);
-          }
-        });
-      }
+      for (const screen of VISITED) await t.test(screen.id, () => run.screen(screen, (text) => t.diagnostic(text)));
     } finally {
-      await session.close();
+      await run.done();
+      await pages.close();
     }
   });
 }
@@ -294,5 +306,7 @@ test('the sweep visits the W8 states of SV2-153, 154 and 155 that SV2-156 left o
 });
 
 test('every entry in the allow-list still matches something', () => {
-  assert.deepEqual(ALLOW.filter((entry) => !used.has(entry)).map((entry) => entry.rule + (entry.screen ? ' on ' + entry.screen : '') + (entry.where ? ' (' + entry.where + ')' : '')), []);
+  // an entry for a screen SV2_SWEEP_ONLY leaves out had nothing to match
+  const due = ALLOW.filter((entry) => !entry.screen || VISITED === SCREENS || VISITED.some((screen) => screen.id === entry.screen));
+  assert.deepEqual(due.filter((entry) => !used.has(entry)).map((entry) => entry.rule + (entry.screen ? ' on ' + entry.screen : '') + (entry.where ? ' (' + entry.where + ')' : '')), []);
 });
