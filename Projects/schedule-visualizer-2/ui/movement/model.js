@@ -987,7 +987,7 @@ function emptyFilterWords(project, picture, choice, shown) {
       if (roomId !== null && ids.has(roomId)) periods.push(p);
     });
     if (periods.length > 0) {
-      there = { group, periods, count: slots.length, rooms };
+      there = { group, periods, count: slots.length };
       break;
     }
   }
@@ -1004,16 +1004,10 @@ function emptyFilterWords(project, picture, choice, shown) {
   if (picture.transition) return [...parts, { text: ' in ' + picture.transition.name + ' on ' }, ...day, ...via, { text: '.' }];
   parts.push({ text: ' on ' }, ...day, ...via, { text: ': ' });
   const name = { text: there.group.name, name: true };
-  const it = filter.toRoomId !== null ? 'it' : 'them';
-  const { periods, rooms } = there;
-  // A group that arrives (a class before it, in another room) walks in, and no walk is on screen only because its route was not found.
-  const arrival = periods.find((period) => period > 0 && rooms[period - 1] !== null && rooms[period - 1] !== rooms[period]);
-  if (arrival !== undefined) {
-    parts.push(name, { text: ' comes into ' + it + ' in ' + periodName(project.settings, arrival) + ', but no route into ' + it + ' was found.' });
-    return parts;
-  }
-  // Otherwise it starts the day there, or starts after a free period (no class before it to walk from), and it "stays" if it is
-  // there to the last period; one that leaves is said to be there for the periods it is.
+  const { periods } = there;
+  // It starts the day there, or after a free period (a group that comes from another room has a walk, found or blocked, so the
+  // filter is not empty), and it "stays" if it is there to the last period; one that leaves is said to be there for the periods
+  // it is.
   const run = periods.every((period, i) => i === 0 || period === periods[i - 1] + 1);
   const from = periodName(project.settings, periods[0]);
   const last = periodName(project.settings, periods[periods.length - 1]);

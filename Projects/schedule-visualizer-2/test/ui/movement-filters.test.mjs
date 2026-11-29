@@ -557,13 +557,3 @@ test('Who narrowed, the group is there all day: "Nobody walks into ... by 7C" wi
   other.days[day] = other.days[day].map((slot) => ({ ...slot, room: roomId('1E') }));
   assert.equal(lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H') }).text, all.text);
 });
-
-test('Who narrowed to a group that walks in but whose route was not found says that, not that it is there', () => {
-  const { project } = plan();
-  const day = project.dayTypes[0].id;
-  const [a] = project.groups;
-  a.days[day] = a.days[day].map((slot, i) => ({ ...slot, room: i < 2 ? roomId('1B') : roomId('1H') }));
-  const { picture } = lineFor(project, { who: 'groups', groupIds: [a.id], toRoomId: roomId('1H') });
-  if (picture.emptyBecause !== 'filter') return; // its route was found: the walk is drawn, and there is nothing to say
-  assert.match(textOf(picture.filter.empty), /comes into it in Period 3, but no route into it was found\.$/);
-});
