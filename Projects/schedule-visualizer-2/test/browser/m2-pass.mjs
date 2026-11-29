@@ -1741,6 +1741,60 @@ test('SV2-32q item 2: a slot\'s Teacher list keeps the arrow keys\' highlight ac
   });
 });
 
+test('SV2-159b: a Teacher field with nobody to pick keeps its line across a drawing, with nothing typed in it', async () => {
+  await on('#project', DESK, async (p) => {
+    await p.click('#sample-school [data-action="sample"]');
+    await shows(p, () => document.getElementById('sample-chip').hidden);
+    await closeToast(p);
+    await goSettled(p, '#schedule/groups');
+    await p.click('[data-action="add-group"]');
+    await keyIs(p, 'group-name');
+    await settled(p);
+    const [day, group] = await p.evaluate(() => [globalThis.sv2.store.project.dayTypes[0].id, globalThis.sv2.store.project.groups[0].id]);
+    const field = '[data-key="slot:' + day + ':0:teacher"]';
+    const line = () => p.$eval(field, (input) => {
+      const note = document.getElementById(input.getAttribute('aria-controls') + '-none');
+      return { hidden: note.hidden, words: note.textContent, described: input.getAttribute('aria-describedby') === note.id, expanded: input.getAttribute('aria-expanded') };
+    });
+    const shown = { hidden: false, words: 'No teachers yet. Add them in the Teachers tab.', described: true, expanded: 'false' };
+    await p.click(field);
+    assert.deepEqual(await line(), shown);
+    const before = await p.$(field);
+    await act(p, 'setSlot', { groupId: group, dayTypeId: day, period: 1, slot: { label: 'Homeroom' } });
+    await settled(p);
+    assert.equal(await p.evaluate((el) => el.isConnected, before), false, 'the case needs the field drawn again');
+    assert.equal(await activeKey(p), 'slot:' + day + ':0:teacher');
+    assert.deepEqual(await line(), shown, 'the line was lost at the drawing');
+    // shut by Escape, it stays shut at the next drawing
+    await p.keyboard.press('Escape');
+    assert.equal((await line()).hidden, true);
+    await act(p, 'setSlot', { groupId: group, dayTypeId: day, period: 1, slot: { label: 'Advisory' } });
+    await settled(p);
+    assert.equal((await line()).hidden, true, 'a line shut by Escape came back at a drawing');
+  });
+});
+
+test('SV2-159b: the line a picker shows is drawn as its list is, and the grid sheet\'s line keeps the place grid.css gives it', async () => {
+  await on('#schedule/groups', DESK, async (p) => {
+    const styles = await p.evaluate(() => ['picker__empty', 'picker__empty grd-nomatch'].map((name) => {
+      const note = document.createElement('p');
+      note.className = name;
+      const box = document.createElement('div');
+      box.style.cssText = 'position: fixed; left: 0; top: 0; width: 600px; height: 20px';
+      box.append(note);
+      document.body.append(box);
+      const style = getComputedStyle(note);
+      const found = { margin: style.marginTop, width: note.getBoundingClientRect().width, position: style.position };
+      box.remove();
+      return found;
+    }));
+    const rem = await p.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    assert.notEqual(styles[0].margin, '0px');
+    assert.deepEqual([styles[0].width, styles[0].position], [600, 'absolute']);
+    assert.deepEqual(styles[1], { margin: '0px', width: 18 * rem, position: 'absolute' });
+  });
+});
+
 test('SV2-50 item 8: the section left behind hears nothing more: a group chosen, Project opened, the window narrowed under 640 px, and the address is still Project\'s', async () => {
   await on('#schedule/groups', DESK, async (p) => {
     await p.click('.sch-group[data-group="' + B6 + '"]');

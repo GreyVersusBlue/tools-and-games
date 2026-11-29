@@ -89,6 +89,12 @@ export function attachSearch(input, ctx) {
   input.after(list, empty.note);
   let shown = [];
   let active = -1;
+  // A press in the list must not take the focus from the box, or the list
+  // would shut before the click came.
+  const hold = {
+    pointerdown: (event) => event.preventDefault(),
+    mousedown: (event) => event.preventDefault(),
+  };
 
   function mark() {
     Array.from(list.children).forEach((item, index) => {
@@ -133,12 +139,9 @@ export function attachSearch(input, ctx) {
       'aria-selected': 'false',
       data: { room: entry.id, floor: entry.floorId },
       on: {
-        // The press must not take the focus from the box, or the list would
-        // shut before the click came; the choice is on the click, which a
-        // finger that swipes the list or the page never makes (as
-        // ui/components/picker.js does).
-        pointerdown: (event) => event.preventDefault(),
-        mousedown: (event) => event.preventDefault(),
+        // The choice is on the click, which a finger that swipes the list or
+        // the page never makes (as ui/components/picker.js does).
+        ...hold,
         click: (event) => {
           if (event.button === 0) choose(entry);
         },
@@ -146,7 +149,7 @@ export function attachSearch(input, ctx) {
     }, h('span', { class: 'bld-search__name' }, entry.name), entry.detail === '' ? null : h('span', { class: 'picker__detail' }, ' ' + entry.detail)));
     // a list of options holds options only: nothing found is a line beside it, and
     // the note that more were found is an option that cannot be chosen
-    if (all.length > shown.length) items.push(h('li', { class: 'picker__option picker__more', role: 'option', 'aria-disabled': 'true', id: listId + '-more', 'aria-selected': 'false' }, 'And ' + count(all.length - shown.length, 'more') + '. Type more to narrow it down.'));
+    if (all.length > shown.length) items.push(h('li', { class: 'picker__option picker__more', role: 'option', 'aria-disabled': 'true', id: listId + '-more', 'aria-selected': 'false', on: hold }, 'And ' + count(all.length - shown.length, 'more') + '. Type more to narrow it down.'));
     empty.say(shown.length === 0 ? 'No room or space in the building matches “' + text.trim() + '”. Search looks at room numbers, teachers, subjects, wings and labels.' : null);
     list.replaceChildren(...items);
     list.hidden = shown.length === 0;
@@ -165,6 +168,8 @@ export function attachSearch(input, ctx) {
       if (list.hidden) {
         if (input.value.trim() !== '') {
           event.preventDefault();
+          // the line that says nothing was found is up, and was said when it came
+          if (!empty.note.hidden) return;
           draw();
         }
         return;
