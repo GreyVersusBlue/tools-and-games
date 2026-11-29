@@ -96,8 +96,15 @@
     "body": "Your carters wait at Alexandria to bring a merchant's goods up from a ship. A customs officer there has not met your house, so he counts every bundle twice. Customs are taxes on goods that enter a port. He asks for 5 dinars.",
     "when": {
       "all": [
-        { "rep": "court", "lte": 0 },
-        { "out": { "gte": 1 } }
+        {
+          "rep": "court",
+          "lte": 0
+        },
+        {
+          "out": {
+            "gte": 1
+          }
+        }
       ]
     },
     "weight": 3,
@@ -1947,6 +1954,248 @@
       {
         "src": "yule-1914",
         "at": "pp. 159 to 164"
+      }
+    ]
+  },
+  {
+    "id": "venice-first-galleys",
+    "group": "tolls",
+    "kind": "trade",
+    "from": {
+      "name": "Piero, a clerk",
+      "role": "Venice",
+      "seal": null
+    },
+    "title": "The first galleys sail",
+    "body": "Piero works for the Venetian consul. The sultan has promised Venetian merchants his best welcome, and two very large galleys are loading for Alexandria. He offers your goods a place under the galleys' guard, for a fee.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1345,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "venice"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "galley",
+        "label": "Send goods with the galleys",
+        "hint": "It costs 1 load of sugar, paid as the fee. Your goods sail in the guard of the fleet, and the court hears of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "court",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "own",
+        "label": "Go by your own boat",
+        "hint": "It costs nothing now. The road is yours, and your people like it, but Piero tells Venetian houses.",
+        "now": [
+          {
+            "flag": "venice-galleys-declined",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": 1
+              },
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "wait",
+        "label": "Wait for the next sailing",
+        "hint": "It costs nothing now. The goods wait a season, and partners think you careful.",
+        "now": [
+          {
+            "flag": "venice-galleys-waited",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              },
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "The sultan's letter of 6 August 1345 promised Venetian merchants his best welcome. Venice then sent two very large galleys under Soranzo Soranzo, with a new consul for Alexandria. Heyd gives the year, not the season.",
+    "unlocks": [
+      "place-venice",
+      "person-venetians",
+      "term-load",
+      "term-ships"
+    ],
+    "sources": [
+      {
+        "src": "heyd-1886",
+        "at": "vol. 2, pp. 45 to 46"
+      }
+    ]
+  },
+  {
+    "id": "venice-silver-grossi",
+    "group": "tolls",
+    "kind": "trade",
+    "from": {
+      "name": "Bruno, a silversmith's clerk",
+      "role": "Venice",
+      "seal": null
+    },
+    "title": "Bars or new coin",
+    "body": "Bruno sells silver at Venice, as bars or as new grossi, the silver coins of the city. At Alexandria the coin counts for more than bars. It costs more to buy. He asks which you want for your house.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1345,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "venice"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "grossi",
+        "label": "Buy new coin for the house",
+        "hint": "It costs 2 dinars now and pays 5 more in two seasons, because coin counts about 5 in 100 better at Alexandria.",
+        "requires": {
+          "money": {
+            "gte": 2
+          }
+        },
+        "now": [
+          {
+            "money": -2
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "money": 5
+              },
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bars",
+        "label": "Buy bars, which cost less",
+        "hint": "It costs nothing now. Bars are plain and cheap, and partners like a plain trade.",
+        "now": [
+          {
+            "flag": "venice-silver-bars",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "half",
+        "label": "Buy a little of each",
+        "hint": "It costs 1 dinar now and pays 2 more in two seasons. The court hears of it.",
+        "requires": {
+          "money": {
+            "gte": 1
+          }
+        },
+        "now": [
+          {
+            "money": -1
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "money": 2
+              },
+              {
+                "rep": "court",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "Pegolotti wrote that 20 pesi of bar silver and 19 pesi of new Venice grossi make a bezant at Alexandria. So coin is worth about 5 in 100 more. He wrote before the ban. The sum is the game's.",
+    "unlocks": [
+      "place-venice",
+      "term-dinar"
+    ],
+    "sources": [
+      {
+        "src": "pegolotti-1936",
+        "at": "Pagnini 1766 printing, p. 61"
       }
     ]
   }

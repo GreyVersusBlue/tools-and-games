@@ -1754,5 +1754,254 @@
         "at": "p. 86 (the letter) and p. 35 (Yule's reading)"
       }
     ]
+  },
+  {
+    "id": "venice-ban-quiet-sale",
+    "group": "news",
+    "kind": "world",
+    "from": {
+      "name": "Marco, a broker",
+      "role": "Venice",
+      "seal": null
+    },
+    "title": "A quiet sale",
+    "body": "Marco is a broker at Venice. Since 1323 the councils forbid Venetians to trade with Egypt. He cannot say how his friends will treat a seller from Cairo. He offers a sure sale of sugar at a low price, with no questions.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1324,
+            1336
+          ]
+        },
+        {
+          "road": [
+            "venice"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "one",
+        "label": "Sell one load of sugar to Marco",
+        "hint": "You sell 1 load of sugar for 45 dinars, less than the usual 68. The money goes into the trip, and partners like a sure sale.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          },
+          {
+            "trip": {
+              "purse": 45
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "two",
+        "label": "Sell two loads through him",
+        "hint": "You sell 2 loads of sugar for 100 dinars. The money goes into the trip, and Venetian houses hear that you sell without a fuss.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -2
+            }
+          },
+          {
+            "trip": {
+              "purse": 100
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "keep",
+        "label": "Keep your goods and wait",
+        "hint": "It costs nothing. Marco finds another seller, and partners think you slow.",
+        "now": [
+          {
+            "flag": "venice-quiet-sale-passed",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "On 18 January 1323 Venice forbade its people to trade with Egypt and the sultan's lands. Officials were still quoted the ban in 1360 and 1374. Heyd gives no prices, so the prices here are the game's guess.",
+    "unlocks": [
+      "place-venice",
+      "person-venetians",
+      "term-dinar",
+      "term-load",
+      "term-broker"
+    ],
+    "sources": [
+      {
+        "src": "heyd-1886",
+        "at": "vol. 2, p. 43"
+      },
+      {
+        "src": "jacoby-2018",
+        "at": "p. 135"
+      }
+    ]
+  },
+  {
+    "id": "jeddah-storm-camels",
+    "group": "news",
+    "kind": "world",
+    "from": {
+      "name": "The party's guide",
+      "role": "the Red Sea coast",
+      "seal": null
+    },
+    "title": "Driven ashore",
+    "body": "A wind has turned your boat from Jeddah and driven it to a bare roadstead. There is no town, only a hut and a little water. Bujah herders come to meet you with camels. They will carry your goods by land.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1335,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "jeddah"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "camels",
+        "label": "Hire their camels for all the goods",
+        "hint": "It costs 2 loads of copper, paid to the herders. The goods reach the road safe, and foreign houses hear of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "copper",
+              "by": -2
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "part",
+        "label": "Sell one load of linen and hire fewer camels",
+        "hint": "You sell 1 load of linen for 25 dinars, about half its price, and the trip keeps the money. Partners see you spent little.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "linen",
+              "by": -1
+            }
+          },
+          {
+            "trip": {
+              "purse": 25
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "wait",
+        "label": "Wait on the shore for another boat",
+        "hint": "It costs nothing now. The party waits, and your people tire of it.",
+        "now": [
+          {
+            "flag": "jeddah-shore-waited",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "Ibn Battuta wrote that a turned wind drove his boat to a roadstead called Ras Dawair, between Aydhab and Sawakin. The Bujah came to meet them, and his party hired camels from them and went on by land. The costs here are the game's.",
+    "unlocks": [
+      "person-beja",
+      "place-red-sea",
+      "person-ibn-battuta",
+      "term-dinar",
+      "term-load"
+    ],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, pp. 362 to 363 (the passage runs over the page)"
+      }
+    ]
   }
 ]

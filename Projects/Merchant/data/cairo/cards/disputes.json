@@ -966,5 +966,119 @@
         "at": "vol. 2, p. 127"
       }
     ]
+  },
+  {
+    "id": "jeddah-silver-in-flour",
+    "group": "disputes",
+    "kind": "people",
+    "from": {
+      "name": "Hamza, a merchant",
+      "role": "Jeddah",
+      "seal": null
+    },
+    "title": "The sack of flour",
+    "body": "Merchants from Yemen hid silver in a sack of flour on their boats. The sharif's man took the sack for his lord, and he gave it back only when they showed him the coin. Hamza asks how your party will carry its money.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1335,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "jeddah"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "guard",
+        "label": "Pay a guard for the party",
+        "hint": "It costs 1 load of copper, paid to the guard. The money stays safe, and the court hears of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "copper",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "court",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gift",
+        "label": "Send the sharif's man a gift of sugar",
+        "hint": "It costs 1 load of sugar. The man is pleased, and foreign houses hear of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "hide",
+        "label": "Hide the money among the goods",
+        "hint": "It costs nothing now. If a lord's man finds it, you must show him the coin, and your people are uneasy.",
+        "now": [
+          {
+            "flag": "jeddah-money-hidden",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "Merchants of Yemen hid 10,000 dirhams of silver in a sack of flour on their boats. The sharif's man took the sack for the sharif, and he gave it back when they showed him the coin. It is one traveller's tale. The costs here are the game's.",
+    "unlocks": [
+      "place-jeddah",
+      "term-dirham",
+      "person-ibn-battuta",
+      "term-load"
+    ],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, p. 362 (the passage starts there)"
+      }
+    ]
   }
 ]
