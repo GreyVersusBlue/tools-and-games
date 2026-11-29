@@ -2090,6 +2090,11 @@ for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['390 
 
 // ---- the cell the keys are on is clear of the line (SV2-158c 2)
 
+const selectAll = async (page) => {
+  await page.keyboard.down('Control');
+  await page.keyboard.press('a');
+  await page.keyboard.up('Control');
+};
 const byKey = (key) => '[data-key="' + key + '"]';
 // the focused slot against the line at the foot of the window: null when there is no line or no slot to measure
 const underLine = (page) => page.evaluate(() => {
@@ -2228,7 +2233,7 @@ test('in the Groups rows a refused edit’s sentence goes with the edit, and "No
   assert.equal(await status(page), '', 'Escape takes the sentence off');
   // the field fixed
   await refuseHeadCount();
-  await page.keyboard.press('Control+a');
+  await selectAll(page);
   await page.keyboard.type('28');
   await page.keyboard.press('Enter');
   await stagedIs(page, true);
@@ -2250,10 +2255,10 @@ test('in the Groups rows a refused edit’s sentence goes with the edit, and "No
   await page.keyboard.press('Enter');
   await page.waitForSelector('.grd-input');
   const was = await page.$eval('.grd-input', (el) => el.value);
-  await page.keyboard.press('Control+a');
+  await selectAll(page);
   await page.keyboard.type('zzz');
   await page.waitForFunction(() => /^No group matches/.test(document.querySelector('.grd-status').textContent), { timeout: 5000 });
-  await page.keyboard.press('Control+a');
+  await selectAll(page);
   await page.keyboard.type(was);
   await page.focus('.grd-day');
   await page.waitForFunction(() => !document.querySelector('.grd-input'), { timeout: 5000 });
@@ -2264,9 +2269,15 @@ test('in the Groups rows a refused edit’s sentence goes with the edit, and "No
 // ---- a message already up, and what is left listening (SV2-158c 5)
 
 test('a message already up when the Grid is entered does not cover the line, and leaving the tab disconnects what watches for messages and the window’s size (SV2-158c 5)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
-  await rowsAre(page, 'rooms');
-  // a message that stays while the tab is left and entered again
+  const toTab = async (tab) => {
+    await page.evaluate((hash) => { location.hash = hash; }, '#schedule/' + tab);
+    if (tab === 'grid') await page.waitForFunction(() => document.querySelector('.grd .grd-cell') && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 5000 });
+    else await page.waitForFunction(() => !document.querySelector('.grd') && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 5000 });
+  };
+  // watched from before the grid is mounted: what it listens with is counted
+  await toTab('teachers');
   await page.evaluate(() => {
+    // a message that stays while the tab is left and entered again
     globalThis.sv2.ctx.toast({ text: 'A message that is already up', duration: 120000 });
     globalThis.__watch = { observed: 0, disconnected: 0, resizeOn: 0, resizeOff: 0 };
     const w = globalThis.__watch;
@@ -2289,15 +2300,18 @@ test('a message already up when the Grid is entered does not cover the line, and
     window.removeEventListener = function (type, ...rest) { if (type === 'resize') w.resizeOff += 1; return remove.call(this, type, ...rest); };
   });
   await page.waitForSelector('.toast', { timeout: 5000 });
-  await page.evaluate(() => { location.hash = '#schedule/teachers'; });
-  await page.waitForFunction(() => !document.querySelector('.grd'), { timeout: 5000 });
-  // the tab left: its observer is disconnected and its resize listener removed then, not at the next message
-  let watch = await page.evaluate(() => globalThis.__watch);
-  assert.ok(watch.disconnected >= 1, 'the observer of the tab left was disconnected: ' + JSON.stringify(watch));
-  assert.ok(watch.resizeOff >= 1, 'the resize listener of the tab left was removed: ' + JSON.stringify(watch));
-  await page.evaluate(() => { location.hash = '#schedule/grid'; });
-  await page.waitForFunction(() => document.querySelector('.grd .grd-cell') && document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 5000 });
+  await toTab('grid');
   // entered with the message up: the line is lifted over it with nothing else changing (no message comes or goes)
+  await page.waitForFunction(() => parseFloat(document.querySelector('.grd-status').style.getPropertyValue('--grd-lift')) > 0, { timeout: 5000 });
+  let watch = await page.evaluate(() => globalThis.__watch);
+  assert.equal(watch.observed, 1, 'the tab entered watches the messages once: ' + JSON.stringify(watch));
+  assert.equal(watch.resizeOn, 1, 'and the window’s size once: ' + JSON.stringify(watch));
+  await toTab('teachers');
+  // the tab left: its observer is disconnected and its resize listener removed then, not at the next message
+  watch = await page.evaluate(() => globalThis.__watch);
+  assert.equal(watch.disconnected, 1, 'the observer of the tab left was disconnected: ' + JSON.stringify(watch));
+  assert.equal(watch.resizeOff, 1, 'the resize listener of the tab left was removed: ' + JSON.stringify(watch));
+  await toTab('grid');
   await page.waitForFunction(() => parseFloat(document.querySelector('.grd-status').style.getPropertyValue('--grd-lift')) > 0, { timeout: 5000 });
   await rowsAre(page, 'rooms');
   await settled(page);
@@ -2312,8 +2326,6 @@ test('a message already up when the Grid is entered does not cover the line, and
     const b = l.getBoundingClientRect();
     return !(a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5 && a.left < b.right - 0.5 && a.right > b.left + 0.5);
   }, { timeout: 5000 });
-  watch = await page.evaluate(() => globalThis.__watch);
-  assert.equal(watch.observed, 1, 'the tab entered watches the messages once: ' + JSON.stringify(watch));
   await discard(page);
   await page.evaluate(() => document.querySelector('.toast__close')?.click());
   await rowsAre(page, 'groups');
