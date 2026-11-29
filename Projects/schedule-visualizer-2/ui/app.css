@@ -1072,6 +1072,21 @@ kbd {
   animation: rise var(--dur-1) var(--ease);
 }
 
+/* the line shown where the list would be when nothing matches: a paragraph
+   beside the list, drawn like it */
+p.picker__empty {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin: var(--s-1) 0 0;
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow);
+}
+
 .picker__option,
 .picker__empty {
   padding: var(--s-2) var(--s-3);
@@ -1084,7 +1099,12 @@ kbd {
   cursor: pointer;
 }
 
-.picker__option:hover,
+.picker__more {
+  cursor: default;
+  color: var(--ink-2);
+}
+
+.picker__option:hover:not(.picker__more),
 .picker__option[aria-selected="true"] {
   background: var(--accent-soft);
 }

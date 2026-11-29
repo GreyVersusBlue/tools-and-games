@@ -26,6 +26,26 @@ export function optionKey(option) {
   return option.id === undefined || option.id === null ? '' : String(option.id);
 }
 
+// The line a picker shows in place of its list when nothing matches. It is a
+// plain paragraph beside the list, never an item inside it: a listbox holds
+// options only. `say(text)` shows it and names it in the field's
+// `aria-describedby` (after whatever the field already says); `say(null)`
+// hides it and takes the name out again. Returns { note, say }.
+export function emptyNote(input, list) {
+  const note = h('p', { class: 'picker__empty', id: list.id + '-none', hidden: true });
+  function say(text) {
+    const kept = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter((each) => each !== '' && each !== note.id);
+    if (text !== null) {
+      note.textContent = text;
+      kept.push(note.id);
+    }
+    note.hidden = text === null;
+    if (kept.length > 0) input.setAttribute('aria-describedby', kept.join(' '));
+    else input.removeAttribute('aria-describedby');
+  }
+  return { note, say };
+}
+
 export function picker(options) {
   const id = uid('picker');
   const listId = id + '-list';
@@ -48,10 +68,12 @@ export function picker(options) {
     'aria-describedby': options.describedBy,
   });
   const list = h('ul', { class: 'picker__list', role: 'listbox', id: listId, 'aria-label': options.listLabel || options.label || 'Choices', hidden: true });
+  const empty = emptyNote(input, list);
   const element = h('div', { class: 'picker' },
     options.label ? h('label', { class: 'field__label', for: id }, options.label) : null,
     input,
     list,
+    empty.note,
   );
 
   function mark() {
@@ -70,9 +92,15 @@ export function picker(options) {
   function draw() {
     shown = filterOptions(options.options(), input.value);
     active = shown.length > 0 ? Math.min(Math.max(active, 0), shown.length - 1) : -1;
+    // with nothing to pick the list is not drawn and not open: the line beside
+    // it says so
+    list.hidden = !open || shown.length === 0;
+    input.setAttribute('aria-expanded', String(!list.hidden));
     if (shown.length === 0) {
-      list.replaceChildren(h('li', { class: 'picker__empty', role: 'presentation' }, options.emptyText || 'Nothing matches.'));
+      list.replaceChildren();
+      empty.say(open ? options.emptyText || 'Nothing matches.' : null);
     } else {
+      empty.say(null);
       list.replaceChildren(...shown.map((option, index) => h('li', {
         class: 'picker__option',
         role: 'option',
@@ -100,8 +128,6 @@ export function picker(options) {
   function show() {
     if (input.readOnly) return;
     open = true;
-    list.hidden = false;
-    input.setAttribute('aria-expanded', 'true');
     draw();
   }
 
@@ -109,6 +135,7 @@ export function picker(options) {
     open = false;
     active = -1;
     list.hidden = true;
+    empty.say(null);
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
   }

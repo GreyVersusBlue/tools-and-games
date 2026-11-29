@@ -12,6 +12,7 @@
 
 import { h } from '../components/dom.js';
 import { count } from '../components/words.js';
+import { emptyNote } from '../components/picker.js';
 import { roomName } from '../../engine/findings.js';
 import { inspectorSheet } from './inspector/sheet.js';
 
@@ -84,7 +85,8 @@ export function attachSearch(input, ctx) {
   input.setAttribute('aria-autocomplete', 'list');
   input.setAttribute('aria-expanded', 'false');
   input.setAttribute('aria-controls', listId);
-  input.after(list);
+  const empty = emptyNote(input, list);
+  input.after(list, empty.note);
   let shown = [];
   let active = -1;
 
@@ -101,6 +103,7 @@ export function attachSearch(input, ctx) {
 
   function close() {
     list.hidden = true;
+    empty.say(null);
     shown = [];
     active = -1;
     input.setAttribute('aria-expanded', 'false');
@@ -141,11 +144,13 @@ export function attachSearch(input, ctx) {
         },
       },
     }, h('span', { class: 'bld-search__name' }, entry.name), entry.detail === '' ? null : h('span', { class: 'picker__detail' }, ' ' + entry.detail)));
-    if (shown.length === 0) items.push(h('li', { class: 'picker__empty', role: 'presentation' }, 'No room or space in the building matches “' + text.trim() + '”. Search looks at room numbers, teachers, subjects, wings and labels.'));
-    else if (all.length > shown.length) items.push(h('li', { class: 'picker__empty', role: 'presentation' }, 'And ' + count(all.length - shown.length, 'more') + '. Type more to narrow it down.'));
+    // a list of options holds options only: nothing found is a line beside it, and
+    // the note that more were found is an option that cannot be chosen
+    if (all.length > shown.length) items.push(h('li', { class: 'picker__option picker__more', role: 'option', 'aria-disabled': 'true', id: listId + '-more', 'aria-selected': 'false' }, 'And ' + count(all.length - shown.length, 'more') + '. Type more to narrow it down.'));
+    empty.say(shown.length === 0 ? 'No room or space in the building matches “' + text.trim() + '”. Search looks at room numbers, teachers, subjects, wings and labels.' : null);
     list.replaceChildren(...items);
-    list.hidden = false;
-    input.setAttribute('aria-expanded', 'true');
+    list.hidden = shown.length === 0;
+    input.setAttribute('aria-expanded', String(shown.length > 0));
     mark();
     ctx.announce(shown.length === 0 ? 'Nothing found.' : count(all.length, 'result') + '. ' + shown[0].name + (shown[0].detail === '' ? '' : ', ' + shown[0].detail) + '.');
   }
