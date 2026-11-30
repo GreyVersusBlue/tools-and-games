@@ -906,12 +906,20 @@ test('MER-139 (4) a trip the road robbed is not "undersold": the lost paper has 
 
 test('(MER-123) "Ali and the price" is drawn only after a sale that fell short; its words no longer give a loss or a number', () => {
   const { s: base, p: k } = homeState(), card = CAIRO.cards.find(c => c.id === 'ali-beyond-the-paper');
-  const when = o => holds(card.when, reopen(facts(base, k, o), CAIRO), CAIRO);
+  const when = o => { const s = reopen(facts(base, k, o), CAIRO); s.agents.ali.where = 'cairo'; return holds(card.when, s, CAIRO); };
   eq(when({ net: -12, hoped: 6 }), true);
   eq(when({ net: 24, hoped: 6 }), false, 'a trip that beat its estimate');
   eq(when({ net: -12, hoped: 6, sold: false }), false, 'a trip that sold nothing');
   ok(!/lost about \d+|\d+ dinars/.test(card.body), card.body);
   ok(JSON.stringify(card.when).includes('ali-undersold'), 'the card requires the fact');
+});
+
+test('MER-178 (b) "Ali and the price" is drawn only while Ali is at home, and its words never say where he is', () => {
+  const { s: base, p: k } = homeState(), card = CAIRO.cards.find(c => c.id === 'ali-beyond-the-paper');
+  const when = where => { const s = reopen(facts(base, k, { net: -12, hoped: 6 }), CAIRO); s.agents.ali.where = where; return holds(card.when, s, CAIRO); };
+  eq(when('cairo'), true, 'at home');
+  eq(when('road'), false, 'out again on the road');
+  ok(!/\bis home\b|\bis out\b|\bhas left\b/i.test(card.body), card.body);
 });
 
 test('(MER-123) "Yusuf is home with news" says he was told he could go further, and only after that was told during this trip', () => {
