@@ -2672,3 +2672,99 @@ test('while a pointer is down the sheet is still given the room a refusal under 
   await page.waitForFunction(() => !document.querySelector('.grd-input'));
   await rowsAre(page, 'groups');
 }));
+
+// ---- the In field and the picker are seen on a low row (SV2-168 1)
+
+// The last teacher given a second room (so the In field opens), by the schedule's own action; the sample as shipped, at 1440 x 900.
+async function lastTeacherWithTwoRooms(page) {
+  await page.evaluate(async () => {
+    const { store } = globalThis.sv2;
+    const rooms = store.project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room'));
+    const teacher = store.project.teachers[store.project.teachers.length - 1];
+    const other = rooms.find((room) => !teacher.roomIds.includes(room.id));
+    const actions = await import('./engine/actions.js');
+    store.apply(actions.setRoomTeachers, { roomId: other.id, teacherIds: [...(other.teacherIds || []), teacher.id], label: 'A second room' });
+  });
+  await settled(page);
+  return page.evaluate(() => globalThis.sv2.store.project.teachers[globalThis.sv2.store.project.teachers.length - 1].id);
+}
+
+// What is open under the slot, against the window's foot and every box that clips it.
+const reachOf = (page) => page.evaluate(() => {
+  const box = (selector) => {
+    const el = document.querySelector('.grd-sheet:not([hidden]) ' + selector);
+    return el && !el.hidden && el.getClientRects().length > 0 ? el : null;
+  };
+  const field = box('.grd-in__field');
+  const shown = [box('.grd-input'), field, box('.grd-list') || box('.grd-nomatch'), box('.grd-refusal')].filter(Boolean);
+  const clipped = [];
+  for (const el of shown) {
+    const r = el.getBoundingClientRect();
+    for (let up = el.parentElement; up && up !== document.documentElement; up = up.parentElement) {
+      if (!/(auto|scroll|hidden|clip)/.test(getComputedStyle(up).overflowY)) continue;
+      // (a box the field is placed in, positioned itself, does not clip it unless it is the one that clips)
+      const c = up.getBoundingClientRect();
+      if (r.bottom > c.bottom + 1 || r.top < c.top - 1) clipped.push(el.className + ' by ' + up.className + ' ' + Math.round(r.bottom) + ' > ' + Math.round(c.bottom));
+    }
+  }
+  return {
+    height: innerHeight,
+    open: Boolean(box('.grd-input')),
+    field: Boolean(field),
+    foot: Math.max(0, ...shown.map((el) => el.getBoundingClientRect().bottom)),
+    clipped,
+  };
+});
+
+const allInWindow = (page, wantField) => page.waitForFunction((needField) => {
+  const read = (selector) => {
+    const el = document.querySelector('.grd-sheet:not([hidden]) ' + selector);
+    return el && !el.hidden && el.getClientRects().length > 0 ? el.getBoundingClientRect() : null;
+  };
+  if (document.querySelector('.sch').dataset.pending === 'true' || !read('.grd-input')) return false;
+  if (needField && !read('.grd-in__field')) return false;
+  const reached = ['.grd-input', '.grd-in__field', '.grd-list', '.grd-nomatch', '.grd-refusal'].map(read).filter(Boolean);
+  return reached.every((r) => r.top >= 0 && r.bottom <= innerHeight);
+}, { timeout: 4000 }, wantField);
+
+for (const how of ['Enter', 'a double click']) {
+  test('at 1440 x 900 on the sample as shipped, ' + how + ' on a lower row’s slot of a teacher with a second room brings the field, the In field and the picker into the window, none cut by the sheet’s edge (SV2-168 1)', () => onOwnPage({ width: 1440, height: 900, fullSample: true }, async (page) => {
+    await rowsAre(page, 'teachers');
+    const teacher = await lastTeacherWithTwoRooms(page);
+    const key = await page.evaluate((id) => {
+      const cells = Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) td[data-key^="grid:' + id + ':dsample00a:"]'));
+      return (cells.find((td) => !td.classList.contains('is-free')) || cells[0]).dataset.key;
+    }, teacher);
+    // the table at its end, as a person who has scrolled down to the last row has it
+    await page.$eval(byKey(key), (el) => el.scrollIntoView({ block: 'end', inline: 'nearest' }));
+    await settled(page);
+    if (how === 'Enter') {
+      await page.focus(byKey(key));
+      await page.keyboard.press('Enter');
+    } else {
+      await page.click(byKey(key), { clickCount: 2 });
+    }
+    await page.waitForSelector('.grd-in__field');
+    try {
+      await allInWindow(page, true);
+    } catch (error) {
+      throw new Error('the field and the In field are not in the window: ' + JSON.stringify(await reachOf(page)));
+    }
+    // typing opens the picker under the In field: it is in the window too
+    await page.focus('.grd-input');
+    await page.keyboard.press('End');
+    await page.keyboard.type(', 7');
+    await page.waitForFunction(() => { const el = document.querySelector('.grd-sheet:not([hidden]) .grd-list'); return el && !el.hidden; }, { timeout: 4000 });
+    try {
+      await allInWindow(page, true);
+    } catch (error) {
+      throw new Error('the picker is not in the window: ' + JSON.stringify(await reachOf(page)));
+    }
+    const reach = await reachOf(page);
+    assert.ok(reach.foot <= reach.height, 'nothing is under the window’s foot: ' + JSON.stringify(reach));
+    assert.deepEqual(reach.clipped, [], 'no box of the page slices the field, the In field or the picker');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.grd-input'));
+    await rowsAre(page, 'groups');
+  }));
+}

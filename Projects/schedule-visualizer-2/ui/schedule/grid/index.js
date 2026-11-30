@@ -802,7 +802,10 @@ export function mount(env) {
       if (grow) grow.el.style.marginBottom = grow.px === 0 ? '' : grow.px + 'px';
     };
     // (an empty line takes no room; and no box is asked for before it is known there is a line: an arrow key asks the page for none, grid-pass)
-    if (status.textContent === '' || !element.isConnected) {
+    // (an edit that is open is the exception: its fields and picker must not
+    // hang below the window whether or not a line is up, SV2-168)
+    const open = Boolean(grow);
+    if ((status.textContent === '' && !open) || !element.isConnected) {
       write();
       return;
     }
@@ -813,14 +816,17 @@ export function mount(env) {
       clearOwed = true;
       return;
     }
-    const line = status.getBoundingClientRect();
+    // the foot is the line's top when it is up, else the window's own
+    const lineBox = status.textContent === '' || status.getClientRects().length === 0 ? null : status.getBoundingClientRect();
+    const line = lineBox || { top: window.innerHeight, bottom: window.innerHeight + 1 };
     const plan = new Map();
     const extra = grow ? grow.px - grow.was : 0;
     for (const el of els) {
       if (!el || !el.isConnected) continue;
       const box = el.getBoundingClientRect();
       let over = box.bottom - line.top + 4;
-      if (box.top >= line.bottom || over <= 4) continue;
+      // (below a line is already past it, so it is not under it; below the window it is the very thing to bring in)
+      if ((lineBox && box.top >= line.bottom) || over <= 4) continue;
       for (let parent = el.parentElement; parent && over > 0; parent = parent.parentElement) {
         if (!(parent.scrollHeight > parent.clientHeight + 1) || !/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) continue;
         const room = parent.scrollHeight - parent.clientHeight - parent.scrollTop + (grow && parent.contains(grow.el) ? extra : 0);

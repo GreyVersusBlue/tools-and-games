@@ -766,9 +766,11 @@ export function sheet(options) {
         // the table) is below it and not under it.
         const field = editor.cell.querySelector('.grd-in__field');
         const shownRefusal = refusal.hidden ? null : refusal;
-        const reaches = [field, shownRefusal].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
+        // (the picker's list, or its no-match line, is under the field too: it is opened into sight with it)
+        const shownList = !list.hidden ? list : !nomatch.hidden ? nomatch : null;
+        const reaches = [field, shownRefusal, shownList].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
         const px = reaches.length === 0 ? 0 : Math.max(0, Math.ceil(Math.max(...reaches) - element.getBoundingClientRect().bottom));
-        options.clear([editor.input, field, shownRefusal], { el: element, px, was: parseFloat(element.style.marginBottom) || 0 });
+        options.clear([editor.input, field, shownRefusal, shownList], { el: element, px, was: parseFloat(element.style.marginBottom) || 0 });
         return;
       }
       const at = place(view.at);
