@@ -186,11 +186,25 @@
 }
 
 .mov-ctl__hint.mov-ctl__hint--filters {
-  /* a line of its own across both blocks (it does not widen the second, which would push the row's other controls down), right-aligned so
-     that it ends under Rooms of subject, which it is about, and not at the left edge under Going to (SV2-157) */
+  /* a line of its own across both blocks on a phone, where there is no room beside them */
   grid-column: 1 / -1;
   max-width: none;
   text-align: right;
+}
+
+/* with room across the hint is a third column, beside Rooms of subject, which it is about: it takes no row of its own (a row
+   of controls is as tall as a control, not a control and a line), and wraps to two lines in its own column */
+@media (min-width: 641px) {
+  .mov-ctl--filters {
+    grid-template-columns: auto auto minmax(0, 10rem);
+    align-items: end;
+  }
+
+  .mov-ctl__hint.mov-ctl__hint--filters {
+    grid-column: auto;
+    align-self: center;
+    text-align: left;
+  }
 }
 
 .mov-ctl__hint {
@@ -1479,7 +1493,7 @@
    first line's padding, the gaps between the rows, the lines inside them and the docked legend line are close. The padding
    and the docked line are the same with the controls shown or folded (the stage's room is measured from them, and a fold
    must not change it). A finger's sizes are not touched: a coarse pointer keeps its 44 px and its spacing. */
-@media (min-width: 641px) and (max-height: 899px) and (not (pointer: coarse)) {
+@media (min-width: 641px) and (max-height: 1079px) and (not (pointer: coarse)) {
   .mov-top {
     padding-top: 6px;
     padding-bottom: 6px;
@@ -1574,9 +1588,10 @@
   line-height: var(--lh-xs);
 }
 
-/* a window as tall as 900 px with room across: the line goes on the label's row, over the choice, and is one line where the row
-   has the width (DESIGN 17.4), the block the height of a control either way */
-@media (min-width: 641px) and (min-height: 900px) {
+/* a window 900 px high and 1600 wide, where Routes has the room for it: the line goes on the label's row, over the choice, and is
+   one line (DESIGN 17.4), the block the height of a control either way. Narrower, the line stands beside the choice so that Day type,
+   Bells and Routes share a row (SV2-167). */
+@media (min-width: 1600px) and (min-height: 900px) {
   .mov-ctl--routes {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas: "label hint" "choice choice";

@@ -704,3 +704,91 @@ describe('the usual route beside a crowd-aware one (1440)', () => {
     }
   });
 });
+
+// ---- SV2-167: the sample as shipped (it has a Bells control), at the sizes people use
+//
+// The cases above run on the plain sample, which has no Bells control: they missed what the shipped one costs in height. These open
+// the school the planner builds, and wait on the map's own state (the section settled, then the stage's box and the zoom the same
+// frames running), never on a first paint.
+
+async function openShipped(size, hash) {
+  const session = await openPlanner({ hash: hash || '#movement', theme: 'light', width: size.width, height: size.height, mobile: size.phone === true, touch: size.touch, fullSample: true, browser, server });
+  await settled(session.page);
+  return session;
+}
+
+// the stage's box and Fit's zoom as read twice in a row after the map settled, and the playback bar's box; fails after 180 frames
+async function mapAtRest(page) {
+  await settled(page);
+  const rest = await page.evaluate(() => new Promise((resolve) => {
+    const read = () => {
+      const stage = document.querySelector('.mov-map [data-fit]') || document.querySelector('[data-fit]');
+      const box = stage.getBoundingClientRect();
+      const zoom = document.querySelector('.mov-zoom__text');
+      const bar = document.querySelector('.mov-bar');
+      const foot = bar ? bar.getBoundingClientRect() : null;
+      return { top: Math.round(box.top), bottom: Math.round(box.bottom), zoom: zoom ? Number.parseInt(zoom.textContent, 10) : null, fit: stage.dataset.fit, bar: foot ? { top: Math.round(foot.top), bottom: Math.round(foot.bottom) } : null };
+    };
+    let last = JSON.stringify(read());
+    let same = 0;
+    let frames = 0;
+    const next = () => requestAnimationFrame(() => {
+      const now = JSON.stringify(read());
+      frames += 1;
+      same = now === last ? same + 1 : 0;
+      last = now;
+      if (same >= 4) resolve({ ok: true, ...JSON.parse(now) });
+      else if (frames >= 180) resolve({ ok: false, at: now });
+      else next();
+    });
+    next();
+  }));
+  assert.ok(rest.ok, 'the map came to rest within 180 frames: ' + rest.at);
+  return rest;
+}
+
+const topOf = (page, selector) => page.$eval(selector, (el) => Math.round(el.getBoundingClientRect().top));
+
+describe('the shipped sample at 1440 by 900 on a first visit (SV2-167 item 1)', () => {
+  let session;
+  let page;
+  before(async () => {
+    session = await openShipped(DESKTOP);
+    page = session.page;
+  });
+  after(async () => {
+    if (session) await session.close();
+  });
+
+  test('the stage starts at 330 px or less and Fit is 40 % or more', async () => {
+    const control = await page.$eval('[data-control="bells"]', (el) => el.tagName);
+    assert.equal(control, 'SELECT', 'the sample as shipped has its Bells control');
+    const at = await mapAtRest(page);
+    assert.ok(at.top <= 330, 'the stage starts at ' + at.top + ' px: ' + JSON.stringify(at));
+    assert.ok(at.zoom >= 40, 'Fit is ' + at.zoom + ' %: ' + JSON.stringify(at));
+  });
+
+  test('Day type, Bells and Routes share a row, and a hint takes no row of its own', async () => {
+    await openControls(page);
+    const rows = await page.evaluate(() => {
+      const top = (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top);
+      const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+      return {
+        day: Math.round(document.querySelector('[data-control="day"]').closest('.mov-ctl').getBoundingClientRect().top),
+        bells: top('[data-control="bells-box"]'),
+        routes: top('[data-control="routes"]'),
+        going: top('[data-control="going-to"]'),
+        hint: box('.mov-ctl__hint--filters'),
+        subject: box('[data-control="subject"]'),
+        routesHint: box('.mov-routes__hint'),
+        routesBox: box('[data-control="routes"]'),
+      };
+    });
+    assert.ok(Math.abs(rows.day - rows.routes) <= 6 && Math.abs(rows.bells - rows.routes) <= 6, 'Day type, Bells and Routes are not on one row: ' + JSON.stringify(rows));
+    // the hint of Rooms of subject stands beside its select, inside the row of the filters, not under it
+    assert.ok(rows.hint.top < rows.subject.bottom, 'the Rooms of subject hint is on a row of its own: ' + JSON.stringify(rows));
+    // the Routes line stands inside the block of Routes, which is no taller than a control and its label
+    assert.ok(rows.routesHint.bottom <= rows.routesBox.bottom + 1, 'the Routes line hangs below its block: ' + JSON.stringify(rows));
+    assert.ok(rows.routesBox.bottom - rows.routesBox.top <= 60, 'Routes is ' + (rows.routesBox.bottom - rows.routesBox.top) + ' px tall');
+  });
+});
