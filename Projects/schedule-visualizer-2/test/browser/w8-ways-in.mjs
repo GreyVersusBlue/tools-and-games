@@ -502,6 +502,11 @@ for (const { size, mode } of CASES) {
         const leaveByMovement = async () => {
           await scheduleSettled(page);
           await page.waitForSelector(button);
+          // The Schedule section brings its chosen tab into view in the first frame after it is drawn (a phone's tab row; it
+          // runs `scrollIntoView({ block: 'nearest' })`). On a slow core that frame can come after the scroll below and pull
+          // the page back up to the tab strip, so the place Back is then asked to restore is the strip's (219), not the last
+          // row's. A frame asked for now runs after the one asked for at the draw: wait for it, then scroll.
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
           await page.evaluate((wanted) => document.querySelector(wanted).scrollIntoView({ block: 'end' }), button);
           const top = await page.evaluate(() => document.querySelector('main').scrollTop);
           assert.ok(top > 0, 'the Teachers tab does not scroll in this window, so the case proves nothing');
