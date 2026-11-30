@@ -468,6 +468,16 @@ test('Copy classes from… fills the group’s B Day from A Day, and a teacher n
   await page.click('#group-copy-dialog .btn--primary');
   await shows((day) => document.querySelector('.sch-group[aria-selected="true"] .sch-bar[data-day="' + day + '"]').dataset.done === '8', DAY_B);
   assert.equal(await toastText(), 'Copied 8Z’s A Day to B Day.');
+  // again: nothing to copy, said as such, with no second step and no Undo (SV2-160b)
+  await page.evaluate(() => document.querySelector('.toast__close')?.click());
+  const copied = await page.evaluate(() => globalThis.sv2.store.history.past.length);
+  await click('.sch-day[data-day="' + DAY_B + '"] [data-action="copy-day"]');
+  await page.waitForSelector('#group-copy-dialog[open]');
+  await page.click('#group-copy-dialog .btn--primary');
+  await shows(() => document.querySelector('#group-copy-dialog') === null && document.querySelector('.toast .toast__text') !== null);
+  assert.equal(await toastText(), 'B Day already has A Day’s classes for 8Z.');
+  assert.equal(await exists('.toast .toast__action'), false, 'nothing to undo');
+  assert.equal(await page.evaluate(() => globalThis.sv2.store.history.past.length), copied);
   assert.equal(await exists('.sch-day[data-day="' + DAY_A + '"] [data-action="copy-day"]'), true, 'Copy classes from… is on the first day type’s column too (SV2-78b)');
   await click(slot(DAY_A, 4, 'teacher'));
   await page.keyboard.type('Dunmore');
