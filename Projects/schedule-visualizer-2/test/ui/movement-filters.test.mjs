@@ -548,6 +548,22 @@ test('Who narrowed, a subject filter: "do not meet in Science rooms", for a grad
   assert.equal(grade.text, 'Grade 7 does not meet in ' + project.subjects[0].name + ' rooms on A Day.');
 });
 
+test('an arrival from a place that has no room is no walk: the filter says "Nobody walks into" and names the period the group starts there (SV2-164)', () => {
+  const { project } = plan();
+  const day = project.dayTypes[0].id;
+  // the first group has no room in Period 1 (nothing typed either) and is in 1H from Period 2 to the last; no other group is in 1H
+  for (const group of project.groups) group.days[day] = group.days[day].map((slot) => ({ ...slot, room: roomId('1B'), roomText: '' }));
+  const first = project.groups[0];
+  first.days[day] = first.days[day].map((slot, i) => (i === 0 ? { ...slot, room: null, roomText: '' } : { ...slot, room: roomId('1H') }));
+  const text = lineFor(project, { who: 'groups', groupIds: [first.id], toRoomId: roomId('1H') });
+  assert.equal(text.picture.emptyBecause, 'filter', 'with no room to come from there is no walk to show');
+  assert.equal(text.text, 'Nobody walks into Room 1H by ' + first.name + ' on A Day: ' + first.name + ' is there from Period 2 and stays.');
+  // the same group, asked about with Who at every group
+  const all = lineFor(project, { toRoomId: roomId('1H') });
+  assert.equal(all.picture.emptyBecause, 'filter');
+  assert.equal(all.text, 'Nobody walks into Room 1H on A Day: ' + first.name + ' is there from Period 2 and stays.');
+});
+
 test('Who narrowed, the group is there all day: "Nobody walks into ... by 7C" with the group named, in the transition too', () => {
   const { project } = plan();
   const day = project.dayTypes[0].id;
