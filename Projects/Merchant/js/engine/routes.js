@@ -2107,7 +2107,7 @@ function returnPaper(s, content, r) {
       orderLine: line, trip, ...askOf(content, entry, asking, n < 0 ? -n : null),
       route: `${homeName} to ${dest} and back, ${words(seasons)} ${plural(seasons, 'season', 'seasons')}`,
       facts, purse: book.purse ?? 0, moneyBack: r.moneyBack ?? 0, account: rows, goodsBack: Object.fromEntries(Object.entries(r.goodsBack).filter(([, q]) => q > 0)), cargoValue: Math.round(r.cargoValue), houseNet: n, outcome: n > 0 ? 'profit' : n < 0 ? 'loss' : 'even',
-      hoped: x.hoped ?? null, why: x.hoped === undefined ? null : whyLine(s, content, x, r), whyCause: x.hoped === undefined ? null : whyOf(s, content, x, r)?.cause ?? null,   // what the sheet said at sending, and one sentence for the gap (DESIGN 2.2 rule 2)
+      hoped: x.hoped ?? null, why: x.hoped === undefined ? null : whyLine(s, content, x, r), whyCause: x.hoped === undefined ? null : whyOf(s, content, x, r)?.cause ?? null, whySide: x.hoped === undefined ? null : whyOf(s, content, x, r)?.side ?? null,   // what the sheet said at sending, and one sentence for the gap (DESIGN 2.2 rule 2)
       shares: { agent: r.shares.agent, partners: r.shares.partners, house: r.shares.house },
     },
   };
