@@ -478,7 +478,11 @@ export function mount(env) {
   function applyAll() {
     const project = ctx.store.project;
     const staged = preview(project, project.id, ctx);
-    if (!apply(env, applyGridEdits, payloadOf(draftFor(project.id)))) return;
+    if (!apply(env, applyGridEdits, payloadOf(draftFor(project.id)))) {
+      // (the store's own message is said once in a while, so a second Apply would say nothing)
+      if (ctx.storage && ctx.storage.state && ctx.storage.state.readOnly) say('Not applied: this tab is read-only.');
+      return;
+    }
     discard(project.id);
     forgetSteps(project.id);
     relent();
