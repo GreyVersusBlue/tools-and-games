@@ -1142,6 +1142,8 @@ test('far road cards: every card of a far road is dealt by the road slot, and ea
   const bad = [];
   for (const card of far) {
     const got = slotDealt(cairoContent, card, farRoute(cairoContent, card));
+    // MER-176 rule ii: the slot deals only a card with a choice that changes the trip; one with none (the dated cards) is the pool's
+    if (!card.choices.some(x => (x.now ?? []).some(e => e.trip))) { if (got?.s.expeditions[0].roadCard === card.id) bad.push(`${card.id}: it has no trip choice, so the road slot must not deal it`); continue; }
     if (!got) { bad.push(`${card.id}: the road slot never deals it`); continue; }
     for (const ch of card.choices.filter(x => (x.now ?? []).some(e => e.trip))) {
       try { choose(got.s, got.only, got.p.id, ch.id); } catch (e) { bad.push(`${card.id}/${ch.id}: ${e.message}`); }

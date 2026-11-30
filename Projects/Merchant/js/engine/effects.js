@@ -100,7 +100,7 @@ export function check(effect) {
 
 
 // MER-176: what a road card did to a trip is booked with the place the party is at that season and the paper's title, and in words, so the
-// return's 'On the road' row says what it was and not "at Cairo". A sale (loads out and money in, from one card) is one entry.
+// return's 'On the road' row says what it was and where the party stood, not the place its leg began. A sale (loads out and money in, from one card) is one entry.
 const loadsOf = (content, good, n) => `${n} ${n === 1 ? 'load' : 'loads'} of ${((content.goods ?? []).find(g => g.id === good)?.name ?? good).toLowerCase()}`;
 const stopWords = (content, id) => (content.stops ?? []).find(st => st.id === id)?.name ?? id;
 

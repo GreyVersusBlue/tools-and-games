@@ -3975,6 +3975,30 @@ try {
       eq(got.said, 'The house is open.');
       eq(got.plain, 'Nothing changed at once.');
     });
+    await test('MER-176: an answer that changes the trip is said at once, in bold, like house money: goods first, then the purse, in the agent\'s name', async () => {
+      const got = await page.evaluate(async () => {
+        const { happened, tripLine, seenEffects, back } = await import('./js/ui/screens/paper.js');
+        const c = { agents: [{ id: 'ali', name: 'Ali' }], goods: [{ id: 'sugar', name: 'Sugar' }], cards: [{ id: 'k', note: null, sources: [] }] };
+        const sale = [{ trip: { cargo: 'sugar', by: -2 } }, { trip: { purse: 110 } }], cost = [{ trip: { purse: -5 } }];
+        const node = back({ content: c }, { id: 'p1', kind: 'card', ref: 'k' }, { now: `${tripLine(c, sale, 'Ali')} Nikos buys at once.`, bold: tripLine(c, sale, 'Ali'), fresh: [], onNext() {} });
+        const title = node.querySelector('.sheet-title');
+        return {
+          line: tripLine(c, sale, 'Ali'), result: happened(c, sale, null, { result: 'Nikos buys at once.', tripWho: 'Ali' }),
+          cost: happened(c, cost, null, { tripWho: 'Ali' }), nobody: tripLine(c, cost), none: tripLine(c, [{ money: 5 }], 'Ali'),
+          seen: seenEffects(c, sale, 'Ali').map(e => [e.kind, e.cost]), house: happened(c, [{ money: 20 }]),
+          bold: title.querySelector('strong')?.textContent, plain: title.textContent,
+        };
+      });
+      eq(got.line, '\u22122 loads of sugar, +110 in Ali\'s purse.');
+      eq(got.result, '\u22122 loads of sugar, +110 in Ali\'s purse. Nikos buys at once.', 'never "Nothing changed at once"');
+      eq(got.cost, '\u22125 in Ali\'s purse.');
+      eq(got.nobody, '\u22125 in the party\'s purse.', 'no name: the party');
+      eq(got.none, null, 'house money is not a trip line');
+      eq(got.seen, [['loss', '\u22122 loads of sugar'], ['gain', '+110 in Ali\'s purse']], 'the choice\'s own line shows it as money is shown');
+      eq(got.house, 'You received 20 dinars.', 'house money is as it was');
+      eq(got.bold, '\u22122 loads of sugar, +110 in Ali\'s purse.', 'the change is in bold');
+      eq(got.plain, '\u22122 loads of sugar, +110 in Ali\'s purse. Nikos buys at once.');
+    });
     await test('MER-99, MER-122: a drop in a group\'s standing never runs into a bare good one; the verb agrees with the group', async () => {
       const got = await page.evaluate(async () => {
         const { happened } = await import('./js/ui/screens/paper.js');
