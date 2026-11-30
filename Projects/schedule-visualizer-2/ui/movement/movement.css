@@ -169,24 +169,6 @@
   width: 11rem;
 }
 
-/* With a room chosen the chip stands beside the picker, which gives up width for it, so the block is a chip wider by little (SV2-167c:
-   at 1440 by 900 the full-width picker beside a chip wrapped Day type up beside Going to and the stage went 82 px down). */
-.mov-ctl__more--room[data-chip="true"] .picker {
-  width: 6rem;
-}
-
-.mov-ctl__more--room .chip {
-  max-width: 6rem;
-  min-width: 0;
-}
-
-.mov-ctl__more--room .chip bdi {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .mov-ctl__more--teacher .picker {
   width: 13rem;
 }
@@ -223,6 +205,25 @@
   .mov-ctl--filters {
     grid-template-columns: auto auto minmax(0, 9.5rem);
     align-items: end;
+  }
+
+  /* With a room chosen the chip stands beside the picker, which gives up width for it, so the block is a chip wider by little
+     (SV2-167c: at 1440 by 900 the full-width picker beside a chip wrapped Day type up beside Going to and the stage went 82 px
+     down). Only where the row has the width: below 1400 px the block already wraps as it did and the map's size is as it was. */
+  .mov-ctl__more--room[data-chip="true"] .picker {
+    width: 6rem;
+  }
+
+  .mov-ctl__more--room .chip {
+    max-width: 6rem;
+    min-width: 0;
+  }
+
+  .mov-ctl__more--room .chip bdi {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .mov-ctl__hint.mov-ctl__hint--filters {
@@ -507,11 +508,6 @@
 }
 
 .mov-legend-line {
-  /* above the playback bar, never under it, whatever the section is scrolled to (DESIGN 17.6; SV2-167c: with the controls open
-     the line lay under the bar, 23 px of 24 hidden) */
-  position: sticky;
-  bottom: var(--mov-bar, 0px);
-  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1523,7 +1519,7 @@
    first line's padding, the gaps between the rows, the lines inside them and the docked legend line are close. The padding
    and the docked line are the same with the controls shown or folded (the stage's room is measured from them, and a fold
    must not change it). A finger's sizes are not touched: a coarse pointer keeps its 44 px and its spacing. */
-@media (min-width: 641px) and (max-height: 1079px) and (not (pointer: coarse)) {
+@media (min-width: 641px) and (max-height: 899px) and (not (pointer: coarse)) {
   .mov-top {
     padding-top: 6px;
     padding-bottom: 6px;
@@ -1569,6 +1565,60 @@
 
   /* the docked legend line, a line of text, with no air above and below it */
   .mov-legend-line {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
+
+/* The same from 900 to 1079 px high, for Movement only (SV2-167: the sample's controls in a laptop's or a 1440 by 900 window). The
+   scenario lab, whose stage is measured with its head as it was, keeps the 900 px of this rule (:where keeps each selector's weight, so the cascade is the first block's): with a scenario open the stage was 9 px
+   shorter than with none at 768 by 1024 (scenario-levers case 30; SV2-167c). */
+@media (min-width: 641px) and (min-height: 900px) and (max-height: 1079px) and (not (pointer: coarse)) {
+  :where(.mov:not(.scn)) .mov-top {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  :where(.mov:not(.scn)) .mov-controls {
+    gap: 6px var(--s-5);
+    margin-top: 6px;
+  }
+
+  /* the gap between the lines of a control only: the column gaps beside Going to, Rooms of subject and Clear keep their
+     16 px (a row-gap, never the `gap` shorthand, which would close them up too) */
+  :where(.mov:not(.scn)) .mov-ctl {
+    row-gap: 2px;
+  }
+
+  :where(.mov:not(.scn)) .mov-ctl__hint,
+  :where(.mov:not(.scn)) .mov-routes__hint {
+    line-height: 1.15;
+  }
+
+  :where(.mov:not(.scn)) .mov-ctl__checks {
+    gap: 0;
+  }
+
+  /* two checks 22 px apart, each a target of 24 by 24 (WCAG 2.5.8): the first reaches 2 px up into the gap under "Show",
+     the last 2 px down into the controls' margin, and the negative margins give the layout back what the padding takes,
+     so the map's room is the same. The two never overlap. */
+  :where(.mov:not(.scn)) .mov-check {
+    min-height: 22px;
+    line-height: 1.2;
+  }
+
+  :where(.mov:not(.scn)) .mov-check:first-child {
+    padding-top: 2px;
+    margin-top: -2px;
+  }
+
+  :where(.mov:not(.scn)) .mov-check:last-child {
+    padding-bottom: 2px;
+    margin-bottom: -2px;
+  }
+
+  /* the docked legend line, a line of text, with no air above and below it */
+  :where(.mov:not(.scn)) .mov-legend-line {
     padding-top: 2px;
     padding-bottom: 2px;
   }

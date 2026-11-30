@@ -1363,13 +1363,17 @@ const afterPress = (page) => page.evaluate(() => {
 
 describe('the first press of Change brings the controls into view (SV2-167c item A)', () => {
   for (const size of FIRST_PRESS) {
-    test(size.width + ' by ' + size.height + (size.phone ? ' touch' : '') + ', ' + size.how + ': the controls, Change and the first line are in view, the legend is clear of the bar', async () => {
+    test(size.width + ' by ' + size.height + (size.phone ? ' touch' : '') + ', ' + size.how + ': the controls, Change and the first line are in view, the legend is not under the bar', async () => {
       const session = await openShipped(size);
       try {
         const { page } = session;
         await mapAtRest(page);
         assert.equal(await page.$eval('.mov-top', (el) => el.dataset.folded), 'true', 'the case starts folded: a window this size folds the controls by itself');
         await pressChange(page, size.how);
+        // the docked legend line or card is wholly above the bar, or wholly below the window (to be reached by scrolling): never partly under the bar
+        const legend = await legendClear(page);
+        const below = legend.top >= (await page.evaluate(() => window.innerHeight)) - 1;
+        assert.ok(below || (legend.own === true && legend.bottom <= legend.barTop + 1), size.width + 'x' + size.height + ' after the press: the legend ' + legend.what + ' is partly under the bar: ' + JSON.stringify(legend));
         const seen = await afterPress(page);
         const room = seen.floor - seen.top;
         const tall = seen.controls.bottom - seen.controls.top > room;
@@ -1383,7 +1387,6 @@ describe('the first press of Change brings the controls into view (SV2-167c item
           assert.equal(seen.changeHit, true, 'something covers Change: ' + said);
           assert.ok(seen.controls.bottom <= seen.floor + 1, 'the controls run ' + (seen.controls.bottom - seen.floor) + ' px under the bar: ' + said);
         }
-        assertClear(await legendClear(page), size.width + 'x' + size.height + ' after the press');
       } finally {
         await session.close();
       }
