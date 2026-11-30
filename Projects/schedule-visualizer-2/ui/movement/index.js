@@ -373,8 +373,35 @@ export const section = {
       if (map.hidden) ctx.focusSurface();
       else top.element.querySelector('[data-action="change"]').focus();
     }
+    // the window's default fold waits while the focus is in the controls or a picker's list is open and only its height crossed
+    // 480 px (a soft keyboard shrinks the layout mid-typing): it is applied when the focus leaves, and the focus never moves
+    // (SV2-167b). A width crossing 900 px folds at once and the focus goes to Change, as before (SV2-52 item 9)
+    let foldWaits = false;
+    const widthOnly = matchMedia('(min-width: 900px)');
+    let widthWas = widthOnly.matches;
+    const controlsBox = top.element.querySelector('.mov-controls');
+    const inUse = () => controlsBox.contains(document.activeElement) || controlsBox.querySelector('[role="listbox"]:not([hidden])') !== null;
+    function foldByWindow() {
+      const across = widthOnly.matches !== widthWas;
+      widthWas = widthOnly.matches;
+      if (memory.controls !== null) {
+        foldWaits = false;
+        return;
+      }
+      if (inUse() && !across) {
+        foldWaits = true;
+        return;
+      }
+      foldWaits = false;
+      top.setFolded(!wide.matches);
+      placeFloors();
+      dockLegend();
+    }
+    controlsBox.addEventListener('focusout', () => {
+      if (foldWaits) setTimeout(() => { if (foldWaits && !gone) foldByWindow(); }, 0);
+    });
     function onWidth() {
-      if (memory.controls === null) top.setFolded(!wide.matches);
+      foldByWindow();
       top.widthChanged();
       placeFloors();
       dockLegend();

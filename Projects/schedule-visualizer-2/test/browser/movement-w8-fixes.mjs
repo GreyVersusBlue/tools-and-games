@@ -1221,3 +1221,90 @@ describe('the pickers and the offer on the first line (SV2-167 item 9)', () => {
     }
   });
 });
+
+// ---- SV2-167b: the window's own fold waits for the focus to leave the controls, and the sizes it crosses are the same either way
+
+const setSize = async (page, width, height) => {
+  await page.setViewport({ width, height, deviceScaleFactor: 1 });
+  await page.waitForFunction((w, h) => window.innerWidth === w && window.innerHeight === h, { timeout: 10000 }, width, height);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+};
+const foldedNow = (page) => page.$eval('.mov-top', (el) => el.dataset.folded);
+const foldedIs = (page, wanted) => page.waitForFunction((value) => document.querySelector('.mov-top').dataset.folded === value, { timeout: 10000 }, wanted);
+
+describe('the controls follow the window’s height and wait for the focus (SV2-167b)', () => {
+  test('(a) height across 480 at 1280 wide folds and unfolds, and the reader’s Change wins after, and across a reload', async () => {
+    const session = await openShipped({ width: 1280, height: 800, phone: false });
+    try {
+      const { page } = session;
+      assert.equal(await foldedNow(page), 'false');
+      await setSize(page, 1280, 460);
+      await foldedIs(page, 'true');
+      await setSize(page, 1280, 800);
+      await foldedIs(page, 'false');
+      await setSize(page, 1280, 460);
+      await foldedIs(page, 'true');
+      // the reader chooses: open, in a window that folds by itself
+      await page.click('[data-action="change"]');
+      await foldedIs(page, 'false');
+      await setSize(page, 1280, 800);
+      await setSize(page, 1280, 460);
+      assert.equal(await foldedNow(page), 'false', 'the reader’s choice was left');
+      await page.reload();
+      await settled(page);
+      assert.equal(await foldedNow(page), 'false', 'the reader’s choice did not outlast a reload');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('(b) typing in Going to: the height crossing 480 folds nothing, text and list stay, and it folds once the focus leaves', async () => {
+    const session = await openShipped({ width: 1280, height: 800, phone: false });
+    try {
+      const { page } = session;
+      await page.focus('[data-control="going-to"]');
+      await page.keyboard.type('1');
+      await page.waitForFunction(() => document.querySelector('.mov-ctl__more--room [role="listbox"]:not([hidden])'), { timeout: 10000 });
+      await setSize(page, 1280, 460);
+      const seen = await page.evaluate(() => {
+        const input = document.querySelector('[data-control="going-to"]');
+        return { folded: document.querySelector('.mov-top').dataset.folded, hidden: document.querySelector('.mov-controls').hidden, focus: document.activeElement === input, value: input.value, list: document.querySelector('.mov-ctl__more--room [role="listbox"]:not([hidden])') !== null };
+      });
+      assert.deepEqual(seen, { folded: 'false', hidden: false, focus: true, value: '1', list: true });
+      await page.evaluate(() => document.activeElement.blur());
+      await foldedIs(page, 'true');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('(c) the crowd-aware answer arriving late at 1280 by 460: the line and the legend settle with one turn at most, none under the bar', async () => {
+    const session = await openShipped({ width: 1280, height: 460, phone: false });
+    try {
+      const { page } = session;
+      assert.equal(await foldedNow(page), 'true');
+      await page.evaluate(() => {
+        // a turn is the mark changing its value (the attribute is written again with the same value by other redraws)
+        globalThis.turns = 0;
+        const card = document.querySelector('.mov-legend');
+        let last = card.dataset.docked;
+        new MutationObserver(() => { if (card.dataset.docked !== last) globalThis.turns += 1; last = card.dataset.docked; }).observe(card, { attributes: true, attributeFilter: ['data-docked'] });
+      });
+      await page.waitForSelector('[data-action="try-crowd"]', { visible: true, timeout: 10000 });
+      await page.click('[data-action="try-crowd"]');
+      await crowd(page, 'ready');
+      await mapAtRest(page);
+      const turns = await page.evaluate(() => globalThis.turns);
+      assert.ok(turns <= 1, 'the legend docked or undocked ' + turns + ' times');
+      assertClear(await legendClear(page), '1280 by 460 after the crowd-aware answer');
+      const seen = await page.evaluate(() => {
+        const line = document.querySelector('#movement-line').getBoundingClientRect();
+        const bar = document.querySelector('.mov-bar').getBoundingClientRect();
+        return { top: line.top, bottom: line.bottom, barTop: bar.top };
+      });
+      assert.ok(seen.top >= 0 && seen.bottom <= seen.barTop + 0.5, 'the first line is not above the bar: ' + JSON.stringify(seen));
+    } finally {
+      await session.close();
+    }
+  });
+});
