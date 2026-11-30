@@ -19,7 +19,7 @@ import { cityOf, addPaper, deskFull } from './state.js';
 import { next, chance } from './rng.js';
 import * as M from './market.js';
 import * as W from './worth.js';
-import { loadsWorth } from './score.js';
+import { loadsWorth, poolWorth } from './score.js';
 import { riskFactor, bargain, legSeasons, returnTrust, refusesOwn, refusesAny } from './agents.js';
 import { decide, close, seasonsLeft, refitReturns, MAX_HOLD, WAIT, HOME } from './letters.js';
 // (market.js's `expectedPrice` is read as M.expectedPrice below.)
@@ -305,60 +305,102 @@ const bumpKnown = (s, stop, good, p, at) => {
   if (!k[good] || k[good].at <= at) k[good] = { p, at };
 };
 
-function lostPaper(s, content, x, loss, leg, { at = null } = {}) {
+/** What the loss took, as the house's books count it (MER-177, M4h play problem 3: "Lost 891" over a ledger of -931 and a 40 wage on no line). Taken
+    from the state itself: `mark` before the loss is rolled and `gone` after it, so the figure is the one the top bar and the ledger move by and cannot
+    drift from them. `house` is the move of worth (the house's share of what was aboard, goods by the run Sell at home would make, broker's cut off),
+    `total` all of what was aboard that went, whoever's it was. */
+function aboardNow(s, content, x) {
+  const pooled = poolWorth(s, content, s.stock ?? {}, s.expeditions.map(e => e.cargo ?? {}));
+  const goods = Object.values(pooled.road[s.expeditions.indexOf(x)] ?? {}).reduce((n, v) => n + (v ?? 0), 0);
+  return (x.purse ?? 0) + goods;
+}
+const markAboard = (s, content, x) => ({ worth: W.worthOf(s, content), aboard: aboardNow(s, content, x) });
+function goneSince(s, content, x, m0) {
+  const m1 = markAboard(s, content, x);
+  const house = m0.worth - m1.worth;
+  return { house, total: x.contract.kind === 'qirad' ? Math.max(house, Math.round(m0.aboard - m1.aboard)) : house };
+}
+
+/** The lost paper. THE ACCOUNT ADDS UP (MER-177): the rows with an `amount` and no `detail` are what the house's books lose in this closing, and they come to the
+    last row, "In dinars", which is the move of the house's worth the closing's `risk` step writes (the ledger's line) plus the wage the house pays when the
+    agent is home:
+        In dinars  =  -(Lost, the house's share, as worth counts it)  -  (the wage paid now)
+    A wage appears here only where it is paid in this closing: a whole loss the agent survived, on an own contract that is not prepaid. A part loss
+    pays no wage yet (the return paper does, for every season) and says so. Rows with `detail` say what happened on the road, in what the trip sold,
+    bought and paid; their money is inside the Lost row, which is what was aboard when the road took it. For a whole loss one more detail row, "Over
+    the whole trip", gives what the trip cost the house against what it put in, which is the figure the Years pass page adds up (`houseNet`).
+    `gone` is { house, total }, from goneSince; `wage` the dinars paid now; `jump` is true for a paper written while the years passed. */
+function lostPaper(s, content, x, loss, leg, { at = null, gone = null, wage = 0, jump = false } = {}) {
   const idx = at ?? seasonIndex(s, content);   // the closing the loss fell in; the Years pass passes the last season before the gap (MER-172)
   const agent = agentOf(content, x.agent), route = routeOf(content, x.route);
+  const home = stopName(content, homeOf(content));
   const goods = cargoText(content, loss.cargo);
   const parts = [];
   if (Object.keys(loss.cargo).length) parts.push(goods);
   if (loss.purse) parts.push(coins(content, loss.purse));
   const lost = parts.length ? parts.join(' and ') : 'nothing of value';
   const way = `the ${VESSEL[leg.by] ?? 'party'} from ${stopName(content, leg.from)} to ${stopName(content, leg.to)}`;
-  const costs = lossCosts(x, loss, content, s);
+  gone ??= { house: Math.round(lossWorth(s, content, loss)), total: Math.round(lossWorth(s, content, loss)) };
+  const costs = { house: gone.house, partners: loss.whole ? x.staked.partners : gone.total - gone.house };   // the partners put their stake in and a whole loss takes all of it (their share of a part loss is their share of what went)
+  const qirad = x.contract.kind === 'qirad', book = x.book ?? {}, sent = book.cargo ?? {};
+  const partnered = x.staked.partners > 0;
+  // "goes on" only for a party that is still out (MER-177, M4h play problem 3): on the last leg it reaches home with what is left, and at the Years pass it is settled
+  const lastLeg = route.legs.indexOf(leg) === route.legs.length - 1;
+  const rest = loss.whole ? '' : jump ? ` The years passed while ${agent.name} went on.` : lastLeg ? ` ${agent.name} reaches ${home} with the rest.` : ` ${agent.name} goes on.`;
   const headline = loss.whole
     ? `${agent.name}'s ${VESSEL[leg.by] ?? 'party'} was lost on the way from ${stopName(content, leg.from)} to ${stopName(content, leg.to)}. ${loss.survived ? `${agent.name} survived and is home.` : `${agent.name} did not come back.`}`
-    : `Part of ${agent.name}'s cargo was lost on ${way}. ${agent.name} goes on.`;
-  // the account (MER-172, M4g play problem 3: 493 of 1,328 dinars gone with no account): what went out, what was lost, what is left
-  const book = x.book ?? {}, sent = book.cargo ?? {};
+    : `Part of ${agent.name}'s cargo was lost on ${way}.${rest}`;
   const lines = [];
-  if (Object.keys(sent).length || book.purse) lines.push({ label: 'Sent out', text: `${Object.keys(sent).length ? cargoText(content, sent) : 'no goods'}${book.purse ? `, ${coins(content, book.purse)} to spend` : ''}${book.capital ? `: ${coins(content, book.capital)} of the house's and its partners' money in all` : ''}` });
-  // goods sold at the far end before the loss came are why the money lost can be more than the money sent
-  if ((book.sold ?? []).length && loss.purse) lines.push({ label: 'Sold first', text: book.sold.map(e => `${qty(content, e.good, e.q)} in ${stopName(content, e.stop)}, for ${coins(content, e.got)}`).join('; ') });
-  lines.push({ label: 'Lost', text: lost });
-  if (loss.whole) lines.push({ label: 'Came back', text: 'nothing of the trip' });
+  if (Object.keys(sent).length || book.purse) lines.push({ label: 'Sent out', text: `${Object.keys(sent).length ? cargoText(content, sent) : 'no goods'}${book.purse ? `, ${coins(content, book.purse)} to spend` : ''}${book.capital ? `: ${coins(content, book.capital)} of ${partnered ? "the house's and its partners' money" : "the house's money"} in all` : ''}`, detail: true });
+  // what the trip had done before the road took its share, so that what was aboard is not a mystery (B2: sugar sent, pepper lost, no line of where it came from)
+  for (const e of book.sold ?? []) lines.push({ label: 'Sold first', text: `${qty(content, e.good, e.q)} in ${stopName(content, e.stop)}, for ${coins(content, e.got)}`, detail: true });
+  for (const e of book.bought ?? []) lines.push({ label: 'Bought', text: `${qty(content, e.good, e.q)} in ${stopName(content, e.stop)}, for ${coins(content, e.cost)}`, detail: true });
+  const tollMoney = book.tollsMoney ?? 0;
+  if (tollMoney) lines.push({ label: 'Tolls', text: `${coins(content, tollMoney)} paid on the road`, detail: true });
+  if (Object.keys(book.paidInGoods ?? {}).length) lines.push({ label: 'Paid in goods', text: `${cargoText(content, book.paidInGoods)} given to the toll-keepers${book.tollChange ? `, with ${coins(content, book.tollChange)} given back as change` : ''}`, detail: true });
+  const aboard = gone.total ? `${lost}${Object.keys(loss.cargo).length ? `, about ${coins(content, gone.total)} in all at ${home}'s price` : ''}` : lost;
+  lines.push({ label: 'Lost', text: aboard, amount: -gone.house });
+  if (loss.whole) lines.push({ label: 'Came back', text: 'nothing of the trip', detail: true });
   else {
     const left = [Object.keys(x.cargo ?? {}).length ? cargoText(content, x.cargo) : null, x.purse ? coins(content, x.purse) : null].filter(Boolean);
-    lines.push({ label: 'Goes on', text: left.length ? left.join(' and ') : 'nothing more of the load' });
+    const what = left.length ? left.join(' and ') : 'nothing more of the load';
+    lines.push(jump ? { label: 'The rest', text: `${what}, counted home as the years passed`, detail: true } : lastLeg ? { label: 'Comes home', text: what, detail: true } : { label: 'Goes on', text: what, detail: true });
   }
-  const worth = lossWorth(s, content, loss), says = lossLine(content, x, loss, worth, costs);
-  if (says) lines.push({ label: 'In dinars', text: says });
-  if (x.contract.kind === 'qirad') {
-    lines.push({ label: 'The house', text: `${coins(content, costs.house)} of its money` });
-    lines.push({ label: 'The partners', text: `${coins(content, costs.partners)} of theirs` });
+  if (wage) lines.push({ label: `${agent.name}'s wage`, text: wageWords(content, agent, Math.round(wage / (agent.wage || 1)), { past: true, years: jump }), amount: -wage });
+  else if (!loss.whole && x.contract.kind === 'own' && !x.contract.prepaid && agent.wage) lines.push({ label: `${agent.name}'s wage`, text: 'paid when the trip is home, on its return paper', detail: true });
+  else if (x.contract.prepaid) lines.push({ label: `${agent.name}'s wage`, text: 'paid before the trip left', detail: true });
+  if (partnered) lines.push({ label: 'The house', text: `${coins(content, costs.house)} of its money`, detail: true }, { label: 'The partners', text: `${coins(content, costs.partners)} of theirs`, detail: true });
+  const worth = gone.total, says = lossLine(content, x, loss, worth, costs, wage);
+  const total = -(gone.house + wage);
+  if (loss.whole) {
+    const whole = -(x.staked.house + wage);
+    lines.push({ label: 'Over the whole trip', text: `the house put in ${coins(content, x.staked.house)}${wage ? ` and paid ${coins(content, wage)} in wages` : ''}, so against that the trip cost it ${coins(content, -whole)}`, detail: true });
   }
+  lines.push({ label: 'In dinars', text: says ?? 'Nothing of value was aboard.', amount: total });
   // an order the loss overtook says what became of it, in one sentence (MER-88)
   const line = orderLine(content, x, idx, leg);
-  if (line) lines.push({ label: 'Your order', text: line });
+  if (line) lines.push({ label: 'Your order', text: line, detail: true });
   const trip = tripFacts(content, x.agent, route, leg.to, mainGoodOf(x.book?.cargo ?? x.cargo), idx + 1 - x.sent, x.id);
   const entry = pickEntry(s, content, 'loss', { by: leg.by, cause: causeOf(leg, loss), whole: loss.whole, survived: loss.survived, agent: x.agent, to: leg.to, good: trip.good, seasons: trip.seasons, contract: x.contract.kind });
-  return { kind: 'lost', ref: 'lost', agent: x.agent, expedition: x.id, data: { headline, orderLine: line, route: route.id, cause: causeOf(leg, loss), event: LOSS_EVENTS[causeOf(leg, loss)].event, eventWords: LOSS_EVENTS[causeOf(leg, loss)].words, picture: LOSS_EVENTS[causeOf(leg, loss)].picture, whole: loss.whole, survived: loss.survived, lines, costs, worth, lossLine: says, trip, ...askOf(content, entry, trip) } };
+  return { kind: 'lost', ref: 'lost', agent: x.agent, expedition: x.id, data: { headline, orderLine: line, route: route.id, cause: causeOf(leg, loss), event: LOSS_EVENTS[causeOf(leg, loss)].event, eventWords: LOSS_EVENTS[causeOf(leg, loss)].words, picture: LOSS_EVENTS[causeOf(leg, loss)].picture, whole: loss.whole, survived: loss.survived, lines, costs, worth, lossLine: says, houseChange: total, trip, ...askOf(content, entry, trip) } };
 }
 
-/** What a loss took, in dinars: the goods at home's price today and the money that was aboard (MER-125). */
+/** What a loss took, in dinars, when no count from the state is at hand: the goods at home's price today and the money that was aboard (MER-125). */
 function lossWorth(s, content, loss) {
   const home = homeOf(content);
   return Object.entries(loss.cargo).reduce((v, [g, n]) => v + n * (M.truePrice(s, content, home, g) ?? 0), loss.purse);
 }
 
-/** The lost paper's one sentence of money: what the house lost against what the sheet hoped it would make. A qirad's loss falls
-    on the partners too, so there the sentence gives the whole and the house's part. Null when nothing of value was aboard. */
-function lossLine(content, x, loss, worth, costs) {
-  if (!worth) return null;
+/** The lost paper's one sentence of money: what the house's books lose, against what the sheet hoped it would make. A trip with partners says
+    the whole and the house's part. Null when nothing of value was aboard. */
+function lossLine(content, x, loss, worth, costs, wage = 0) {
+  if (!worth && !wage) return null;
   const home = stopName(content, homeOf(content));
   const h = x.hoped;   // what the sheet said the house would make, a loss when below zero; none for a trip sent before it was kept
   const hoped = !Number.isFinite(h) ? '' : h > 0 ? ` It had hoped to make ${coins(content, h)}.` : h < 0 ? ` Even the sheet had said it would lose about ${coins(content, -h)}.` : ' It had hoped to break even.';
-  if (x.contract.kind === 'qirad') return `The goods and money lost came to about ${coins(content, worth)} at ${home}'s price, and the house's part of that is ${coins(content, costs.house)}.${hoped}`;
-  return `The house lost about ${coins(content, worth)}: the goods at ${home}'s price and the money that was aboard.${hoped}`;
+  const pay = wage ? ` and ${coins(content, wage)} for the wage, ${coins(content, costs.house + wage)} in all` : '';
+  if (costs.partners > 0) return `The goods and money lost came to about ${coins(content, worth)} at ${home}'s price, and the house's part of that is ${coins(content, costs.house)}${pay}.${hoped}`;
+  return `The house loses ${coins(content, costs.house)}, what was lost at ${home}'s price${pay}.${hoped}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -448,17 +490,6 @@ export function orderLine(content, x, idx, lostOn = null) {
   }
   if (!reached) return `${what}, but the answer had not reached ${name} when the trip ended.`;
   return `${what}, but the answer arrived too late: ${name} was ${late.place ? placeText(content, late.place) : 'on the road'} by then, past the last stop where the party could turn.`;
-}
-
-/** What a loss costs each party under the contract: the capital bears it in proportion to stake. */
-function lossCosts(x, loss, content, s) {
-  if (loss.whole) return { house: x.staked.house, partners: x.staked.partners };   // all the capital went
-  const home = homeOf(content);
-  let value = loss.purse;
-  for (const [g, n] of Object.entries(loss.cargo)) value += n * (M.truePrice(s, content, home, g) ?? 0);
-  const total = x.staked.house + x.staked.partners;
-  const partners = x.contract.kind === 'qirad' && total > 0 ? Math.floor(value * x.staked.partners / total) : 0;
-  return { house: value - partners, partners };
 }
 
 function put(s, paper, { atJump = false } = {}) {
@@ -1687,17 +1718,20 @@ export function risk(s, content) {
     const leg = routeOf(content, x.route).legs[x.rode.leg];
     const p = legRisk(content, agentOf(content, x.agent), leg, x.rode.start);
     if (next(s) >= p) continue;
+    const m0 = markAboard(s, content, x);
     const loss = loseSome(s, content, x);
     // robbers who found nothing aboard took nothing: no paper and no choices about a load that was not there (MER-139, play problem 7)
     if (!loss.whole && !loss.purse && !Object.keys(loss.cargo).length) continue;
     x.book.lost = x.book.lost ?? {};
     for (const [g, n] of Object.entries(loss.cargo)) x.book.lost[g] = (x.book.lost[g] ?? 0) + n;
-    put(s, lostPaper(s, content, x, loss, leg));
+    // the wage of an agent who got home, away through this closing, as a return counts it (MER-88); the paper names it, and it is paid below
+    const wage = loss.whole && loss.survived && x.contract.kind === 'own' && !x.contract.prepaid ? (x.out + 1) * (agentOf(content, x.agent).wage ?? 0) : 0;
+    put(s, lostPaper(s, content, x, loss, leg, { gone: goneSince(s, content, x, m0), wage }));
     if (!loss.whole) continue;
     // the vessel is gone: the agent is home or dead, the expedition is over
     const a = s.agents[x.agent];
     a.where = loss.survived ? homeOf(content) : 'dead';
-    if (loss.survived && x.contract.kind === 'own' && !x.contract.prepaid) pay(s, content, (x.out + 1) * (agentOf(content, x.agent).wage ?? 0));   // away through this closing, as a return counts it (MER-88)
+    if (wage) pay(s, content, wage);
     lost.push(x.id);
     close(s, content, x, seasonIndex(s, content));
     s.log.push({ at: seasonIndex(s, content), kind: 'lost', ref: x.id, choice: loss.survived ? 'survived' : 'died' });
@@ -2103,10 +2137,11 @@ function settle(s, content, x, losses = []) {
   for (let i = x.leg; i < legs.length; i++) {
     const leg = legs[i];
     if (next(s) < legRisk(content, agent, leg, undefined)) {
+      const m0 = markAboard(s, content, x);
       const loss = loseSome(s, content, x);
       x.book.lost = x.book.lost ?? {};
       for (const [g, n] of Object.entries(loss.cargo)) x.book.lost[g] = (x.book.lost[g] ?? 0) + n;
-      if (loss.whole || loss.purse || Object.keys(loss.cargo).length) losses.push({ loss, leg });   // the Years pass gives each its paper, as the season desk does (MER-172)
+      if (loss.whole || loss.purse || Object.keys(loss.cargo).length) losses.push({ loss, leg, gone: goneSince(s, content, x, m0) });   // the Years pass gives each its paper, as the season desk does (MER-172)
       if (loss.whole) return { result: 'lost', loss, leg };
     }
     x.book.tolls += leg.toll;
@@ -2122,7 +2157,7 @@ function settledLine(s, content, x, out, r) {
   const agent = agentOf(content, x.agent), dest = stopName(content, x.book?.turned ?? routeOf(content, x.route).to);
   if (out.result === 'lost') {
     const surv = out.fate === 'died' ? `${agent.name} did not come back.` : `${agent.name} got home.`;
-    return { expedition: x.id, agent: x.agent, result: 'lost', cargo: { ...x.book?.cargo }, text: `${agent.name}'s expedition to ${dest} was lost on the way. ${surv}`, houseNet: -x.staked.house };
+    return { expedition: x.id, agent: x.agent, result: 'lost', cargo: { ...x.book?.cargo }, text: `${agent.name}'s expedition to ${dest} was lost on the way. ${surv}`, houseNet: -(x.staked.house + (out.fate !== 'died' && x.contract.kind === 'own' && !x.contract.prepaid ? x.out * (agent.wage ?? 0) : 0)) };   // what the trip cost the house in all, the wage of a survivor with it: the paper's "Over the whole trip" (MER-177)
   }
   const n = r.houseNet;
   // what came back, goods and money, and the seasons the account counts (MER-125)
@@ -2139,7 +2174,7 @@ function settleAndClose(s, content, x, elapsed, { papers = null, at = null, coun
   // A trip the years took a loss on gets the same 'lost' paper the season desk makes (MER-172: the Years pass wrote one line and no account,
   // because a paper was only made in the closing's `risk` step, which the jump does not run). `owners` lets the jump say, once the desk has
   // had its say, whether the paper is there to be read.
-  const lostPapers = papers ? losses.map(({ loss, leg }) => lostPaper(s, content, x, loss, leg, { at })) : [];
+  const lostPapers = papers ? losses.map(({ loss, leg, gone }) => lostPaper(s, content, x, loss, leg, { at, gone, jump: true, wage: loss.whole && loss.survived && x.contract.kind === 'own' && !x.contract.prepaid ? x.out * (agentOf(content, x.agent).wage ?? 0) : 0 })) : [];
   for (const paper of lostPapers) papers.push(paper);
   if (out.result === 'lost') {
     out.fate = out.loss.survived ? 'survived' : 'died';
