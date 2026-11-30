@@ -35,7 +35,7 @@ import { effectiveSchedule, isOwnCopy, ownDayTypes, effectiveDayType } from '../
 import { bellsFor, periodName, periodNumberName, formatTime } from '../../engine/bells.js';
 import { allRooms, resolveSlotRoom, GROUP_COLOUR_PRESETS, RANGES } from '../../engine/schema.js';
 import { NOT_IN_BUILDING } from '../../engine/exports.js';
-import { fill, apply, button, keyed, emptyState, marksFor, freeName, deletedText, roomLabel, quote, collator, dragRows, grip, SEVERITY_WORDS } from './common.js';
+import { fill, apply, applyOutcome, button, keyed, emptyState, marksFor, freeName, deletedText, roomLabel, quote, collator, dragRows, grip, SEVERITY_WORDS } from './common.js';
 import { slotKey } from './model.js';
 import { roomPicker } from './room-picker.js';
 import { GROUPS_HASH, groupHash, writtenAsList, groupOf, namesGoneGroup } from './address.js';
@@ -621,7 +621,10 @@ export function mount(env) {
       after: h('p', { class: 'sch-hint' }, group.name + '’s ' + dayType.name + ' becomes a copy of its day on the one chosen. Undo brings back what it had.'),
     });
     if (!chosen) return;
-    if (apply(env, copyDay, { fromDayTypeId: chosen.value, toDayTypeId: dayType.id, groupId: group.id })) ctx.toast({ text: 'Copied ' + group.name + '’s ' + chosen.label + ' to ' + dayType.name + '.', action: { label: 'Undo', run: ctx.undo } });
+    const outcome = applyOutcome(env, copyDay, { fromDayTypeId: chosen.value, toDayTypeId: dayType.id, groupId: group.id });
+    if (!outcome.ok) return;
+    if (!outcome.changed) ctx.toast({ text: dayType.name + ' already has ' + chosen.label + '’s classes for ' + group.name + '.' });
+    else ctx.toast({ text: 'Copied ' + group.name + '’s ' + chosen.label + ' to ' + dayType.name + '.', action: { label: 'Undo', run: ctx.undo } });
   }
 
   function dayColumn(project, model, group, dayType) {
