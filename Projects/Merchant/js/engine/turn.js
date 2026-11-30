@@ -189,14 +189,18 @@ function drawCards(s, content) {
     if (!pool.length || deskFull(s)) break; // no draw is spent on a paper that has no room
     // A card with no choice open now is never dealt. The check runs on the card the draw lands on (it clones the state),
     // and a closed one leaves the pool and the draw goes again, so a pool with none closed draws exactly as it did.
-    let card = null;
+    // MER-168c: a pool card with a `road` leaf carries the trip its leaf names (the first trip out whose stops hit one of the leaf's lists),
+    // so its trip choices open; with no such trip out it carries none and its trip choices stay closed, as before.
+    const tripOf = c => s.expeditions.find(x => x.status !== 'home' && roadLists(c.when).some(l => l.some(id => roadStops(content, x.route).has(id))));
+    let card = null, expedition = null;
     while (pool.length && !card) {
       const trips = pool.filter(c => tripLeaf(c.when));
       const pick = weighted(s, trips.length ? trips : pool);
-      if (anyOpen(s, content, { kind: 'card' }, pick.choices ?? [])) card = pick;
+      const x = tripOf(pick);
+      if (anyOpen(s, content, x ? { kind: 'card', expedition: x.id } : { kind: 'card' }, pick.choices ?? [])) { card = pick; expedition = x?.id ?? null; }
       else pool.splice(pool.indexOf(pick), 1);
     }
-    if (!card || !put(card.id)) break;
+    if (!card || !put(card.id, expedition ? { expedition } : {})) break;
     drawn++;
     if (card.kind) kindsDrawn.add(card.kind);
   }

@@ -493,4 +493,14 @@ test('check: first no better than careful is a breach of its row, and a run with
 });
 const quantileOf = xs => { const a = [...xs].sort((x, y) => x - y), i = (a.length - 1) / 2; return (a[Math.floor(i)] + a[Math.ceil(i)]) / 2; };
 
+// MER-168c: worthOf reads the `trip` effect: a purse at face value, loads at the home price of the good (the choice is read without the paper)
+test('smoke: worthOf reads a trip effect, a purse in money and loads at the home price', () => {
+  const st = newGame(content, { seed: 5, length: 'acts', house: content.houses[0].id });
+  const w = effects => worthOf(st, content, { id: 'x', now: effects }, 1);
+  eq([w([{ trip: { purse: 12 } }]).net, w([{ trip: { purse: -5 } }]).outlay], [12, 5], 'purse');
+  const one = w([{ stock: 'wool', by: 1 }]).net;
+  ok(one > 0, 'wool has a home price');
+  eq([w([{ trip: { cargo: 'wool', by: 3 } }]).net, w([{ trip: { cargo: 'wool', by: -2 } }]).outlay], [3 * one, 2 * one], 'cargo');
+});
+
 await done();
