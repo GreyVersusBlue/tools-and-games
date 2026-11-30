@@ -634,7 +634,9 @@ export function sheet(options) {
     return (wanted === '' ? all : all.filter((option) => option.label.toLowerCase().includes(wanted))).slice(0, LIST_LIMIT);
   }
 
-  function drawList() {
+  // `bring`: what is opened is brought into sight (an edit that was opened, typed in or refused); a field put back by a
+  // drawing for an edit that was already open is not (the person may have scrolled away from it).
+  function drawList(bring = true) {
     const typed = editor.input.value;
     let known;
     if (editor.across) {
@@ -708,13 +710,14 @@ export function sheet(options) {
     } else {
       editor.input.removeAttribute('aria-activedescendant');
     }
-    placeList();
+    placeList(bring);
   }
 
   // Under the slot, and inside the sheet: the section is its own layer, so a
   // list that reached past its edge would go under whatever is beside it. A
   // refusal is the first thing under the slot, the list under that.
-  function placeList() {
+  function placeList(bring = true) {
+    if (bring) bringNext = true;
     const none = editor.shown.length === 0;
     list.hidden = none;
     // one box under the slot: a refusal says why, and the line for no match would say the same again
@@ -755,10 +758,13 @@ export function sheet(options) {
   // edit's drawing would be a layout more (ARCHITECTURE 23.12). The cursor's
   // slot is found again by its key in that frame, since the drawing between
   // has put new elements in the place of the old ones.
-  function clearLater() {
+  function clearLater(bring) {
+    if (bring) bringNext = true;
     if (!options.clear || clearingFrame) return;
     clearingFrame = requestAnimationFrame(() => {
       clearingFrame = 0;
+      const bring = bringNext;
+      bringNext = false;
       if (!model) return;
       if (editor) {
         // A refusal or the In field of the last row hangs below the sheet: the
@@ -768,9 +774,12 @@ export function sheet(options) {
         const shownRefusal = refusal.hidden ? null : refusal;
         // (the picker's list, or its no-match line, is under the field too: it is opened into sight with it)
         const shownList = !list.hidden ? list : !nomatch.hidden ? nomatch : null;
-        const reaches = [field, shownRefusal].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
-        const px = reaches.length === 0 ? 0 : Math.max(0, Math.ceil(Math.max(...reaches) - element.getBoundingClientRect().bottom));
-        options.clear([editor.input, field, shownRefusal, shownList], { el: element, px, was: parseFloat(element.style.marginBottom) || 0 });
+        // (the room is the whole of what hangs under the slot, the list too, and it is not given back while the edit stays
+        // open: a list that narrows as a name is typed would pull the page from under the field)
+        const reaches = [field, shownRefusal, shownList].filter(Boolean).map((each) => each.getBoundingClientRect().bottom);
+        const was = parseFloat(element.style.marginBottom) || 0;
+        const px = Math.max(was, reaches.length === 0 ? 0 : Math.max(0, Math.ceil(Math.max(...reaches) - element.getBoundingClientRect().bottom)));
+        options.clear([editor.input, field, shownRefusal, shownList], { el: element, px, was, bring });
         return;
       }
       const at = place(view.at);
@@ -780,6 +789,8 @@ export function sheet(options) {
     });
   }
   let clearingFrame = 0;
+  let bringNext = false;
+  let marginOwed = false;
 
   // The schedule's own words for why an edit was not taken, under the slot,
   // with the field kept so the text can be fixed.
@@ -889,7 +900,7 @@ export function sheet(options) {
       if (opts.text === undefined) input.select();
       else input.setSelectionRange(input.value.length, input.value.length);
     }
-    drawList();
+    drawList(opts.focus !== false);
   }
 
   // Read what is in the field of a Teachers or Rooms slot into an edit.
@@ -978,6 +989,8 @@ export function sheet(options) {
     cell.replaceChildren(input);
     input.addEventListener('input', () => {
       input.removeAttribute('aria-invalid');
+      // a refusal belongs to the words it refused: typing on ends it
+      if (options.relent) options.relent();
       editor.typed = true;
       if (slot) {
         editor.active = -1;
@@ -998,7 +1011,7 @@ export function sheet(options) {
       if (opts.text === undefined) input.select();
       else input.setSelectionRange(input.value.length, input.value.length);
     }
-    if (slot) drawList();
+    if (slot) drawList(opts.focus !== false);
   }
 
   // Take the field away and put back what the cell showed, or `text` when the
@@ -1015,7 +1028,10 @@ export function sheet(options) {
     nomatch.hidden = true;
     refusal.hidden = true;
     refusal.textContent = '';
-    element.style.marginBottom = '';
+    // The room given under the sheet for what hung under the slot goes with it. With a pointer down (the press that blurred the
+    // field) it stays until the release: a page that shortened under the press would take the button from under the finger.
+    if (options.pressing && options.pressing()) marginOwed = true;
+    else element.style.marginBottom = '';
     delete cell.dataset.editing;
     if (text === undefined) {
       cell.replaceChildren(...kept);
@@ -1060,6 +1076,8 @@ export function sheet(options) {
     if (!read.ok) {
       input.setAttribute('aria-invalid', 'true');
       options.sayEditor(read.why);
+      // the bar keeps it beside its count too, so an Apply says what was not taken (as the Teachers and Rooms rows do)
+      if (options.refuse) options.refuse(read.why);
       return false;
     }
     drawing = true;
@@ -1449,6 +1467,21 @@ export function sheet(options) {
     clear,
     fillDown,
     clearLater,
+    // the pointer is up: the room an edit that ended under the press held is given back
+    giveBack() {
+      if (!marginOwed) return;
+      marginOwed = false;
+      if (!editor) element.style.marginBottom = '';
+    },
+    // The field that is open, read as if it had been left (an Apply that comes with no blur: a click made by a script, a
+    // shortcut): what it holds is staged, or refused and said, and never dropped without a word.
+    flushEditor() {
+      if (!editor || drawing) return;
+      if (!commit(0, 0, true)) {
+        editor.leftRefused = true;
+        cancel(false);
+      }
+    },
     // is the cursor of the page on a cell (and not in a field being typed in)?
     // put away, with nothing left in the page (the cursor is kept in `view`)
     release() {

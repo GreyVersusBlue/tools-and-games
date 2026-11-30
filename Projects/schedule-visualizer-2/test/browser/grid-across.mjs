@@ -2663,10 +2663,14 @@ test('while a pointer is down the sheet is still given the room a refusal under 
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, pointerType: 'touch' }));
     document.querySelector('.grd-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await frames();
-    return [was, parseFloat(sheet.style.marginBottom) || 0, sheet.querySelector('.grd-refusal').hidden];
+    const refusal = sheet.querySelector('.grd-refusal');
+    // what the refusal needs: how far it reaches under the sheet
+    const needed = Math.ceil(refusal.getBoundingClientRect().bottom - sheet.getBoundingClientRect().bottom);
+    return [was, parseFloat(sheet.style.marginBottom) || 0, refusal.hidden, needed];
   });
   assert.equal(margins[2], false, 'the refusal is up');
-  assert.ok(margins[0] === 0 && margins[1] > 0, 'the margin is written with the pointer down: ' + JSON.stringify(margins));
+  // (the picker's box under the slot has had its room since the field opened, SV2-168b: what is asked is that the room is there for the refusal, written with the pointer down)
+  assert.ok(margins[1] > 0 && margins[1] >= margins[3] && margins[1] >= margins[0], 'the margin is written with the pointer down, and holds the refusal: ' + JSON.stringify(margins));
   await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'touch' })));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.grd-input'));

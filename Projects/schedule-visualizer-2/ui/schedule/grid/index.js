@@ -238,6 +238,8 @@ export function mount(env) {
   let pressOnLink = false;
   let owed = false;
   let clearOwed = false;
+  // (and whether what is owed is to bring an edit that was just opened into sight)
+  let bringOwed = false;
   const downs = new Set();
   let letGoTimer = 0;
   let longestTimer = 0;
@@ -257,10 +259,13 @@ export function mount(env) {
     downs.clear();
     const clearing = clearOwed && !pressOnLink;
     clearOwed = false;
+    const bring = bringOwed;
+    bringOwed = false;
+    for (const each of Object.values(sheets)) each.giveBack();
     if (!element.isConnected) return;
     if (owed) paintNote();
     // (a press on a name does not scroll: sheet.js goTo)
-    if (clearing) activeSheet().clearLater();
+    if (clearing) activeSheet().clearLater(bring);
   }
   const letGoIn = (ms) => {
     clearTimeout(letGoTimer);
@@ -449,6 +454,8 @@ export function mount(env) {
     stage,
     say,
     sayEditor,
+    refuse,
+    pressing,
     roomLabel,
     focusCursor: (key) => env.focusAfter(key),
     hush,
@@ -518,6 +525,8 @@ export function mount(env) {
   }
 
   function applyAll() {
+    // A field still open is read first, as a blur would have read it: its words are staged, or refused and said below
+    activeSheet().flushEditor();
     // What a field held that was refused is said with what was applied: the Apply is
     // pressed with it open, the field is left, and the refusal is gone once the
     // draft is (SV2-168)
@@ -791,16 +800,23 @@ export function mount(env) {
   element.append(above, sheet.element, sheets.teachers.element, sheets.rooms.element, below, status);
 
   // What the keys or an edit have brought into sight (the cursor's slot, a
-  // field opened in one, the In field or the refusal box under it) is not left
-  // under the line at the window's foot: the scrolling boxes round it are
-  // moved, the nearest first, by as much as each can give, until it is clear.
-  // There is no scroll-margin on the cells (it moved the focus scroll of a
-  // table with no line to clear), and a table's own scroll box that is at its
-  // end cannot give the room, so the page's box gives the rest. Everything is
-  // read first and then written, so it is one layout whatever is asked of it.
-  // `grow`: { el, px, was }, a margin under the sheet for the room a refusal or
-  // the In field takes, written with the scrolling (a box that holds the sheet
-  // has that much more to give).
+  // field opened in one, the In field, the picker or the refusal box under it)
+  // is not left under the line at the window's foot or under a message, and
+  // not under the column header over the table: the scrolling boxes round it
+  // are moved, the nearest first, by as much as each can give. The field comes
+  // first: a box is never scrolled so far that the field goes under the
+  // header or out of the top, so where everything cannot fit it is the far end
+  // of the picker that is cut, never the field (SV2-168b). There is no
+  // scroll-margin on the cells (it moved the focus scroll of a table with no
+  // line to clear), and a table's own scroll box that is at its end cannot
+  // give the room, so the page's box gives the rest. Everything is read first
+  // and then written, so it is one layout whatever is asked of it.
+  // `grow`: { el, px, was, bring }, a margin under the sheet for the room the
+  // refusal, the In field and the picker take, written with the scrolling (a
+  // box that holds the sheet has that much more to give); `bring`: the edit
+  // was just opened, typed in or refused, so it is brought into sight even
+  // from under the line (a field that a person has scrolled past is left
+  // where it is when the page only draws again).
   function clearOfLine(els, grow) {
     const write = () => {
       if (grow) grow.el.style.marginBottom = grow.px === 0 ? '' : grow.px + 'px';
@@ -815,59 +831,87 @@ export function mount(env) {
     }
     // a pointer that is down is never scrolled from under (SV2-158b M6): the
     // margin is given and the scrolling waits for the release
+    const bring = Boolean(grow && grow.bring);
     if (pressing()) {
       write();
       clearOwed = true;
+      bringOwed = bringOwed || bring;
       return;
     }
-    // The foot of what can be seen: the line's top when it is up, else where
-    // the lowest scrolling box round the grid ends (a phone's page ends above
-    // the bar under it, and a slot there is under that bar, not in sight).
+    // The foot of what can be seen: where the lowest scrolling box round the
+    // grid ends (a phone's page ends above the bar under it, and a slot there
+    // is under that bar, not in sight).
     let foot = window.innerHeight;
     for (let up = element.parentElement; up; up = up.parentElement) {
       if (/(auto|scroll)/.test(getComputedStyle(up).overflowY)) foot = Math.min(foot, up.getBoundingClientRect().bottom);
     }
     let lineBox = status.textContent === '' ? null : status.getBoundingClientRect();
     if (lineBox && lineBox.height === 0) lineBox = null;
-    // With no line up, an edit is brought into the window only while its field
-    // is in sight: a person who has scrolled away from it has the page where
-    // they put it (a press on the bar's buttons must find them where they are).
-    if (!lineBox) {
-      const anchor = els[0] && els[0].isConnected ? els[0].getBoundingClientRect() : null;
-      if (!anchor || anchor.bottom <= 0 || anchor.top >= foot) {
-        write();
-        return;
+    // What stands over the foot: the line stuck to it (lifted above a message by --grd-lift; where the page is short the
+    // line is in the flow, under the room given below, and covers nothing) and a message with no line over it.
+    let limit = foot;
+    if (lineBox) limit = Math.min(limit, foot - (parseFloat(getComputedStyle(status).bottom) || 0) - lineBox.height);
+    const message = document.querySelector('.toasts .toast:not(.toast--over)');
+    const messageBox = message ? message.getBoundingClientRect() : null;
+    if (messageBox && messageBox.height > 0) limit = Math.min(limit, messageBox.top);
+    const anchorEl = els.find((el) => el && el.isConnected);
+    if (!anchorEl) {
+      write();
+      return;
+    }
+    const anchor = anchorEl.getBoundingClientRect();
+    // The scrolling boxes the field is in, the nearest first, each with the edge its contents cannot be moved up past: the
+    // column header that is stuck to the top of a table's own box, else the box's own top.
+    const chain = [];
+    for (let parent = anchorEl.parentElement; parent; parent = parent.parentElement) {
+      if (!/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) continue;
+      const edge = parent.getBoundingClientRect().top;
+      let ceiling = edge;
+      if (parent.classList.contains('grd-scroll')) {
+        // (the head's own cells are stuck: the head itself goes up with the rows)
+        for (const head of parent.querySelectorAll('thead .grd-head')) ceiling = Math.max(ceiling, head.getBoundingClientRect().bottom);
+      }
+      chain.push({ parent, edge, ceiling });
+    }
+    // An edit is brought into the window only while its field is in sight, whether the edit was just asked for or the page
+    // only drew again: a person who has scrolled away from it has the page where they put it (a press on the bar's buttons
+    // must find them where they are). The slot the keys are on is brought in wherever it is (a paste can leave it under
+    // the bar below the page).
+    if (grow && (anchor.bottom <= Math.max(0, ...chain.map(({ edge }) => edge)) || anchor.top >= foot)) {
+      write();
+      return;
+    }
+    const extra = grow ? grow.px - grow.was : 0;
+    const moved = new Map();
+    const shift = (el) => chain.reduce((sum, { parent }) => sum + (parent.contains(el) ? moved.get(parent) || 0 : 0), 0);
+    // A slot that is partly or wholly under the column header (the browser's own scrolling to a slot does not count the
+    // header) is brought down from under it, as far as the box has been scrolled.
+    for (const { parent, edge, ceiling } of chain) {
+      const top = anchor.top - shift(anchorEl);
+      if (top < ceiling - 1 && (bring || anchor.bottom - shift(anchorEl) > edge) && parent.scrollTop > 0) {
+        moved.set(parent, -Math.min(ceiling - top, parent.scrollTop));
       }
     }
-    const limit = lineBox ? Math.min(lineBox.top, foot) : foot;
-    const plan = new Map();
-    const extra = grow ? grow.px - grow.was : 0;
-    for (const el of els) {
-      if (!el || !el.isConnected) continue;
-      const box = el.getBoundingClientRect();
-      let over = box.bottom - limit + 4;
-      // The slot the keys are on is brought in wherever it is (a paste can leave it under the bar below the page); a field's boxes
-      // that a person has scrolled past, below the line, are left where they are (a press on the bar must find its button).
-      if (over <= 4 || (grow && lineBox && box.top >= lineBox.bottom)) continue;
-      let moved = 0;
-      for (let parent = el.parentElement; parent && over > 0; parent = parent.parentElement) {
-        if (!(parent.scrollHeight > parent.clientHeight + 1) || !/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) continue;
-        const room = parent.scrollHeight - parent.clientHeight - parent.scrollTop + (grow && parent.contains(grow.el) ? extra : 0);
-        // The table's own box keeps its column header over the top of what it
-        // scrolls: a slot is never moved up under it (the page's box gives
-        // the rest instead).
-        const head = parent.classList.contains('grd-scroll') ? parent.querySelector('thead') : null;
-        const headBox = head ? head.getBoundingClientRect() : null;
-        const ceiling = headBox && headBox.height > 0 ? headBox.bottom : -Infinity;
-        const up = Math.max(0, box.top - moved - ceiling);
-        const take = Math.max(0, Math.min(over, room, up));
-        if (take > (plan.get(parent) || 0)) plan.set(parent, take);
-        over -= take;
-        moved += take;
+    // Then what hangs under the field is brought up over the line, the field first.
+    for (const { parent, ceiling } of chain) {
+      let over = 0;
+      for (const el of els) {
+        if (!el || !el.isConnected || !parent.contains(el)) continue;
+        const box = el.getBoundingClientRect();
+        // The slot the keys are on is brought in wherever it is (a paste can leave it under the bar below the page); an
+        // edit's boxes that a person has scrolled past, below the line, are left where they are when the page only draws
+        // again (a press on the bar must find its button).
+        if (grow && !bring && lineBox && box.top >= lineBox.bottom) continue;
+        over = Math.max(over, box.bottom - shift(el) - limit + 4);
       }
+      if (over <= 4) continue;
+      const room = Math.max(0, parent.scrollHeight - parent.clientHeight - parent.scrollTop) + (grow && parent.contains(grow.el) ? extra : 0);
+      const up = Math.max(0, anchor.top - shift(anchorEl) - ceiling);
+      const take = Math.max(0, Math.min(over, room, up));
+      if (take > 0) moved.set(parent, (moved.get(parent) || 0) + take);
     }
     write();
-    for (const [parent, take] of plan) parent.scrollTop += take;
+    for (const [parent, take] of moved) if (take !== 0) parent.scrollTop += take;
   }
 
   // The line stays at the foot of the window (grid.css). A message (the
