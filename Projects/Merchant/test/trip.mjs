@@ -10,7 +10,7 @@ import { apply } from '../js/engine/effects.js';
 import { lintContent, tripFailures } from '../tools/lint-content.mjs';
 import { destinations, risk, accountItem, repSentence, estimate, askOf } from '../js/engine/routes.js';
 import { moneyTrail, jumpWords, trailJumpWords, seasonLines, whereIsExpedition, whereIsAgent, wherePlace } from '../js/ui/screens/ledger.js';
-import { whyLine } from '../js/engine/routes.js';
+import { whyLine, whyOf } from '../js/engine/routes.js';
 import { trail } from '../js/engine/turn.js';
 import { newGame, openSeason, endSeason, choose, paperChoices, outfit, view, sellHomeQuote, suggestPlan, canEndSeason, recall } from '../js/engine/index.js';
 import { seasonIndex } from '../js/engine/calendar.js';
@@ -811,6 +811,18 @@ test('MER-177: a qirad\'s loss paper shows the partners\' share, and says the ho
   ok(r.d.lines.some(l => l.label === 'The partners'), 'the partners\' row');
   eq(sumRows(r.d).reduce((a, l) => a + l.amount, 0), inDinars(r.d));
   eq(inDinars(r.d), r.ledger);
+});
+
+test('MER-177: whyOf names the cause behind the why sentence, so a card that blames an agent can tell a price the agent got from the house\'s own trading', () => {
+  const x = { id: 'x1', agent: 'mira', route: 'harbour-hilltown', hope: { net: 200, home: { salt: 90 }, homeValue: { salt: 450 }, homeLoads: { salt: 5 }, ageWords: 'a season old', tolls: 0 },
+    book: { tolls: 0, sold: [], bought: [], seen: [], lost: {}, orders: [] }, cargo: { salt: 5 }, contract: { kind: 'own' } };
+  const s = { market: {}, known: {}, stock: {}, t: 0, log: [] };
+  // a +200 hope met with 195: about as hoped, whoever's price it was; a gain is "more"; a gap of the home price is a price at home, not what the agent sold for
+  eq(whyOf(s, calm, x, { houseNet: 195, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 450 } }).cause, 'as-hoped');
+  eq(whyOf(s, calm, x, { houseNet: 300, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 450 } }).cause, 'more');
+  const short = whyOf(s, calm, x, { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } });
+  eq([short.cause, short.side], ['news', 'home'], 'a gap in what the goods counted for at home is the home price, which the agent did not set');
+  eq(short.text, whyLine(s, calm, x, { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } }), 'the sentence is the one whyLine gives');
 });
 
 done();

@@ -352,7 +352,7 @@ function lostPaper(s, content, x, loss, leg, { at = null, gone = null, wage = 0,
     : `Part of ${agent.name}'s cargo was lost on ${way}.${rest}`;
   const lines = [];
   if (Object.keys(sent).length || book.purse) lines.push({ label: 'Sent out', text: `${Object.keys(sent).length ? cargoText(content, sent) : 'no goods'}${book.purse ? `, ${coins(content, book.purse)} to spend` : ''}${book.capital ? `: ${coins(content, book.capital)} of ${partnered ? "the house's and its partners' money" : "the house's money"} in all` : ''}`, detail: true });
-  // what the trip had done before the road took its share, so that what was aboard is not a mystery (B2: sugar sent, pepper lost, no line of where it came from)
+  // what the trip had done before the road took its share, so that what was aboard is not a mystery (a trip that lost a good it had bought far away, with no line of where it came from)
   for (const e of book.sold ?? []) lines.push({ label: 'Sold first', text: `${qty(content, e.good, e.q)} in ${stopName(content, e.stop)}, for ${coins(content, e.got)}`, detail: true });
   for (const e of book.bought ?? []) lines.push({ label: 'Bought', text: `${qty(content, e.good, e.q)} in ${stopName(content, e.stop)}, for ${coins(content, e.cost)}`, detail: true });
   const tollMoney = book.tollsMoney ?? 0;
@@ -826,7 +826,7 @@ export function suggestPlan(state, content, stopId) {
       .sort((a, b) => (homePrice(b) - there(b)) - (homePrice(a) - there(a)) || (a < b ? -1 : 1));
     // The first sheet is the one place a plan may stake past the ceiling, and only by the opening card's own load: the card names a number of loads of one good
     // and the house hears it before any trip has been lost (MER-148). Every other good and the purse stay within the ceiling or the card's load, whichever is more.
-    const cardStake = planStake(state, content, { cargo: { [g]: load } });
+    const cardStake = planSpend(state, content, { cargo: { [g]: load } });
     const room = Math.max(stakeCeiling(state, content, agent.id), cardStake);
     const plan = { agent: agent.id, route: hit.route.id, cargo: { [g]: load }, purse: 0, contract: 'own', sell: [g], buy: back.slice(0, 1) };
     // an agent who will not go for a wage again is offered a qirad: partners put in a small purse and the house sends no money;
@@ -848,10 +848,10 @@ export function suggestPlan(state, content, stopId) {
         if (!p.sell.includes(g)) p.sell.push(g);
         // the card's load stands; what the plan carries besides it gives way to the ceiling, the goods the map ranks last first, then the purse
         for (const k of Object.keys(p.cargo).filter(k => k !== g).reverse()) {
-          while (p.cargo[k] > 0 && planStake(state, content, p) > room) p.cargo[k]--;
+          while (p.cargo[k] > 0 && planSpend(state, content, p) > room) p.cargo[k]--;
           if (!p.cargo[k]) { delete p.cargo[k]; p.sell = p.sell.filter(x => x !== k); }
         }
-        const over = planStake(state, content, p) - room;
+        const over = planSpend(state, content, p) - room;
         if (over > 0 && p.purse > 0) p.purse = Math.max(0, p.purse - over);
         if (!build(structuredClone(state), content, p).problems.length && estimate(state, content, p)) return p;
       }
@@ -888,6 +888,15 @@ export function planStake(state, content, plan) {
   const h = homeStake(state, content, Object.fromEntries(Object.entries(plan.cargo ?? {}).filter(([g, n]) => goodOf(content, g) && n > 0)));
   const partners = (typeof plan.contract === 'object' ? plan.contract?.kind : plan.contract) === 'qirad' ? (plan.partners ?? plan.contract?.partners ?? 0) : 0;
   return h.stockValue + h.buyCost + (isCount(plan.purse) ? plan.purse : 0) - partners;
+}
+/** What `plan` spends now, in the house's money: the goods bought at home (each load dearer than the last) and the purse, less the partners' money. The goods
+    drawn from the warehouse are not in it: the house already owns them, and sending them spends nothing (MER-177, M4h play problem 5: "no plan pays", the best
+    one losing about 54, while the same trip from goods in the warehouse made +219, because the ceiling counted the warehouse's goods
+    against the money the plan may spend). `stakeCeiling` limits this; `planStake` is still what the trip puts at risk, the 'Sent out' row's figure. */
+export function planSpend(state, content, plan) {
+  const h = homeStake(state, content, Object.fromEntries(Object.entries(plan.cargo ?? {}).filter(([g, n]) => goodOf(content, g) && n > 0)));
+  const partners = (typeof plan.contract === 'object' ? plan.contract?.kind : plan.contract) === 'qirad' ? (plan.partners ?? plan.contract?.partners ?? 0) : 0;
+  return h.buyCost + (isCount(plan.purse) ? plan.purse : 0) - partners;
 }
 export const DEPTH_SHARE = 0.5;   // a default plan trades no more than this share of a market's depth in one good, which would move the price against it
 export const RISK_WORDS = [[0.10, 'safe'], [0.25, 'uncertain'], [0.45, 'risky'], [Infinity, 'dangerous']];   // by the chance of some loss on the whole road
@@ -1030,7 +1039,7 @@ export function proposePlan(state, content, agent, route, { check = true, share 
   // a plan the house can pay for out of the share of its money the sheet stakes, goods bought now priced load by load as `build` does
   const costOf = p => homeStake(state, content, p.cargo, memo).buyCost + (p.purse ?? 0) - (p.partners ?? 0);
   // what the plan puts at risk on the road: the estimate's stake, the goods in the warehouse at today's price and the money and goods bought
-  const stakeOf = p => planStake(state, content, p);
+  const stakeOf = p => planStake(state, content, p);   // what a step puts at risk, the warehouse's goods too: the risk-weighted stretch rule is about loss, not about what is spent (MER-177 limits only the spending)
   const hazard = roadRisk(content, a, r, proj.legs[0]?.startIdx);   // the chance of some loss on the road, which the estimate leaves out by design
   // past the share the house keeps the trip's wage in hand (a wage plan pays it at the round count the sheet and the return use, `wageCount`)
   // and the house's own plan never bets the house (MER-144): with no share named, what it puts up (the goods bought now and the purse, less the
@@ -1042,7 +1051,7 @@ export function proposePlan(state, content, agent, route, { check = true, share 
   // ceiling's purse on top). A plan with a named share keeps that share.
   const limit = share === null ? (roomGiven ?? stakeCeiling(state, content, a.id)) : Infinity;
   if (limit !== Infinity) for (const g of Object.keys(cargo).reverse()) {   // the first fill is trimmed from the goods the map ranks last (a named share has no ceiling to trim to)
-    while (cargo[g] > 0 && planStake(state, content, { cargo }) > limit) cargo[g]--;
+    while (cargo[g] > 0 && planSpend(state, content, { cargo }) > limit) cargo[g]--;
     if (!cargo[g]) delete cargo[g];
   }
   // the stretch: past the share, a move that puts more at risk is taken only if it earns that stake: the net it adds, less `hazard` times the
@@ -1069,7 +1078,7 @@ export function proposePlan(state, content, agent, route, { check = true, share 
         const take = (l, f, m, tieOk) => {
           const p = shape(back, l, f, m);
           const cost = costOf(p);
-          if (cost > (over ? Math.max(budget, ceiling) : budget) || (limit !== Infinity && planStake(state, content, p) > limit)) return;
+          if (cost > (over ? Math.max(budget, ceiling) : budget) || (limit !== Infinity && planSpend(state, content, p) > limit)) return;
           const w = worth(p), add = over ? stakeOf(p) - held : 0;
           // inside the share, any gain; stretching, a step that puts more at risk must earn its own stake (STRETCH_RETURN, less the road's risk on it)
           const ok = add > 0 ? w - top - hazard * add >= STRETCH_RETURN * add : (w > top || (w === top && tieOk));
@@ -1522,12 +1531,20 @@ function tradeRows(state, content, road = null) {
     const fixed = route.legs.reduce((k, l) => k + l.toll, 0) + (Number.isFinite(wage) ? wage * d.seasons : 0);
     for (const g of Object.keys(dest.sells ?? {})) {
       const homeP = M.truePrice(state, content, home, g), far = farPrice(state, content, d.stop, g);
-      if (homeP === null || !far || far.p === homeP || !homeStop.sells?.[g]) continue;
-      const out = far.p > homeP;
-      const margin = out ? far.p / homeP - 1 : homeP / far.p - 1;
+      if (homeP === null || !far || !homeStop.sells?.[g]) continue;
+      // a good the warehouse holds is carried out where it fetches more than Sell here would pay for it, the broker's cut off (MER-177, M4h play problem 5: a far stop
+      // paid more than the broker at home, but not more than home's price, so the map listed no trade for goods the house already owned)
+      const held = (state.stock[g] ?? 0) > 0, net = held ? Math.max(1, Math.round(homeP * (1 - M.BROKER_CUT))) : homeP;
+      if (far.p === homeP && !(held && far.p > net)) continue;   // equal prices: nothing to carry, unless the house holds the good and the broker's cut makes this the better price
+      const out = far.p > homeP || (held && far.p > net);
       const depthHome = homeStop.sells[g].depth, depthFar = dest.sells[g].depth;
       const cap = Math.max(1, Math.ceil(Math.min(depthHome, depthFar) * DEPTH_SHARE));
-      const { n: loads, gain } = bestLoads(state, content, out, { stop: home, good: g, p: homeP }, { stop: d.stop, good: g, p: far.p }, cap);
+      // the row as it always was (the good priced at home's price); a good the house holds that has no row that way gets the one its own price makes: what Sell here would fetch
+      // is the most a load costs the house to carry out, the broker's cut off, so the trade is real even where the gain at home's price is under the road's cost
+      let base = out && far.p > homeP ? homeP : out ? net : homeP;
+      let { n: loads, gain } = bestLoads(state, content, out, { stop: home, good: g, p: base }, { stop: d.stop, good: g, p: far.p }, cap);
+      if (held && out && base !== net && (!loads || (gain - fixed) / d.seasons <= 0)) { base = net; ({ n: loads, gain } = bestLoads(state, content, out, { stop: home, good: g, p: base }, { stop: d.stop, good: g, p: far.p }, cap)); }
+      const margin = out ? far.p / base - 1 : homeP / far.p - 1;
       const expected = gain - fixed, perSeason = expected / d.seasons;
       if (!loads || perSeason <= 0) continue;
       rows.push({
@@ -1954,13 +1971,18 @@ export function gapCauses(s, content, x, r) {
     paper's why sentence and the clerk's complaint that an agent sold too cheaply read the same line (MER-148, M4f play problem 7: a paper called one agent's trip
     "about as hoped" and the next said he sold too cheaply). */
 export const hopeSmall = hoped => Math.max(10, Math.abs(hoped) * 0.1);
-export function whyLine(s, content, x, r) {
+export function whyLine(s, content, x, r) { return whyOf(s, content, x, r)?.text ?? null; }
+/** The same sentence with the cause it names, `{ text, cause }` (MER-177, M4h play problem 4: the clerk said an agent "sold too cheaply" after a trip that made +208
+    because the gap was the house's own sales, and the flag behind that card is set from the size of the gap alone). `cause` is one of 'as-hoped', 'more', 'prices',
+    'loss', 'order', 'own', 'tolls', 'glut' or 'news'; for 'news' `side` says whether the price was the far one the agent sold at ('sell'), the far one it bought at ('buy')
+    or the home one the goods were counted at ('home'). Only 'news' with side 'sell' is a price the agent got; 'own' and 'glut' are the house's own trading. */
+export function whyOf(s, content, x, r) {
   const found = gapCauses(s, content, x, r);
   if (!found) return null;
   const { gap, causes, named, low } = found;
   const agent = agentOf(content, x.agent);
   const small = hopeSmall(x.hope.net);
-  if (Math.abs(gap) <= small) return 'The trip went about as hoped.';
+  if (Math.abs(gap) <= small) return { text: 'The trip went about as hoped.', cause: 'as-hoped' };
   const news = named.news;
   const guessed = x.hope.ageWords === 'no news';
   // the news is as old as it was when the trip set out (MER-164): by the time the party reaches the far stop it is older, and a paper that said "one season old" ten years into a game read as news
@@ -1987,28 +2009,28 @@ export function whyLine(s, content, x, r) {
     if (n.side === 'sell') return was ? `${place} paid ${n.got} for ${good} when ${agent.name} arrived.${was}` : `${place} paid ${n.got} for ${good} when ${agent.name} arrived, ${rel(true)} the ${n.hoped} ${aged}.`;
     return was ? `${cap(good)} cost ${n.got} in ${place} when ${agent.name} arrived.${was}` : `${cap(good)} cost ${n.got} in ${place} when ${agent.name} arrived, ${rel(false)} the ${n.hoped} ${aged}.`;
   };
-  if (gap < 0) return low.news && causes.news < -small / 2 ? priceWords(low.news, true) : 'The trip made more than hoped.';
+  if (gap < 0) return low.news && causes.news < -small / 2 ? { text: priceWords(low.news, true), cause: 'news', side: low.news.side } : { text: 'The trip made more than hoped.', cause: 'more' };
   // the cause that moved the result most, in dinars, as the sentence will tell it: a cause the house came out short by is sized by
   // the one item its sentence names (a price that fell 40 dinars short is 40 even when another good rose and the sum is 10);
   // loss, order and tolls are sized by the whole of what they took. A tie goes in this order.
   const order = ['loss', 'order', 'tolls', 'glut', 'own', 'news'];
   const size = k => (causes[k] <= 0 ? 0 : named[k]?.amount > 0 && k !== 'tolls' && k !== 'loss' ? named[k].amount : causes[k]);
   const top = order.reduce((best, k) => (size(k) > size(best) ? k : best), 'news');
-  if (size(top) <= 0) return 'Prices moved against the house on the way.';
-  if (top === 'loss') return `The road took ${cargoText(content, x.book.lost)}.`;
-  if (top === 'order') return orderLine(content, x, seasonIndex(s, content)) ?? 'An order from a letter changed the trip.';
+  if (size(top) <= 0) return { text: 'Prices moved against the house on the way.', cause: 'prices' };
+  if (top === 'loss') return { text: `The road took ${cargoText(content, x.book.lost)}.`, cause: 'loss' };
+  if (top === 'order') return { text: orderLine(content, x, seasonIndex(s, content)) ?? 'An order from a letter changed the trip.', cause: 'order' };
   if (top === 'own') {
     const n = named.own, good = goodName(content, n.good), place = stopName(content, n.stop);
-    return n.side === 'sell'
+    return { cause: 'own', text: n.side === 'sell'
       ? `Selling ${n.q} ${plural(n.q, 'load', 'loads')} pushed the price of ${good} in ${place} down from ${n.from} to ${n.to}.`
-      : `Buying ${n.q} ${plural(n.q, 'load', 'loads')} pushed the price of ${good} in ${place} up from ${n.from} to ${n.to}.`;
+      : `Buying ${n.q} ${plural(n.q, 'load', 'loads')} pushed the price of ${good} in ${place} up from ${n.from} to ${n.to}.` };
   }
-  if (top === 'tolls') return `Tolls were paid in ${goodName(content, named.tolls.good)} that would have sold for more in ${stopName(content, routeOf(content, x.route).to)}.`;
-  if (top === 'glut') { const n = named.glut; return n.side === 'sell' ? `${stopName(content, n.stop)} already had too much ${goodName(content, n.good)}: the house's own earlier sales there had pushed the price down.` : `${cap(goodName(content, n.good))} was dear in ${stopName(content, n.stop)}: the house's own earlier buying there had pushed the price up.`; }
+  if (top === 'tolls') return { text: `Tolls were paid in ${goodName(content, named.tolls.good)} that would have sold for more in ${stopName(content, routeOf(content, x.route).to)}.`, cause: 'tolls' };
+  if (top === 'glut') { const n = named.glut; return { cause: 'glut', text: n.side === 'sell' ? `${stopName(content, n.stop)} already had too much ${goodName(content, n.good)}: the house's own earlier sales there had pushed the price down.` : `${cap(goodName(content, n.good))} was dear in ${stopName(content, n.stop)}: the house's own earlier buying there had pushed the price up.` }; }
   // the price itself was as hoped: it was the cost of getting there. A home price whose first load was as hoped can still have counted less a load over the run (MER-160)
   const runMoved = news?.side === 'home' && Number.isInteger(news.avgGot) && Number.isInteger(news.avgHoped) && news.avgGot !== news.avgHoped;
-  if (!news || (news.got === news.hoped && !runMoved)) return 'Prices moved against the house on the way.';   // the price itself was as hoped: it was the cost of getting there
-  return priceWords(news);
+  if (!news || (news.got === news.hoped && !runMoved)) return { text: 'Prices moved against the house on the way.', cause: 'prices' };   // the price itself was as hoped: it was the cost of getting there
+  return { text: priceWords(news), cause: 'news', side: news.side };
 }
 
 /** The return paper: the headline sentence first (DESIGN 4.6), then the account. */
@@ -2082,7 +2104,7 @@ function returnPaper(s, content, r) {
       orderLine: line, trip, ...askOf(content, entry, asking, n < 0 ? -n : null),
       route: `${homeName} to ${dest} and back, ${words(seasons)} ${plural(seasons, 'season', 'seasons')}`,
       facts, purse: book.purse ?? 0, moneyBack: r.moneyBack ?? 0, account: rows, goodsBack: Object.fromEntries(Object.entries(r.goodsBack).filter(([, q]) => q > 0)), cargoValue: Math.round(r.cargoValue), houseNet: n, outcome: n > 0 ? 'profit' : n < 0 ? 'loss' : 'even',
-      hoped: x.hoped ?? null, why: x.hoped === undefined ? null : whyLine(s, content, x, r),   // what the sheet said at sending, and one sentence for the gap (DESIGN 2.2 rule 2)
+      hoped: x.hoped ?? null, why: x.hoped === undefined ? null : whyLine(s, content, x, r), whyCause: x.hoped === undefined ? null : whyOf(s, content, x, r)?.cause ?? null,   // what the sheet said at sending, and one sentence for the gap (DESIGN 2.2 rule 2)
       shares: { agent: r.shares.agent, partners: r.shares.partners, house: r.shares.house },
     },
   };
