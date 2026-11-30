@@ -302,6 +302,18 @@ test('while a group holds the car, the hotspot row says in use, the stop has its
     }
     return seen;
   }, at.point.x, at.point.y, Math.round(at.size));
+  // The count of pixels round the stop is the car's ring and the hotspot ring of the same stop together, and in motion neither holds
+  // still: the hotspot ring travels out while the tab's pulse moves, and the car's ring pulses on the wall clock (radius and
+  // alpha), so at some second its pixels fall on the hotspot ring's and add none, and the count with it is less than the count
+  // without it (SV2-171: during 752 against after 781, three runs of ten on a loaded machine, on origin/main too). So the ring is
+  // counted where the page holds both still: motion reduced, the pulse the page reports done, the marks drawn once more.
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await page.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const still = () => page.waitForFunction(() => document.querySelector('#inspector [data-panel="hotspots"]').dataset.pulse !== 'moving', { timeout: 15000 });
+  await still();
+  await scrubTo(mid + 1);
+  await scrubTo(mid);
+  await page.waitForFunction((wanted) => document.querySelector('[data-bar="playback"]').dataset.riding === wanted, {}, letter);
   const during = await ring();
   assert.ok(during > 0, 'a ring around the stop');
   // after she has left the car, there is none, and the words go
@@ -309,6 +321,7 @@ test('while a group holds the car, the hotspot row says in use, the stop has its
   await page.waitForFunction(() => document.querySelector('[data-bar="playback"]').dataset.riding === '');
   assert.equal(await text(use), '', 'the words go');
   // the walker's own tail may cross the same ring of pixels, so the ring's going shows as fewer of them, and the page's own list of riders is empty
+  await still();
   assert.ok(await ring() < during, 'the ring is gone once the car is free');
   assert.equal(await view(() => document.querySelector('.mov').movement.env.rides.now.length), 0);
   await scrubTo(mid);
