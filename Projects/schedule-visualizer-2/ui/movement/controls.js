@@ -371,7 +371,7 @@ export function controls(options) {
     roomChip.hidden = !room;
     // the chip and the picker share the width the picker had alone (movement.css): a block wider by a chip wrapped Day type off its row
     roomChip.parentElement.dataset.chip = String(room !== null);
-    roomChip.replaceChildren(...(room ? [h('li', { class: 'chip', data: { room: room.id } },
+    roomChip.replaceChildren(...(room ? [h('li', { class: 'chip', title: nameOfRoom(room, false), data: { room: room.id } },
       h('bdi', null, nameOfRoom(room, false)),
       h('button', {
         type: 'button',

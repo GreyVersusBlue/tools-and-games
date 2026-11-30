@@ -1188,7 +1188,12 @@ export function sentenceOf(project, picture, health) {
   }
   // crowd-aware routes: the comparison is the first line (DESIGN 17.4, 17.7 item 4); a route that failed is said after it
   if (picture.routesMode === 'crowd' && picture.ready && !nothingMeets(project, picture.bellsId)) {
-    parts.push(...comparisonParts(picture));
+    // with Going to or Rooms of subject set and a transition chosen the line is still four lines at 360 px after level 3 (SV2-167d): the
+    // closing what-if, which the band and Routes say too, is the last clause to go (level 4)
+    const compared = comparisonParts(picture);
+    const tail = compared[compared.length - 1];
+    if (picture.filter && tail && /^ A what-if/.test(tail.text) && tail.long === undefined) compared[compared.length - 1] = { ...tail, long: 4 };
+    parts.push(...compared);
     const failed = picture.failed.length;
     if (failed > 0) {
       parts.push({ text: ' ' + plural(failed, 'route') + ' failed' + (failed === 1 ? ': ' : '. The first: ') });

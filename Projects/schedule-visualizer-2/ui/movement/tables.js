@@ -392,6 +392,19 @@ function roomNameOf(project, roomId) {
   return typeof room.number === 'string' && room.number.trim() !== '' ? room.number : nameOfRoom(room, false);
 }
 
+// Words that stay together when a cell wraps: "Period 4", "1 min", "36 s" (a number is never parted from its unit). The text is the same.
+function glued(text) {
+  const out = [];
+  let from = 0;
+  for (const match of text.matchAll(/Period \d+|\d+ (?:h|min|s)\b(?: over)?/g)) {
+    if (match.index > from) out.push(text.slice(from, match.index));
+    out.push(h('span', { class: 'mov-travel__nb' }, match[0]));
+    from = match.index + match[0].length;
+  }
+  if (from < text.length) out.push(text.slice(from));
+  return out;
+}
+
 // A teacher's walks, one table (DESIGN 17.2): Period, From, To, Walking, Passing time, Fits. A walk that is not
 // worked out yet says so; one across a free period is "with a free period between" and is never late.
 function teacherTable(project, picture) {
@@ -404,12 +417,12 @@ function teacherTable(project, picture) {
     h('tbody', null, picture.trail.walks.map((walk) => {
       const fits = fitsOf(settings, walk);
       return h('tr', { data: { period: String(walk.period), toPeriod: String(walk.toPeriod), across: String(walk.across.length > 0), fits: fits.state } },
-        h('th', { scope: 'row' }, walkWords(settings, walk.period, walk.toPeriod)),
+        h('th', { scope: 'row' }, ...glued(walkWords(settings, walk.period, walk.toPeriod))),
         h('td', null, h('bdi', null, roomNameOf(project, walk.fromRoomId))),
         h('td', null, h('bdi', null, roomNameOf(project, walk.toRoomId))),
-        h('td', { class: 'table__num' }, walk.failed ? 'no route' : walk.walking === null ? 'not worked out yet' : formatDuration(walk.walking + (walk.riding || 0))),
-        h('td', { class: 'table__num' }, walk.passingSeconds === null ? 'not entered' : formatDuration(walk.passingSeconds)),
-        h('td', { class: fits.state === 'no' || fits.state === 'failed' ? 'mov-groups__late' : 'mov-travel__fits', data: { fits: fits.state } }, fits.text));
+        h('td', { class: 'table__num' }, ...glued(walk.failed ? 'no route' : walk.walking === null ? 'not worked out yet' : formatDuration(walk.walking + (walk.riding || 0)))),
+        h('td', { class: 'table__num' }, ...glued(walk.passingSeconds === null ? 'not entered' : formatDuration(walk.passingSeconds))),
+        h('td', { class: fits.state === 'no' || fits.state === 'failed' ? 'mov-groups__late' : 'mov-travel__fits', data: { fits: fits.state } }, ...glued(fits.text)));
     })));
 }
 

@@ -214,8 +214,16 @@
     width: 6rem;
   }
 
+  /* the chip has the room's name in full for "Room 204" and "Cafeteria" (SV2-167d); the picker keeps the width its "Any room" needs */
+  /* the room's name in full gives the chip 16 px, which Rooms of subject gives back: its select is as wide as its own text needs, not
+     as wide as the longest subject name of the school */
+  .mov-ctl--filters:has(.mov-ctl__more--room[data-chip="true"]) .mov-ctl__select {
+    width: 8rem;
+    min-width: 0;
+  }
+
   .mov-ctl__more--room .chip {
-    max-width: 6rem;
+    max-width: 7rem;
     min-width: 0;
   }
 
@@ -1848,15 +1856,48 @@
   text-align: right;
 }
 
-/* Each cell is one line and the rule between two walks runs under the whole row, not under its first cell alone (SV2-167c): "1 min 6 s"
-   and "no, 36 s over" were broken across lines and the line stopped at the Period column. A walk with a long Period word makes the
-   region scroll sideways, as the other Travel time tables do, rather than break a cell. */
+/* Six columns in the inspector's 295 px at 1440 by 900, none scrolled to (SV2-167d; SV2-167c's one-line cells made the region scroll and
+   hid Fits). The rule under each cell runs under the whole row. Period and Walking wrap between words ("Period 4 to" over "Period 5",
+   "1 min" over "6 s"), a room, a time and "Fits" are words of their own, so nothing is broken inside a word: no overflow-wrap here. */
 .mov-travel__table--teacher td,
 .mov-travel__table--teacher tbody th {
-  white-space: nowrap;
+  white-space: normal;
   padding-top: var(--s-2);
-  padding-right: var(--s-3);
+  padding-right: var(--s-1);
   border-top: var(--border);
+  vertical-align: top;
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+}
+
+.mov-travel__table--teacher thead th {
+  padding-right: var(--s-1);
+}
+
+/* the columns' shares of 295 px: "Period 4 to" over "Period 5" and "36 s over" each on a line; a wider box gives each more */
+.mov-travel__table--teacher thead th:nth-child(1) { width: 25%; }
+.mov-travel__table--teacher thead th:nth-child(2) { width: 11%; }
+.mov-travel__table--teacher thead th:nth-child(3) { width: 10%; }
+.mov-travel__table--teacher thead th:nth-child(4) { width: 17%; }
+.mov-travel__table--teacher thead th:nth-child(5) { width: 16%; }
+.mov-travel__table--teacher thead th:nth-child(6) { width: 21%; }
+
+/* the Fits cell is a cell of the row, not a phrase run in with a name (the groups' table sets these classes inline) */
+.mov-travel__table--teacher td.mov-groups__late,
+.mov-travel__table--teacher td.mov-travel__fits {
+  display: table-cell;
+  margin-left: 0;
+}
+
+/* a number and its unit, "Period 4": one word to the wrap */
+.mov-travel__nb {
+  white-space: nowrap;
+}
+
+/* the cells whose words go together: a room's number and "Gym" */
+.mov-travel__table--teacher td:nth-child(2),
+.mov-travel__table--teacher td:nth-child(3) {
+  white-space: nowrap;
 }
 
 /* the teacher's chip has no remove button: its padding is the same each side */

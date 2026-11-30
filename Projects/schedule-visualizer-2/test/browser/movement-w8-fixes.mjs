@@ -421,10 +421,8 @@ describe('a teacher at 1440', () => {
       return { scrolls: box.scrollWidth > box.clientWidth + 1, cut: cut.map((cell) => cell.textContent.trim()), heads: Array.from(table.querySelectorAll('thead th')).map((cell) => cell.textContent.trim()) };
     });
     assert.deepEqual(fit.heads, ['Period', 'From', 'To', 'Walking', 'Passing time', 'Fits']);
-    // a cell is one line (SV2-167c item G), so six columns in this box scroll sideways instead of breaking a cell; the region is the
-    // named, focusable one of SV2-106b, so nothing is cut off from a keyboard (the words stay whole: the next case)
-    assert.equal(fit.scrolls, fit.cut.length > 0, 'cells run out of the box without a scroll to reach them: ' + JSON.stringify(fit.cut));
-    assert.equal(await page.$eval('#inspector [data-travel="day"]', (el) => el.getAttribute('tabindex') === '0' && el.getAttribute('role') === 'region'), true, 'the table’s region is not one a keyboard can scroll');
+    assert.deepEqual(fit.cut, [], 'cells run out of the box');
+    assert.equal(fit.scrolls, false, 'the table scrolls sideways');
   });
 
   test('Show me chooses the walk’s transition, moves the map to it and opens Travel time', async () => {
@@ -1063,7 +1061,7 @@ describe('Travel time breaks no word at 1440 by 900 (SV2-167 item 5)', () => {
       await page.waitForSelector('#inspector [data-travel="teacher-table"] tbody tr');
       await mapAtRest(page);
       assert.deepEqual(await brokenWords(page, '#inspector [data-travel="day"]'), [], 'a teacher’s Travel time breaks a word');
-      // a cell is one line (SV2-167c item G), so the table may scroll sideways in its region: the words are whole, which is this case
+      assert.equal(await page.$eval('#inspector [data-travel="day"]', (el) => el.scrollWidth > el.clientWidth + 1), false, 'the table scrolls sideways');
       await change(page, { who: 'all' });
       await page.waitForSelector('#inspector [data-travel="day"] table tbody tr');
       assert.deepEqual(await brokenWords(page, '#inspector [data-travel="day"]'), [], 'the groups’ Travel time breaks a word');
@@ -1484,7 +1482,7 @@ describe('Travel time of a teacher with notes holds no "null" (SV2-167c item D)'
 });
 
 // (G) the teacher's table: the rule runs under the whole row and each cell is one line
-describe('a teacher’s table has its rule under the whole row and every cell on one line (SV2-167c item G)', () => {
+describe('a teacher’s table has its rule under the whole row and every cell on two lines at most (SV2-167c item G, SV2-167d)', () => {
   test('1440 by 900, Dr. Quillfeather with a walk that does not fit', async () => {
     const session = await openShipped(DESKTOP);
     try {
@@ -1507,7 +1505,7 @@ describe('a teacher’s table has its rule under the whole row and every cell on
       assert.ok(seen.length >= 1 && seen[0].length === 6, 'the case needs a walk with its six cells');
       for (const row of seen) {
         assert.deepEqual(row.filter((cell) => !cell.rule).map((cell) => cell.text), [], 'the rule stops short of these cells');
-        assert.deepEqual(row.filter((cell) => cell.lines !== 1).map((cell) => cell.text + ' (' + cell.lines + ' lines)'), [], 'these cells are on more than one line');
+        assert.deepEqual(row.filter((cell) => cell.lines > 2).map((cell) => cell.text + ' (' + cell.lines + ' lines)'), [], 'these cells are on more than two lines (SV2-167d: a cell wraps between words, two lines at most)');
       }
     } finally {
       await session.close();
@@ -1547,3 +1545,136 @@ describe('the Going to chip does not push Day type off its row at 1440 by 900 (S
   });
 });
 
+
+// ---- SV2-167d
+
+// (1) the teacher's Travel time at 1440 by 900 (region 295 px): all six columns in view with no sideways scroll, Fits whole, no word broken
+describe('a teacher’s Travel time shows every column, Fits whole, with no sideways scroll at 1440 by 900 (SV2-167d item 1)', () => {
+  test('Dr. Quillfeather with a walk that does not fit: "no, 36 s over" is in the box, words whole, cells on two lines at most', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      await putProject(page, shippedLate(await page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project))), false));
+      await change(page, { who: 'teacher', teacherId: 'tsample003' });
+      await inspectorTab(page, 'tables');
+      await page.waitForSelector('#inspector [data-travel="teacher-table"] tbody tr');
+      await mapAtRest(page);
+      const seen = await page.evaluate(() => {
+        const box = document.querySelector('#inspector [data-travel="day"]');
+        const edge = box.getBoundingClientRect();
+        const row = box.querySelector('tbody tr');
+        const cells = Array.from(row.children);
+        const fits = cells[5];
+        const lines = (cell) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+        };
+        return {
+          region: Math.round(edge.width),
+          scrolls: box.scrollWidth > box.clientWidth + 1,
+          fits: fits.textContent.trim(),
+          fitsRight: Math.round(fits.getBoundingClientRect().right - edge.right),
+          fitsTextRight: Math.round(Math.max(...Array.from(fits.querySelectorAll('span')).map((el) => el.getBoundingClientRect().right)) - edge.right),
+          cut: cells.filter((cell) => cell.getBoundingClientRect().right > edge.right + 1).map((cell) => cell.textContent.trim()),
+          lines: cells.map(lines),
+          ruleLeft: Math.round(cells[0].getBoundingClientRect().left),
+          ruleRight: Math.round(cells[5].getBoundingClientRect().right),
+        };
+      });
+      assert.equal(seen.fits, 'no, 36 s over');
+      assert.equal(seen.scrolls, false, 'the table scrolls sideways: ' + JSON.stringify(seen));
+      assert.deepEqual(seen.cut, [], 'cells run out of the box: ' + JSON.stringify(seen));
+      assert.ok(seen.fitsTextRight <= 0, 'Fits is out of view: ' + JSON.stringify(seen));
+      assert.ok(seen.lines.every((n) => n <= 2), 'a cell is on more than two lines: ' + JSON.stringify(seen));
+      assert.deepEqual(await brokenWords(page, '#inspector [data-travel="day"]'), [], 'a word is broken');
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+// (2) the Going to chip names the room in full for the sample's rooms and Cafeteria; a long name ends in an ellipsis, in full in the title
+describe('the Going to chip at 1440 by 900 names the room in full (SV2-167d item 2)', () => {
+  test('every room of the sample: the name is whole, Day type stays on its row, the stage starts within 20 px of 306', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      await openControls(page);
+      const ids = await page.evaluate(() => globalThis.sv2.store.project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room').map((space) => space.id)));
+      assert.ok(ids.includes('rsamplecaf') && ids.includes('rsample204'));
+      for (const toRoomId of ids) {
+        await change(page, { toRoomId });
+        const after = await mapAtRest(page);
+        const seen = await page.evaluate(() => {
+          const top = (el) => Math.round(el.getBoundingClientRect().top);
+          const bdi = document.querySelector('[data-control="room-chip"] .chip bdi');
+          return {
+            name: bdi.textContent,
+            title: bdi.closest('.chip').title,
+            cut: bdi.scrollWidth > bdi.clientWidth,
+            day: top(document.querySelector('[data-control="day"]').closest('.mov-ctl')),
+            bells: top(document.querySelector('[data-control="bells-box"]')),
+            routes: top(document.querySelector('[data-control="routes"]')),
+          };
+        });
+        const said = toRoomId + ': ' + JSON.stringify(seen);
+        assert.equal(seen.cut, false, 'the name ends in an ellipsis: ' + said);
+        assert.equal(seen.title, seen.name, 'the chip’s title is not the room’s name: ' + said);
+        assert.ok(Math.abs(seen.day - seen.bells) <= 6 && Math.abs(seen.routes - seen.bells) <= 6, 'Day type is not on the row of Bells and Routes: ' + said);
+        assert.ok(Math.abs(after.top - 306) <= 20, 'the stage starts at ' + after.top + ' px: ' + said);
+      }
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('a long name of another school ends in an ellipsis and is whole in the chip’s title', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      const project = await page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project)));
+      const room = project.building.floors.flatMap((floor) => floor.spaces).find((space) => space.id === 'rsample204');
+      room.number = 'Auditorium of the Northern Wing';
+      await putProject(page, project);
+      await openControls(page);
+      await change(page, { toRoomId: 'rsample204' });
+      const seen = await page.evaluate(() => {
+        const bdi = document.querySelector('[data-control="room-chip"] .chip bdi');
+        return { cut: bdi.scrollWidth > bdi.clientWidth, ellipsis: getComputedStyle(bdi).textOverflow, title: bdi.closest('.chip').title };
+      });
+      assert.equal(seen.cut, true, 'a name this long is not cut');
+      assert.equal(seen.ellipsis, 'ellipsis');
+      assert.equal(seen.title, 'Auditorium of the Northern Wing');
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+// (3) crowd-aware with Going to and one transition chosen, on the shipped sample, at 360 and 320
+describe('the crowd-aware line with Going to a room and one transition is three lines at most at 360 and 320 (SV2-167d item 3)', () => {
+  for (const width of [360, 320]) {
+    test(width + ': Room 204, Room 102, Room 103 and the Cafeteria in every transition', async () => {
+      const session = await openShipped({ name: String(width), width, height: 844, phone: true });
+      try {
+        const { page } = session;
+        let seen = 0;
+        for (const toRoomId of ['rsample204', 'rsample102', 'rsample103', 'rsamplecaf']) {
+          for (const transition of [1, 2, 3, 4, 5, 6]) {
+            await change(page, { routes: 'crowd', toRoomId, transition });
+            await crowd(page, 'ready');
+            const said = await line(page);
+            if (!/^Crowd-aware routes/.test(said)) continue;
+            seen += 1;
+            const lines = await firstLineFitted(page);
+            assert.ok(lines <= 3, 'the first line is ' + lines + ' lines at ' + width + ' px: ' + said);
+          }
+        }
+        assert.ok(seen >= 8, 'the case needs lines that name a room and a transition: ' + seen);
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
