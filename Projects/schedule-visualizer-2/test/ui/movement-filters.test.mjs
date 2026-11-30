@@ -457,6 +457,12 @@ test('articleFor: a word typed in capitals is a word, not its letters (SV2-157c)
   for (const word of ['ENGLISH', 'ART', 'ESL', 'ELL', 'ELA', 'FBLA', 'F.B.L.A.', 'MBA', 'AP', 'IB', 'ROTC', 'HR', 'SAT', 'SAT2']) assert.equal(articleFor(word), 'an', word);
 });
 
+test('articleFor: LAB, SCI and SEW are read as words; HVAC and LGBT are spelled out (SV2-164)', () => {
+  for (const word of ['LAB', 'SCI', 'SEW']) assert.equal(articleFor(word), 'a', word);
+  for (const word of ['HVAC', 'LGBT']) assert.equal(articleFor(word), 'an', word);
+  for (const word of ['ESL', 'ELA']) assert.equal(articleFor(word), 'an', word);
+});
+
 test('destinationWords: "an English room", never "a English room"', () => {
   const { project, art } = plan();
   art.name = 'English';
