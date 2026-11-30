@@ -1625,13 +1625,9 @@
   display: none;
 }
 
-/* on a phone, and under a finger, the offer is a row of its own (its link is 44 px tall, so it wraps by itself) and the dot that joins
-   it to the sentence goes: the dot was left at the end of the sentence's last row with the link on the next (SV2-167) */
+/* on a phone, and under a finger, the dot that joins the offer to the sentence goes: it was left at the end of the sentence's last row
+   with the link on the next, since the link is 44 px tall and wraps by itself (SV2-167) */
 @media (max-width: 640px), (pointer: coarse) {
-  .mov-line__try {
-    display: block;
-  }
-
   .mov-line__dot {
     display: none;
   }

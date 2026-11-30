@@ -197,7 +197,7 @@ for (const [name, size] of [['1366 by 657', { width: 1366, height: 657 }], ['128
       assert.ok(seen.targets[0].bottom <= seen.targets[1].top, 'the two checks’ targets overlap: ' + JSON.stringify(seen.targets));
       if (size.height === 657) {
         // the map first, as the case above has it. With the controls shown a window this short cannot hold them, the stage's
-        // least and the bar (the section scrolls inside itself, as 1280 by 440 does, SV2-52 item 1), so shown the stage keeps
+        // least and the bar (the section scrolls inside itself, as 1280 by 480 does, SV2-52 item 1), so shown the stage keeps
         // its least and the page itself never scrolls; folded, nothing scrolls at all and the stage ends inside the surface.
         const floor = Math.max(320, Math.ceil(size.height * 0.45));
         const shown = await mapRoom(p);
@@ -1299,16 +1299,7 @@ test('item 3: with no engine attached the first line says the routes cannot be w
 const SIDEWAYS = { width: 844, height: 390, mobile: true };
 // two measures of one box, one rounded and one floored, agree to a pixel
 const near = (a, b) => Math.abs(a - b) <= 1;
-// A window under 600 px high opens with the controls folded (SV2-167); the cases that are about the controls shown press Change.
-// 440 high, not the 480 it was: the controls are shorter since W8, and at 480 a sliver of the stage (35 px) showed over the bar at the
-// top, less than the zoom buttons' own height, which is a case of its own.
-const SHORT = { width: 1280, height: 440 };
-async function showControls(p) {
-  if ((await p.$eval('.mov-top', (el) => el.dataset.folded)) === 'true') {
-    await p.click('[data-action="change"]');
-    await shows(p, () => document.querySelector('.mov-top').dataset.folded === 'false');
-  }
-}
+const SHORT = { width: 1280, height: 480 };
 
 // Where the first line, the stage, the bar and the section's foot are, and
 // what scrolls.
@@ -1536,12 +1527,12 @@ const focusedClear = (page) => page.evaluate(() => {
 });
 
 // SV2-55 item 1 (reproduced by the Foreman, s52/f1-1280x480-controls.png): at
-// 1280 by 440 with the controls shown and the section at its top the bar,
+// 1280 by 480 with the controls shown and the section at its top the bar,
 // sticky at the section's foot, lay over the zoom buttons (465 to 503 under a
 // bar from 400) and the docked legend line, and a focused Zoom in stayed
 // under it. Now the zoom stands above the bar, and what the focus brings into
 // view lands above it (scroll-padding-bottom).
-for (const [name, size] of [['1280 by 440', SHORT], ['844 by 390 with touch', SIDEWAYS]]) {
+for (const [name, size] of [['1280 by 480', SHORT], ['844 by 390 with touch', SIDEWAYS]]) {
   test('SV2-55 item 1: ' + name + ' with the controls shown and the section at its top: the zoom buttons are above the bar, Zoom in with the focus is above it, and the legend’s Scale with the focus is brought above it', async () => {
     await on('#movement', size, async (p) => {
       await dismissStarted(p);
@@ -1562,7 +1553,7 @@ for (const [name, size] of [['1280 by 440', SHORT], ['844 by 390 with touch', SI
       // where some of the stage is on screen over the bar the zoom stands on that part; at 844 by
       // 390 the shown controls fill the window and the whole stage starts under the bar
       if (at.stage.top < at.bar.top) await zoomClear(p, 'controls shown, at the top');
-      else assert.equal(size, SIDEWAYS, 'at 1280 by 440 none of the stage is on screen at the top: ' + JSON.stringify(at));
+      else assert.equal(size, SIDEWAYS, 'at 1280 by 480 none of the stage is on screen at the top: ' + JSON.stringify(at));
 
       // Tab from Change to Zoom in: it has the focus, on screen, above the bar
       await p.focus('[data-action="change"]');
@@ -1613,7 +1604,7 @@ const bannerMeasured = (page) => shows(page, () => {
   return document.getElementById('surface').style.getPropertyValue('--banners-height') === Math.ceil(host.getBoundingClientRect().height) + 'px';
 });
 
-for (const [name, size] of [['1280 by 800', DESK], ['1280 by 440', SHORT], ['844 by 390 with touch', SIDEWAYS], ['390 by 844 with touch', PHONE]]) {
+for (const [name, size] of [['1280 by 800', DESK], ['1280 by 480', SHORT], ['844 by 390 with touch', SIDEWAYS], ['390 by 844 with touch', PHONE]]) {
   test('SV2-55 items 2 and 4: at ' + name + ' the not-saved banner never pushes the bar below the window: the section has what the banner leaves, measured (--banners-height)', async () => {
     await on('#movement', size, async (p) => {
       await dismissStarted(p);
@@ -1700,10 +1691,9 @@ test('SV2-55 item 4: a control brought into view lands under the banners by thei
   });
 });
 
-test('SV2-52 item 1: a short desktop window, 1280 by 440: with the controls shown the section scrolls and the bar stays at its foot, top or end; folded, nothing scrolls', async () => {
+test('SV2-52 item 1: a short desktop window, 1280 by 480: with the controls shown the section scrolls and the bar stays at its foot, top or end; folded, nothing scrolls', async () => {
   await on('#movement', SHORT, async (p) => {
-    assert.equal(await p.$eval('.mov-top', (el) => el.dataset.folded), 'true', 'under 600 px high the controls open folded');
-    await showControls(p);
+    assert.equal(await p.$eval('.mov-top', (el) => el.dataset.folded), 'false', 'from 900 px the controls open shown: the case tests the shown view');
     const top = await barOnScreen(p, 'scrolled to the top');
     assert.ok(top.scrolls > 0, 'with the controls shown the section does not scroll: the case tests nothing: ' + JSON.stringify(top));
     assert.ok(top.room > 100, 'what the section has for the map is not measured (--mov-room): ' + JSON.stringify(top));
@@ -1771,10 +1761,9 @@ const floorsOnStage = (page) => page.evaluate(() => {
 });
 const onStage = (box) => box.bottom >= 47 && box.top <= box.height - 47 && box.right >= 47 && box.left <= box.width - 47;
 
-test('SV2-52 item 2: a wheel over the map scrolls the section while the map is not all on screen, then moves the map, and never off the stage: 1280 by 440 with the controls shown', async () => {
+test('SV2-52 item 2: a wheel over the map scrolls the section while the map is not all on screen, then moves the map, and never off the stage: 1280 by 480 with the controls shown', async () => {
   await on('#movement', SHORT, async (p) => {
     await dismissStarted(p);
-    await showControls(p);
     await drawn(p);
     // closing the message gave the map the focus, which brought it above the bar (SV2-55): back to the top
     await p.evaluate(() => {
@@ -1907,15 +1896,14 @@ test('SV2-52 item 4: a card that docks with the focus in it gives the focus to S
 // measures the dock after a fold and whenever the bar changes height
 // (ui/movement/index.js), and taking both of those calls out leaves the case
 // green, because in this layout a fold and More each move the stage by a
-// fraction of a pixel (237 to 237.22 px at 1280 by 440) and a fold scrolls
+// fraction of a pixel (237 to 237.22 px at 1280 by 480) and a fold scrolls
 // the section back to its top, so the stage's observer and the scroll
 // listener measure it too. The case holds the outcome: the message is clear
 // of the dock after both.
 test('SV2-52 item 7: a message clears the dock after the controls fold and after the bar grows, when the stage keeps its size', async () => {
-  // 1280 by 440: the stage is what the section has, shown or folded, so a fold moves the map and its zoom buttons without resizing it
+  // 1280 by 480: the stage is what the section has, shown or folded, so a fold moves the map and its zoom buttons without resizing it
   await on('#movement', SHORT, async (p) => {
     await dismissStarted(p);
-    await showControls(p);
     await drawn(p);
     const shown = (await short(p)).stage.height;
     await p.click('[data-action="change"]');

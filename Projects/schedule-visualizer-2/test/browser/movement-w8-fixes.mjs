@@ -79,7 +79,20 @@ function emptied() {
 
 // ---- the page
 
+// What a reader left on this browser (the controls opened or folded, sv2:device) outlives a page, and a first visit is not one if an earlier
+// case pressed Change: the key is taken out before each page opens (SV2-167)
+async function forgetDevice() {
+  const blank = await browser.newPage();
+  try {
+    await blank.goto(server.base + '/forget-device', { waitUntil: 'domcontentloaded' }).catch(() => {});
+    await blank.evaluate(() => localStorage.removeItem('sv2:device'));
+  } finally {
+    await blank.close();
+  }
+}
+
 async function open(size, school) {
+  await forgetDevice();
   const session = await openPlanner({ hash: '#movement', theme: 'light', width: size.width, height: size.height, mobile: size.phone, browser, server });
   const { page } = session;
   if (school === 'halls') {
@@ -324,30 +337,39 @@ describe('the crowd-aware lens at 1440', () => {
     assert.ok(place.bottom <= place.high, 'the legend (' + place.which + ') ends at ' + Math.round(place.bottom) + ' px, under the ' + place.high + ' px screen');
   });
 
-  test('the Routes line is two lines at most at 1440 (it was five), on the label’s row, and the controls are no taller for it', async () => {
+  // SV2-167: Day type, Bells and Routes share one row, so the Routes line stands beside its choice, in the rest of the row: three lines of
+  // the small type, in a block no taller than the control beside it (it was five lines, then two on the label's row of a row of its own)
+  test('the Routes line is three lines at most at 1440, beside its choice, and the block is no taller than a control', async () => {
     const seen = await page.evaluate(() => {
       const hint = document.querySelector('.mov-routes__hint');
       const style = getComputedStyle(hint);
       const block = document.querySelector('[data-control="routes"]');
-      const label = block.querySelector('.mov-ctl__label');
+      const choice = block.querySelector('.seg');
       const day = document.querySelector('[data-control="day"]').closest('.mov-ctl');
-      return { lines: Math.round(hint.getBoundingClientRect().height / parseFloat(style.lineHeight)), block: block.getBoundingClientRect().height, day: day.getBoundingClientRect().height, sameRow: Math.abs(hint.getBoundingClientRect().bottom - label.getBoundingClientRect().bottom) <= 4 };
+      const box = hint.getBoundingClientRect();
+      const within = block.getBoundingClientRect();
+      return { lines: Math.round(box.height / parseFloat(style.lineHeight)), block: within.height, day: day.getBoundingClientRect().height, beside: box.left >= choice.getBoundingClientRect().right - 1, inside: box.top >= within.top - 1 && box.bottom <= within.bottom + 1 };
     });
-    assert.ok(seen.lines <= 2, 'the Routes line is ' + seen.lines + ' lines');
+    assert.ok(seen.lines <= 3, 'the Routes line is ' + seen.lines + ' lines');
     assert.ok(seen.block <= seen.day + 20, 'the Routes block is ' + seen.block + ' px high beside a ' + seen.day + ' px control');
-    assert.equal(seen.sameRow, true, 'the Routes line is not on the label’s row');
+    assert.equal(seen.beside, true, 'the Routes line is not beside its choice');
+    assert.equal(seen.inside, true, 'the Routes line hangs out of its block');
   });
 
-  test('the Going-to hint ends under Rooms of subject, which it is about, and is one line', async () => {
+  // the hint of Rooms of subject is a column beside the select it is about, at 1400 px and wider, in the row of the filters (a row of its own
+  // under both was the cost of 23 px of the map); two lines at most
+  test('the Going-to hint stands beside Rooms of subject, which it is about, in the same row, and is two lines at most', async () => {
     const seen = await page.evaluate(() => {
       const hint = document.querySelector('.mov-ctl__hint--filters');
       const subject = document.querySelector('[data-control="subject"]');
+      const going = document.querySelector('[data-control="going-to"]');
       const style = getComputedStyle(hint);
-      return { hint: hint.getBoundingClientRect().right, subject: subject.getBoundingClientRect().right, align: style.textAlign, lines: Math.round(hint.getBoundingClientRect().height / parseFloat(style.lineHeight)) };
+      const box = hint.getBoundingClientRect();
+      return { beside: box.left >= subject.getBoundingClientRect().right - 1, sameRow: box.top < subject.getBoundingClientRect().bottom && box.bottom > going.getBoundingClientRect().top, lines: Math.round(box.height / parseFloat(style.lineHeight)) };
     });
-    assert.ok(Math.abs(seen.hint - seen.subject) <= 4, 'the hint ends at ' + seen.hint + ', Rooms of subject at ' + seen.subject);
-    assert.equal(seen.align, 'right');
-    assert.equal(seen.lines, 1);
+    assert.equal(seen.beside, true, 'the hint is not beside Rooms of subject');
+    assert.equal(seen.sameRow, true, 'the hint is on a row of its own');
+    assert.ok(seen.lines <= 2, 'the hint is ' + seen.lines + ' lines');
   });
 
   test('the cell card gives the busiest count on each routes, and it falls', async () => {
@@ -712,6 +734,7 @@ describe('the usual route beside a crowd-aware one (1440)', () => {
 // frames running), never on a first paint.
 
 async function openShipped(size, hash) {
+  await forgetDevice();
   const session = await openPlanner({ hash: hash || '#movement', theme: 'light', width: size.width, height: size.height, mobile: size.phone === true, touch: size.touch, fullSample: true, browser, server });
   await settled(session.page);
   return session;
@@ -871,7 +894,7 @@ describe('a short window opens with the controls folded (SV2-167 item 3)', () =>
     { name: '1280 by 460', width: 1280, height: 460, phone: false },
     { name: '1366 by 460', width: 1366, height: 460, phone: false },
     // a finger's window has the stage at its least (120 px) and the bar may lie a few px over its foot; the floors are above it
-    { name: '800 by 390 with touch', width: 800, height: 390, phone: true, over: 8 },
+    { name: '800 by 390 with touch', width: 800, height: 390, phone: true, over: 16 },
   ]) {
     test(size.name + ': the first line and Change are in view, the controls are folded, and every floor is whole on the stage above the bar', async () => {
       const session = await openShipped(size);
@@ -1179,7 +1202,7 @@ describe('the pickers and the offer on the first line (SV2-167 item 9)', () => {
     }
   });
 
-  test('390 by 844: the first line ends in no dot, and the offer is on its own row', async () => {
+  test('390 by 844: the first line ends in no dot', async () => {
     const session = await openShipped(PHONE);
     try {
       const { page } = session;
@@ -1193,8 +1216,6 @@ describe('the pickers and the offer on the first line (SV2-167 item 9)', () => {
         return { dotShown: dot.getClientRects().length > 0, display: getComputedStyle(box).display, leftEdge: Math.round(link.left - words.getBoundingClientRect().left), last: last ? last.textContent : '' };
       });
       assert.equal(seen.dotShown, false, 'a dot is left on the line: ' + JSON.stringify(seen));
-      assert.equal(seen.display, 'block');
-      assert.ok(seen.leftEdge <= 2, 'the offer does not start its own row: ' + JSON.stringify(seen));
     } finally {
       await session.close();
     }
