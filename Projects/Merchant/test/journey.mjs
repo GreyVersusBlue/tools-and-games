@@ -1993,7 +1993,8 @@ try {
       });
       eq(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.id])), { nobody: 'nobody', money: 'money', news: 'news', pays: 'pays' });
       eq(new Set(Object.values(got).map(v => v.text)).size, 4, 'four different lines');
-      ok(/^Nobody is free/.test(got.nobody.text) && /too little money for even one load \(\d+ dinars?\)/.test(got.money.text) && /no news yet/.test(got.news.text) && /no trade pays/.test(got.pays.text), JSON.stringify(got));
+      ok(/^Nobody is free/.test(got.nobody.text) && /too little money for even one load \(\d+ dinars?\)/.test(got.money.text) && /no news yet/.test(got.news.text) && /no trade the house can make pays/.test(got.pays.text), JSON.stringify(got));
+      ok(!/\b(own|owned|held|hold|stock|warehouse|goods you)\b/i.test(got.pays.text), `MER-178: the no-trade line says no word about goods the house owns: ${got.pays.text}`);
     });
 
     await test('MER-113b: Nothing does not promise money home when a purse is set; with no purse it says the goods come home as money', async () => {
