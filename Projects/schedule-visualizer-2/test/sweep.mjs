@@ -25,7 +25,8 @@
 
 import { availableParallelism } from 'node:os';
 
-import { clearSaved, launch, openPlanner, startServer } from './browser/harness.mjs';
+import { serve } from '../../../Tools/board-check/harness.mjs';
+import { baseFromArgs, clearSaved, launch, openPlanner, startServer } from './browser/harness.mjs';
 
 export const DEFAULT_PAGES = 3;
 
@@ -42,6 +43,24 @@ export function sweepScreens(screens, env = process.env) {
   const chosen = screens.filter((screen) => words.some((word) => screen.id.includes(word)));
   if (chosen.length === 0) throw new Error('SV2_SWEEP_ONLY names no screen: ' + JSON.stringify(env.SV2_SWEEP_ONLY));
   return chosen;
+}
+
+// The server of a sweep that may cache: startServer()'s, and with more than
+// one page it also lets the browser keep a file it has been given (the site's
+// server says nothing about caching, so every load asked for the same 200
+// files again, a third of axe.mjs's CPU time). The files do not change during
+// a run. no-offsite.mjs counts requests and does not use it.
+export async function sweepServer(count) {
+  if (count === 1 || baseFromArgs()) return startServer();
+  const server = await serve(0);
+  server.prependListener('request', (request, response) => response.setHeader('Cache-Control', 'max-age=3600'));
+  return {
+    base: 'http://127.0.0.1:' + server.address().port,
+    close: () => new Promise((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    }),
+  };
 }
 
 // The pages of one sweep: `count` of openPlanner's sessions, opened with

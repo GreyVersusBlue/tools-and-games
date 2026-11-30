@@ -22,9 +22,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { visit, go, launch, startServer, TOOL_DIR, sameOrigin } from '../browser/harness.mjs';
+import { visit, go, launch, TOOL_DIR, sameOrigin } from '../browser/harness.mjs';
 import { SCREENS } from '../browser/screens.mjs';
-import { openPages, sweep, sweepPages, sweepScreens } from '../sweep.mjs';
+import { openPages, sweep, sweepPages, sweepScreens, sweepServer } from '../sweep.mjs';
 
 const AXE = path.join(TOOL_DIR, 'test', 'vendor', 'axe-core', 'axe.min.js');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
@@ -51,14 +51,14 @@ const ALLOW = [];
 
 // the screens this run visits, and how many pages visit them at a time (SV2-161)
 const VISITED = sweepScreens(SCREENS);
-const PAGES = sweepPages();
+const PAGES = Math.min(sweepPages(), VISITED.length);
 
 const used = new Set();
 let browser;
 let server;
 
 before(async () => {
-  server = await startServer();
+  server = await sweepServer(PAGES);
   browser = await launch();
 });
 
@@ -229,7 +229,7 @@ const checkScreen = (pass) => async (session, screen, say, ready) => {
 
 for (const pass of PASSES) {
   test(pass.name, async (t) => {
-    const pages = await openPages(Math.min(PAGES, VISITED.length), { browser, server, theme: pass.device });
+    const pages = await openPages(PAGES, { browser, server, theme: pass.device });
     const run = sweep(pages.sessions, VISITED, checkScreen(pass));
     try {
       for (const screen of VISITED) await t.test(screen.id, () => run.screen(screen, (text) => t.diagnostic(text)));
