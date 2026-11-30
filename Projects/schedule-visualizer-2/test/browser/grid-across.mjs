@@ -2843,3 +2843,302 @@ for (const [rows, words, wide] of [['groups', '202\t204', 'Pasted 2 slots.'], ['
     }));
   }
 }
+
+// ---- SV2-168b: what the browser probe of SV2-168 found
+//
+// The sample as shipped, the last row's slot (a teacher with a second room, so the In field opens),
+// at the sizes the probe found faults at. What is open under the slot is measured against the
+// window, the column header over it and everything that stands over the foot: the result line and
+// the message (the toast).
+
+// What of the edit is in sight, read in the page: `need` are the boxes that must be shown, `cut`
+// the ones that may run past the foot (a picker's list that cannot fit is cut at its far end, never
+// at the field). `why` is empty when every shown box is below the column header, inside the window,
+// and clear of the line and the message. A function of its own arguments only: it is sent to the page.
+function sightNow(need, cut, asYes) {
+  const vis = (el) => Boolean(el) && !el.hidden && el.getClientRects().length > 0;
+  const sheet = document.querySelector('.grd-sheet:not([hidden])');
+  const names = { input: '.grd-input', inField: '.grd-in__field', list: '.grd-list', nomatch: '.grd-nomatch', refusal: '.grd-refusal' };
+  const surface = document.querySelector('.surface').getBoundingClientRect();
+  const heads = Array.from(sheet.querySelectorAll('thead .grd-head')).filter(vis).map((el) => el.getBoundingClientRect().bottom);
+  const top = Math.max(surface.top, ...heads);
+  const bottom = Math.min(innerHeight, surface.bottom);
+  const line = document.querySelector('.grd-status');
+  const over = [];
+  if (vis(line) && line.textContent !== '') over.push(['the line', line.getBoundingClientRect()]);
+  for (const toast of document.querySelectorAll('.toast')) if (vis(toast)) over.push(['the message', toast.getBoundingClientRect()]);
+  const why = [];
+  const boxes = {};
+  for (const [name, selector] of Object.entries(names)) {
+    const el = sheet.querySelector(selector);
+    const shown = vis(el);
+    if (!shown) {
+      if (need.includes(name)) why.push(name + ' is not shown');
+      continue;
+    }
+    const r = el.getBoundingClientRect();
+    boxes[name] = [Math.round(r.top), Math.round(r.bottom)];
+    const mayCut = cut.includes(name);
+    if (r.top < top - 1) why.push(name + ' is under the column header or above the window (' + Math.round(r.top) + ' < ' + Math.round(top) + ')');
+    if (!mayCut && r.bottom > bottom + 1) why.push(name + ' is below the window’s foot (' + Math.round(r.bottom) + ' > ' + Math.round(bottom) + ')');
+    for (const [what, o] of over) {
+      const across = Math.min(r.right, o.right) - Math.max(r.left, o.left);
+      const down = mayCut ? r.top - o.top : Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top);
+      // a box that may be cut only has to begin above what stands over the foot
+      if (across > 1 && (mayCut ? down >= -1 : down > 1)) why.push(name + ' is under ' + what + ' (' + Math.round(r.top) + ' to ' + Math.round(r.bottom) + ' against ' + Math.round(o.top) + ' to ' + Math.round(o.bottom) + ')');
+    }
+  }
+  if (need.includes('line') && !(vis(line) && line.textContent !== '')) why.push('the line is not up');
+  return asYes ? why.length === 0 : { why, boxes, top: Math.round(top), bottom: Math.round(bottom), line: over.map(([w, o]) => [w, Math.round(o.top), Math.round(o.bottom)]) };
+}
+
+// Waited for as a state: the page is read a frame at a time until `good` holds of four reads running (a box that is
+// right for one frame and moved in the next is not in sight), or the time is up and `what` says what was last read.
+async function holdsFor(page, read, good, what) {
+  const until = Date.now() + 5000;
+  let run = 0;
+  let last = null;
+  while (Date.now() < until && run < 4) {
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+    last = await read();
+    run = good(last) ? run + 1 : 0;
+  }
+  if (run < 4) throw new Error(what + ': ' + JSON.stringify(last));
+}
+
+const seenInWindow = (page, need, cut, what) => holdsFor(page, () => page.evaluate(sightNow, need, cut || [], false), (read) => read.why.length === 0, what);
+
+// The last row's slot of the rows asked for (a teacher given a second room first).
+async function lastRowSlot(page, rows) {
+  await rowsAre(page, rows);
+  if (rows === 'teachers') await lastTeacherWithTwoRooms(page);
+  return page.evaluate(() => {
+    const trs = Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) tbody tr.grd-row'));
+    const cells = Array.from(trs[trs.length - 1].querySelectorAll('td[data-key*=":dsample00a:"]'));
+    return (cells.find((td) => !td.classList.contains('is-free') && !td.classList.contains('is-follower')) || cells[0]).dataset.key;
+  });
+}
+
+// An edit opened on the slot by Enter, by typing, or by a double click (a double tap on a phone), the page with the table at its end.
+async function openLast(page, key, how) {
+  await settled(page);
+  await page.$eval(byKey(key), (el) => el.scrollIntoView({ block: 'end', inline: 'nearest' }));
+  await settled(page);
+  // with a line or a message up over the foot, the slot is brought above them (a slot under them cannot be pressed), as far as the page goes
+  await page.$eval(byKey(key), (el) => {
+    const stands = [document.querySelector('.grd-status'), ...document.querySelectorAll('.toast')].filter((over) => over && over.getClientRects().length > 0 && over.textContent !== '');
+    const surface = document.querySelector('.surface');
+    surface.scrollTop += Math.max(0, el.getBoundingClientRect().bottom - Math.min(...stands.map((over) => over.getBoundingClientRect().top), Infinity) + 2);
+  });
+  await settled(page);
+  if (how === 'Enter' || how === 'typing') {
+    await page.focus(byKey(key));
+    if (how === 'Enter') await page.keyboard.press('Enter');
+    else await page.keyboard.type('7');
+  } else {
+    const centre = () => page.$eval(byKey(key), (el) => {
+      const box = el.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+    if (how === 'a double click') {
+      await page.click(byKey(key), { clickCount: 2 });
+    } else {
+      let at = await centre();
+      await page.touchscreen.tap(at.x, at.y);
+      await page.waitForFunction((selector) => document.activeElement === document.querySelector(selector), { timeout: 4000 }, byKey(key));
+      at = await centre();
+      await page.touchscreen.tap(at.x, at.y);
+    }
+  }
+  await page.waitForSelector('.grd-input', { timeout: 4000 });
+}
+
+const noneMatch = (page) => page.waitForFunction(() => {
+  const el = document.querySelector('.grd-sheet:not([hidden]) .grd-nomatch');
+  const line = document.querySelector('.grd-status');
+  return Boolean(el) && !el.hidden && el.getClientRects().length > 0 && line.textContent === el.textContent;
+}, { timeout: 4000 });
+
+async function leaveEdit(page) {
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.grd-input'));
+  await rowsAre(page, 'groups');
+}
+
+// (1) a window too short for everything: the field comes first, the rest is cut at the far end
+for (const [name, size, hows] of [
+  ['1280 x 460', { width: 1280, height: 460 }, ['Enter', 'a double click']],
+  ['390 x 600', { width: 390, height: 600, mobile: true }, ['Enter', 'a double tap']],
+  ['1440 x 600', { width: 1440, height: 600 }, ['Enter']],
+]) {
+  for (const how of hows) {
+    test('at ' + name + ', ' + how + ' on the last row’s slot of a teacher with a second room, a name that matches nothing, and Enter on it: the field, the In field, the no-match box and the refusal box are inside the window below the column header (SV2-168b 1)', () => onOwnPage({ ...size, fullSample: true }, async (page) => {
+      const key = await lastRowSlot(page, 'teachers');
+      await openLast(page, key, how);
+      await seenInWindow(page, ['input', 'inField'], ['list'], 'the field and the In field are not in sight as the edit opens');
+      await page.focus('.grd-input');
+      await page.keyboard.press('End');
+      await page.keyboard.type(', 7zzz');
+      await noneMatch(page);
+      await seenInWindow(page, ['input', 'inField', 'nomatch', 'line'], [], 'a name that matches nothing leaves a box out of sight');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => { const el = document.querySelector('.grd-sheet:not([hidden]) .grd-refusal'); return Boolean(el) && !el.hidden; }, { timeout: 4000 });
+      await seenInWindow(page, ['input', 'inField', 'refusal', 'line'], [], 'the refusal leaves a box out of sight');
+      await leaveEdit(page);
+    }));
+  }
+}
+
+// (2) the no-match box and the result line never overlap
+for (const [name, size] of [
+  ['1440 x 900', { width: 1440, height: 900 }],
+  ['1440 x 600', { width: 1440, height: 600 }],
+  ['1280 x 460', { width: 1280, height: 460 }],
+  ['390 x 844', { width: 390, height: 844, mobile: true }],
+  ['390 x 600', { width: 390, height: 600, mobile: true }],
+]) {
+  test('at ' + name + ' the no-match box under the last row’s slot and the result line do not overlap (SV2-168b 2)', () => onOwnPage({ ...size, fullSample: true }, async (page) => {
+    const key = await lastRowSlot(page, 'teachers');
+    await openLast(page, key, 'Enter');
+    await page.focus('.grd-input');
+    await page.keyboard.press('End');
+    await page.keyboard.type(', 7zzz');
+    await noneMatch(page);
+    await holdsFor(page, () => page.evaluate(sightNow, ['nomatch', 'line'], [], false), (read) => {
+      const box = read.boxes.nomatch;
+      const line = read.line.find(([what]) => what === 'the line');
+      return Boolean(box) && Boolean(line) && Math.min(box[1], line[2]) - Math.max(box[0], line[1]) <= 1;
+    }, 'the no-match box and the line overlap, or one is not shown');
+    await leaveEdit(page);
+  }));
+}
+
+// (3) with a message up after an Apply, an edit opened on the last row is in sight and not under the message or the line
+for (const [name, size, hows] of [
+  ['1440 x 900', { width: 1440, height: 900 }, ['Enter', 'typing', 'a double click']],
+  ['390 x 844', { width: 390, height: 844, mobile: true }, ['Enter', 'typing', 'a double tap']],
+]) {
+  for (const rows of ['teachers', 'rooms']) {
+    for (const how of hows) {
+      test('at ' + name + ' with the message of an Apply up, ' + how + ' on the last row’s slot in the ' + rows + ' rows leaves the field' + (rows === 'teachers' ? ', the In field' : '') + ' and the picker inside the window, not under the message or the line (SV2-168b 3)', () => onOwnPage({ ...size, fullSample: true }, async (page) => {
+        const key = await lastRowSlot(page, rows);
+        await typeInto(page, slot(rows === 'rooms' ? 'rsample101' : 'tsample001', DAY_A, 1), '6A');
+        await stagedIs(page, true);
+        await bringIntoView(page, '.grd-bar [data-action="apply"]');
+        await page.click('.grd-bar [data-action="apply"]');
+        await stagedIs(page, false);
+        await page.waitForSelector('.toast');
+        // the message is held up (as a pointer over it or the focus in it would), so that the case does not race its six seconds
+        await page.evaluate(() => document.querySelector('.toast__action, .toast__close').dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+        await openLast(page, key, how);
+        await seenInWindow(page, rows === 'teachers' ? ['input', 'inField', 'list', 'line'] : ['input', 'list', 'line'], [], 'the edit is not in sight with the message up');
+        await leaveEdit(page);
+      }));
+    }
+  }
+}
+
+// (4) Apply with a refused field says so, in every kind of row, with and without the blur a press brings
+const groupNames = (page) => page.evaluate(() => Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) tbody tr.grd-row [data-col="name"]')).slice(0, 4).map((el) => ({ key: el.dataset.key, name: el.textContent.trim() })));
+
+// The two edits of a case: one staged and taken, one left open with a name that is refused (`refused`: Enter is pressed on it).
+async function stageAndLeaveOpen(page, rows, refused) {
+  await rowsAre(page, rows);
+  let valid;
+  let bad;
+  let words;
+  if (rows === 'groups') {
+    const names = await groupNames(page);
+    valid = { selector: byKey(names[0].key), text: 'Zed1' };
+    bad = { selector: byKey(names[2].key), text: names[1].name, replace: true };
+    words = 'There is already a group called "' + names[1].name + '". Group names are unique, whatever the capitals; type a different name.';
+  } else {
+    valid = { selector: slot(rows === 'rooms' ? 'rsample101' : 'tsample001', DAY_A, 1), text: '6A' };
+    bad = { selector: slot(rows === 'rooms' ? 'rsample201' : 'tsample002', DAY_A, 4), text: '7-9' };
+    words = 'No class is called 7-9. Add it in the Groups rows first.';
+  }
+  await reach(page, valid.selector);
+  await typeInto(page, valid.selector, valid.text);
+  await stagedIs(page, true);
+  await reach(page, bad.selector);
+  await page.focus(bad.selector);
+  if (bad.replace) {
+    await page.keyboard.press('Enter');
+    await page.keyboard.down('Control');
+    await page.keyboard.press('a');
+    await page.keyboard.up('Control');
+  }
+  await page.keyboard.type(bad.text);
+  await page.waitForSelector('.grd-input');
+  if (refused) {
+    await page.keyboard.press('Enter');
+    await page.waitForFunction((said) => document.querySelector('.grd-status').textContent === said, { timeout: 4000 }, words);
+  }
+  const count = /Not applied yet: ([^.]*)/.exec(await bar(page));
+  assert.ok(count, 'the bar counts what is staged');
+  return { count: count[1], words };
+}
+
+for (const rows of ['groups', 'rooms', 'teachers']) {
+  test('in the ' + rows + ' rows, Apply pressed with the mouse after a refusal says "Not taken: …" on the line and the message (SV2-168b 4)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+    const before = await schedule(page);
+    const { count, words } = await stageAndLeaveOpen(page, rows, true);
+    await bringIntoView(page, '.grd-bar [data-action="apply"]');
+    await page.click('.grd-bar [data-action="apply"]');
+    await stagedIs(page, false);
+    const expected = 'Applied to the schedule: ' + count + '. Not taken: ' + words;
+    assert.equal(await status(page), expected, 'the line says both');
+    assert.equal(await page.$eval('.toasts', (el, said) => el.textContent.includes('Not taken: ' + said), words), true, 'and so does the message');
+    await page.evaluate(() => document.querySelector('.toast__close')?.click());
+    await undo(page, 1);
+    assert.equal(await schedule(page), before, 'the Undo took the Apply back');
+  }));
+
+  test('in the ' + rows + ' rows, Apply reached with no blur (a field still open on a name nobody has read) does not drop the name without saying so (SV2-168b 4)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+    const before = await schedule(page);
+    const { count, words } = await stageAndLeaveOpen(page, rows, false);
+    // no press, so no blur: the click is the page's own
+    await page.evaluate(() => document.querySelector('.grd-bar [data-action="apply"]').click());
+    await stagedIs(page, false);
+    const said = await status(page);
+    assert.equal(said, 'Applied to the schedule: ' + count + '. Not taken: ' + words, 'the line says what was not taken');
+    assert.equal(await page.$eval('.toasts', (el, said) => el.textContent.includes('Not taken: ' + said), words), true, 'and so does the message');
+    await page.evaluate(() => document.querySelector('.toast__close')?.click());
+    await undo(page, 1);
+    assert.equal(await schedule(page), before, 'the Undo took the Apply back');
+  }));
+}
+
+// (5) a paste of a tall block at 390 px leaves the slot under neither the column header nor the line
+for (const rows of ['rooms', 'teachers']) {
+  for (const height of [844, 600]) {
+    test('at 390 x ' + height + ' in the ' + rows + ' rows a paste of a tall block, with the slot just under the column header, leaves the pasted slot between the header and the line (SV2-168b 5)', () => onOwnPage({ width: 390, height, mobile: true, fullSample: true }, async (page) => {
+      await rowsAre(page, rows);
+      const key = await page.evaluate(() => document.querySelectorAll('.grd-sheet:not([hidden]) tbody tr.grd-row')[1].querySelector('td[data-key*=":dsample00a:"]').dataset.key);
+      // the slot as a person leaves it after scrolling the page until the row is just under the column header
+      await page.$eval(byKey(key), (el) => {
+        el.scrollIntoView({ block: 'start' });
+        const heads = Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) .grd-head')).map((head) => head.getBoundingClientRect().bottom);
+        const surface = document.querySelector('.surface');
+        surface.scrollTop -= Math.max(...heads, surface.getBoundingClientRect().top) + 2 - el.getBoundingClientRect().top;
+        el.focus({ preventScroll: true });
+      });
+      await settled(page);
+      const names = await page.evaluate(() => globalThis.sv2.store.project.groups.map((group) => group.name));
+      const block = Array.from({ length: Math.min(8, names.length) }, (each, i) => names[i % names.length] + '\t' + names[(i + 4) % names.length]).join('\n');
+      await pasteHere(page, block);
+      await stagedIs(page, true);
+      await holdsFor(page, () => page.evaluate(() => {
+        const line = document.querySelector('.grd-status');
+        const cell = document.activeElement;
+        // (the column header is the sticky cells of the table's head: the head itself scrolls away with the table)
+        const heads = Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) thead .grd-head')).map((el) => el.getBoundingClientRect().bottom);
+        if (!line || line.textContent === '' || !cell || !cell.dataset.key || document.querySelector('.sch').dataset.pending === 'true') return null;
+        const c = cell.getBoundingClientRect();
+        return { cell: [Math.round(c.top), Math.round(c.bottom)], head: Math.round(Math.max(document.querySelector('.surface').getBoundingClientRect().top, ...heads)), line: Math.round(line.getBoundingClientRect().top) };
+      }), (read) => read !== null && read.cell[0] >= read.head - 1 && read.cell[1] <= read.line + 1, 'the pasted slot is not between the column header and the line');
+      await discard(page);
+      await rowsAre(page, 'groups');
+    }));
+  }
+}
