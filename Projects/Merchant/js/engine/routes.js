@@ -826,7 +826,7 @@ export function suggestPlan(state, content, stopId) {
       .sort((a, b) => (homePrice(b) - there(b)) - (homePrice(a) - there(a)) || (a < b ? -1 : 1));
     // The first sheet is the one place a plan may stake past the ceiling, and only by the opening card's own load: the card names a number of loads of one good
     // and the house hears it before any trip has been lost (MER-148). Every other good and the purse stay within the ceiling or the card's load, whichever is more.
-    const cardStake = planSpend(state, content, { cargo: { [g]: load } });
+    const cardStake = planStake(state, content, { cargo: { [g]: load } });   // the opening sheet keeps the old count, the warehouse's goods against the ceiling (MER-177 changes the later sheets only)
     const room = Math.max(stakeCeiling(state, content, agent.id), cardStake);
     const plan = { agent: agent.id, route: hit.route.id, cargo: { [g]: load }, purse: 0, contract: 'own', sell: [g], buy: back.slice(0, 1) };
     // an agent who will not go for a wage again is offered a qirad: partners put in a small purse and the house sends no money;
@@ -842,16 +842,16 @@ export function suggestPlan(state, content, stopId) {
     // with one thing a card fixes: the good the opening card names, at the load it names, never less. Where `proposePlan`
     // has no plan that pays, or the plan with the card's load does not fit, the plain plan above is what is offered, as before.
     if (plan.contract === 'own') {
-      const p = proposePlan(state, content, agent.id, hit.route.id, { limit: room });
+      const p = proposePlan(state, content, agent.id, hit.route.id, { limit: room, count: 'stake' });
       if (p && !p.why && p.contract === 'own') {
         p.cargo[g] = Math.max(p.cargo[g] ?? 0, load);
         if (!p.sell.includes(g)) p.sell.push(g);
         // the card's load stands; what the plan carries besides it gives way to the ceiling, the goods the map ranks last first, then the purse
         for (const k of Object.keys(p.cargo).filter(k => k !== g).reverse()) {
-          while (p.cargo[k] > 0 && planSpend(state, content, p) > room) p.cargo[k]--;
+          while (p.cargo[k] > 0 && planStake(state, content, p) > room) p.cargo[k]--;
           if (!p.cargo[k]) { delete p.cargo[k]; p.sell = p.sell.filter(x => x !== k); }
         }
-        const over = planSpend(state, content, p) - room;
+        const over = planStake(state, content, p) - room;
         if (over > 0 && p.purse > 0) p.purse = Math.max(0, p.purse - over);
         if (!build(structuredClone(state), content, p).problems.length && estimate(state, content, p)) return p;
       }
@@ -958,7 +958,10 @@ function bringBack(s, content, dest, except = [], trades = []) {
     agent will not go for a wage again. `agent` and `route` are ids or records. A plan the engine takes, or null when none is;
     `check: false` skips that last check against the whole state (a caller that prices many roads and sends one checks the one);
     `share` is the part of the money on hand the plan spends (a half, as the sheet opens; a bot that wants a bigger stake says so). */
-export function proposePlan(state, content, agent, route, { check = true, share = null, steps = null, limit: roomGiven = null } = {}) {
+export function proposePlan(state, content, agent, route, { check = true, share = null, steps = null, limit: roomGiven = null, count = 'spend' } = {}) {
+  // what the ceiling counts: the money the plan spends (the goods it takes from the warehouse cost nothing, MER-177), or with `count: 'stake'` everything it puts at risk, the
+  // warehouse's goods too, which is how the opening sheet (suggestPlan) has always counted
+  const counted = count === 'stake' ? planStake : planSpend;
   const a = typeof agent === 'string' ? agentOf(content, agent) : agent;
   const r = typeof route === 'string' ? routeOf(content, route) : route;
   const dest = r ? stopOf(content, r.to) : null;
@@ -1051,7 +1054,7 @@ export function proposePlan(state, content, agent, route, { check = true, share 
   // ceiling's purse on top). A plan with a named share keeps that share.
   const limit = share === null ? (roomGiven ?? stakeCeiling(state, content, a.id)) : Infinity;
   if (limit !== Infinity) for (const g of Object.keys(cargo).reverse()) {   // the first fill is trimmed from the goods the map ranks last (a named share has no ceiling to trim to)
-    while (cargo[g] > 0 && planSpend(state, content, { cargo }) > limit) cargo[g]--;
+    while (cargo[g] > 0 && counted(state, content, { cargo }) > limit) cargo[g]--;
     if (!cargo[g]) delete cargo[g];
   }
   // the stretch: past the share, a move that puts more at risk is taken only if it earns that stake: the net it adds, less `hazard` times the
@@ -1078,7 +1081,7 @@ export function proposePlan(state, content, agent, route, { check = true, share 
         const take = (l, f, m, tieOk) => {
           const p = shape(back, l, f, m);
           const cost = costOf(p);
-          if (cost > (over ? Math.max(budget, ceiling) : budget) || (limit !== Infinity && planSpend(state, content, p) > limit)) return;
+          if (cost > (over ? Math.max(budget, ceiling) : budget) || (limit !== Infinity && counted(state, content, p) > limit)) return;
           const w = worth(p), add = over ? stakeOf(p) - held : 0;
           // inside the share, any gain; stretching, a step that puts more at risk must earn its own stake (STRETCH_RETURN, less the road's risk on it)
           const ok = add > 0 ? w - top - hazard * add >= STRETCH_RETURN * add : (w > top || (w === top && tieOk));

@@ -1804,9 +1804,9 @@ test('(MER-148, 2) the first sheet may stake past the ceiling only by the openin
     const s = game(REAL, { house }); s.money = money;
     const plan = suggestPlan(s, REAL, 'damascus');
     ok(plan, `${house}: a first sheet`);
-    const card = R.planSpend(s, REAL, { cargo: { linen: 10 } }), most = Math.max(Math.floor(money * (['yusuf', 'ali'].filter(a => s.agents[a].hired).length > 1 ? 0.5 : 0.6)), card);
+    const card = R.planStake(s, REAL, { cargo: { linen: 10 } }), most = Math.max(Math.floor(money * (['yusuf', 'ali'].filter(a => s.agents[a].hired).length > 1 ? 0.5 : 0.6)), card);
     ok(plan.cargo.linen >= 10, `${house}: the card's ten loads stand (${plan.cargo.linen})`);
-    ok(R.planSpend(s, REAL, plan) <= most, `${house}, ${money}: the first sheet spends ${R.planSpend(s, REAL, plan)}, and ${most} is the ceiling or the card's ten loads (MER-177: the ceiling limits what is spent, not the warehouse's goods the sheet sends)`);
+    ok(R.planStake(s, REAL, plan) <= most, `${house}, ${money}: the first sheet stakes ${R.planStake(s, REAL, plan)}, and ${most} is the ceiling or the card's ten loads`);
   }
 });
 
@@ -1821,9 +1821,9 @@ test('(MER-166) a first sheet whose card load is past the ceiling stands: the op
   ok(ceil < card, `the ceiling ${ceil} is under the card's load ${card}`);
   const plan = suggestPlan(s, REAL, 'alexandria');
   ok(plan && plan.agent === 'samir', `a first sheet for samir: ${JSON.stringify(plan)}`);
-  ok(plan.cargo.pepper >= 3, `the card load, half of 7, stands, and may be more: the house's own pepper costs nothing to send, so the ceiling no longer holds the sheet to the card's three (MER-177; it was ${plan.cargo.pepper})`);
+  eq(plan.cargo.pepper, 3, 'the card load, half of 7, stands');
   ok(R.planStake(s, REAL, plan) > ceil, `the card's load is allowed past the ceiling: the sheet stakes ${R.planStake(s, REAL, plan)} over ${ceil}`);
-  ok(R.planSpend(s, REAL, plan) <= Math.max(ceil, R.planSpend(s, REAL, { cargo: { pepper: 3 } })), `the sheet spends ${R.planSpend(s, REAL, plan)}, the card's load ${card}, the ceiling ${ceil} (MER-177: the house's own pepper costs nothing to send, so the sheet may carry more of it than the card's three)`);
+  ok(R.planStake(s, REAL, plan) <= Math.max(ceil, card), `the sheet stakes ${R.planStake(s, REAL, plan)}, the card's load ${card}, the ceiling ${ceil}`);
   ok(checkPlan(s, REAL, plan).ok, 'the engine takes it');
 });
 

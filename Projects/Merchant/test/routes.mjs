@@ -229,7 +229,7 @@ test('suggestPlan: a free agent who knows the stop, the best road, the ten loads
   const plan = suggestPlan(s, calmC, 'damascus');
   // MER-139: the first sheet is proposePlan's (see the case below), so the cargo is more than linen; the agent, the road and the ten loads of linen are as before
   // the card's ten loads or the rule's own count if it is more: 10 until MER-149, 11 now (Damascus's linen came down from 57 to 50, and the rule finds the eleventh load adds)
-  eq([plan.agent, plan.route, plan.cargo.linen, plan.sell.includes('linen')], ['yusuf', 'cairo-damascus', Math.max(10, R.proposePlan(s, calmC, 'yusuf', 'cairo-damascus').cargo.linen ?? 0), true]);
+  eq([plan.agent, plan.route, plan.cargo.linen, plan.sell.includes('linen')], ['yusuf', 'cairo-damascus', Math.max(10, R.proposePlan(s, calmC, 'yusuf', 'cairo-damascus', { count: 'stake' }).cargo.linen ?? 0), true]);   // MER-177: the opening sheet keeps counting the warehouse's goods against the ceiling, so its rule is proposePlan with `count: 'stake'`
   ok(plan.cargo.linen >= 10, 'never fewer than the ten the card names');
   eq(checkPlan(s, calmC, plan).ok, true);
   eq(suggestPlan(s, calmC, 'cairo'), null, 'nowhere to go from home to home');
@@ -453,13 +453,13 @@ test('MER-139 (5) the first expedition\'s sheet is the sheet\'s own rule: propos
   for (const house of ['spice', 'cloth']) {
     const s = cairo({ house });
     const plan = suggestPlan(s, calmC, 'damascus');
-    const rule = R.proposePlan(s, calmC, plan.agent, 'cairo-damascus');
+    const rule = R.proposePlan(s, calmC, plan.agent, 'cairo-damascus', { count: 'stake' });   // MER-177: the opening sheet counts the warehouse's goods against the ceiling as it always has; later sheets count what is spent
     ok(Object.keys(plan.cargo).length > 1, `${house}: linen alone is not the first sheet (${JSON.stringify(plan.cargo)})`);
     eq(plan.cargo.linen, Math.max(10, rule.cargo.linen ?? 0), `${house}: the card's ten loads of linen, or the rule's own count when it is more (11 at Damascus's linen of 50, MER-149)`);
     ok(plan.cargo.linen >= 10, `${house}: never fewer than the card's ten`);
     // every other good is one proposePlan names, in no more loads than it names: the card's ten loads of linen stand, and the rest give way to the ceiling (MER-148)
     for (const [g, n] of Object.entries(plan.cargo)) if (g !== 'linen') ok(n <= (rule.cargo[g] ?? 0), `${house}: ${g} ${n} against proposePlan's ${rule.cargo[g] ?? 0}`);
-    ok(R.planSpend(s, calmC, plan) <= Math.max(R.stakeCeiling(s, calmC, plan.agent), R.planSpend(s, calmC, { cargo: { linen: 10 } })), `${house}: the first sheet spends ${R.planSpend(s, calmC, plan)}, within the ceiling or the card's own ten loads (MER-177: the warehouse's goods cost nothing to send)`);
+    ok(R.planStake(s, calmC, plan) <= Math.max(R.stakeCeiling(s, calmC, plan.agent), R.planStake(s, calmC, { cargo: { linen: 10 } })), `${house}: the first sheet stakes ${R.planStake(s, calmC, plan)}, within the ceiling or the card's own ten loads`);
     ok(R.estimate(s, calmC, plan).net > R.estimate(s, calmC, { ...plan, cargo: { linen: 10 }, sell: ['linen'] }).net, `${house}: it makes more than linen alone`);
     eq(R.checkPlan(s, calmC, plan).reasons, [], `${house}: and the engine takes it`);
   }
@@ -1288,8 +1288,7 @@ test('a seeded cairo three-act game with a scripted plan runs to the end in Node
   // MER-139: seed 16 became 17 for the same reason as MER-79 and MER-128: the first sheet's plan moves every later draw, and no agent was home to face the plague in seed 16's game.
   // MER-155: seed 17 became 20. The 43 cards of MER-152 change the pool, so no agent was home to face the plague in seed 17's game (18 and 19 fail the same way).
   // MER-157: seed 20 became 21. The new road leaf changes which of the 81 new cards are dealt, so no agent was home to face the plague in seed 20's game.
-  // MER-177: seed 21 became 22. The first sheets may now send the warehouse's own goods past the old ceiling (planSpend), which moves what is sent and so every later draw: seed 21's game brought one expedition home through the opening, not the three this case asks for (22 to 32 all do).
-  const plan = { seed: 22, length: 'acts', house: 'spice', stops: ['damascus', 'alexandria', 'venice'], last: ['damascus', 'alexandria', 'venice'] };
+  const plan = { seed: 21, length: 'acts', house: 'spice', stops: ['damascus', 'alexandria', 'venice'], last: ['damascus', 'alexandria', 'venice'] };
   const a = run(C, plan);
   const b = run(C, plan);
   ok(a.lastSent || a.s.log.find(e => e.kind === 'recall').results.some(r => r.expedition), 'an agent was free to send in the final season, or one was already out');
