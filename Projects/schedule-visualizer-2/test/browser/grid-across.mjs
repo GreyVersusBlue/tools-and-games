@@ -2993,6 +2993,23 @@ for (const [name, size, hows] of [
   }
 }
 
+// (1, where everything cannot fit) a window so short that the picker's list does not fit under the field: the field and the In
+// field are in sight whole, and it is the list that is cut at its far end
+for (const how of ['Enter', 'a double click']) {
+  test('at 1280 x 340, where the picker cannot fit under the field, ' + how + ' on the last row’s slot of a teacher with a second room keeps the field and the In field whole and in sight, and the list begins in sight and is cut at its far end (SV2-168b 1)', () => onOwnPage({ width: 1280, height: 340, fullSample: true }, async (page) => {
+    const key = await lastRowSlot(page, 'teachers');
+    await openLast(page, key, how);
+    await seenInWindow(page, ['input', 'inField', 'list'], ['list'], 'the field or the In field is not in sight, or the list does not begin in sight');
+    const read = await page.evaluate(sightNow, ['input', 'inField', 'list'], ['list'], false);
+    assert.ok(read.boxes.list[1] > read.bottom, 'the case can tell: the list reaches past the foot (' + JSON.stringify(read) + ')');
+    await page.focus('.grd-input');
+    await page.keyboard.press('End');
+    await page.keyboard.type(', 7');
+    await seenInWindow(page, ['input', 'inField', 'list'], ['list'], 'typing moves the field out of sight');
+    await leaveEdit(page);
+  }));
+}
+
 // (2) the no-match box and the result line never overlap
 for (const [name, size] of [
   ['1440 x 900', { width: 1440, height: 900 }],

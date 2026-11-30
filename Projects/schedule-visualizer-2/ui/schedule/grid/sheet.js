@@ -988,9 +988,9 @@ export function sheet(options) {
     cell.dataset.editing = 'true';
     cell.replaceChildren(input);
     input.addEventListener('input', () => {
+      // a refusal belongs to the words it refused: typing on ends it (and its place on the bar)
+      if (input.getAttribute('aria-invalid') === 'true' && options.relent) options.relent();
       input.removeAttribute('aria-invalid');
-      // a refusal belongs to the words it refused: typing on ends it
-      if (options.relent) options.relent();
       editor.typed = true;
       if (slot) {
         editor.active = -1;
