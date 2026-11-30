@@ -7,7 +7,7 @@
 //   close: move, risk, tolls, drift, fireDue, advance, (jump), end, then open
 // Expeditions and the jump are routes.js, letters from the road letters.js, markets market.js.
 import { playedSeasons, seasonIndex, seasonName, year, actOf, actPosition, isLastSeason } from './calendar.js';
-import { holds, describeTrips, tripLeaf, roadLists, roadStops, isFar } from './conditions.js';
+import { holds, describeTrips, tripLeaf, roadLists, isFar, holdsAhead, changesTrip } from './conditions.js';
 import { apply, applyAll, check } from './effects.js';
 import { find, addPaper, deskFull, cityOf, MAX_PAPERS } from './state.js';
 import { weighted } from './rng.js';
@@ -159,48 +159,56 @@ function drawCards(s, content) {
       holds(c.when, s, content));
   };
   let drawn = 0, extra = 0;
-  // The road slot (MER-168a, DECISIONS 2026-11-29): a trip on a far road is dealt one road card at its first opening, ahead of the pool and outside
+  // MER-176 (DECISIONS 2026-11-30): a road card fits a trip when a stop its `road` leaf names is one the party has not yet passed (counting the leg
+  // it is on), and at most one road card is dealt for one trip in a season, from the slot or the pool (`carried`; the other waits).
+  const carried = new Set(), isRoad = c => roadLists(c.when).length > 0;
+  const fitsTrip = (c, x) => !carried.has(x.id) && holdsAhead(c.when, s, content, x);
+  const tripFor = c => s.expeditions.find(x => x.status !== 'home' && fitsTrip(c, x));
+  // a road card no trip fits is left out, unless its `when` holds without any road (a card that is also dealt in a season with no trip out)
+  const roadFits = c => !isRoad(c) || !!tripFor(c) || holdsAhead(c.when, s, content, null);
+  // The road slot (MER-168a, MER-176): a trip on a far road is dealt one road card at its first opening, ahead of the pool and outside
   // POOL_WITH_TRIP. One card for one trip, ever (`x.roadCard`), one card a season (a second far trip waits for the next opening), never past
-  // MAX_PAPERS. The card is chosen as the pool chooses and carries the trip (`expedition`), so its choices can change it. The season's own target
-  // is unchanged, as with the closing slot below.
+  // MAX_PAPERS. The card names a stop still ahead and has an open choice that changes the trip (`changesTrip`); with none, no slot card this season.
+  // It is chosen as the pool chooses and carries the trip (`expedition`). The season's own target is unchanged, as with the closing slot below.
   if (!deskFull(s)) {
     const trips = s.expeditions.filter(x => x.status !== 'home' && !x.roadCard && isFar(content, x));
     for (const x of trips) {
-      const stops = roadStops(content, x.route), pool = poolNow().filter(c => roadLists(c.when).some(l => l.some(id => stops.has(id))));
+      const ctx = { kind: 'card', expedition: x.id }, pool = poolNow().filter(c => isRoad(c) && fitsTrip(c, x) && (c.choices ?? []).some(ch => changesTrip(ch)));
       let card = null;
       while (pool.length && !card) {
         const pick = weighted(s, pool);
-        if (anyOpen(s, content, { kind: 'card', expedition: x.id }, pick.choices ?? [])) card = pick;
+        if ((pick.choices ?? []).some(ch => changesTrip(ch) && isOpen(s, content, ctx, ch))) card = pick;
         else pool.splice(pool.indexOf(pick), 1);
       }
       if (!card) continue;
-      if (put(card.id, { expedition: x.id })) { x.roadCard = card.id; extra = 1; if (card.kind) kindsDrawn.add(card.kind); }
+      if (put(card.id, { expedition: x.id })) { x.roadCard = card.id; carried.add(x.id); extra = 1; if (card.kind) kindsDrawn.add(card.kind); }
       break;
     }
   }
   if (!deskFull(s)) {
-    const closing = poolNow().filter(c => datesClose(c, idx, s, content));
+    const closing = poolNow().filter(c => roadFits(c) && datesClose(c, idx, s, content));
     const sure = closing.find(c => anyOpen(s, content, { kind: 'card' }, c.choices ?? []));
     if (sure && put(sure.id)) { drawn++; extra++; if (sure.kind) kindsDrawn.add(sure.kind); }
   }
   for (let want = cardTarget(s, content) + extra - cardsOnDesk(s).length; want > 0; want--) {
     if (live && drawn >= POOL_WITH_TRIP) break;
-    const pool = poolNow();
+    // A road card is dealt only for a trip it fits (MER-176): the pool keeps the cards with no road leaf and those with a trip still to reach a stop of theirs.
+    const pool = poolNow().filter(roadFits);
     if (!pool.length || deskFull(s)) break; // no draw is spent on a paper that has no room
     // A card with no choice open now is never dealt. The check runs on the card the draw lands on (it clones the state),
     // and a closed one leaves the pool and the draw goes again, so a pool with none closed draws exactly as it did.
-    // MER-168c: a pool card with a `road` leaf carries the trip its leaf names (the first trip out whose stops hit one of the leaf's lists),
-    // so its trip choices open; with no such trip out it carries none and its trip choices stay closed, as before.
-    const tripOf = c => s.expeditions.find(x => x.status !== 'home' && roadLists(c.when).some(l => l.some(id => roadStops(content, x.route).has(id))));
+    // MER-168c: a pool card with a `road` leaf carries the trip its leaf names (the first trip out that fits), so its trip choices open;
+    // with no such trip out it carries none and its trip choices stay closed, as before.
     let card = null, expedition = null;
     while (pool.length && !card) {
       const trips = pool.filter(c => tripLeaf(c.when));
       const pick = weighted(s, trips.length ? trips : pool);
-      const x = tripOf(pick);
+      const x = isRoad(pick) ? tripFor(pick) : null;
       if (anyOpen(s, content, x ? { kind: 'card', expedition: x.id } : { kind: 'card' }, pick.choices ?? [])) { card = pick; expedition = x?.id ?? null; }
       else pool.splice(pool.indexOf(pick), 1);
     }
     if (!card || !put(card.id, expedition ? { expedition } : {})) break;
+    if (expedition) carried.add(expedition);
     drawn++;
     if (card.kind) kindsDrawn.add(card.kind);
   }
@@ -354,7 +362,7 @@ export function choose(state, content, paperId, choiceId) {
     const via = { from: `${paper.kind === 'return' || paper.kind === 'lost' ? (paper.data?.entry ?? paper.ref) : card.id}/${choice.id}`, card: (paper.kind === 'return' || paper.kind === 'lost' ? paper.data?.ask?.title : (seen?.title ?? card.title)) ?? null, choice: (seen?.choices[choice.id]?.label ?? choice.label) ?? null };
     title = via.card;
     if (!holds(choice.requires, s, content)) throw new Error(`choose: "${choice.label}" is not available`);
-    const ctx = { agent: paper.agent, expedition: paper.expedition };
+    const ctx = { agent: paper.agent, expedition: paper.expedition, road: paper.kind === 'card' ? { title: seen?.title ?? card.title ?? null, name: card.from?.name ?? null, role: card.from?.role ?? null } : null };
     const nowCtx = { ...ctx, strict: true };   // a choice's `now` takes only money the house holds (MER-141)
     const refuse = e => new Error(`choose: "${choice.label}" on card "${card.id}" is refused: ${e.message}`);
     const later = choice.later ?? [];

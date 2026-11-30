@@ -2008,7 +2008,8 @@ function returnPaper(s, content, r) {
   // what a road card changed on the trip (MER-168a): one row a change, in the order they came; the money is inside the Back home row, so these are detail
   for (const e of book.road ?? []) {
     const where = e.at ? ` at ${stopName(content, e.at)}` : '';
-    if (e.purse !== undefined) rows.push({ label: 'On the road', text: e.purse > 0 ? `${coins(content, e.purse)} came into the purse${where}` : `${coins(content, -e.purse)} left the purse${where}`, amount: e.purse, detail: true });
+    if (e.text) rows.push({ label: 'On the road', text: e.text, amount: e.purse, detail: true });   // MER-176: effects.js books the words with the place and the paper
+    else if (e.purse !== undefined) rows.push({ label: 'On the road', text: e.purse > 0 ? `${coins(content, e.purse)} came into the purse${where}` : `${coins(content, -e.purse)} left the purse${where}`, amount: e.purse, detail: true });
     else rows.push({ label: 'On the road', text: e.by > 0 ? `${qty(content, e.good, e.by)} added to the cargo${where}` : `${qty(content, e.good, -e.by)} taken from the cargo${where}`, detail: true });
   }
   if (upkeepMoney) rows.push({ label: 'Waiting', text: `${words(x.waiting)} ${plural(x.waiting, 'season', 'seasons')} at a stop, kept at ${coins(content, UPKEEP)} a season`, amount: -upkeepMoney, detail: true });
