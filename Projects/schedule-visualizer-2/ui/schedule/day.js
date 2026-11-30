@@ -1380,6 +1380,8 @@ export function mount(env) {
       const payload = { id: edit.id, ...releasePayload(next) };
       if (typed) ctx.store.apply(setRelease, payload);
       else if (!apply(env, setRelease, payload)) {
+        // refused, or this tab cannot edit: the draft stays at what is saved. One
+        // put back to what is saved changes nothing and goes on below, to settle.
         env.render(key);
         return;
       }
