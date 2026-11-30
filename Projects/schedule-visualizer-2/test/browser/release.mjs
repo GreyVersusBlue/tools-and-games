@@ -283,6 +283,98 @@ test('removing an entry says what went and Undo brings it back with the focus on
   assert.equal(await page.$eval(key('release-new'), (el) => el.classList.contains('btn--primary')), true);
 });
 
+test('a saved entry put back to what it was settles: some and all, the only group, the kind, and no step or toast for a round trip (SV2-160b)', async () => {
+  const radio = (id, part) => page.$eval(key('release:' + id + ':' + part), (el) => el.checked);
+  const steps = () => page.evaluate(() => globalThis.sv2.store.history.past.length);
+  const made = async (payload) => {
+    await page.evaluate((wanted) => globalThis.sv2.store.apply(globalThis.sv2modules.actions.addRelease, wanted), payload);
+    await settled();
+    const entry = (await release()).slice(-1)[0];
+    await page.waitForSelector('[data-release="' + entry.id + '"] .sch-marks__line');
+    await click('[data-release="' + entry.id + '"] .sch-marks__line');
+    await page.waitForSelector('.sch-releaseedit');
+    return entry;
+  };
+  // the editor has come to rest at what is saved: nothing missing, the sentence
+  // the entry's, no step, no toast, the focus on the control that was pressed
+  const atSaved = async (entry, past, focus) => {
+    assert.equal(await exists('.sch-markedit__missing'), false, 'nothing is missing');
+    assert.deepEqual((await release()).find((each) => each.id === entry.id), entry, 'the entry is as it was');
+    assert.equal(await steps(), past, 'no undo step');
+    assert.equal(await exists('.toast'), false, 'nothing is said');
+    assert.equal(await activeKey(), focus);
+  };
+
+  // all -> some -> all, on the day types and on the periods
+  const grade = await made({ who: { grade: '6' }, seconds: 120, after: null, dayTypeIds: null });
+  let past = await steps();
+  for (const [part, missing] of [['days', 'Tick a day type to finish. Nothing changes until then.'], ['after', 'Tick a period to finish. Nothing changes until then.']]) {
+    await click(key('release:' + grade.id + ':' + part + ':some'));
+    assert.equal(await text('.sch-markedit__missing'), missing);
+    await click(key('release:' + grade.id + ':' + part + ':all'));
+    assert.equal(await radio(grade.id, part + ':all'), true, part + ' is back on every one');
+    assert.equal(await exists('.sch-releaseedit .sch-markedit__ticks'), false, 'the ticks are gone');
+    assert.equal(await text('.sch-markedit__says'), 'grade 6 leaves 2 min after the bell, after every period, every day type (3 groups)');
+    await atSaved(grade, past, 'release:' + grade.id + ':' + part + ':all');
+  }
+  // some -> all on a saved "some" is a change, one step each, and back to some
+  // and all again is none
+  await click(key('release:' + grade.id + ':days:some'));
+  await click(key('release:' + grade.id + ':day:dsample00b'));
+  await shows(() => JSON.stringify(globalThis.sv2.store.project.release[0].dayTypeIds) === '["dsample00b"]');
+  await click(key('release:' + grade.id + ':days:all'));
+  await shows(() => globalThis.sv2.store.project.release[0].dayTypeIds === null);
+  await toastSays('Changed to: grade 6 leaves 2 min after the bell, after every period, every day type (3 groups).');
+  assert.equal(await radio(grade.id, 'days:all'), true);
+  assert.equal(await steps(), past + 2);
+  await click(key('release:' + grade.id + ':after:some'));
+  await click(key('release:' + grade.id + ':period:3'));
+  await shows(() => JSON.stringify(globalThis.sv2.store.project.release[0].after) === '[3]');
+  await click(key('release:' + grade.id + ':after:all'));
+  await shows(() => globalThis.sv2.store.project.release[0].after === null);
+  assert.equal(await radio(grade.id, 'after:all'), true);
+  // a saved "some" with its only tick taken off and put back
+  await click(key('release:' + grade.id + ':after:some'));
+  await click(key('release:' + grade.id + ':period:3'));
+  await shows(() => JSON.stringify(globalThis.sv2.store.project.release[0].after) === '[3]');
+  past = await steps();
+  const some = (await release())[0];
+  await click(key('release:' + grade.id + ':period:3'));
+  assert.equal(await text('.sch-markedit__missing'), 'Tick a period to finish. Nothing changes until then.');
+  await click(key('release:' + grade.id + ':period:3'));
+  assert.equal(await radio(grade.id, 'period:3'), true);
+  await atSaved(some, past, 'release:' + grade.id + ':period:3');
+  // the kind: a grade, a wing with none chosen, a grade again
+  await click(key('release:' + grade.id + ':who:wing'));
+  assert.equal(await text('.sch-markedit__missing'), 'Choose a wing to finish. Nothing changes until then.');
+  await click(key('release:' + grade.id + ':who:grade'));
+  assert.equal(await radio(grade.id, 'who:grade'), true);
+  assert.equal(await page.$eval('.sch-markedit__chips [data-grade="6"]', (el) => el.getAttribute('aria-pressed')), 'true');
+  await atSaved(some, past, 'release:' + grade.id + ':who:grade');
+  // and the editor still takes an edit after all that
+  await click('.sch-markedit__chips [data-grade="7"]');
+  await shows(() => globalThis.sv2.store.project.release[0].who.grade === '7');
+  assert.equal(await text('.sch-markedit__says'), 'grade 7 leaves 2 min after the bell, after Period 4, every day type (3 groups)');
+  await click(key('release:' + grade.id + ':done'));
+
+  // the only group taken off and put back
+  const groups = await made({ who: { groups: ['gsample07a'] }, seconds: 60, after: null, dayTypeIds: null });
+  past = await steps();
+  await click('.sch-releaseedit .chip__remove');
+  assert.equal(await text('.sch-markedit__missing'), 'Add a group to finish. Nothing changes until then.');
+  await page.focus(key('release:' + groups.id + ':group-add'));
+  await page.keyboard.type('7A');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await settled();
+  assert.deepEqual(await texts('.sch-releaseedit .chip > span'), ['7A'], 'the group is back');
+  await atSaved(groups, past, 'release:' + groups.id + ':group-add');
+  await click(key('release:' + groups.id + ':done'));
+  for (const each of await release()) await page.evaluate((id) => globalThis.sv2.store.apply(globalThis.sv2modules.actions.removeRelease, { id }), each.id);
+  await settled();
+  await shows(() => document.querySelector('[data-card="release"] .sch-marks__empty') !== null);
+});
+
 test('by keyboard: Tab to Add, Enter opens the editor, arrows choose the kind, Space ticks, Enter adds', async () => {
   await settled();
   await page.focus(key('release-new'));

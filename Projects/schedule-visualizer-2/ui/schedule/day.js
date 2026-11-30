@@ -43,7 +43,7 @@ import { isOwnCopy, baseDayType, effectiveDayType, ownDayTypes, dayShort, bellsS
 import { bellsFor, bellFindings, periodName, periodNumberName, periodWordForms, formatTime } from '../../engine/bells.js';
 import { formatDuration } from '../../engine/findings.js';
 import { PERIOD_WORDS, PERIOD_COUNTS, PERIOD_NAME_MOST, PERIOD_WORD_MOST, RANGES, DAY_TYPES_MOST, BELL_SCHEDULES_MOST, MARK_KINDS, MARK_LABEL_MOST, bellSchedulesOf, marksOf, spacelessKey } from '../../engine/schema.js';
-import { fill, apply, button, keyed, freeName, dragRows, grip, collator } from './common.js';
+import { fill, apply, applyOutcome, button, keyed, freeName, dragRows, grip, collator } from './common.js';
 import { unappliedOn, dropPointless } from './grid/staged.js';
 import { MARK_WORDS } from './grid/words.js';
 
@@ -736,9 +736,9 @@ export function mount(env) {
       after: h('p', { class: 'sch-hint' }, 'Every group’s ' + dayType.name + ' becomes a copy of its day on the one chosen. Undo brings back what ' + dayType.name + ' had.'),
     });
     if (!chosen) return;
-    const before = ctx.store.project;
-    if (!apply(env, copyDay, { fromDayTypeId: chosen.value, toDayTypeId: dayType.id })) return;
-    if (ctx.store.project === before) ctx.toast({ text: dayType.name + ' already has ' + chosen.label + '’s classes for every group.' });
+    const outcome = applyOutcome(env, copyDay, { fromDayTypeId: chosen.value, toDayTypeId: dayType.id });
+    if (!outcome.ok) return;
+    if (!outcome.changed) ctx.toast({ text: dayType.name + ' already has ' + chosen.label + '’s classes for every group.' });
     else ctx.toast({ text: 'Copied ' + chosen.label + '’s classes onto ' + dayType.name + ' for every group.', action: { label: 'Undo', run: undoTo('daytype:' + dayType.id + ':menu') } });
   }
 
@@ -1380,6 +1380,8 @@ export function mount(env) {
       const payload = { id: edit.id, ...releasePayload(next) };
       if (typed) ctx.store.apply(setRelease, payload);
       else if (!apply(env, setRelease, payload)) {
+        // refused, or this tab cannot edit: the draft stays at what is saved. One
+        // put back to what is saved changes nothing and goes on below, to settle.
         env.render(key);
         return;
       }
