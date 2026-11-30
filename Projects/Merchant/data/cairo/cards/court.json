@@ -523,15 +523,15 @@
       {
         "id": "grain",
         "label": "Supply grain for the posts",
-        "hint": "It costs 8 dinars now. The court is glad of your help.",
+        "hint": "It costs 7 dinars now. The court is glad of your help.",
         "requires": {
           "money": {
-            "gte": 8
+            "gte": 7
           }
         },
         "now": [
           {
-            "money": -8
+            "money": -7
           }
         ],
         "later": [
@@ -549,15 +549,15 @@
       {
         "id": "cost",
         "label": "Supply it at what it cost you",
-        "hint": "It costs 3 dinars now. Zayn thanks you, and the court thinks you careful.",
+        "hint": "It costs 6 dinars now. Zayn thanks you, and your partners think you careful.",
         "requires": {
           "money": {
-            "gte": 3
+            "gte": 6
           }
         },
         "now": [
           {
-            "money": -3
+            "money": -6
           }
         ],
         "later": [
