@@ -827,7 +827,18 @@ export function mount(env) {
     for (let up = element.parentElement; up; up = up.parentElement) {
       if (/(auto|scroll)/.test(getComputedStyle(up).overflowY)) foot = Math.min(foot, up.getBoundingClientRect().bottom);
     }
-    const lineBox = status.textContent === '' || status.getClientRects().length === 0 ? null : status.getBoundingClientRect();
+    let lineBox = status.textContent === '' ? null : status.getBoundingClientRect();
+    if (lineBox && lineBox.height === 0) lineBox = null;
+    // With no line up, an edit is brought into the window only while its field
+    // is in sight: a person who has scrolled away from it has the page where
+    // they put it (a press on the bar's buttons must find them where they are).
+    if (!lineBox) {
+      const anchor = els[0] && els[0].isConnected ? els[0].getBoundingClientRect() : null;
+      if (!anchor || anchor.bottom <= 0 || anchor.top >= foot) {
+        write();
+        return;
+      }
+    }
     const limit = lineBox ? Math.min(lineBox.top, foot) : foot;
     const plan = new Map();
     const extra = grow ? grow.px - grow.was : 0;
@@ -835,8 +846,9 @@ export function mount(env) {
       if (!el || !el.isConnected) continue;
       const box = el.getBoundingClientRect();
       let over = box.bottom - limit + 4;
-      // (a box that is below the foot is the very thing to bring in: a slot a paste has left under the bar is not "past" the line)
-      if (over <= 4) continue;
+      // The slot the keys are on is brought in wherever it is (a paste can leave it under the bar below the page); a field's boxes
+      // that a person has scrolled past, below the line, are left where they are (a press on the bar must find its button).
+      if (over <= 4 || (grow && lineBox && box.top >= lineBox.bottom)) continue;
       let moved = 0;
       for (let parent = el.parentElement; parent && over > 0; parent = parent.parentElement) {
         if (!(parent.scrollHeight > parent.clientHeight + 1) || !/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) continue;
@@ -845,7 +857,8 @@ export function mount(env) {
         // scrolls: a slot is never moved up under it (the page's box gives
         // the rest instead).
         const head = parent.classList.contains('grd-scroll') ? parent.querySelector('thead') : null;
-        const ceiling = head && head.getClientRects().length > 0 ? head.getBoundingClientRect().bottom : -Infinity;
+        const headBox = head ? head.getBoundingClientRect() : null;
+        const ceiling = headBox && headBox.height > 0 ? headBox.bottom : -Infinity;
         const up = Math.max(0, box.top - moved - ceiling);
         const take = Math.max(0, Math.min(over, room, up));
         if (take > (plan.get(parent) || 0)) plan.set(parent, take);
