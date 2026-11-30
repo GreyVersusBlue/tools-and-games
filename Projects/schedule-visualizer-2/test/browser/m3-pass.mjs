@@ -163,6 +163,61 @@ for (const [name, size] of SIZES) {
   });
 }
 
+// The close spacing of a window under 900 px high with a mouse (movement.css's short-window block) closes the gaps between
+// the lines of a control, never the gaps beside them: Going to stands apart from Rooms of subject, and Clear from the two
+// checks. The checks are each a target of 24 by 24 (WCAG 2.5.8) that no other target covers. 1366 by 657 is the inside of
+// a 1366 by 768 laptop's window; there the map keeps its first place (the case above's rule) with the controls shown.
+for (const [name, size] of [['1366 by 657', { width: 1366, height: 657 }], ['1280 by 800', DESK]]) {
+  test('SV2-153c: at ' + name + ' with a mouse the close spacing keeps the gaps beside Going to and Clear, the checks are 24 px targets, and the map comes first', async () => {
+    await on('#movement', size, async (p) => {
+      assert.equal(await p.$eval('.mov-top', (el) => el.dataset.folded), 'false', 'the controls are shown from 900 px wide');
+      const seen = await p.evaluate(() => {
+        const rect = (el) => el.getBoundingClientRect();
+        const [going, subject] = Array.from(document.querySelectorAll('.mov-ctl--filters > .mov-ctl')).map(rect);
+        const checks = rect(document.querySelector('.mov-ctl--options .mov-ctl__checks'));
+        const clear = rect(document.querySelector('.mov-ctl--options .mov-clear'));
+        const targets = Array.from(document.querySelectorAll('.mov-ctl--options .mov-check')).map((label) => {
+          const box = rect(label);
+          // the target's every edge is its own: what the pointer finds 1 px inside each (the two meet on a fraction of a pixel) is the
+          // label or what it holds
+          const x = box.left + Math.min(box.width / 2, 12);
+          const own = [[x, box.top + 1], [x, box.bottom - 1], [box.left + 1, box.top + box.height / 2]]
+            .every(([px, py]) => label.contains(document.elementFromPoint(px, py)));
+          return { width: box.width, height: box.height, top: box.top, bottom: box.bottom, own };
+        });
+        return { filters: subject.left - going.right, options: clear.left - checks.right, targets };
+      });
+      assert.ok(seen.filters >= 12, 'Going to and Rooms of subject are ' + seen.filters + ' px apart');
+      assert.ok(seen.options >= 12, 'the checks and Clear are ' + seen.options + ' px apart');
+      assert.equal(seen.targets.length, 2);
+      for (const target of seen.targets) {
+        assert.ok(target.width >= 24 && target.height >= 24, 'a check is a target of ' + target.width + ' by ' + target.height + ': ' + JSON.stringify(seen.targets));
+        assert.equal(target.own, true, 'another target covers a check’s edge: ' + JSON.stringify(seen.targets));
+      }
+      assert.ok(seen.targets[0].bottom <= seen.targets[1].top, 'the two checks’ targets overlap: ' + JSON.stringify(seen.targets));
+      if (size.height === 657) {
+        // the map first, as the case above has it. With the controls shown a window this short cannot hold them, the stage's
+        // least and the bar (the section scrolls inside itself, as 1280 by 480 does, SV2-52 item 1), so shown the stage keeps
+        // its least and the page itself never scrolls; folded, nothing scrolls at all and the stage ends inside the surface.
+        const floor = Math.max(320, Math.ceil(size.height * 0.45));
+        const shown = await mapRoom(p);
+        assert.ok(shown.stage >= floor, 'shown: the stage is ' + shown.stage + ' px high, under ' + floor + ': ' + JSON.stringify(shown));
+        assert.equal(shown.plan, shown.stage, 'shown: the canvas is not the stage’s height');
+        assert.deepEqual([shown.scrolled[0], shown.scrolled[2]], [0, 0], 'shown: the surface or the page is scrolled: ' + JSON.stringify(shown));
+        await p.click('[data-action="change"]');
+        await shows(p, () => document.querySelector('.mov-top').dataset.folded === 'true');
+        await drawn(p);
+        const room = await mapRoom(p);
+        assert.ok(room.stage >= floor, 'folded: the stage is ' + room.stage + ' px high, under ' + floor + ': ' + JSON.stringify(room));
+        assert.equal(room.plan, room.stage, 'folded: the canvas is not the stage’s height');
+        assert.deepEqual(room.scrolled, [0, 0, 0], 'folded: something is scrolled: ' + JSON.stringify(room));
+        assert.ok(room.bottom <= room.surfaceBottom, 'folded: the stage runs under the foot of the surface: ' + JSON.stringify(room));
+        assert.equal(room.sectionScrolls, 0, 'folded: the section scrolls inside itself');
+      }
+    });
+  });
+}
+
 test('Getting started is under the map at full width, and the surface scrolls down to it', async () => {
   await on('#movement', DESK, async (p) => {
     const map = await box(p, '.mov');
@@ -183,7 +238,8 @@ test('Getting started is under the map at full width, and the surface scrolls do
 test('the controls fold behind Change: folded under 900 px, open from it, and the reader’s choice is kept on the device', async () => {
   // a phone: folded, the sentence alone, and the floors’ row folded with it
   await on('#movement', PHONE, async (p) => {
-    assert.equal(await text(p, '#movement-line .mov-line__words'), 'Showing 8 groups on A Day, all transitions. No route failed.');
+    // folded, with some place waiting on the usual routes, the line ends with the way to Crowd-aware (SV2-154, DESIGN 17.7 item 9)
+    assert.equal(await text(p, '#movement-line .mov-line__words'), 'Showing 8 groups on A Day, all transitions. No route failed. \u00b7 Try crowd-aware routes');
     assert.equal(await p.$eval('[data-action="change"]', (el) => el.getAttribute('aria-expanded')), 'false');
     assert.equal(await box(p, '.mov-controls'), null, 'the controls are on screen');
     assert.equal(await box(p, '.mov-floors'), null, 'the floors’ row is on screen on a phone with the controls folded');
@@ -728,7 +784,7 @@ async function tabsToMap(page) {
     await page.keyboard.press('Tab');
     const stop = await page.evaluate(() => {
       const el = document.activeElement;
-      return el.id === 'movement-plan' ? 'the map' : el.dataset.control || el.dataset.action || (el.dataset.transition !== undefined ? 'transition ' + el.dataset.transition : el.tagName);
+      return el.id === 'movement-plan' ? 'the map' : el.name === 'movement-routes' ? 'routes' : el.dataset.control || el.dataset.action || (el.dataset.transition !== undefined ? 'transition ' + el.dataset.transition : el.tagName);
     });
     stops.push(stop);
     if (stop === 'the map') break;
@@ -736,9 +792,13 @@ async function tabsToMap(page) {
   return stops;
 }
 
-test('W6: from Who to the map is six Tabs whatever the number of periods: the transition strip is a radio group with one Tab stop, arrows, Home and End', async () => {
+// W6 counted six Tabs from Who to the map. SV2-153's Going to and Rooms of subject sit under Who (DESIGN 17.3) and SV2-154's
+// Routes under Day type (DESIGN 17.4), so the way is eight, in that order; what W6 pins is that it is the same however many
+// periods the day has, with the strip one Tab stop.
+const TABS = ['going-to', 'subject', 'day', 'routes'];
+test('W6: from Who to the map is eight Tabs whatever the number of periods: the transition strip is a radio group with one Tab stop, arrows, Home and End', async () => {
   await on('#movement', DESK, async (p) => {
-    assert.deepEqual(await tabsToMap(p), ['day', 'transition all', 'labels', 'constant-width', 'clear', 'the map']);
+    assert.deepEqual(await tabsToMap(p), [...TABS, 'transition all', 'labels', 'constant-width', 'clear', 'the map']);
     const strip = () => p.evaluate(() => ({
       role: document.querySelector('[data-control="transition"]').getAttribute('role'),
       roles: Array.from(new Set(Array.from(document.querySelectorAll('.mov-strip__item')).map((item) => item.getAttribute('role')))),
@@ -756,18 +816,18 @@ test('W6: from Who to the map is six Tabs whatever the number of periods: the tr
       await drawn(p);
       assert.deepEqual(await strip(), { role: 'radiogroup', roles: ['radio'], stops: [to], checked: [to], focus: to, chosen, count: 8 }, 'after ' + key);
     }
-    // with a transition chosen it is that one the Tab lands on, and still six Tabs
+    // with a transition chosen it is that one the Tab lands on, and still eight Tabs
     await p.keyboard.press('ArrowRight');
     await drawn(p);
-    assert.deepEqual(await tabsToMap(p), ['day', 'transition 0', 'labels', 'constant-width', 'clear', 'the map']);
-    // a day of twelve periods: eleven transitions and All, and six Tabs
+    assert.deepEqual(await tabsToMap(p), [...TABS, 'transition 0', 'labels', 'constant-width', 'clear', 'the map']);
+    // a day of twelve periods: eleven transitions and All, and eight Tabs
     await p.evaluate(async () => {
       const actions = await import('./engine/actions.js');
       globalThis.sv2.store.apply(actions.setSetting, { key: 'periods', value: 12 });
     });
     await drawn(p);
     assert.equal((await strip()).count, 12);
-    assert.deepEqual(await tabsToMap(p), ['day', 'transition 0', 'labels', 'constant-width', 'clear', 'the map']);
+    assert.deepEqual(await tabsToMap(p), [...TABS, 'transition 0', 'labels', 'constant-width', 'clear', 'the map']);
   });
 });
 
@@ -1026,7 +1086,8 @@ for (const [name, size] of [['768 by 1024', { ...TABLET, mobile: true }], ['390 
         const now = view.toScreen(cell.x, cell.y);
         return { dx: now.x - (at.x - was.plan.left), dy: now.y - (at.y - was.plan.top), size: view.size / view.zoom };
       }, before, mid);
-      assert.equal(still.size, 24, 'a cell is not 24 px at 100 %: the arithmetic of this case is off');
+      // a cell is 24 px at 100 %, to the last bit of a float (24.000000000000004 at some stage heights)
+      assert.ok(Math.abs(still.size - 24) < 1e-6, 'a cell is ' + still.size + ' px at 100 %, not 24: the arithmetic of this case is off');
       assert.ok(Math.abs(still.dx) <= 3 && Math.abs(still.dy) <= 3, 'the map slid under the fingers by ' + JSON.stringify(still));
 
       // one finger, 90 px right and 60 down
@@ -1819,7 +1880,8 @@ test('SV2-52 item 4: a card that docks with the focus in it gives the focus to S
     await dismissStarted(p);
     assert.equal(await p.$eval('.mov-legend', (el) => el.dataset.docked), 'false');
     await p.focus('.mov-legend input[name="movement-scale"]');
-    await p.setViewport({ width: 1280, height: 900 });
+    // 1100 wide: with the controls W8 added the map at 1280 by 900 leaves the card room, and at 1100 it lies on a floor
+    await p.setViewport({ width: 1100, height: 900 });
     await shows(p, () => document.querySelector('.mov-legend').dataset.docked === 'true');
     assert.equal(await focusedAs(p), 'scale', 'docking the card dropped the focus');
     await p.setViewport({ width: 1440, height: 900 });
@@ -1852,8 +1914,9 @@ test('SV2-52 item 7: a message clears the dock after the controls fold and after
     await clearOfDock(p, 'folded');
     await closeToast(p);
   });
-  // 1280 by 560, folded: the stage is all the section has, so More makes the bar taller and leaves the stage as it is
-  await on('#movement', { width: 1280, height: 560 }, async (p) => {
+  // 1280 by 520, folded: the stage is all the section has, so More makes the bar taller and leaves the stage as it is
+  // (560 was 520 plus the room a short window's close spacing gives back: there the stage is not at what the section has)
+  await on('#movement', { width: 1280, height: 520 }, async (p) => {
     await dismissStarted(p);
     await p.click('[data-action="change"]');
     await shows(p, () => document.querySelector('.mov-top').dataset.folded === 'true');

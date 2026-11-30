@@ -13,14 +13,18 @@
 //
 // axe also returns "incomplete" results: things it could not decide (text
 // over a gradient, for one). They are printed, not failed.
+//
+// Several pages visit the screens at a time, and SV2_SWEEP_ONLY visits part of
+// them: test/sweep.mjs.
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { openPlanner, visit, go, launch, startServer, TOOL_DIR, sameOrigin } from '../browser/harness.mjs';
+import { visit, go, launch, TOOL_DIR, sameOrigin } from '../browser/harness.mjs';
 import { SCREENS } from '../browser/screens.mjs';
+import { openPages, sweep, sweepPages, sweepScreens, sweepServer } from '../sweep.mjs';
 
 const AXE = path.join(TOOL_DIR, 'test', 'vendor', 'axe-core', 'axe.min.js');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
@@ -45,12 +49,16 @@ const DEVICE_KEY = 'sv2:device';
 // 'print' for the document inside the print preview; the page otherwise), reason }
 const ALLOW = [];
 
+// the screens this run visits, and how many pages visit them at a time (SV2-161)
+const VISITED = sweepScreens(SCREENS);
+const PAGES = Math.min(sweepPages(), VISITED.length);
+
 const used = new Set();
 let browser;
 let server;
 
 before(async () => {
-  server = await startServer();
+  server = await sweepServer(PAGES);
   browser = await launch();
 });
 
@@ -177,53 +185,57 @@ function unallowed(violations, screen, where) {
   });
 }
 
+const checkScreen = (pass) => async (session, screen, say, ready) => {
+  const chosen = pass.choose ? {
+    ...screen,
+    open: async (page) => {
+      await choose(page, pass, screen.hash);
+      if (screen.open) await screen.open(page);
+    },
+  } : screen;
+  try {
+    // a page that has just been emptied has no theme to forget
+    const emptied = await ready();
+    if (pass.choose && !emptied) await forget(session);
+    // inside the try, so a screen whose open() throws still has its
+    // close() run: a second tab left holding the project would make
+    // every later screen read-only (no-offsite.mjs does the same)
+    await visit(session, chosen);
+    await atRest(session.page);
+    const scheme = await session.page.evaluate(() => ({ scheme: getComputedStyle(document.documentElement).colorScheme, theme: document.documentElement.dataset.theme }));
+    assert.equal(scheme.scheme, pass.expect, 'the page should be in the ' + pass.expect + ' theme, ' + (pass.choose ? 'chosen by the person' : 'following the device'));
+    if (pass.choose) assert.equal(scheme.theme, pass.expect, 'the theme should be the one chosen, not the device\'s');
+    await session.page.addScriptTag({ path: AXE });
+    const result = await session.page.evaluate((tags) => globalThis.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations', 'incomplete'] }), TAGS);
+    assert.ok(result.passes.length > 10, 'axe ran very few rules (' + result.passes.length + '), so it did not check the page');
+    const violations = unallowed(result.violations, screen, 'page');
+    if (result.incomplete.length > 0) say(screen.id + ' (' + pass.name + '): axe could not decide ' + result.incomplete.map((item) => item.id + ' ×' + item.nodes.length).join(', '));
+    const paper = await inFrame(session.page, screen);
+    let printed = [];
+    if (paper) {
+      // what the frame draws, not what the markup says (data-theme is written there and could not fail)
+      assert.equal(paper.scheme, 'light', 'the print preview\'s document should be in the light colour scheme, whatever the screen');
+      assert.equal(paper.ground, LIGHT_PAPER, 'the print preview\'s sheets should lie on the light paper (' + LIGHT_PAPER + '), whatever the screen');
+      assert.ok(paper.passes > 5, 'axe ran very few rules inside the print preview (' + paper.passes + '), so it did not check the document');
+      printed = unallowed(paper.violations, screen, 'print');
+      if (paper.incomplete.length > 0) say(screen.id + ' (' + pass.name + ', print preview): axe could not decide ' + paper.incomplete.map((item) => item.id + ' ×' + item.nodes).join(', '));
+    }
+    assert.equal(violations.length, 0, 'axe found ' + violations.length + ' violation' + (violations.length === 1 ? '' : 's') + ' on ' + screen.id + ' in the ' + pass.name + ':\n' + violations.map(describe).join('\n'));
+    assert.equal(printed.length, 0, 'axe found ' + printed.length + ' violation' + (printed.length === 1 ? '' : 's') + ' inside the print preview of ' + screen.id + ' in the ' + pass.name + ':\n' + printed.map(describe).join('\n'));
+  } finally {
+    if (screen.close) await screen.close(session.page);
+  }
+};
+
 for (const pass of PASSES) {
   test(pass.name, async (t) => {
-    const session = await openPlanner({ browser, server, theme: pass.device });
+    const pages = await openPages(PAGES, { browser, server, theme: pass.device });
+    const run = sweep(pages.sessions, VISITED, checkScreen(pass));
     try {
-      for (const screen of SCREENS) {
-        await t.test(screen.id, async () => {
-          const chosen = pass.choose ? {
-            ...screen,
-            open: async (page) => {
-              await choose(page, pass, screen.hash);
-              if (screen.open) await screen.open(page);
-            },
-          } : screen;
-          try {
-            if (pass.choose) await forget(session);
-            // inside the try, so a screen whose open() throws still has its
-            // close() run: a second tab left holding the project would make
-            // every later screen read-only (no-offsite.mjs does the same)
-            await visit(session, chosen);
-            await atRest(session.page);
-            const scheme = await session.page.evaluate(() => ({ scheme: getComputedStyle(document.documentElement).colorScheme, theme: document.documentElement.dataset.theme }));
-            assert.equal(scheme.scheme, pass.expect, 'the page should be in the ' + pass.expect + ' theme, ' + (pass.choose ? 'chosen by the person' : 'following the device'));
-            if (pass.choose) assert.equal(scheme.theme, pass.expect, 'the theme should be the one chosen, not the device\'s');
-            await session.page.addScriptTag({ path: AXE });
-            const result = await session.page.evaluate((tags) => globalThis.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations', 'incomplete'] }), TAGS);
-            assert.ok(result.passes.length > 10, 'axe ran very few rules (' + result.passes.length + '), so it did not check the page');
-            const violations = unallowed(result.violations, screen, 'page');
-            if (result.incomplete.length > 0) t.diagnostic(screen.id + ' (' + pass.name + '): axe could not decide ' + result.incomplete.map((item) => item.id + ' ×' + item.nodes.length).join(', '));
-            const paper = await inFrame(session.page, screen);
-            let printed = [];
-            if (paper) {
-              // what the frame draws, not what the markup says (data-theme is written there and could not fail)
-              assert.equal(paper.scheme, 'light', 'the print preview\'s document should be in the light colour scheme, whatever the screen');
-              assert.equal(paper.ground, LIGHT_PAPER, 'the print preview\'s sheets should lie on the light paper (' + LIGHT_PAPER + '), whatever the screen');
-              assert.ok(paper.passes > 5, 'axe ran very few rules inside the print preview (' + paper.passes + '), so it did not check the document');
-              printed = unallowed(paper.violations, screen, 'print');
-              if (paper.incomplete.length > 0) t.diagnostic(screen.id + ' (' + pass.name + ', print preview): axe could not decide ' + paper.incomplete.map((item) => item.id + ' ×' + item.nodes).join(', '));
-            }
-            assert.equal(violations.length, 0, 'axe found ' + violations.length + ' violation' + (violations.length === 1 ? '' : 's') + ' on ' + screen.id + ' in the ' + pass.name + ':\n' + violations.map(describe).join('\n'));
-            assert.equal(printed.length, 0, 'axe found ' + printed.length + ' violation' + (printed.length === 1 ? '' : 's') + ' inside the print preview of ' + screen.id + ' in the ' + pass.name + ':\n' + printed.map(describe).join('\n'));
-          } finally {
-            if (screen.close) await screen.close(session.page);
-          }
-        });
-      }
+      for (const screen of VISITED) await t.test(screen.id, () => run.screen(screen, (text) => t.diagnostic(text)));
     } finally {
-      await session.close();
+      await run.done();
+      await pages.close();
     }
   });
 }
@@ -261,6 +273,40 @@ test('the sweep visits W7\'s screens: the floor menu, Duplicate floor, Auto-numb
   assert.ok(side && side.viewport.width === 844 && side.viewport.height === 390, 'Help with no results on a phone on its side is not visited');
 });
 
+// SV2-156: W8's states, at 1280 and at 390 with touch, are visited by the four passes above:
+// a teacher's day, Going to, Rooms of subject, Routes in each of its states, the grid's Teachers
+// and Rooms rows with edits waiting, and Help's W8 words.
+test('the sweep visits W8\'s screens: a teacher\'s day, Going to, Rooms of subject, Routes (the answer, the wait, the failure, the usual route beside it), the grid\'s Teachers and Rooms rows with edits waiting, and Help\'s W8 words, at 1280 and 390', () => {
+  const ids = SCREENS.map((screen) => screen.id);
+  for (const id of ['w8-teacher-day', 'w8-teacher-one-walk', 'w8-teacher-nothing-to-walk', 'w8-teacher-travel-time', 'w8-teacher-playback', 'w8-going-to', 'w8-rooms-of-subject', 'w8-filter-empty', 'w8-crowd-nothing-found', 'w8-crowd-another-way', 'w8-crowd-usual-beside', 'w8-crowd-working', 'w8-crowd-failed', 'w8-crowd-travel-time', 'w8-grid-teachers-edit', 'w8-grid-rooms-edit', 'w8-grid-rooms-refused', 'w8-help-movement', 'w8-help-crowd-aware', 'w8-help-going-to']) {
+    assert.ok(ids.includes(id), 'screens.mjs has no ' + id + ', so axe does not check it');
+    const phone = SCREENS.find((screen) => screen.id === id + '-phone');
+    assert.ok(phone && phone.viewport.width === 390 && phone.viewport.mobile === true, id + ' has no screen at 390 with touch');
+  }
+  assert.ok(ids.includes('w8-crowd-try-link-phone'), 'the phone\'s Try crowd-aware routes link is not visited');
+});
+
+// SV2-156b: the states of W8 that SV2-156 left out, at 1280 and at 390 with touch, are visited by the
+// four passes above: Movement's pickers, the phone's room card, Hotspots with a filter and in teacher
+// mode, the second empty state, the absolute scale, Crowd-aware's sentence with late rising, Hotspots,
+// card, Playback and Summary, Routes at 390, the Try link at 768, and the Grid's refusals, pickers, In
+// field, greyed followers, refused bar, Ctrl+D line, result sentences and Discard confirmation.
+test('the sweep visits the W8 states of SV2-153, 154 and 155 that SV2-156 left out, at 1280 and 390', () => {
+  const ids = SCREENS.map((screen) => screen.id);
+  for (const id of ['w8b-teacher-picker', 'w8b-going-to-picker', 'w8b-hotspots-filtered', 'w8b-hotspots-teacher', 'w8b-filter-nobody-walks', 'w8b-absolute-scale',
+    'w8b-crowd-late-rising', 'w8b-crowd-hotspots', 'w8b-crowd-cell-card', 'w8b-crowd-playback', 'w8b-crowd-summary',
+    'w8b-grid-refusal-inline', 'w8b-grid-picker-now-in', 'w8b-grid-teacher-in-field', 'w8b-grid-followers-greyed', 'w8b-grid-draft-refused', 'w8b-grid-fill-down-line',
+    'w8b-grid-dropped-teacher', 'w8b-grid-follower-left', 'w8b-grid-discard-confirm']) {
+    assert.ok(ids.includes(id), 'screens.mjs has no ' + id + ', so axe does not check it');
+    const phone = SCREENS.find((screen) => screen.id === id + '-phone');
+    assert.ok(phone && phone.viewport.width === 390 && phone.viewport.mobile === true, id + ' has no screen at 390 with touch');
+  }
+  for (const id of ['w8b-room-card-phone', 'w8b-routes-controls-phone']) assert.equal(SCREENS.find((screen) => screen.id === id)?.viewport.width, 390, id + ' is not visited at 390');
+  assert.equal(SCREENS.find((screen) => screen.id === 'w8b-crowd-try-link-768')?.viewport.width, 768, 'the Try link is not visited at 768');
+});
+
 test('every entry in the allow-list still matches something', () => {
-  assert.deepEqual(ALLOW.filter((entry) => !used.has(entry)).map((entry) => entry.rule + (entry.screen ? ' on ' + entry.screen : '') + (entry.where ? ' (' + entry.where + ')' : '')), []);
+  // an entry for a screen SV2_SWEEP_ONLY leaves out had nothing to match
+  const due = ALLOW.filter((entry) => !entry.screen || VISITED === SCREENS || VISITED.some((screen) => screen.id === entry.screen));
+  assert.deepEqual(due.filter((entry) => !used.has(entry)).map((entry) => entry.rule + (entry.screen ? ' on ' + entry.screen : '') + (entry.where ? ' (' + entry.where + ')' : '')), []);
 });

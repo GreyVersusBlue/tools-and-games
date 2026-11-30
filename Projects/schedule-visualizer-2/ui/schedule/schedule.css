@@ -610,6 +610,13 @@
   min-width: 6.5rem;
 }
 
+/* The Movement button under the teacher's name (SV2-156): a line of its own
+   with room above it. Its size is the small button's, which the coarse-pointer
+   rule below makes 44 px for a finger. */
+.sch-teachers__movement {
+  margin: var(--s-1) 0 0;
+}
+
 .sch-teachers__marks {
   display: flex;
   gap: var(--s-2);

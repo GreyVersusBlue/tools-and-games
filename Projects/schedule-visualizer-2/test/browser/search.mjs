@@ -17,8 +17,10 @@ let page;
 
 const text = (selector) => page.$eval(selector, (el) => el.textContent);
 const project = () => page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project)));
-const options = () => page.$$eval('#search-results [role="option"]', (all) => all.map((each) => each.textContent));
-const listOpen = () => page.$eval('#search-results', (el) => !el.hidden);
+// the results; the "And n more" row is an option too, but a disabled one (SV2-159)
+const options = () => page.$$eval('#search-results [role="option"]:not([aria-disabled="true"])', (all) => all.map((each) => each.textContent));
+// the list, or the line that stands where it would be when nothing is found
+const listOpen = () => page.evaluate(() => !document.getElementById('search-results').hidden || !document.getElementById('search-results-none').hidden);
 
 async function roomNumbered(number) {
   const now = await project();
@@ -103,6 +105,9 @@ test('a teacher\'s name finds their room on another floor, and the arrow keys mo
   await type('m');
   const many = await options();
   assert.ok(many.length > 2, 'one letter found ' + many.length);
+  // "And n more" is an option that cannot be chosen, never a presentation item in the listbox (SV2-159)
+  assert.deepEqual(await page.$$eval('#search-results > li', (all) => all.filter((el) => el.getAttribute('role') !== 'option').length), 0);
+  assert.equal(await page.$$eval('#search-results [aria-disabled="true"]', (all) => all.length), many.length === 12 ? 1 : 0);
   await page.keyboard.press('ArrowDown');
   assert.equal(await page.$eval('#search', (el) => el.getAttribute('aria-activedescendant')), 'search-results-1');
   assert.equal(await page.$$eval('#search-results [aria-selected="true"]', (all) => all.map((each) => each.id).join()), 'search-results-1');
@@ -149,7 +154,13 @@ test('a subject and an other space\'s label are found, and a result is chosen wi
 test('Escape closes the list and keeps the focus and what was typed; nothing found is said in a sentence', async () => {
   await type('zzqq');
   assert.equal(await page.$('#search-results [role="option"]'), null);
-  assert.equal(await text('#search-results .picker__empty'), 'No room or space in the building matches “zzqq”. Search looks at room numbers, teachers, subjects, wings and labels.');
+  assert.equal(await text('#search ~ .picker__empty:not([hidden])'), 'No room or space in the building matches “zzqq”. Search looks at room numbers, teachers, subjects, wings and labels.');
+  // nothing found is a paragraph beside the list, never an item in it (SV2-159)
+  assert.deepEqual(await page.evaluate(() => {
+    const list = document.getElementById('search-results');
+    const input = document.getElementById('search');
+    return { listHidden: list.hidden, items: list.children.length, expanded: input.getAttribute('aria-expanded'), described: input.getAttribute('aria-describedby'), tag: document.getElementById('search-results-none').tagName, inside: list.contains(document.getElementById('search-results-none')) };
+  }), { listHidden: true, items: 0, expanded: 'false', described: 'search-results-none', tag: 'P', inside: false });
   await page.keyboard.press('Enter');
   assert.equal(await listOpen(), true, 'Enter on nothing closed the list');
   await page.keyboard.press('Escape');
@@ -159,6 +170,61 @@ test('Escape closes the list and keeps the focus and what was typed; nothing fou
   assert.equal(await listOpen(), true, 'Down did not open the list again');
   await type('');
   assert.equal(await listOpen(), false);
+});
+
+test('the line that says nothing was found is as wide as the list and in its place, and a long word typed wraps inside it (SV2-159b)', async () => {
+  const box = (id) => page.$eval('#' + id, (el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return { left, top, width, height, spills: el.scrollWidth > el.clientWidth };
+  });
+  const still = (id) => page.$eval('#' + id, (el) => Promise.all(el.getAnimations().map((each) => each.finished)).then(() => {}));
+  await type('10');
+  await still('search-results');
+  const list = await box('search-results');
+  const remPx = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  assert.equal(list.width, 26 * remPx);
+  await type('zzqq');
+  const note = await box('search-results-none');
+  assert.deepEqual([note.left, note.width], [list.left, list.width], 'the line is not where the list is, or not as wide');
+  assert.ok(Math.abs(note.top - list.top) < 1, 'the line is not at the list\'s top');
+  assert.ok(note.height < 6 * remPx, 'the line is ' + note.height + ' px tall');
+  await page.$eval('#search', (el) => {
+    el.value = 'z'.repeat(2000);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const long = await box('search-results-none');
+  assert.deepEqual([long.width, long.spills], [list.width, false], 'a long word spills sideways');
+  assert.ok(long.height <= 15 * remPx, 'a long word made the line ' + long.height + ' px tall');
+  await type('');
+});
+
+test('Up and Down while nothing is found do not say it again, and a press of the "And n more" row keeps the focus and the list (SV2-159b)', async () => {
+  await type('zzqq');
+  await page.waitForFunction(() => document.getElementById('announcer').textContent === 'Nothing found.', { timeout: 5000 });
+  await page.evaluate(() => {
+    globalThis.saidAgain = 0;
+    new MutationObserver(() => { globalThis.saidAgain += 1; }).observe(document.getElementById('announcer'), { childList: true, characterData: true, subtree: true });
+  });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  // longer than the announcer takes to write a line
+  await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 400); }));
+  assert.equal(await page.evaluate(() => globalThis.saidAgain), 0, 'the line was said again');
+  assert.equal(await listOpen(), true);
+  await type('m');
+  const more = await page.$('#search-results-more');
+  assert.ok(more, 'the case needs more results than the list shows');
+  await more.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+  const at = await more.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  assert.equal(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('#search-results-more')), at), true, 'the row is not under its own middle');
+  await page.mouse.click(at.x, at.y);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'search', 'the press took the focus from the box');
+  assert.equal(await page.$eval('#search-results', (el) => el.hidden), false, 'the press shut the list');
+  await page.keyboard.press('Escape');
+  await type('');
 });
 
 test('Ctrl+F from the plan goes to the box, and a tool letter typed there is a letter', async () => {

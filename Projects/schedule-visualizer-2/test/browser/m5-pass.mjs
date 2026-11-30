@@ -52,6 +52,9 @@ const CLASH = 'room-double:' + DAY_A + ':2:rsample103';
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844, mobile: true };
 const SIDE = { width: 844, height: 390, mobile: true };
+// A window under 480 px high opens with Movement's controls folded (SV2-167). The cases that are about the floors and the foot with the
+// controls shown, in a window that low, have the reader's choice kept on the device, as it is when Change has been pressed there.
+const OPEN_CONTROLS = { movement: { controls: 'open' } };
 const CLEAN = { errors: [], blocked: [], shimmed: [] };
 
 let server;
@@ -486,9 +489,9 @@ test('SV2-72f2 item 3: a phone at 390 by 844 turned on its side, back, and on it
 // SV2-72h item 5: 1100 by 450 with a mouse is a size where they still
 // cannot (the section scrolled to the stage's top, the stage 207 px with
 // the playback bar over its foot), so fitIn 'stage' keeps a browser case.
-for (const size of [{ width: 900, height: 500, fallback: false }, { width: 1280, height: 600, fallback: false }, { width: 1100, height: 450, fallback: true }]) {
+for (const size of [{ width: 900, height: 500, fallback: false }, { width: 1280, height: 600, fallback: false }, { width: 1100, height: 450, fallback: true, device: OPEN_CONTROLS }]) {
   test('SV2-72f2 item 2: Movement at ' + size.width + ' by ' + size.height + (size.fallback ? ', where the floors cannot be whole above the foot,' : '') + ' fitAt answers the fit the map took, the legend\'s card lies on no floor, and the layout settles', async () => {
-    await on('#project', { width: size.width, height: size.height }, async (page) => {
+    await on('#project', { width: size.width, height: size.height, device: size.device }, async (page) => {
       await fixture(page);
       await countTurns(page);
       await go(page, '#movement');
@@ -960,19 +963,20 @@ test('SV2-72i item 3: the lab at 1280 by 720 with a finger, scrolled by the read
 // in: three changes of 45 px are no change until together they pass 120;
 // a change of width alone arms it; and a change under 120 px while it is
 // still armed (the reader has not scrolled) is cleared like any other.
-test('SV2-72i: Movement at 900 by 500 with a finger, at its top where the reader scrolled it: two height changes of 45 px leave it there, a third, 135 px from where it was armed, scrolls it clear of the foot', async () => {
-  await on('#project', { width: 900, height: 500, mobile: true }, async (page) => {
+test('SV2-72i: Movement at 900 by 420 with a finger, at its top where the reader scrolled it: two height changes of 45 px leave it there, a third, 135 px from where it was armed, scrolls it clear of the foot', async () => {
+  // the controls are shown by the reader's choice, so the window going under 480 px high does not fold them (SV2-167)
+  await on('#project', { width: 900, height: 420, mobile: true, device: OPEN_CONTROLS }, async (page) => {
     await fixture(page);
     await go(page, '#movement');
     await answered(page);
     await turnsSettled(page, 'movement');
     await readerScrolls(page, 'movement', 0);
-    let height = 500;
+    let height = 420;
     for (const [step, armed] of [[1, false], [2, false], [3, true]]) {
       height -= 45;
       const at = await resizeTo(page, 'movement', { width: 900, height });
       if (!armed) {
-        assert.equal(at.scroll, 0, 'step ' + step + ' (' + (500 - height) + ' px in all) moved the section under the reader: ' + JSON.stringify(at));
+        assert.equal(at.scroll, 0, 'step ' + step + ' (' + (420 - height) + ' px in all) moved the section under the reader: ' + JSON.stringify(at));
         // what a scroll would have cleared, so the step tests something
         assert.ok(at.stage.bottom > at.footTop + 0.5, 'at ' + height + ' px the foot does not lie over the stage at the section\'s top: the case tests nothing: ' + JSON.stringify(at));
       } else {
@@ -1628,15 +1632,18 @@ test('Fix… to Try it to Apply, by a finger alone at 390 by 844: the clash is c
 // judged.
 const FOOTED = [
   // the floors cannot be whole above the foot, nor either layout on the stage at all
-  { width: 1100, height: 450 },
+  { width: 1100, height: 450, device: OPEN_CONTROLS },
   { width: 740, height: 360, mobile: true },
-  // the foot 105 px over a 217 px stage, the first line kept
-  { width: 1600, height: 460 },
+  // the foot 139 px over a 320 px stage, the first line kept. Since W8 the
+  // controls are shorter, so at 460 tall the stage is 233 px and the playback
+  // bar no longer lies over it (SV2-165): these sizes are the windows where it
+  // does, found by a sweep of heights
+  { width: 1600, height: 580 },
   // the same at 1280 and 1366: the legend docking took the stage from 245
   // to 217 px, and a fit judged the old height against the new foot, then
   // turned back once the stage was measured: 3 fit turns (SV2-32b)
-  { width: 1280, height: 460 },
-  { width: 1366, height: 460 },
+  { width: 1280, height: 580 },
+  { width: 1366, height: 600 },
   // the foot 12 px over the stage once the first line stops the scroll
   { width: 800, height: 390, mobile: true },
   { width: 844, height: 390, mobile: true },

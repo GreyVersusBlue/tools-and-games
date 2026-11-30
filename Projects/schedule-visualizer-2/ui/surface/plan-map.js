@@ -97,6 +97,10 @@
 //                           width, read in one look (SV2-72i)
 //   map.dock()              measure again where a message may lie (the
 //                           section's head moved with no change of size)
+//   map.holdScroll()       the section stays where the reader put it: the stage is not
+//                           scrolled clear of the foot again until Fit is pressed or the
+//                           window changes (Movement's Change opening the controls, SV2-167c)
+//   map.armScroll()        the foot-clearing scroll is armed again, from where the section is
 //   map.setLabelScale(k)    every label drawn k times its size, caps
 //                           included (1 by default; presentation mode's
 //                           large type, SV2-31); map.labelScale reads it
@@ -992,6 +996,17 @@ export function createPlanMap(asked) {
     liftScroll = ownScroll;
   }
 
+  // The reader's own move of the section, made by a control of the page (Movement's Change opened the controls and brought them into
+  // view, SV2-167c): the foot-clearing scroll that opening started would take the first line and the controls out of view again. It
+  // is held until Fit (fit) or a window of another size (rearm) arms it again.
+  function holdScroll() {
+    keepClear = false;
+  }
+  function armScroll() {
+    keepClear = true;
+    ownScroll = parts && parts.root ? Math.round(parts.root.scrollTop) : null;
+  }
+
   // what the zoom box needs of the stage: its height and its margin above
   // and below (SV2-57), as drawn: 70 px under a finger, 62 under a mouse
   function zoomRoom() {
@@ -1267,6 +1282,8 @@ export function createPlanMap(asked) {
     },
     remeasure,
     dock,
+    holdScroll,
+    armScroll,
     // what the stage gains in px when the docked line goes away: never more
     // than the line's height, and less where the stage is held at its least
     undockedGain: () => roomAway,

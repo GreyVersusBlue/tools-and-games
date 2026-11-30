@@ -12,7 +12,9 @@
 // lands on an option and swipes (a press, then pointercancel, no click)
 // picks nothing. For the general picker also: a drawing that hands its list
 // over (`picker:resume`) keeps the option that was highlighted, or none,
-// never the first; and a field that is read only picks nothing.
+// never the first; and a field that is read only picks nothing. And the line
+// a picker shows when nothing matches (emptyNote): its name goes into the
+// field's aria-describedby after what is there, and out again alone.
 //
 // The stand-in page has elements, attributes, classes, listeners, a focus
 // and nothing else: no layout, no bubbling. It is here so that the lists'
@@ -236,7 +238,7 @@ globalThis.document.head = new StubElement('head');
 globalThis.document.activeElement = globalThis.document.body;
 globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }) };
 
-const { picker, optionKey } = await import('../../ui/components/picker.js');
+const { picker, optionKey, emptyNote } = await import('../../ui/components/picker.js');
 const { attachSearch } = await import('../../ui/building/search.js');
 const { sheet } = await import('../../ui/schedule/grid/sheet.js');
 const { sheetModel } = await import('../../ui/schedule/grid/model.js');
@@ -377,6 +379,45 @@ test('the general picker: a read-only field opens nothing and picks nothing, by 
   late.options()[1].send('click', { button: 0 });
   late.key('Enter');
   assert.deepEqual(field.picked.concat(late.picked), [], 'a read-only field picked');
+});
+
+// ---------------------------------------------------------------- the line when nothing matches
+
+test('emptyNote: its name goes into the field\'s aria-describedby once, after what is there, and comes out again alone', () => {
+  const input = new StubElement('input');
+  const list = new StubElement('ul');
+  list.setAttribute('id', 'some-list');
+  const described = () => input.getAttribute('aria-describedby');
+  const empty = emptyNote(input, list);
+  assert.deepEqual([empty.note.tagName, empty.note.id, empty.note.hidden], ['P', 'some-list-none', true]);
+  // a field that says nothing else: there, and then no attribute at all
+  empty.say('No teacher matches.');
+  assert.deepEqual([described(), empty.note.hidden, empty.note.textContent], ['some-list-none', false, 'No teacher matches.']);
+  empty.say(null);
+  assert.deepEqual([described(), empty.note.hidden], [null, true]);
+  // a field described by two things already keeps both, in their order
+  input.setAttribute('aria-describedby', 'hint  error');
+  empty.say('One');
+  empty.say('Two');
+  assert.deepEqual([described(), empty.note.textContent], ['hint error some-list-none', 'Two']);
+  // something added beside it while it is up stays when it goes
+  input.setAttribute('aria-describedby', described() + ' later');
+  empty.say(null);
+  assert.equal(described(), 'hint error later');
+});
+
+test('the general picker: describedBy is kept while the line is up, and after', () => {
+  const field = make({ describedBy: 'teacher-hint' });
+  const note = document.getElementById(field.list.id + '-none');
+  assert.equal(field.input.getAttribute('aria-describedby'), 'teacher-hint');
+  field.input.value = 'zzqq';
+  field.input.send('input');
+  assert.equal(note.hidden, false);
+  assert.equal(field.input.getAttribute('aria-describedby'), 'teacher-hint ' + note.id);
+  assert.equal(field.open(), false, 'a list with nothing in it is open');
+  field.key('Escape');
+  assert.equal(note.hidden, true);
+  assert.equal(field.input.getAttribute('aria-describedby'), 'teacher-hint');
 });
 
 // ---------------------------------------------------------------- the Building search

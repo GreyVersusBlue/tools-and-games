@@ -16,6 +16,7 @@ import { roomName } from '../../engine/findings.js';
 import { buildExport } from '../../engine/exports.js';
 import { printButtons } from '../prints/index.js';
 import { printButton, openPrintPreview } from '../components/print-preview.js';
+import { movementHash } from '../movement/address.js';
 import { fill, apply, button, keyed, emptyState, marksFor, freeName, deletedText, quote, collator, download } from './common.js';
 
 const WHAT = 'A teacher is a named member of staff, with a subject and one or more rooms.';
@@ -495,6 +496,8 @@ export function mount(env) {
     const main = h('tr', { data: { teacher: teacher.id, shown: view.shown && view.shown.teacherId === teacher.id ? 'true' : null } },
       h('td', { class: 'sch-teachers__name' }, name.element,
         alike ? h('p', { class: 'sch-finding-line sch-finding-line--warning' }, 'Looks like another name in the list.') : null,
+        // under the name, not beside Route sheet: that column is as wide as its widest word, and the row has to fit beside the inspector at 1280 px
+        h('p', { class: 'sch-teachers__movement' }, button('Movement', () => ctx.navigate(movementHash({ who: 'teacher', teacherId: teacher.id })), { small: true, key: key + 'movement', action: 'movement', more: ' for ' + teacher.name })),
         found.length > 0 ? h('p', { class: 'sch-teachers__marks' }, marksFor(found)) : null),
       h('td', { class: 'sch-teachers__subject' }, subject),
       h('td', null,

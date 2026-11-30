@@ -57,6 +57,7 @@ import { unitWord, runOf, nothingMeets, nothingMeetsParts } from './model.js';
 
 // What a row of a car in use says after the car's name.
 const USE_WORDS = ', in use';
+const WHAT_IF = 'Crowd-aware routes (a what-if): the places and their loads are the crowd-aware ones. Checks use the usual routes.';
 // How many places carry a ring on the map.
 export const PULSE_TOP = 3;
 // How many rows the table opens with.
@@ -77,13 +78,15 @@ function loadIn(load, period) {
 
 // The ranking for anything that can say what it wants ranked:
 //   asked = { dayTypeId, bellsId (null for regular bells), groups, load (loads()'s result for those groups),
+//             routes (the run's entry with the walks that do not pass a filter left out; the run's own when left out),
 //             max (the load the relative bands are fifths of),
 //             transition (a period, or null), measure, transitions (transitionsOf()) }
 export function rankedPlaces(project, results, graph, asked) {
   if (!project || !results || !graph || !asked || !asked.load || !results.places) return [];
   const bellsId = typeof asked.bellsId === 'string' ? asked.bellsId : null;
   const run = runOf(results, asked.dayTypeId, bellsId);
-  const day = run.routes;
+  // with a filter set, the routes are the run's with every walk that does not pass it left out (asked.routes, filteredRoutes' entry)
+  const day = asked.routes || run.routes;
   if (!day) return [];
   const shown = new Set(asked.groups.map((group) => group.id));
   // the routes of the groups shown, in the shape routesByRun gives: the run's own entry, under bells when there are some
@@ -149,6 +152,7 @@ function ranking(project, results, graph, picture) {
     dayTypeId: picture.dayTypeId,
     bellsId: picture.bellsId,
     groups: picture.groups,
+    routes: picture.routesEntry || undefined,
     load: picture.load.source,
     max: picture.load.max,
     transition: picture.choice.transition,
@@ -412,9 +416,13 @@ export function hotspotsPanel(env) {
   const allFloors = h('button', { type: 'button', class: 'mov-link', data: { action: 'all-floors' } }, 'Show all floors');
   const elsewhereLine = h('p', { class: 'mov-panel__note', hidden: true, data: { hotspots: 'elsewhere' } }, elsewhereText, ' ', allFloors);
   const notes = h('p', { class: 'mov-panel__note', data: { hotspots: 'notes' } });
+  // with Going to or Rooms of subject set: whose walks the load counts, and that the delay is everyone's (DESIGN 17.7 item 14)
+  const filterHeading = h('h3', { class: 'mov-panel__sub', hidden: true, data: { hotspots: 'heading' } });
+  // with crowd-aware routes the places and loads are the crowd-aware ones, and the words say it is a what-if (DESIGN 17.1, 17.4)
+  const whatIf = h('p', { class: 'mov-panel__note', hidden: true, data: { hotspots: 'what-if' } }, WHAT_IF);
   const element = h('div', { class: 'mov-panel', data: { panel: 'hotspots', pulse: 'none' } },
     h('h2', { class: 'mov-panel__title' }, 'Hotspots'),
-    lead, scroller, all, elsewhereLine, notes);
+    whatIf, filterHeading, lead, scroller, all, elsewhereLine, notes);
 
   // Is this elevator held by a group at the second playback shows?
   const inUse = (carId) => Boolean(env.rides) && env.rides.now.some((rider) => rider.car === carId);
@@ -439,18 +447,29 @@ export function hotspotsPanel(env) {
   // the inspector is a sheet over the map (ui/app.css): a phone
   const sheet = typeof matchMedia === 'function' ? matchMedia('(max-width: 640px)') : { matches: false };
 
+  // a place chosen belongs to the filters it was chosen under: with Going to or Rooms of subject changed it is not on the map's
+  // picture any more, and must not come back outlined when a later picture has the same place (SV2-157)
+  let selectedUnder = '';
+  const filtersOf = (now) => (now && now.picture ? String(now.picture.choice.toRoomId) + '|' + String(now.picture.choice.subjectId) : '');
+
+  // the row that says it is the chosen place is the chosen place, and no other: it is read from `selected` each time it changes
+  function syncCurrent() {
+    for (const each of body.querySelectorAll('.mov-hot__row')) {
+      if (selected !== null && each.dataset.place === selected) each.setAttribute('aria-current', 'true');
+      else each.removeAttribute('aria-current');
+    }
+  }
+
   function show(row, cells) {
     selected = row.id;
+    selectedUnder = filtersOf(stateNow(last));
     // a stairs connection has an end on each of two floors: the one on the map is where the map goes
     const now = stateNow(last);
     const onMap = new Set(now ? now.picture.floors.map((floor) => floor.id) : []);
     const end = row.ends.find((each) => onMap.has(each.floorId)) || row.ends[0];
     if (end) env.show(end.floorId, cells || row.ends.filter((each) => each.floorId === end.floorId).map((each) => each.cell));
     env.paint();
-    for (const each of body.querySelectorAll('.mov-hot__row')) {
-      if (each.dataset.place === row.id) each.setAttribute('aria-current', 'true');
-      else each.removeAttribute('aria-current');
-    }
+    syncCurrent();
     env.ctx.announce('The map moved to ' + placeWords(row) + '.');
   }
 
@@ -478,8 +497,12 @@ export function hotspotsPanel(env) {
       lead.textContent = 'Working out the routes.';
     } else if (nothingMeets(state.project, picture.bellsId)) {
       lead.replaceChildren(...nothingMeetsParts(state.project, picture.bellsId).map((part) => (part.name ? h('bdi', null, part.text) : part.text)));
+    } else if (picture.mode === 'teacher') {
+      lead.textContent = 'Hotspots are about groups. Choose Every group, a grade or chosen groups to see them.';
+    } else if (picture.emptyBecause === 'filter') {
+      lead.textContent = 'No walk passes the filter, so there is nothing to rank. Clear the filter to see every walk.';
     } else if (picture.mode === 'empty') {
-      lead.textContent = 'Nothing is shown, so there is nothing to rank. Choose a group, a grade or every group.';
+      lead.textContent = picture.emptyBecause === 'teacher' ? 'Hotspots are about groups. Choose Every group, a grade or chosen groups to see them.' : 'Nothing is shown, so there is nothing to rank. Choose a group, a grade or every group.';
     } else if (rows.length === 0) {
       lead.textContent = elsewhere > 0 ? 'Nobody on screen crosses a corridor on the floor shown, so there is nothing to rank here.' : 'Nobody on screen crosses a corridor, so there is nothing to rank.';
     } else {
@@ -489,6 +512,9 @@ export function hotspotsPanel(env) {
       const floor = picture.floors.length < state.project.building.floors.length && picture.floors.length === 1 ? [' on ', h('bdi', null, picture.floors[0].name)] : [];
       lead.replaceChildren(rows.length === 1 ? 'The one place anyone crosses' : 'The ' + rows.length + ' places anyone crosses', ...floor, (rows.length === 1 ? '' : ', busiest first') + ': ' + who + ' on ', h('bdi', null, picture.dayTypeName), ', each place ' + what + '. Choose a place to see it on the map.');
     }
+    whatIf.hidden = !(picture.routesMode === 'crowd' && picture.mode !== 'empty');
+    filterHeading.hidden = !picture.filter || picture.mode === 'empty';
+    filterHeading.textContent = picture.filter ? 'Load: walks ' + picture.filter.words.map((part) => part.text).join('') + '. Delay: everyone\u2019s' : '';
     elsewhereLine.hidden = !picture.ready || elsewhere === 0;
     elsewhereText.textContent = count(elsewhere, 'more place') + ' on floors not shown.';
 
@@ -665,6 +691,7 @@ export function hotspotsPanel(env) {
     const state = stateNow(last);
     const list = rankedNow(state);
     rings = [];
+    if (selected !== null && (filtersOf(state) !== selectedUnder || (list.length > 0 && !list.some((row) => row.id === selected)) || list.length === 0)) selected = null;
     if (list.length === 0) {
       marking = true;
       pulse.stop();
@@ -740,12 +767,18 @@ export function hotspotsPanel(env) {
   return {
     element,
     update(state) {
+      // rings or a chosen place were on the map: whatever this state leaves of them, the marks are drawn again now, not left for the
+      // map's next draw, which a state that changes nothing under the floors may not bring (SV2-167: ink left after a filter that
+      // shows nothing, in one run of five)
+      const marked = rings.length > 0 || selected !== null;
       last = state;
       rows = hotspotRows(state.project, state.results, state.graph, state.picture);
       elsewhere = placesElsewhere(state.project, state.results, state.graph, state.picture);
-      if (selected !== null && !rows.some((row) => row.id === selected)) selected = null;
+      // a place chosen is not chosen once the filters it was chosen under, or the place, have changed (SV2-157b: its row said so still)
+      if (selected !== null && (!rows.some((row) => row.id === selected) || filtersOf(state) !== selectedUnder)) selected = null;
       for (const id of Array.from(open)) if (!rows.some((row) => row.id === id)) open.delete(id);
       draw(state);
+      syncCurrent();
       // a new ranking at the top is what the pulse is for
       const next = rows.slice(0, PULSE_TOP).map((row) => row.id + ':' + row.load).join('|');
       if (next !== topKey) {
@@ -755,6 +788,7 @@ export function hotspotsPanel(env) {
         // this tab is opened onto a change made while another tab was shown.
         if (next !== '') pulse.start();
       }
+      if (marked) env.paintMarks();
     },
     // The view is leaving: no timer is left running, and nothing of the panel stays on the map.
     unmount() {
