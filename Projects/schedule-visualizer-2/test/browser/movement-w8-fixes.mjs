@@ -1128,3 +1128,31 @@ describe('Clear the filter leaves the focus on a control (SV2-167 item 7)', () =
     });
   }
 });
+
+// ---- (8) the teacher's Movement button opens on the first day type and the regular bells (DESIGN 17.2)
+
+describe('the Movement button of Teachers opens on the first day type and the regular bells (SV2-167 item 8)', () => {
+  test('after the view was left on B Day with other bells', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      const days = await page.evaluate(() => globalThis.sv2.store.project.dayTypes.map((day) => day.id));
+      const bells = await page.evaluate(() => globalThis.sv2.store.project.bellSchedules.map((each) => each.id));
+      assert.ok(days.length >= 2 && bells.length >= 1, 'the shipped sample has day types and bells: ' + JSON.stringify({ days, bells }));
+      await change(page, { dayTypeId: days[1], bellsId: bells[0] });
+      assert.deepEqual(await page.evaluate(() => { const c = document.querySelector('.mov').movement.choice; return [c.dayTypeId, c.bellsId]; }), [days[1], bells[0]], 'the case leaves the view on other bells');
+      await page.evaluate(() => { location.hash = '#schedule/teachers'; });
+      await page.waitForSelector('.sch-teachers [data-action="movement"]');
+      await page.waitForFunction(() => document.querySelector('.sch')?.dataset.pending !== 'true');
+      await page.click('.sch-teachers tr[data-teacher="' + HALLORAN + '"] [data-action="movement"]');
+      await page.waitForFunction(() => location.hash.startsWith('#movement/teacher/'));
+      await settled(page);
+      await page.waitForFunction((wanted) => document.querySelector('.mov').movement.choice.teacherId === wanted, { timeout: 10000 }, HALLORAN);
+      const now = await choice(page);
+      assert.equal(now.dayTypeId, days[0], 'the teacher opens on another day type: ' + JSON.stringify(now));
+      assert.equal(now.bellsId, null, 'the teacher opens on other bells: ' + JSON.stringify(now));
+    } finally {
+      await session.close();
+    }
+  });
+});

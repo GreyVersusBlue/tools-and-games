@@ -81,7 +81,7 @@ import { slotHash, openAddress } from '../schedule/index.js';
 import { readMovement, writeMovement } from '../../storage/device.js';
 import { findBellSchedule } from '../../engine/bells.js';
 import { defaultChoice, settleChoice, addGroup, pictureOf, sentenceOf, routeHealth, cellCard, roomCard, standingOf, failedSentence, createAsker, teacherColourOf, NO_ENGINE } from './model.js';
-import { readMovementAddress } from './address.js';
+import { readMovementAddress, opened } from './address.js';
 import { crowdResultsView, lensOf, usualRouteOf, anotherWay } from './crowd-view.js';
 import { slotAt, placeOf, FIT_MARGIN } from '../surface/plan-layout.js';
 import { controls, CROWD_FAILED } from './controls.js';
@@ -175,7 +175,7 @@ export const section = {
     const store = ctx.store;
     if (memory.projectId !== store.project.id) memory.parked = null;
     // an address that names a choice (a teacher's day, walks into a room: ./address.js) lays it over the choice the view had
-    const named = readMovementAddress(store.project, rest);
+    const named = opened(store.project, rest, readMovementAddress(store.project, rest));
     // Routes is Usual on every visit: a lens opened on purpose each time (ARCHITECTURE 23.2)
     const had = memory.projectId === store.project.id && memory.choice ? { ...memory.choice, routes: 'usual' } : defaultChoice(store.project);
     const remembered = withAddress(had, named);
@@ -926,7 +926,7 @@ export const section = {
       // as it always did, and a presentation in progress is left and everything the section held is let go (SV2-31c).
       route(next) {
         if (!/^(teacher|to)\/[^/]/.test(String(next))) return false;
-        const named = readMovementAddress(store.project, next);
+        const named = opened(store.project, next, readMovementAddress(store.project, next));
         if (named) {
           // the choice an address makes is for the section as it stands, not for the mode's own picture of it
           presenter.leave();

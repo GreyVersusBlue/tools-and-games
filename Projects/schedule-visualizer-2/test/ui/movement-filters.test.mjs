@@ -18,7 +18,7 @@ import { createPipeline, runResults } from '../../engine/worker.js';
 import { emptySlot, findRoom } from '../../engine/schema.js';
 import { routesOfRun, pictureOf, sentenceOf, defaultChoice, settleChoice } from '../../ui/movement/model.js';
 import { walkMatches, filteredRoutes, destinationWords, articleFor } from '../../ui/movement/filters.js';
-import { readMovementAddress, movementHash, movementRest, MOVEMENT_HASH } from '../../ui/movement/address.js';
+import { readMovementAddress, movementHash, movementRest, opened, MOVEMENT_HASH } from '../../ui/movement/address.js';
 import { assertValid } from '../engine/helpers.mjs';
 import { roomId } from '../fixtures/buildings/plans.mjs';
 import { twoHalls } from '../fixtures/buildings/two-halls.mjs';
@@ -297,6 +297,18 @@ function teacherProject() {
   project.teachers = [{ id: 'tplan00001', name: 'Ms. Okafor', subjectId: null, roomIds: [], notes: '' }, { id: 'tplan/2 ?#', name: 'Mx. Tarn', subjectId: null, roomIds: [], notes: '' }];
   return project;
 }
+
+test('opened: a teacher\u2019s address with nothing but the teacher is the first day type on the regular bells (DESIGN 17.2); any other is left as it reads', () => {
+  const project = teacherProject();
+  const day = project.dayTypes[0].id;
+  const bare = readMovementAddress(project, 'teacher/tplan00001');
+  assert.deepEqual(opened(project, 'teacher/tplan00001', bare), { who: 'teacher', teacherId: 'tplan00001', dayTypeId: day, bellsId: null });
+  const named = readMovementAddress(project, 'teacher/tplan00001/' + project.dayTypes[1].id);
+  assert.equal(opened(project, 'teacher/tplan00001/' + project.dayTypes[1].id, named), named, 'a day type named is the link\u2019s own');
+  const room = readMovementAddress(project, 'to/' + roomId('1E'));
+  assert.equal(opened(project, 'to/' + roomId('1E'), room), room, 'a room\u2019s address is not a teacher\u2019s');
+  assert.equal(opened(project, 'teacher/tgone000000', null), null);
+});
 
 test('address: a teacher, with a day type, with a period; the transition out of the period', () => {
   const project = teacherProject();

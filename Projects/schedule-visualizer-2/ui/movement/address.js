@@ -107,3 +107,11 @@ export function movementHash(choice) {
   if (choice && choice.who !== 'teacher' && typeof choice.toRoomId === 'string' && choice.toRoomId !== '') return MOVEMENT_HASH + '/to/' + encoded(choice.toRoomId);
   return MOVEMENT_HASH;
 }
+
+// A teacher's address that names nothing but the teacher (the Movement button of Schedule › Teachers, the teacher's name in the Grid)
+// opens on the first day type and the regular bells, whatever the view had been left on (DESIGN 17.2; SV2-167). An address that names
+// a day type, a transition or bells is the finding's or a link's own and says what it wants.
+export function opened(project, rest, named) {
+  if (!named || named.who !== 'teacher' || String(rest).split('/').filter(Boolean).length !== 2 || project.dayTypes.length === 0) return named;
+  return { ...named, dayTypeId: effectiveDayType(project, project.dayTypes[0].id).id, bellsId: null };
+}
