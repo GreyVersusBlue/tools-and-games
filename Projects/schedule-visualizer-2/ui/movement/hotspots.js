@@ -767,6 +767,10 @@ export function hotspotsPanel(env) {
   return {
     element,
     update(state) {
+      // rings or a chosen place were on the map: whatever this state leaves of them, the marks are drawn again now, not left for the
+      // map's next draw, which a state that changes nothing under the floors may not bring (SV2-167: ink left after a filter that
+      // shows nothing, in one run of five)
+      const marked = rings.length > 0 || selected !== null;
       last = state;
       rows = hotspotRows(state.project, state.results, state.graph, state.picture);
       elsewhere = placesElsewhere(state.project, state.results, state.graph, state.picture);
@@ -784,6 +788,7 @@ export function hotspotsPanel(env) {
         // this tab is opened onto a change made while another tab was shown.
         if (next !== '') pulse.start();
       }
+      if (marked) env.paintMarks();
     },
     // The view is leaving: no timer is left running, and nothing of the panel stays on the map.
     unmount() {

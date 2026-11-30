@@ -1047,3 +1047,56 @@ describe('Travel time breaks no word at 1440 by 900 (SV2-167 item 5)', () => {
     }
   });
 });
+
+// ---- (6) rings and the place outline go when the filter shows nothing
+
+const EMPTY_ROOM = 'rsample303';
+function shippedEmptied(project) {
+  const next = clone(project);
+  for (const group of next.groups) {
+    for (const day of Object.keys(group.days)) group.days[day] = group.days[day].map((slot) => (slot.room === EMPTY_ROOM ? { ...slot, room: 'rsample302' } : slot));
+  }
+  return next;
+}
+
+// the marks' canvas drawn again for the picture now, and then its ink: the settled state, never a frame in between
+async function inkNow(page, atLeast) {
+  await page.waitForFunction((was) => Number(document.querySelector('.mov-marks').dataset.drawn) > was, { timeout: 10000 }, atLeast);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  return marksInk(page);
+}
+
+describe('rings and the place outline are gone when the filter shows nothing, on the shipped sample at 1440 (SV2-167 item 6)', () => {
+  for (const run of [1, 2, 3, 4, 5]) {
+    test('run ' + run + ': first visit, Going to an empty room; and after a Hotspots place was chosen', async () => {
+      const session = await openShipped(DESKTOP);
+      try {
+        const { page } = session;
+        await putProject(page, shippedEmptied(await page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project)))));
+        // first visit: the Hotspots tab's rings are on the map
+        await inspectorTab(page, 'hotspots');
+        await page.waitForSelector('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
+        await page.waitForFunction(() => document.querySelector('.mov').movement.hotspotsPanel().hotspots.rings.length > 0, { timeout: 10000 });
+        assert.ok(await marksInk(page) > 0, 'the case needs ink on the marks’ canvas before the filter');
+        const drawn = () => page.$eval('.mov-marks', (el) => Number(el.dataset.drawn));
+        let was = await drawn();
+        await change(page, { toRoomId: EMPTY_ROOM });
+        assert.equal(await line(page), 'Room 303 has no class on A Day.');
+        assert.equal(await inkNow(page, was), 0, 'first visit: ink is left on the marks’ canvas when Going to an empty room shows nothing');
+        // and once a place was chosen under no filter, then the filter comes: nothing of its outline stays
+        await change(page, { toRoomId: null });
+        await page.waitForFunction(() => document.querySelector('.mov').movement.hotspotsPanel().hotspots.rings.length > 0, { timeout: 10000 });
+        await page.click('#inspector .mov-hot__row[data-rank="1"] [data-action="show"]');
+        await settled(page);
+        assert.notEqual(await page.evaluate(() => document.querySelector('.mov').movement.hotspotsPanel().hotspots.selected), null, 'a place is chosen');
+        was = await drawn();
+        await change(page, { toRoomId: EMPTY_ROOM });
+        assert.equal(await line(page), 'Room 303 has no class on A Day.');
+        assert.equal(await inkNow(page, was), 0, 'after a place was chosen: ink is left on the marks’ canvas');
+        assert.equal(await page.evaluate(() => document.querySelector('.mov').movement.hotspotsPanel().hotspots.selected), null, 'the place is still held');
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
