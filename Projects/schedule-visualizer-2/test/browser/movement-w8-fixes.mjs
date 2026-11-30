@@ -421,8 +421,10 @@ describe('a teacher at 1440', () => {
       return { scrolls: box.scrollWidth > box.clientWidth + 1, cut: cut.map((cell) => cell.textContent.trim()), heads: Array.from(table.querySelectorAll('thead th')).map((cell) => cell.textContent.trim()) };
     });
     assert.deepEqual(fit.heads, ['Period', 'From', 'To', 'Walking', 'Passing time', 'Fits']);
-    assert.deepEqual(fit.cut, [], 'cells run out of the box');
-    assert.equal(fit.scrolls, false, 'the table scrolls sideways');
+    // a cell is one line (SV2-167c item G), so six columns in this box scroll sideways instead of breaking a cell; the region is the
+    // named, focusable one of SV2-106b, so nothing is cut off from a keyboard (the words stay whole: the next case)
+    assert.equal(fit.scrolls, fit.cut.length > 0, 'cells run out of the box without a scroll to reach them: ' + JSON.stringify(fit.cut));
+    assert.equal(await page.$eval('#inspector [data-travel="day"]', (el) => el.getAttribute('tabindex') === '0' && el.getAttribute('role') === 'region'), true, 'the table’s region is not one a keyboard can scroll');
   });
 
   test('Show me chooses the walk’s transition, moves the map to it and opens Travel time', async () => {
@@ -1061,7 +1063,7 @@ describe('Travel time breaks no word at 1440 by 900 (SV2-167 item 5)', () => {
       await page.waitForSelector('#inspector [data-travel="teacher-table"] tbody tr');
       await mapAtRest(page);
       assert.deepEqual(await brokenWords(page, '#inspector [data-travel="day"]'), [], 'a teacher’s Travel time breaks a word');
-      assert.equal(await page.$eval('#inspector [data-travel="day"]', (el) => el.scrollWidth > el.clientWidth + 1), false, 'the table scrolls sideways');
+      // a cell is one line (SV2-167c item G), so the table may scroll sideways in its region: the words are whole, which is this case
       await change(page, { who: 'all' });
       await page.waitForSelector('#inspector [data-travel="day"] table tbody tr');
       assert.deepEqual(await brokenWords(page, '#inspector [data-travel="day"]'), [], 'the groups’ Travel time breaks a word');
@@ -1308,3 +1310,237 @@ describe('the controls follow the window’s height and wait for the focus (SV2-
     }
   });
 });
+
+// ---- SV2-167c: what the second walk found
+
+// (A) the first press of Change: a fresh visit, the section's scroll untouched, then the press by a mouse, a finger or Enter. The
+// controls, Change and the first line are in view above the playback bar; where the controls are taller than the room above the bar
+// they begin at the section's top, Who first (DESIGN 17.6), and the section is scrolled by 292 px at most (main's value).
+const FIRST_PRESS = [
+  { width: 1366, height: 460, phone: false, how: 'mouse' },
+  { width: 1366, height: 460, phone: false, how: 'key' },
+  { width: 1280, height: 460, phone: false, how: 'mouse' },
+  { width: 1600, height: 460, phone: false, how: 'mouse' },
+  { width: 880, height: 700, phone: false, how: 'mouse' },
+  { width: 800, height: 390, phone: true, how: 'tap' },
+  { width: 390, height: 844, phone: true, how: 'tap' },
+  { width: 360, height: 640, phone: true, how: 'tap' },
+  { width: 320, height: 568, phone: true, how: 'tap' },
+  { width: 768, height: 1024, phone: true, how: 'tap' },
+];
+
+async function pressChange(page, how) {
+  const at = await atRest(page, '[data-action="change"]');
+  if (how === 'key') {
+    await page.focus('[data-action="change"]');
+    await page.keyboard.press('Enter');
+  } else if (how === 'tap') await page.touchscreen.tap(at.left + at.width / 2, at.top + at.height / 2);
+  else await page.mouse.click(at.left + at.width / 2, at.top + at.height / 2);
+  await page.waitForSelector('.mov-top[data-folded="false"]');
+  await mapAtRest(page);
+}
+
+const afterPress = (page) => page.evaluate(() => {
+  const root = document.querySelector('.mov');
+  const edge = root.getBoundingClientRect();
+  const bar = document.querySelector('.mov-bar').getBoundingClientRect();
+  const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top * 10) / 10, bottom: Math.round(r.bottom * 10) / 10 }; };
+  const controls = document.querySelector('.mov-controls');
+  const change = document.querySelector('[data-action="change"]');
+  const at = change.getBoundingClientRect();
+  const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+  return {
+    scroll: Math.round(root.scrollTop),
+    top: Math.round(edge.top),
+    floor: Math.round(Math.min(edge.bottom, bar.top)),
+    controls: box(controls),
+    who: box(controls.firstElementChild),
+    line: box(document.querySelector('#movement-line')),
+    change: box(change),
+    changeHit: hit !== null && (change.contains(hit) || hit.contains(change)),
+  };
+});
+
+describe('the first press of Change brings the controls into view (SV2-167c item A)', () => {
+  for (const size of FIRST_PRESS) {
+    test(size.width + ' by ' + size.height + (size.phone ? ' touch' : '') + ', ' + size.how + ': the controls, Change and the first line are in view, the legend is clear of the bar', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        await mapAtRest(page);
+        assert.equal(await page.$eval('.mov-top', (el) => el.dataset.folded), 'true', 'the case starts folded: a window this size folds the controls by itself');
+        await pressChange(page, size.how);
+        const seen = await afterPress(page);
+        const room = seen.floor - seen.top;
+        const tall = seen.controls.bottom - seen.controls.top > room;
+        const said = size.width + 'x' + size.height + ' ' + size.how + ': ' + JSON.stringify(seen);
+        assert.ok(seen.scroll <= 292, 'the section was scrolled ' + seen.scroll + ' px, 292 at most: ' + said);
+        if (tall) {
+          assert.ok(Math.abs(seen.who.top - seen.top) <= 1, 'the controls are taller than the room above the bar and do not begin at their top, Who first: ' + said);
+        } else {
+          assert.ok(seen.line.top >= seen.top - 1, 'the first line is above the section’s top: ' + said);
+          assert.ok(seen.change.top >= seen.top - 1 && seen.change.bottom <= seen.floor + 1, 'Change is out of view: ' + said);
+          assert.equal(seen.changeHit, true, 'something covers Change: ' + said);
+          assert.ok(seen.controls.bottom <= seen.floor + 1, 'the controls run ' + (seen.controls.bottom - seen.floor) + ' px under the bar: ' + said);
+        }
+        assertClear(await legendClear(page), size.width + 'x' + size.height + ' after the press');
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
+
+// (B) crowd-aware with Going to a room, on the shipped sample and on the two halls, at 360 and 320
+describe('the crowd-aware line that names a room is three lines at most at 360 and 320 (SV2-167c item B)', () => {
+  for (const width of [360, 320]) {
+    const size = { name: String(width), width, height: 844, phone: true };
+    test(width + ': Going to Room 204 on the shipped sample', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        await change(page, { routes: 'crowd', toRoomId: 'rsample204' });
+        await crowd(page, 'ready');
+        const said = await line(page);
+        assert.match(said, /Room 204/, said);
+        const lines = await firstLineFitted(page);
+        assert.ok(lines <= 3, 'the first line is ' + lines + ' lines at ' + width + ' px: ' + said);
+      } finally {
+        await session.close();
+      }
+    });
+
+    test(width + ': the halls, every room, where groups take another way with a saved time', async () => {
+      const session = await open(size, 'halls');
+      try {
+        const { page } = session;
+        const rooms = await page.evaluate(() => globalThis.sv2.store.project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room').map((space) => space.id)));
+        let saved = 0;
+        for (const toRoomId of rooms) {
+          await change(page, { routes: 'crowd', toRoomId });
+          await crowd(page, 'ready');
+          const said = await line(page);
+          const lines = await firstLineFitted(page);
+          if (/less waiting/.test(said)) saved += 1;
+          assert.ok(lines <= 3, 'the first line is ' + lines + ' lines at ' + width + ' px: ' + said);
+        }
+        assert.ok(saved >= 2, 'the case needs rooms where groups save time: ' + saved);
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
+
+// (C) a teacher with one period note that is too long, school edited as in the walk: Dr. Quillfeather in two rooms in Period 6
+describe('one period note that is too long fits three lines on a phone, in full in Travel time (SV2-167c items C and D)', () => {
+  for (const width of [390, 360, 320]) {
+    const size = { name: String(width), width, height: 844, phone: true };
+    test(width + ': Dr. Quillfeather, two walks that do not fit and a note', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        await putProject(page, shippedLate(await page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project))), true));
+        await change(page, { who: 'teacher', teacherId: 'tsample003' });
+        const lines = await firstLineFitted(page);
+        const said = await page.$eval('#movement-line .mov-line__words', (el) => el.innerText.replace(/\s+/g, ' ').trim());
+        assert.ok(lines <= 3, 'the first line is ' + lines + ' lines at ' + width + ' px: ' + said);
+        assert.match(said, /Two rooms in Period 6\.$/, 'the note is a few words: ' + said);
+        assert.ok(!/\(/.test(said), 'the rooms in brackets are in the line: ' + said);
+        // the full words are in Travel time, under the table, with no "null" anywhere in the tab (item D)
+        await inspectorTab(page, 'tables');
+        await page.waitForSelector('#inspector [data-travel="teacher-notes"]:not([hidden])');
+        const tab = await page.$eval('#inspector [data-panel="tables"]', (el) => el.textContent.replace(/\s+/g, ' ').trim());
+        assert.match(tab, /In Period 6 Dr\. Quillfeather is in two rooms \(.+\), so no walk is drawn to or from it\./, tab);
+        assert.ok(!/null|undefined|NaN/.test(tab), 'Travel time holds "null": ' + tab);
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
+
+describe('Travel time of a teacher with notes holds no "null" (SV2-167c item D)', () => {
+  test('Ms. Halloran in two rooms in three periods: the notes begin with the first note, and every note is there', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      await putProject(page, shippedLate(await page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project))), true));
+      await change(page, { who: 'teacher', teacherId: HALLORAN });
+      await inspectorTab(page, 'tables');
+      await page.waitForSelector('#inspector [data-travel="teacher-notes"]:not([hidden])');
+      const notes = await text(page, '#inspector [data-travel="teacher-notes"]');
+      assert.match(notes, /^In Period \d/, 'the notes begin with something else: ' + notes);
+      assert.equal(notes.split('so no walk is drawn').length - 1, 3, 'three notes: ' + notes);
+      const tab = await text(page, '#inspector [data-panel="tables"]');
+      assert.ok(!/null|undefined|NaN/.test(tab), 'Travel time holds "null": ' + tab);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+// (G) the teacher's table: the rule runs under the whole row and each cell is one line
+describe('a teacher’s table has its rule under the whole row and every cell on one line (SV2-167c item G)', () => {
+  test('1440 by 900, Dr. Quillfeather with a walk that does not fit', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      await putProject(page, shippedLate(await page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project))), false));
+      await change(page, { who: 'teacher', teacherId: 'tsample003' });
+      await inspectorTab(page, 'tables');
+      await page.waitForSelector('#inspector [data-travel="teacher-table"] tbody tr');
+      await mapAtRest(page);
+      const seen = await page.evaluate(() => {
+        const rows = Array.from(document.querySelectorAll('#inspector [data-travel="teacher-table"] tbody tr'));
+        return rows.map((row) => Array.from(row.children).map((cell) => {
+          const style = getComputedStyle(cell);
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          const lines = new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+          return { text: cell.textContent.trim(), rule: style.borderTopStyle !== 'none' && Number.parseFloat(style.borderTopWidth) > 0, lines };
+        }));
+      });
+      assert.ok(seen.length >= 1 && seen[0].length === 6, 'the case needs a walk with its six cells');
+      for (const row of seen) {
+        assert.deepEqual(row.filter((cell) => !cell.rule).map((cell) => cell.text), [], 'the rule stops short of these cells');
+        assert.deepEqual(row.filter((cell) => cell.lines !== 1).map((cell) => cell.text + ' (' + cell.lines + ' lines)'), [], 'these cells are on more than one line');
+      }
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+// (E) a room chosen under Going to is a chip beside the picker, which gives up the width: Day type stays on its row
+describe('the Going to chip does not push Day type off its row at 1440 by 900 (SV2-167c item E)', () => {
+  test('Day type stays level with Bells and Routes, the stage starts within 20 px of where it did, and the hint is two lines', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      await openControls(page);
+      const before = await mapAtRest(page);
+      await change(page, { toRoomId: 'rsample204' });
+      assert.equal(await page.$eval('[data-control="room-chip"]', (el) => el.hidden), false, 'the chip is there');
+      const after = await mapAtRest(page);
+      const rows = await page.evaluate(() => {
+        const top = (el) => Math.round(el.getBoundingClientRect().top);
+        const hint = document.querySelector('.mov-ctl__hint--filters');
+        return {
+          day: top(document.querySelector('[data-control="day"]').closest('.mov-ctl')),
+          bells: top(document.querySelector('[data-control="bells-box"]')),
+          routes: top(document.querySelector('[data-control="routes"]')),
+          going: top(document.querySelector('[data-control="going-to"]')),
+          hintLines: Math.round(hint.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(hint).lineHeight)),
+        };
+      });
+      assert.ok(Math.abs(rows.day - rows.bells) <= 6 && Math.abs(rows.routes - rows.bells) <= 6, 'Day type is not on the row of Bells and Routes: ' + JSON.stringify(rows));
+      assert.ok(rows.day > rows.going + 20, 'Day type is up beside Going to: ' + JSON.stringify(rows));
+      assert.ok(Math.abs(after.top - 306) <= 20 && Math.abs(after.top - before.top) <= 20, 'the stage starts at ' + after.top + ' px with the chip, ' + before.top + ' without');
+      assert.ok(rows.hintLines <= 2, 'the hint is ' + rows.hintLines + ' lines');
+    } finally {
+      await session.close();
+    }
+  });
+});
+
