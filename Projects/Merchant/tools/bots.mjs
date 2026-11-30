@@ -467,7 +467,7 @@ export function playGame(content, { bot, seed, house, length = DEFAULTS.length }
       // the jump's entry among this closing's entries (the season entry is written after it, MER-60b)
       const jumped = s.log.slice(logAt).find(e => e.kind === 'jump');
       for (const line of jumped ? jumped.settled : []) {
-        if (line.result === 'lost') out.lost++;
+        if (line.result === 'lost') { if (!line.paper) out.lost++; }   // since MER-172 the jump puts a lost paper on the desk, and the open paper is counted above: the line is counted only where the desk had no room for it
         else if (stakes[line.expedition] > 0) { out.trips.push(line.houseNet / stakes[line.expedition]); out.profits.push(line.houseNet); out.tripRoute.push(routeOfX[line.expedition]); out.settled++; }
       }
     }
