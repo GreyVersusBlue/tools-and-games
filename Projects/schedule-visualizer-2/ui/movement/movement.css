@@ -76,6 +76,11 @@
   font-weight: var(--w-medium);
 }
 
+.mov-top__lead {
+  /* the first line and the band under it are one block whose height the stage's room is measured from: its margins stay in it */
+  display: flow-root;
+}
+
 .mov-line__words {
   flex: 1 1 14rem;
   min-width: 0;

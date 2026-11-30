@@ -207,7 +207,7 @@ export const section = {
         after: [key.line, bar.element],
         inside: [staleBand, key.element, card.element],
         head: top.element,
-        line: top.element.querySelector('.mov-line'),
+        line: top.element.querySelector('.mov-top__lead'),
         foot: bar.element,
         more: bar.element.querySelector('[data-part="more"]'),
         under: key.line,

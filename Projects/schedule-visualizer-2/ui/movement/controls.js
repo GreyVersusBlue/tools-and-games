@@ -231,7 +231,10 @@ export function controls(options) {
   const optionsBox = h('div', { class: 'mov-ctl mov-ctl--options' }, label('Show', null), h('div', { class: 'mov-ctl__checks' }, labels.element, constant.element), clear);
 
   const box = h('div', { class: 'mov-controls', id: boxId, hidden: folded }, whoBox, filtersBox, dayBox, bellsBox, routesBox, stripBox, optionsBox);
-  const element = h('div', { class: 'mov-top', data: { folded: String(folded) } }, line, crowdBand, box);
+  // the first line and the band under it are one block, which the stage's room is measured from: a band that is not counted
+  // there (the crowd-aware note is three lines on a phone) left the docked legend under the playback bar (SV2-167)
+  const lead = h('div', { class: 'mov-top__lead' }, line, crowdBand);
+  const element = h('div', { class: 'mov-top', data: { folded: String(folded) } }, lead, box);
 
   // Routes is one of the controls (folded away with them) and never offered for a teacher, who is not rerouted
   function drawRoutes() {
@@ -280,13 +283,15 @@ export function controls(options) {
     const state = crowd && picture.choice.who !== 'teacher' ? crowd.state : 'off';
     const lens = state === 'ready' && picture.routesMode === 'crowd';
     crowdBand.dataset.state = state;
-    crowdBand.hidden = state === 'off' || (state === 'ready' && !lens);
     crowdStatus.textContent = state === 'working' ? CROWD_WORKING : '';
     crowdFailed.textContent = state === 'failed' ? CROWD_FAILED + ' \u00b7' : '';
     crowdFailed.hidden = state !== 'failed';
     tryAgain.hidden = state !== 'failed';
     // "spare corridor room" is said only when a way round was found: with no group on another way there is nothing to point at
     crowdNote.hidden = !lens || !(Array.isArray(picture.changed) && picture.changed.length > 0);
+    // the band is there while the answer is awaited, when it failed, and when it has the note to say: an answer with nothing to
+    // say left an empty band, its margin 8 px of the map's room (SV2-167)
+    crowdBand.hidden = state === 'off' || (state === 'ready' && crowdNote.hidden);
   }
 
   function setFolded(next) {

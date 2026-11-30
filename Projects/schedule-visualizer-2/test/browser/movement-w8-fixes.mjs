@@ -792,3 +792,73 @@ describe('the shipped sample at 1440 by 900 on a first visit (SV2-167 item 1)', 
     assert.ok(rows.routesBox.bottom - rows.routesBox.top <= 60, 'Routes is ' + (rows.routesBox.bottom - rows.routesBox.top) + ' px tall');
   });
 });
+
+// ---- (2) the docked legend is never under the playback bar
+
+// Where the legend stands, as drawn: its docked line, else its card, against the bar's own box (never the window's: on a phone the
+// shell's tab bar and the inspector's handle lie under the bar). The hit test is at the middle of what stands: the element there is
+// the legend's own, not the bar's scrubber or a button of it.
+async function legendClear(page) {
+  await mapAtRest(page);
+  const seen = await page.evaluate(() => {
+    const dock = document.querySelector('.mov-legend-line');
+    const card = document.querySelector('.mov-legend');
+    const shown = dock && dock.getClientRects().length > 0 ? dock : card;
+    const box = shown.getBoundingClientRect();
+    const bar = document.querySelector('.mov-bar').getBoundingClientRect();
+    const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+    return { what: shown === dock ? 'docked line' : 'card', top: Math.round(box.top), bottom: Math.round(box.bottom), barTop: Math.round(bar.top), hit: hit ? hit.className || hit.tagName : null, own: hit ? shown.contains(hit) : false, docked: card.dataset.docked };
+  });
+  return seen;
+}
+
+function assertClear(seen, what) {
+  assert.equal(seen.own, true, what + ': the legend ' + seen.what + ' has the bar (' + seen.hit + ') at its middle: ' + JSON.stringify(seen));
+  assert.ok(seen.bottom <= seen.barTop + 1, what + ': the legend ' + seen.what + ' runs ' + (seen.bottom - seen.barTop) + ' px under the bar: ' + JSON.stringify(seen));
+}
+
+describe('the docked legend is clear of the playback bar (SV2-167 item 2)', () => {
+  test('1440 by 900, usual routes, the controls open', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      await openControls(session.page);
+      assertClear(await legendClear(session.page), 'usual, controls open');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('1440 by 900, crowd-aware routes, the controls open (the shipped sample, and the two halls)', async () => {
+    for (const school of ['shipped', 'halls']) {
+      const session = school === 'halls' ? await open(DESKTOP, 'halls') : await openShipped(DESKTOP);
+      try {
+        const { page } = session;
+        await change(page, { routes: 'crowd' });
+        await crowd(page, 'ready');
+        await openControls(page);
+        assertClear(await legendClear(page), 'crowd-aware on ' + school + ', controls open');
+      } finally {
+        await session.close();
+      }
+    }
+  });
+
+  for (const [name, patch, failing] of [
+    ['Going to a room, crowd-aware (the lens names the room)', { routes: 'crowd', toRoomId: 'rplan1e000' }, false],
+    ['the crowd-aware answer failed', { routes: 'crowd' }, true],
+    ['crowd-aware on the two halls', { routes: 'crowd' }, false],
+  ]) {
+    test('the phone, 390 by 844: ' + name, async () => {
+      const session = await open(PHONE, 'halls');
+      try {
+        const { page } = session;
+        if (failing) await page.evaluate(() => { globalThis.sv2.store.derived.crowd = () => Promise.resolve({ failed: 'The crowd lane did not answer.' }); });
+        await change(page, patch);
+        await crowd(page, failing ? 'failed' : 'ready');
+        assertClear(await legendClear(page), name);
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
