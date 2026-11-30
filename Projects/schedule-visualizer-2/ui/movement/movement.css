@@ -1625,6 +1625,27 @@
   display: none;
 }
 
+/* on a phone, and under a finger, the offer is a row of its own (its link is 44 px tall, so it wraps by itself) and the dot that joins
+   it to the sentence goes: the dot was left at the end of the sentence's last row with the link on the next (SV2-167) */
+@media (max-width: 640px), (pointer: coarse) {
+  .mov-line__try {
+    display: block;
+  }
+
+  .mov-line__dot {
+    display: none;
+  }
+}
+
+/* a picker's option in Movement: the name and what it adds (the floor, the grade, the subject) are apart on a mouse's list too */
+@media (not (pointer: coarse)) {
+  .mov-top .picker__option {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--s-3);
+  }
+}
+
 .mov-crowd {
   margin: var(--s-2) 0 0;
   font-size: var(--t-sm);

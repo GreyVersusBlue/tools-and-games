@@ -70,7 +70,7 @@ export function controls(options) {
     options.change({ routes: 'crowd' });
     changeButton.focus();
   } } }, 'Try crowd-aware routes');
-  const tryBox = h('span', { class: 'mov-line__try', hidden: true }, '\u00b7 ', tryCrowd);
+  const tryBox = h('span', { class: 'mov-line__try', hidden: true }, h('span', { class: 'mov-line__dot' }, '\u00b7 '), tryCrowd);
   const trySpace = document.createTextNode(' ');
   const boxId = uid('mov-controls');
   let folded = options.folded === true;

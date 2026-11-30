@@ -1156,3 +1156,47 @@ describe('the Movement button of Teachers opens on the first day type and the re
     }
   });
 });
+
+// ---- (9) a gap between a picker's name and its detail; no dangling dot on a phone
+
+describe('the pickers and the offer on the first line (SV2-167 item 9)', () => {
+  test('1440 by 900: Going to’s list has a gap between a room’s name and its floor', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      await page.focus('[data-control="going-to"]');
+      await page.keyboard.press('ArrowDown');
+      await page.waitForFunction(() => document.querySelector('.mov-ctl__more--room .picker__option .picker__detail'), { timeout: 10000 });
+      const gap = await page.evaluate(() => {
+        const option = Array.from(document.querySelectorAll('.mov-ctl__more--room .picker__option')).find((each) => each.querySelector('.picker__detail'));
+        const name = option.firstElementChild.getBoundingClientRect();
+        const detail = option.querySelector('.picker__detail').getBoundingClientRect();
+        return Math.round(detail.left - name.right);
+      });
+      assert.ok(gap >= 6, 'the detail is ' + gap + ' px from the name');
+    } finally {
+      await session.close();
+    }
+  });
+
+  test('390 by 844: the first line ends in no dot, and the offer is on its own row', async () => {
+    const session = await openShipped(PHONE);
+    try {
+      const { page } = session;
+      await page.waitForSelector('[data-action="try-crowd"]', { timeout: 10000 });
+      const seen = await page.evaluate(() => {
+        const box = document.querySelector('.mov-line__try');
+        const dot = box.querySelector('.mov-line__dot');
+        const words = document.querySelector('#movement-line .mov-line__words');
+        const link = box.querySelector('[data-action="try-crowd"]').getBoundingClientRect();
+        const last = Array.from(words.childNodes).filter((node) => node !== box && node.nodeType === 3).pop();
+        return { dotShown: dot.getClientRects().length > 0, display: getComputedStyle(box).display, leftEdge: Math.round(link.left - words.getBoundingClientRect().left), last: last ? last.textContent : '' };
+      });
+      assert.equal(seen.dotShown, false, 'a dot is left on the line: ' + JSON.stringify(seen));
+      assert.equal(seen.display, 'block');
+      assert.ok(seen.leftEdge <= 2, 'the offer does not start its own row: ' + JSON.stringify(seen));
+    } finally {
+      await session.close();
+    }
+  });
+});
