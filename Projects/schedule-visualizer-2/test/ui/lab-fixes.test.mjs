@@ -27,3 +27,23 @@ test('README\'s fix.mjs row says Try it lands on the scenario\'s name field, as 
   assert.ok(row.includes('#scenario-name'), 'it names the field the focus goes to');
   assert.ok(!/new chip/.test(row), 'and no longer says the new chip');
 });
+
+// SV2-160: a tab that is read-only has its store hand the project back
+// untouched; the schedule tabs' apply must say "no change" then, or a caller
+// that clears a draft (the Grid's Apply) throws the work away.
+test('apply answers false when the store hands back the project untouched, and when the tab is read-only', () => {
+  const project = { id: 'p' };
+  const toasts = [];
+  const make = (state, run) => ({ ctx: { storage: { state }, store: { project, apply: run }, toast: (t) => toasts.push(t) } });
+  const env = make({ readOnly: false }, () => {});
+  env.ctx.store.apply = () => { env.ctx.store.project = { id: 'p', changed: true }; };
+  assert.equal(common.apply(env, () => {}, {}), true, 'a change is a success');
+  const same = make({ readOnly: false }, () => {});
+  assert.equal(common.apply(same, () => {}, {}), false, 'the project handed back is no change');
+  const locked = make({ readOnly: true }, () => {});
+  locked.ctx.store.apply = () => { locked.ctx.store.project = { id: 'p', changed: true }; };
+  assert.equal(common.apply(locked, () => {}, {}), false, 'read-only is no change whatever the store did');
+  const refusing = make({ readOnly: false }, () => { throw new Error('No.'); });
+  assert.equal(common.apply(refusing, () => {}, {}), false);
+  assert.equal(toasts.at(-1).text, 'No.', 'a refusal is still said');
+});

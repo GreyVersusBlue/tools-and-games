@@ -187,6 +187,13 @@ test('3. near matches come first and Add is last; Enter takes Add only when an a
   await page.keyboard.type('Lab');
   await page.keyboard.press('Enter');
   await announced('Nothing to add: Lab is on this room already.');
+  // what says so is a paragraph beside the list, never an item in it, and the field is described by it (SV2-159b)
+  assert.deepEqual(await page.evaluate(() => {
+    const list = document.getElementById('room-features-list');
+    const input = document.getElementById('room-features-add');
+    const note = document.getElementById('room-features-list-none');
+    return { tag: note.tagName, hidden: note.hidden, words: note.textContent, inside: list.contains(note), listHidden: list.hidden, items: list.children.length, expanded: input.getAttribute('aria-expanded'), described: input.getAttribute('aria-describedby') };
+  }), { tag: 'P', hidden: false, words: 'Lab is on this room already.', inside: false, listHidden: true, items: 0, expanded: 'false', described: 'room-features-list-none' });
   await page.$eval('#room-features-add', (el) => { el.value = ''; });
   // Escape shuts the list and keeps what was typed
   await page.keyboard.type('Ki');

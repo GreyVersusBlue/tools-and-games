@@ -1073,14 +1073,18 @@ kbd {
 }
 
 /* the line shown where the list would be when nothing matches: a paragraph
-   beside the list, drawn like it */
-p.picker__empty {
+   beside the list, drawn like it. The grid's is placed by grid.css. */
+p.picker__empty:not(.grd-nomatch) {
   position: absolute;
   top: 100%;
   left: 0;
   right: 0;
   z-index: 30;
+  max-height: 15rem;
   margin: var(--s-1) 0 0;
+  overflow: auto;
+  /* it can repeat what was typed, or a name, with no space to break at */
+  overflow-wrap: anywhere;
   background: var(--card);
   border: var(--border);
   border-radius: var(--r-2);

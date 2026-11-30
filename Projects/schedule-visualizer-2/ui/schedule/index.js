@@ -321,8 +321,11 @@ export const section = {
       // A picker with its list open hands over the option the arrow keys
       // highlighted, or that none was (`picker:resume`): a room picker's by
       // its room (room-picker.js), any other picker's by its option's id
-      // (components/picker.js, a slot's Teacher, a teacher's Add a room).
-      const listed = field && active.getAttribute('role') === 'combobox' && active.getAttribute('aria-expanded') === 'true';
+      // (components/picker.js, a slot's Teacher, a teacher's Add a room). One
+      // with nothing to pick has no list open: the line beside it that says so
+      // (emptyNote) stands for it, and is handed over the same way.
+      const line = field && active.getAttribute('aria-controls') ? document.getElementById(active.getAttribute('aria-controls') + '-none') : null;
+      const listed = field && active.getAttribute('role') === 'combobox' && (active.getAttribute('aria-expanded') === 'true' || Boolean(line && !line.hidden));
       const lit = listed && active.getAttribute('aria-activedescendant') ? document.getElementById(active.getAttribute('aria-activedescendant')) : null;
       const resume = listed ? { room: lit ? lit.dataset.room : null, id: lit && lit.dataset.id !== undefined ? lit.dataset.id : null } : null;
       // the focus on a room picker's link to the building, which is in the
