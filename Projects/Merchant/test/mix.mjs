@@ -53,11 +53,14 @@ steps.letters = (s, c, ...a) => {
 steps.drawCards = (s, c, ...a) => {
   const before = s.desk.length, live = s.expeditions.length > 0 || s.desk.some(p => p.kind === 'return' || p.kind === 'lost');
   const waiting = s.expeditions.filter(x => x.status !== 'home' && !x.roadCard && isFar(c, x)).length;
+  const hadRoad = new Map(s.expeditions.map(x => [x.id, x.roadCard]));
   drawCards(s, c, ...a);
   if (s.t === 0) return;                                    // the first season is written (the opening), not drawn
-  // the road slot's card (MER-168a) carries the trip it is for and is dealt outside the pool's limits: count it apart
+  // the road slot's card (MER-168a) is dealt outside the pool's limits: count it apart. It is the card its trip remembers as `roadCard` since
+  // this draw; since MER-168c a road card dealt from the pool carries a trip too, and it is a pool card like any other
+  const slotted = p => { const x = p.expedition && s.expeditions.find(e => e.id === p.expedition); return !!x && x.roadCard === p.ref && hadRoad.get(x.id) !== p.ref; };
   const dealt = s.desk.slice(before).filter(p => p.kind === 'card');
-  const pool = dealt.filter(p => !p.expedition), road = dealt.length - pool.length;
+  const pool = dealt.filter(p => !slotted(p)), road = dealt.length - pool.length;
   roadCards += road;
   if (waiting) { slotSeasons++; if (road) slotDealt++; }
   const kinds = pool.map(p => kindOf(p.ref));
