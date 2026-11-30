@@ -862,3 +862,59 @@ describe('the docked legend is clear of the playback bar (SV2-167 item 2)', () =
     });
   }
 });
+
+// ---- (3) a short window opens with the first line and Change, and the map whole above the bar
+
+describe('a short window opens with the controls folded (SV2-167 item 3)', () => {
+  for (const size of [
+    { name: '1600 by 460', width: 1600, height: 460, phone: false },
+    { name: '1280 by 460', width: 1280, height: 460, phone: false },
+    { name: '1366 by 460', width: 1366, height: 460, phone: false },
+    // a finger's window has the stage at its least (120 px) and the bar may lie a few px over its foot; the floors are above it
+    { name: '800 by 390 with touch', width: 800, height: 390, phone: true, over: 8 },
+  ]) {
+    test(size.name + ': the first line and Change are in view, the controls are folded, and every floor is whole on the stage above the bar', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        await mapAtRest(page);
+        const seen = await page.evaluate(() => {
+          const rect = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+          const section = document.querySelector('.mov');
+          const inside = rect(section);
+          const bar = rect(document.querySelector('.mov-bar'));
+          const stage = rect(document.querySelector('.mov-stage'));
+          const plan = section.movement.plan;
+          const unit = 24 * plan.view.zoom;
+          const box = plan.stage.getBoundingClientRect();
+          const floors = plan.world.slots.map((slot) => ({
+            name: slot.floor.name,
+            left: box.left + plan.view.x + slot.x * unit,
+            right: box.left + plan.view.x + (slot.x + slot.w) * unit,
+            top: box.top + plan.view.y + (slot.y - 2) * unit,
+            bottom: box.top + plan.view.y + (slot.y + slot.h) * unit,
+          }));
+          const line = rect(document.querySelector('#movement-line'));
+          const change = rect(document.querySelector('[data-action="change"]'));
+          return {
+            folded: document.querySelector('.mov-top').dataset.folded,
+            expanded: document.querySelector('[data-action="change"]').getAttribute('aria-expanded'),
+            line, change, bar, stage, inside,
+            scrolls: section.scrollHeight - section.clientHeight,
+            off: floors.filter((f) => f.left < box.left - 0.5 || f.right > box.right + 0.5 || f.top < box.top - 0.5 || f.bottom > bar.top + 0.5).map((f) => f.name),
+          };
+        });
+        assert.equal(seen.folded, 'true', 'the controls are shown on a first visit: ' + JSON.stringify(seen));
+        assert.equal(seen.expanded, 'false');
+        assert.ok(seen.line.top >= seen.inside.top - 0.5 && seen.line.bottom <= seen.bar.top + 0.5, 'the first line is not in view above the bar: ' + JSON.stringify(seen));
+        assert.ok(seen.change.top >= seen.inside.top - 0.5 && seen.change.bottom <= seen.bar.top + 0.5, 'Change is not in view above the bar: ' + JSON.stringify(seen));
+        assert.ok(seen.stage.bottom <= seen.bar.top + 1 + (size.over || 0), 'the bar lies ' + Math.round(seen.stage.bottom - seen.bar.top) + ' px over the stage: ' + JSON.stringify(seen));
+        assert.deepEqual(seen.off, [], 'a floor is off the stage or under the bar: ' + JSON.stringify(seen));
+        // (a finger's window scrolls to the docked legend line, which its least stage leaves under the bar)
+        assert.ok(size.over || seen.scrolls <= 1, 'the section scrolls by ' + seen.scrolls + ' px: ' + JSON.stringify(seen));
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});

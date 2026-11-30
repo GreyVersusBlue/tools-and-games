@@ -124,8 +124,12 @@ const memory = { projectId: null, parked: null, bellsName: '', choice: null, tab
 
 // The controls are open from this width and folded under it, until the
 // reader chooses (DESIGN 5.3); under PHONE the floors' row folds with them.
-export const CONTROLS_OPEN_FROM = '(min-width: 900px)';
+// A window under 600 px high folds them too, whatever its width (SV2-167): open they leave the map no room above the bar, and the
+// first line and Change are what such a window opens with.
+export const CONTROLS_OPEN_FROM = '(min-width: 900px) and (min-height: 600px)';
 export const PHONE = '(max-width: 640px)';
+// where the floors' row folds with the controls: a phone, and a window under 600 px high, whose map has no room to spare for it (SV2-167)
+export const FLOORS_FOLD = '(max-width: 640px), (max-height: 599px)';
 export const REFUSED_CHOICE = 'This browser did not keep that choice: it lasts until the page is closed.';
 
 // An address's choice laid over the one the view had (ARCHITECTURE 23.12). A teacher's address says a whole
@@ -259,12 +263,13 @@ export const section = {
     // window's width until there is one
     const wide = matchMedia(CONTROLS_OPEN_FROM);
     const phone = matchMedia(PHONE);
+    const floorsFold = matchMedia(FLOORS_FOLD);
     if (memory.controls === null) memory.controls = readMovement().controls;
     const foldedByDefault = () => (memory.controls === null ? !wide.matches : memory.controls === 'folded');
 
     const top = controls({
       folded: foldedByDefault(),
-      // the controls fold by themselves under 900 px: only there is the Try crowd-aware routes link offered
+      // the controls fold by themselves under 900 px wide or 600 px high: only there is the Try crowd-aware routes link offered
       narrow: () => !wide.matches,
       fold(folded) {
         memory.controls = folded ? 'folded' : 'open';
@@ -367,7 +372,7 @@ export const section = {
     function placeFloors() {
       // the row put away with the focus in it (a window narrowed under 640 px):
       // the focus goes to what brings it back
-      if (!plan.showFloors(!map.hidden && !(top.folded && phone.matches))) return;
+      if (!plan.showFloors(!map.hidden && !(top.folded && floorsFold.matches))) return;
       if (map.hidden) ctx.focusSurface();
       else top.element.querySelector('[data-action="change"]').focus();
     }
@@ -379,6 +384,7 @@ export const section = {
     }
     wide.addEventListener('change', onWidth);
     phone.addEventListener('change', onWidth);
+    floorsFold.addEventListener('change', onWidth);
     placeFloors();
 
     // ---- the inspector
@@ -944,6 +950,7 @@ export const section = {
         plan.unmount();
         wide.removeEventListener('change', onWidth);
         phone.removeEventListener('change', onWidth);
+        floorsFold.removeEventListener('change', onWidth);
         top.stop();
         panels.hotspots.unmount();
       },
