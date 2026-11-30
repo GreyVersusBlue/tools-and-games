@@ -36,6 +36,18 @@ node test/a11y/axe.mjs
 - with the device asking for light and Dark chosen from the planner's theme menu (the top bar's theme switch; on a phone, Theme in Project › Settings);
 - with the device asking for dark and Light chosen the same way.
 
+Since SV2-161 each pass visits the screens on several pages at a time, and the sweep can visit only some of the screens (`test/sweep.mjs`, which `test/browser/no-offsite.mjs` shares):
+
+```
+SV2_SWEEP_PAGES=1 node test/a11y/axe.mjs
+SV2_SWEEP_ONLY=grid,print- node test/a11y/axe.mjs
+```
+
+- `SV2_SWEEP_PAGES` is the number of pages visiting at once. It is 3 when not set, and never more than one for every two CPUs the process may use, nor more than there are screens. 1 is one page in the browser's default context, a screen after a screen in `screens.mjs`'s order. Anything but a whole number of 1 or more fails the run.
+- With more than one page, each page is a browser context of its own in one browser, so its IndexedDB, localStorage, Web Locks and cache are its own, and the screens go to whichever page is free. Before each screen its page's localStorage and sessionStorage are emptied and the pointer is put in the corner, because which screen came before it on a page is chance. The cases are still reported in `screens.mjs`'s order, each under its own name with the error its screen threw; a case's duration is its wait for the screen's turn.
+- With more than one page the server also lets the browser keep the files it has been given (`Cache-Control: max-age=3600`): they do not change during a run, and asking for the same 200 again was a third of the sweep's CPU time. With one page, or against a server you name, the harness's server is used as it is.
+- `SV2_SWEEP_ONLY` is a list of words, separated by commas: only the screens whose id has one of them in it are visited, for work on part of the sweep. A screen not visited is not checked, and an `ALLOW` entry for a screen left out is not asked to match anything. A word that no screen's id has, or a list that names no screen, fails the run, so a typo cannot pass for a clean sweep. A run with `SV2_SWEEP_ONLY` set is a part of the sweep, not the sweep.
+
 The two chosen passes catch a rule written only for the device's colour scheme and not for the chosen theme. The planner remembers the theme last used in `sv2:device` and reads it before the project, so before each screen loads these passes take `theme` out of `sv2:device`, and the run fails when a screen is not on Auto, following the device, before the menu is used: the choice is made on every screen, not found already made by the screen before.
 
 Where a screen has the print preview open, axe runs a second time inside the preview's frame, on the document that goes to paper. In every pass the frame's computed `color-scheme` has to be light and its sheets have to lie on the light paper colour (`rgb(246, 243, 236)`, the computed background, not the `data-theme` the markup carries). A screen whose id starts `print-` fails when no preview frame is open. The frame is sandboxed without scripts, so a script tag put in it never runs and its timers never fire: axe's source is evaluated into the frame from outside, its timers are lent as promise callbacks, and its answer is read from the planner's page. An entry in `ALLOW` with `where: 'print'` is for the frame's document.
