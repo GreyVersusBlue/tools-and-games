@@ -484,6 +484,74 @@ test('a room only the draft had given goes with its group, and with a draft that
   discard(id);
 });
 
+// ---------------------------------------------------------------- where a loss's room came from (SV2-164)
+
+test('reconcile and a loss that says from: "draft": it is kept while the group has no room there, and pruned when the draft or the group or the slot is gone', () => {
+  const id = 'draft-loss-from-draft';
+  const project = emptyIn(school(), 'gsample08b', 1);
+  typeStaged(project, id, 'rsample101', '8B');
+  typeStaged(project, id, 'rsample101', '6A');
+  assert.deepEqual(lostOf(id).map((each) => each.from), ['draft'], 'a room only the draft had given says so');
+  // kept: reconciled against the same schedule, any number of times
+  reconcile(project, draftFor(id));
+  reconcile(project, draftFor(id));
+  assert.deepEqual(lostOf(id).map((each) => each.from), ['draft'], 'kept while 8B has no room in Period 2');
+  // kept: a change of the schedule that is about another group
+  reconcile(editGroup(project, { id: 'gsample07a', headCount: 19 }, ctx()), draftFor(id));
+  assert.equal(lostOf(id).length, 1);
+  // pruned: the group is gone
+  reconcile({ ...project, groups: project.groups.filter((group) => group.id !== 'gsample08b') }, draftFor(id));
+  assert.deepEqual(lostOf(id), [], 'pruned with its group');
+  discard(id);
+  // pruned: a period past the end of the day
+  typeStaged(project, id, 'rsample101', '8B');
+  typeStaged(project, id, 'rsample101', '6A');
+  assert.equal(lostOf(id).length, 1);
+  reconcile({ ...project, settings: { ...project.settings, periods: 1 } }, draftFor(id));
+  assert.deepEqual(lostOf(id), [], 'pruned when the day no longer reaches the period');
+  discard(id);
+  // pruned: the draft has nothing left in it
+  typeStaged(project, id, 'rsample101', '8B');
+  typeStaged(project, id, 'rsample101', '6A');
+  draftFor(id).slots.clear();
+  reconcile(project, draftFor(id));
+  assert.deepEqual(lostOf(id), [], 'pruned with an empty draft');
+  discard(id);
+});
+
+test('where a loss’s room came from survives takeBack and putBack, for the schedule’s rooms and for the draft’s', () => {
+  const id = 'draft-loss-from-steps';
+  // the schedule's own room: from 'project', through a step back and forward
+  const own = school();
+  stagedLoss(own, id);
+  assert.deepEqual(lostOf(id).map((each) => each.from), ['project']);
+  preview(own, id, ctx());
+  remember(id);
+  stageSlot(id, 'gsample08b', A, 1, { room: 'rsample102', roomText: '' });
+  reconcile(own, draftFor(id));
+  assert.deepEqual(lostOf(id), []);
+  assert.equal(takeBack(id, own), true);
+  assert.deepEqual(lostOf(id).map((each) => each.from), ['project'], 'taken back, it is the schedule’s room still');
+  assert.equal(putBack(id, own), true);
+  assert.equal(takeBack(id, own), true);
+  assert.deepEqual(lostOf(id).map((each) => each.from), ['project'], 'and again after being brought back and taken back');
+  discard(id);
+  // a room only the draft gave: from 'draft', through the same steps
+  const project = emptyIn(school(), 'gsample08b', 1);
+  typeStaged(project, id, 'rsample101', '8B');
+  typeStaged(project, id, 'rsample101', '6A');
+  typeStaged(project, id, 'rsample102', '8B');
+  assert.deepEqual(lostOf(id), []);
+  assert.equal(takeBack(id, project), true);
+  assert.deepEqual(lostOf(id).map((each) => each.from), ['draft'], 'taken back, it is still a room only the draft gave');
+  assert.equal(putBack(id, project), true);
+  assert.deepEqual(lostOf(id), []);
+  assert.equal(takeBack(id, project), true);
+  reconcile(project, draftFor(id));
+  assert.deepEqual(lostOf(id).map((each) => each.from), ['draft'], 'and reconcile still keeps it, as a draft room, after the round trip');
+  discard(id);
+});
+
 test('a group that is only in the draft is said as losing its room', () => {
   const id = 'draft-loss-new-group';
   const project = school();
