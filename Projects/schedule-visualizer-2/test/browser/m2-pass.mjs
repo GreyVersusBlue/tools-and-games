@@ -1636,6 +1636,9 @@ test('SV2-50 item 7: on a phone the history holds a group once: "All groups" goe
       await p.evaluate(() => history.forward());
       await waitForSection(p, 'schedule');
       await listIs(p, false);
+      // Forward from another section puts the scroll back for some frames
+      // (ui/app.js, putBack): tap()'s scrollIntoView would be overwritten
+      await p.waitForFunction(() => globalThis.sv2.restore.runs === globalThis.sv2.restore.ended, { timeout: 5000 });
     };
     // "All groups" from an editor chosen in the list
     await tap(p, '.sch-group[data-group="' + B6 + '"]');
