@@ -169,6 +169,24 @@
   width: 11rem;
 }
 
+/* With a room chosen the chip stands beside the picker, which gives up width for it, so the block is a chip wider by little (SV2-167c:
+   at 1440 by 900 the full-width picker beside a chip wrapped Day type up beside Going to and the stage went 82 px down). */
+.mov-ctl__more--room[data-chip="true"] .picker {
+  width: 6rem;
+}
+
+.mov-ctl__more--room .chip {
+  max-width: 6rem;
+  min-width: 0;
+}
+
+.mov-ctl__more--room .chip bdi {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mov-ctl__more--teacher .picker {
   width: 13rem;
 }
@@ -203,7 +221,7 @@
    their own (1280 by 800 lost 24 px of the map to it) */
 @media (min-width: 1400px) {
   .mov-ctl--filters {
-    grid-template-columns: auto auto minmax(0, 10rem);
+    grid-template-columns: auto auto minmax(0, 9.5rem);
     align-items: end;
   }
 
@@ -489,6 +507,11 @@
 }
 
 .mov-legend-line {
+  /* above the playback bar, never under it, whatever the section is scrolled to (DESIGN 17.6; SV2-167c: with the controls open
+     the line lay under the bar, 23 px of 24 hidden) */
+  position: sticky;
+  bottom: var(--mov-bar, 0px);
+  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1716,6 +1739,11 @@
    clauses of the first line a phone can do without are left out: level 1 always (the sum's note, the groups late, the corridor
    sentence's after-words), level 2 (the walking added) only when the line is still longer than three lines (controls.js). Summary,
    Hotspots and Travel time say what is left out. */
+/* the short words stand in for a clause only where the line is fitted to a phone (above) */
+.mov-line__short {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .mov-line__words {
     flex-basis: 100%;
@@ -1727,8 +1755,17 @@
 
   .mov-line__words[data-fit="2"] .mov-line__long[data-level="2"],
   .mov-line__words[data-fit="3"] .mov-line__long[data-level="2"],
-  .mov-line__words[data-fit="3"] .mov-line__long[data-level="3"] {
+  .mov-line__words[data-fit="3"] .mov-line__long[data-level="3"],
+  .mov-line__words[data-fit="4"] .mov-line__long[data-level="2"],
+  .mov-line__words[data-fit="4"] .mov-line__long[data-level="3"],
+  .mov-line__words[data-fit="4"] .mov-line__long[data-level="4"] {
     display: none;
+  }
+
+  /* a few words in the place of a clause that went (SV2-167c): shown from level 3 on */
+  .mov-line__words[data-fit="3"] .mov-line__short[data-level="3"],
+  .mov-line__words[data-fit="4"] .mov-line__short[data-level="3"] {
+    display: inline;
   }
 }
 
@@ -1751,22 +1788,25 @@
   width: auto;
   text-align: left;
   white-space: normal;
-  overflow-wrap: break-word;
   letter-spacing: 0;
   text-transform: none;
   font-size: var(--t-xs);
-  padding-right: var(--s-1);
+  padding-right: var(--s-3);
 }
 
 .mov-travel__table--teacher thead th.table__num {
   text-align: right;
 }
 
+/* Each cell is one line and the rule between two walks runs under the whole row, not under its first cell alone (SV2-167c): "1 min 6 s"
+   and "no, 36 s over" were broken across lines and the line stopped at the Period column. A walk with a long Period word makes the
+   region scroll sideways, as the other Travel time tables do, rather than break a cell. */
 .mov-travel__table--teacher td,
 .mov-travel__table--teacher tbody th {
-  white-space: normal;
-  overflow-wrap: break-word;
-  padding-right: var(--s-1);
+  white-space: nowrap;
+  padding-top: var(--s-2);
+  padding-right: var(--s-3);
+  border-top: var(--border);
 }
 
 /* the teacher's chip has no remove button: its padding is the same each side */

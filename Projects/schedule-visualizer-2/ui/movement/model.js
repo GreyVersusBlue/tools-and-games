@@ -1022,6 +1022,13 @@ function walkCount(n) {
   return plural(n, 'walk');
 }
 
+// What one note comes to in a few words, for a phone's first line: "Two rooms in Period 6.", "A room not in the building in Period 6."
+function shortNote(settings, note) {
+  const when = periodName(settings, note.period);
+  if (note.kind === 'two-rooms') return numberWord(note.roomIds.length) + ' rooms in ' + when + '.';
+  return 'A room not in the building in ' + when + '.';
+}
+
 // The first line for a teacher (DESIGN 17.2, 17.7 items 11 and 12).
 function teacherSentence(project, picture) {
   const settings = project.settings;
@@ -1047,7 +1054,9 @@ function teacherSentence(project, picture) {
     for (const note of notes) byKind.set(note.kind, [...(byKind.get(note.kind) || []), note]);
     for (const [kind, list] of byKind) {
       if (list.length === 1) {
-        parts.push({ text: ' ' }, ...list[0].parts);
+        // the note in full, and on a phone, where the line is still longer than three lines, a few words in its place (the full note
+        // is in Travel time under its table): a note that names two rooms is another line and a half, SV2-167c
+        parts.push({ text: ' ', long: 3 }, ...list[0].parts.map((part) => ({ ...part, long: 3 })), { text: ' ' + shortNote(settings, list[0]), short: 3 });
       } else if (kind === 'two-rooms') {
         parts.push({ text: ' ', long: 3 }, { ...name, long: 3 }, { text: ' is in more than one room in ' + list.length + ' periods', long: 3 }, { text: ', so no walk is drawn to or from them. Travel time lists each', long: 1 }, { text: '.', long: 3 });
       } else {

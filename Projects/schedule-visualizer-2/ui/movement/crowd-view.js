@@ -187,7 +187,9 @@ export function comparisonParts(picture) {
   const { usual, aware } = picture.compare;
   const moved = new Set(picture.changed.map((row) => row.groupId)).size;
   // with Going to or Rooms of subject set, the line names what is filtered ("Crowd-aware routes for walks into Room 204 on A Day")
-  const parts = [{ text: 'Crowd-aware routes ' }, ...(picture.filter ? [{ text: 'for walks ' }, ...picture.filter.words, { text: ' on ' }] : [{ text: 'on ' }]), { text: picture.dayTypeName, name: true }];
+  // On a phone, where a line that names a room is four lines at 360 px wide and under, "for walks " goes first (level 3), and the day
+  // type, which the controls name, only if the line is still longer (level 4): DESIGN 17.6 lists the clauses by level (SV2-167c).
+  const parts = [{ text: 'Crowd-aware routes ' }, ...(picture.filter ? [{ text: 'for walks ', long: 3 }, ...picture.filter.words, { text: ' on ', long: 4 }, { text: picture.dayTypeName, name: true, long: 4 }] : [{ text: 'on ' }, { text: picture.dayTypeName, name: true }])];
   if (picture.transition) parts.push({ text: ', ' + picture.transition.name });
   parts.push({ text: ': ' });
   if (moved === 0) {

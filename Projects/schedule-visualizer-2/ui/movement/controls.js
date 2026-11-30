@@ -274,9 +274,9 @@ export function controls(options) {
     if (typeof matchMedia !== 'function' || !matchMedia('(max-width: 640px)').matches) return;
     const lineHeight = parseFloat(getComputedStyle(words).lineHeight);
     if (!(lineHeight > 0) || words.getClientRects().length === 0) return;
-    // level 2 goes when the line is still longer than three lines, and level 3 too when it still is
+    // level 2 goes when the line is still longer than three lines, and level 3 too when it still is, and level 4 after it
     const lines = () => Math.round(words.getBoundingClientRect().height / lineHeight);
-    for (const level of ['2', '3']) {
+    for (const level of ['2', '3', '4']) {
       if (lines() <= PHONE_LINES || !words.querySelector('.mov-line__long[data-level="' + level + '"]')) continue;
       words.dataset.fit = level;
     }
@@ -369,6 +369,8 @@ export function controls(options) {
     const room = choice.toRoomId === null ? null : findRoom(project, choice.toRoomId);
     const focused = roomChip.contains(document.activeElement);
     roomChip.hidden = !room;
+    // the chip and the picker share the width the picker had alone (movement.css): a block wider by a chip wrapped Day type off its row
+    roomChip.parentElement.dataset.chip = String(room !== null);
     roomChip.replaceChildren(...(room ? [h('li', { class: 'chip', data: { room: room.id } },
       h('bdi', null, nameOfRoom(room, false)),
       h('button', {
@@ -433,7 +435,12 @@ export function controls(options) {
       routes.set(choice.routes);
       drawRoutes();
       drawCrowd(crowd);
-      words.replaceChildren(...sentence.parts.map((part) => (part.long ? h('span', { class: 'mov-line__long', data: { level: String(part.long) } }, part.name ? h('bdi', null, part.text) : part.text) : part.name ? h('bdi', null, part.text) : part.text)));
+      words.replaceChildren(...sentence.parts.map((part) => {
+        const inside = part.name ? h('bdi', null, part.text) : part.text;
+        // `long`: left out on a phone from its level on; `short`: put in its place from its level on (DESIGN 17.6)
+        if (part.short) return h('span', { class: 'mov-line__short', data: { level: String(part.short) } }, inside);
+        return part.long ? h('span', { class: 'mov-line__long', data: { level: String(part.long) } }, inside) : inside;
+      }));
       // the offer ends the sentence, in its own flow, so a phone's first line stays at three lines before Change
       drawTry();
       fitWords();

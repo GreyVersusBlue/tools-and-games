@@ -277,9 +277,14 @@ export const section = {
           if (!memory.refused) ctx.toast({ kind: 'warning', text: REFUSED_CHOICE });
           memory.refused = true;
         }
+        // Opening the controls is the reader's move of the section: the map's scroll that clears the stage of the foot is held, so
+        // it does not take the first line and the controls out of view as the stage goes down (SV2-167c); folding them arms it again
+        if (folded) plan.armScroll();
+        else plan.holdScroll();
         placeFloors();
         // the map and its zoom buttons moved up or down with no change to the stage's size
         plan.dock();
+        if (!folded) bringControlsIn();
         ctx.announce(folded ? 'The controls are folded away.' : 'The controls are shown.');
       },
       change,
@@ -372,6 +377,21 @@ export const section = {
       if (!plan.showFloors(!map.hidden && !(top.folded && phone.matches))) return;
       if (map.hidden) ctx.focusSurface();
       else top.element.querySelector('[data-action="change"]').focus();
+    }
+    // The controls just opened are brought into view: the section is scrolled the least that puts them whole above the playback bar,
+    // with the first line and Change over them where they fit; where they are taller than the room above the bar they begin at their
+    // top, Who first (DESIGN 17.6; SV2-167c). Never past the controls' top, so Who is not lost.
+    function bringControlsIn() {
+      const root = plan.root;
+      if (gone || root.getClientRects().length === 0 || controlsBox.hidden) return;
+      const edge = root.getBoundingClientRect();
+      const foot = bar.element.getClientRects().length > 0 ? bar.element.getBoundingClientRect().top : edge.bottom;
+      const room = Math.min(edge.bottom, foot) - edge.top;
+      const box = controlsBox.getBoundingClientRect();
+      // taller than the room: they begin at their top; else only as far as the bar's top clears their foot, the line kept as far as it goes
+      const by = box.height > room ? box.top - edge.top : Math.min(Math.max(0, Math.ceil(box.bottom - edge.top - room)), box.top - edge.top);
+      if (Math.abs(by) < 1) return;
+      root.scrollTop = Math.max(0, Math.round(root.scrollTop + by));
     }
     // the window's default fold waits while the focus is in the controls or a picker's list is open and only its height crossed
     // 480 px (a soft keyboard shrinks the layout mid-typing): it is applied when the focus leaves, and the focus never moves

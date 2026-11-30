@@ -302,3 +302,28 @@ test('the cell card of a teacher\'s day names the walks that cross the cell, wit
   assert.equal(info.teacher.walks[0].period, 0);
   assert.equal(info.load, 0);
 });
+
+// ---- SV2-167c (C): one note that is too long for a phone's three lines
+
+test('SV2-167c C: one period in two rooms is the note in full and, for a phone, a few words in its place', () => {
+  const project = lessons([['1A'], ['1B', '1C'], ['1A'], ['1C'], [], [], []]);
+  const { sentence } = seen(project, { who: 'teacher', teacherId: TEACHER });
+  const long = sentence.parts.filter((part) => part.long === 3);
+  const short = sentence.parts.filter((part) => part.short === 3);
+  // the note in full, as the engine words it, stays for a wider window and for Travel time ...
+  assert.match(long.map((part) => part.text).join(''), /^ In Period 2 Ms\. Okafor is in two rooms \(1B and 1C\), so no walk is drawn to or from it\.$/);
+  // ... and a phone, whose line is still too long without its second level, reads the few words (controls.js shows it from level 3)
+  assert.deepEqual(short.map((part) => part.text), [' Two rooms in Period 2.']);
+  // the name inside the full note is still marked as typed, and the few words carry no name to mark
+  assert.equal(long.find((part) => part.text === 'Ms. Okafor').name, true);
+  assert.ok(!short.some((part) => part.name), 'a name in the few words');
+});
+
+test('SV2-167c C: several periods with the same kind of note stay one count sentence, with no few words beside it', () => {
+  const project = lessons([['1A'], ['1B'], ['1B', '1C'], ['1A'], ['1B', '1C'], [], []]);
+  const { sentence } = seen(project, { who: 'teacher', teacherId: TEACHER });
+  // two periods with the same kind of note: one count sentence, as before, and no few words beside it
+  assert.equal(sentence.parts.filter((part) => part.short).length, 0);
+  assert.match(textOf(sentence), /Ms\. Okafor is in more than one room in 2 periods/);
+});
+

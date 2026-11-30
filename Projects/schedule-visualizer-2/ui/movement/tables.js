@@ -465,7 +465,7 @@ export function tablesPanel(env) {
     element.dataset.day = picture.dayTypeId;
     const trail = picture.trail;
     const notes = trail ? trail.notes : [];
-    teacherNotes.replaceChildren(...notes.flatMap((note, index) => [index > 0 ? ' ' : null, ...note.parts.map((part) => (part.name ? h('bdi', null, part.text) : part.text))]));
+    teacherNotes.replaceChildren(...notes.flatMap((note, index) => [...(index > 0 ? [' '] : []), ...note.parts.map((part) => (part.name ? h('bdi', null, part.text) : part.text))]));
     teacherNotes.hidden = notes.length === 0;
     dayTitle.replaceChildren(h('bdi', null, name), '\u2019s walks');
     if (!state.results) {

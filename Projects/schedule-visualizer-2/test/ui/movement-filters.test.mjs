@@ -17,6 +17,7 @@ import { loads } from '../../engine/load.js';
 import { createPipeline, runResults } from '../../engine/worker.js';
 import { emptySlot, findRoom } from '../../engine/schema.js';
 import { routesOfRun, pictureOf, sentenceOf, defaultChoice, settleChoice } from '../../ui/movement/model.js';
+import { comparisonParts } from '../../ui/movement/crowd-view.js';
 import { walkMatches, filteredRoutes, destinationWords, articleFor } from '../../ui/movement/filters.js';
 import { readMovementAddress, movementHash, movementRest, opened, MOVEMENT_HASH } from '../../ui/movement/address.js';
 import { assertValid } from '../engine/helpers.mjs';
@@ -601,3 +602,26 @@ test('a group that is there, has a free period and is there again is said to be 
   assert.equal(picture.emptyBecause, 'filter');
   assert.equal(text, 'Nobody walks into Room 1H by ' + a.name + ' on A Day: ' + a.name + ' is there in Period 1, Period 2, Period 4.');
 });
+
+// ---- SV2-167c (B): a crowd-aware line that names a room, on a phone
+
+function lens(filter, over) {
+  const base = { waiting: 100, walking: 50, lateGroups: 0 };
+  return { routesMode: 'crowd', dayTypeName: 'A Day', transition: null, elsewhere: 0, changed: [{ groupId: 'g1' }, { groupId: 'g2' }], compare: { usual: base, aware: { ...base, waiting: 40 } }, filter, ...over };
+}
+
+test('SV2-167c B: "for walks" goes first on a phone, then the day type, and only when a room is named', () => {
+  const filter = { words: [{ text: 'into ' }, { text: 'Room 204', name: true }] };
+  const named = comparisonParts(lens(filter));
+  const level = (text) => named.filter((part) => part.text === text).map((part) => part.long);
+  assert.deepEqual(level('for walks '), [3], '"for walks " is a third-level clause');
+  assert.deepEqual(level(' on '), [4], 'the day type is a fourth-level clause, after it');
+  assert.equal(named.find((part) => part.text === 'A Day').long, 4);
+  assert.equal(named.find((part) => part.text === 'A Day').name, true, 'the day type is still marked as typed');
+  assert.equal(named.map((part) => part.text).join('').slice(0, 52), 'Crowd-aware routes for walks into Room 204 on A Day:', 'a wide window says all of it');
+  // with no room named the line is as it was: nothing of it is left out on a phone before the clauses it already had
+  const plain = comparisonParts(lens(null));
+  assert.equal(plain.find((part) => part.text === 'A Day').long, undefined);
+  assert.equal(plain.some((part) => part.text === 'for walks '), false);
+});
+
