@@ -649,9 +649,10 @@ test('MER-112b (4) every proposal is expected to make about what the trip makes:
   };
   let states = 0, compared = 0, lossy = 0;
   const seenRoads = new Set(), seenAgents = new Set();
-  // MER-162: seed 5 became 9. The card changes of MER-162 (cairo-musa-guides weight, tabriz-friendly-letter's parent, winter-bargains) moved seed 5's draws to a state where
-  // the house sent its whole warehouse (1,216 dinars of ten goods) to Damascus and sold a fifth of it there: estimated 170, made -1,011, with no loss event. Assertion and tolerance are untouched.
-  for (const seed of [1, 2, 3, 4, 9, 6, 7, 8]) for (const n of [1, 3, 5]) for (const firstRoad of roads) {
+  // MER-162: seed 5 became 9, and MER-175 puts it back. The card changes of MER-162 (cairo-musa-guides weight, tabriz-friendly-letter's parent, winter-bargains) moved seed 5's draws to a state where
+  // the house sent its whole warehouse (1,216 dinars of ten goods) to Damascus: estimated 170, made -1,011. It was a road loss ("The road took one of each good"), which this loop did not yet read off
+  // the paper (MER-172 did), not a miss of the estimate: the 'MER-175' cases below build that plan and play it on a calm road, where it makes the 170. Assertion and tolerance are untouched.
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) for (const n of [1, 3, 5]) for (const firstRoad of roads) {
     let s = newGame(c, { seed, length: 'acts', house: c.houses[0].id });
     for (let i = 0; i < n; i++) s = step(s, c);
     s.agents.ali.hired = true; s.agents.ali.where = 'cairo';
@@ -678,6 +679,43 @@ test('MER-112b (4) every proposal is expected to make about what the trip makes:
   ok(states >= 30, `${states} states`);
   ok(compared >= 60 && seenRoads.size === 2 && seenAgents.size === 2, `${compared} trips compared on ${[...seenRoads]} for ${[...seenAgents]}, ${lossy} left out for a loss`);
 });
+
+// ---- MER-175: a big mixed load to a thin market (the MER-112b (4) state, built directly, not found by a seed)
+{
+  const calm = risk => variant(C, x => { for (const g of x.goods) g.sigma = 0; for (const r of x.routes) for (const l of r.legs) l.risk = risk; });
+  // ten goods, 1,100 dinars at Cairo's base prices: the house's whole warehouse, every good Damascus buys, each in a market 12 to 40 loads deep
+  const WAREHOUSE = { pepper: 1, silk: 1, gold: 1, porcelain: 1, glass: 2, linen: 5, sugar: 3, incense: 2, copper: 3, wool: 2 };
+  const house = c => { const s = newGame(c, { seed: 2, length: 'acts', house: c.houses[0].id }); for (const [g, n] of Object.entries(WAREHOUSE)) s.stock[g] = n; return s; };
+  const wholeLoad = { agent: 'yusuf', route: 'cairo-damascus', cargo: { ...WAREHOUSE }, purse: 0, contract: 'own', sell: Object.keys(WAREHOUSE), buy: [] };
+  const played = (s, c, plan) => {
+    let w = outfit(structuredClone(s), c, plan), paper; const seen = new Set(w.desk.map(p => p.id));
+    for (let i = 0; i < 14 && !paper; i++) { w = step(w, c); paper = w.desk.find(p => (p.kind === 'return' || p.kind === 'lost') && !seen.has(p.id)); }
+    return paper;
+  };
+
+  test('MER-175 (1) a warehouse of ten goods sent whole to Damascus: the sheet\'s estimate is the played trip on a calm road, to the dinar, and the trip sells every load', () => {
+    const c = calm(0), s = house(c), e = estimate(s, c, wholeLoad), paper = played(s, c, wholeLoad);
+    ok(e.net > 0 && e.stake > 1000, `a plan of the whole warehouse: ${e.net} on ${e.stake}`);
+    ok(Math.abs(paper.data.houseNet - e.net) <= Math.max(20, Math.abs(e.net) * 0.25), `estimated ${e.net}, made ${paper.data.houseNet}`);
+    eq(Object.keys(paper.data.goodsBack ?? {}).length, 0, 'nothing came home unsold');
+    eq(paper.data.account.filter(a => a.label === 'Sold').map(a => a.text.match(/^\d+/)[0] * 1).reduce((n, k) => n + k, 0), Object.values(WAREHOUSE).reduce((n, k) => n + k, 0), 'every load was sold at Damascus');
+    // the estimate prices each good where the loads move the price, which is where the load is deep: linen and sugar, not the single loads
+    ok(e.impact.linen > 0 && e.impact.silk === 0, `the five loads of linen move their price (${e.impact.linen} dinars), the one of silk does not`);
+  });
+
+  test('MER-175 (2) the same warehouse on the real road: a trip the road takes from loses what the road took, and the paper says so; the estimate leaves the road out by design and does not change', () => {
+    const c = calm(1), s = house(c);
+    eq(estimate(s, c, wholeLoad).net, estimate(house(calm(0)), calm(0), wholeLoad).net, 'the road\'s risk is not in the estimate');
+    const paper = played(s, c, wholeLoad);
+    ok(paper.kind === 'lost' || paper.data.facts?.lost || /^The road took/.test(paper.data.why ?? ''), 'a road that takes goods says so on the paper (the MER-112b (4) loop leaves such trips out)');
+  });
+
+  test('MER-175 (3) a small plan\'s estimate is unchanged: five loads of linen to Damascus', () => {
+    const c = calm(0), s = house(c), plan = { agent: 'yusuf', route: 'cairo-damascus', cargo: { linen: 5 }, purse: 0, contract: 'own', sell: ['linen'], buy: [] };
+    eq(estimate(s, c, plan).net, 25, 'the figure before MER-175, measured on the same state');
+    eq(played(s, c, plan).data.houseNet, 25, 'and the trip makes it');
+  });
+}
 
 /** Aleppo and Samarkand, the roads that take 4 and 12 seasons: every proposal on the road for both agents from seeded states, noise
     off, home's price unmarked or marked high (factor 1.5, the house's mark 0.2) or low (0.7, -0.1) as the house leaves it by buying
