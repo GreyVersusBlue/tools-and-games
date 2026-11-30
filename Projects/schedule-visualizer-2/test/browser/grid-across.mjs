@@ -2800,3 +2800,46 @@ for (const rows of ['rooms', 'teachers']) {
     await rowsAre(page, 'groups');
   }));
 }
+
+// ---- a paste at 390 px leaves the pasted slot in sight (SV2-168 3)
+
+// The slot the cursor is on, against the column header over it and the line under it.
+const pastedPlace = (page) => page.evaluate(() => {
+  const cell = document.activeElement;
+  const head = document.querySelector('.grd-sheet:not([hidden]) thead');
+  const line = document.querySelector('.grd-status');
+  if (!cell || !cell.dataset.key || !head || !line) return null;
+  const c = cell.getBoundingClientRect();
+  return { cell: [c.top, c.bottom].map(Math.round), head: Math.round(head.getBoundingClientRect().bottom), line: line.textContent === '' ? null : Math.round(line.getBoundingClientRect().top) };
+});
+
+for (const [rows, words, wide] of [['groups', '202\t204', 'Pasted 2 slots.'], ['rooms', '6A', 'Pasted 1 slot.'], ['teachers', '6A\t6B', 'Pasted 2 slots.']]) {
+  for (const height of [844, 760]) {
+    test('at 390 x ' + height + ' in the ' + rows + ' rows a paste with the table’s top at the fold leaves the pasted slot between the column header and the result line (SV2-168 3)', () => onOwnPage({ width: 390, height, mobile: true, fullSample: true }, async (page) => {
+      await rowsAre(page, rows);
+      // the page as it is first shown: the table starts low in the window
+      const first = await page.evaluate(() => {
+        document.querySelector('.surface').scrollTop = 0;
+        return document.querySelector('.grd-sheet:not([hidden]) tbody tr.grd-row td[data-key*=":dsample00a:"]').dataset.key;
+      });
+      await settled(page);
+      await page.$eval(byKey(first), (el) => el.focus({ preventScroll: true }));
+      await pasteHere(page, words);
+      await stagedIs(page, true);
+      try {
+        await page.waitForFunction((said) => {
+          const line = document.querySelector('.grd-status');
+          const cell = document.activeElement;
+          const head = document.querySelector('.grd-sheet:not([hidden]) thead');
+          if (!line || !line.textContent.startsWith(said) || !cell || !cell.dataset.key || document.querySelector('.sch').dataset.pending === 'true') return false;
+          const c = cell.getBoundingClientRect();
+          return c.top >= head.getBoundingClientRect().bottom - 1 && c.bottom <= line.getBoundingClientRect().top + 1;
+        }, { timeout: 4000 }, wide.replace(/\.$/, ''));
+      } catch (error) {
+        throw new Error('the pasted slot is not between the column header and the result line: ' + JSON.stringify(await pastedPlace(page)));
+      }
+      await discard(page);
+      await rowsAre(page, 'groups');
+    }));
+  }
+}

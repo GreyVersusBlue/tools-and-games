@@ -820,23 +820,37 @@ export function mount(env) {
       clearOwed = true;
       return;
     }
-    // the foot is the line's top when it is up, else the window's own
+    // The foot of what can be seen: the line's top when it is up, else where
+    // the lowest scrolling box round the grid ends (a phone's page ends above
+    // the bar under it, and a slot there is under that bar, not in sight).
+    let foot = window.innerHeight;
+    for (let up = element.parentElement; up; up = up.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(up).overflowY)) foot = Math.min(foot, up.getBoundingClientRect().bottom);
+    }
     const lineBox = status.textContent === '' || status.getClientRects().length === 0 ? null : status.getBoundingClientRect();
-    const line = lineBox || { top: window.innerHeight, bottom: window.innerHeight + 1 };
+    const limit = lineBox ? Math.min(lineBox.top, foot) : foot;
     const plan = new Map();
     const extra = grow ? grow.px - grow.was : 0;
     for (const el of els) {
       if (!el || !el.isConnected) continue;
       const box = el.getBoundingClientRect();
-      let over = box.bottom - line.top + 4;
-      // (below a line is already past it, so it is not under it; below the window it is the very thing to bring in)
-      if ((lineBox && box.top >= line.bottom) || over <= 4) continue;
+      let over = box.bottom - limit + 4;
+      // (a box that is below the foot is the very thing to bring in: a slot a paste has left under the bar is not "past" the line)
+      if (over <= 4) continue;
+      let moved = 0;
       for (let parent = el.parentElement; parent && over > 0; parent = parent.parentElement) {
         if (!(parent.scrollHeight > parent.clientHeight + 1) || !/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) continue;
         const room = parent.scrollHeight - parent.clientHeight - parent.scrollTop + (grow && parent.contains(grow.el) ? extra : 0);
-        const take = Math.max(0, Math.min(over, room));
+        // The table's own box keeps its column header over the top of what it
+        // scrolls: a slot is never moved up under it (the page's box gives
+        // the rest instead).
+        const head = parent.classList.contains('grd-scroll') ? parent.querySelector('thead') : null;
+        const ceiling = head && head.getClientRects().length > 0 ? head.getBoundingClientRect().bottom : -Infinity;
+        const up = Math.max(0, box.top - moved - ceiling);
+        const take = Math.max(0, Math.min(over, room, up));
         if (take > (plan.get(parent) || 0)) plan.set(parent, take);
         over -= take;
+        moved += take;
       }
     }
     write();
