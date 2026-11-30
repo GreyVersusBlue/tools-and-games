@@ -58,7 +58,12 @@ export function controls(options) {
   let showPeriod = null;
   const showMe = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'show-me' }, on: { click: () => options.showMe(showTab, showPeriod) } }, 'Show me');
   // a filter that matches nothing: the one way out, beside the sentence that says so
-  const clearFilter = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'clear-filter' }, on: { click: () => options.change({ toRoomId: null, subjectId: null }) } }, 'Clear the filter');
+  const clearFilter = h('button', { type: 'button', class: 'mov-link', hidden: true, data: { action: 'clear-filter' }, on: { click: () => {
+    // the link goes with the filter it answers: the focus goes to the control that chose it, Going to, or to Change where the controls are
+    // folded away (a focused control that is hidden leaves the focus on the page's body)
+    options.change({ toRoomId: null, subjectId: null });
+    (folded || filtersBox.hidden ? changeButton : roomPick.input).focus();
+  } } }, 'Clear the filter');
   // the way to Crowd-aware where Routes is folded away and some place has waiting (DESIGN 17.7 item 9)
   const tryCrowd = h('button', { type: 'button', class: 'mov-link', data: { action: 'try-crowd' }, on: { click: () => {
     // the link goes with the choice: the focus stays on the line, at Change

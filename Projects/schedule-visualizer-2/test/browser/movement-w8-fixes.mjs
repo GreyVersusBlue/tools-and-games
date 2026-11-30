@@ -1100,3 +1100,31 @@ describe('rings and the place outline are gone when the filter shows nothing, on
     });
   }
 });
+
+// ---- (7) "Clear the filter" leaves the focus on a control
+
+describe('Clear the filter leaves the focus on a control (SV2-167 item 7)', () => {
+  for (const [size, expected] of [[DESKTOP, 'going-to'], [PHONE, 'change']]) {
+    test(size.name + ': by the keyboard, the focus is on ' + (expected === 'change' ? 'Change (the controls are folded away)' : 'Going to'), async () => {
+      const session = await open(size, emptied());
+      try {
+        const { page } = session;
+        await change(page, { toRoomId: EMPTY_ROOM });
+        assert.equal(await line(page), 'Room 303 has no class on A Day.');
+        await page.focus('[data-action="clear-filter"]');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.querySelector('.mov').movement.choice.toRoomId === null, { timeout: 10000 });
+        await settled(page);
+        const held = await page.evaluate(() => {
+          const el = document.activeElement;
+          return { tag: el.tagName, control: el.dataset.control || '', action: el.dataset.action || '', visible: el.getClientRects().length > 0 };
+        });
+        assert.equal(held.visible, true, 'the focus is on something that is not shown: ' + JSON.stringify(held));
+        assert.notEqual(held.tag, 'BODY');
+        assert.equal(expected === 'change' ? held.action : held.control, expected, JSON.stringify(held));
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
