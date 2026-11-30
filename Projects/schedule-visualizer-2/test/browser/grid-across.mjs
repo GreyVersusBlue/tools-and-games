@@ -39,6 +39,7 @@ let server;
 let browser;
 let desk;
 let phone;
+const PHONE = { width: 390, height: 760, mobile: true };
 
 const slot = (rowId, day, period) => '[data-key="grid:' + rowId + ':' + day + ':' + period + '"]';
 const settled = (page) => page.waitForFunction(() => document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 5000 });
@@ -203,7 +204,7 @@ before(async () => {
   server = await startServer();
   browser = await launch();
   desk = await openGrid({ width: 1280, height: 800 });
-  phone = await openGrid({ width: 390, height: 760, mobile: true });
+  phone = await openGrid(PHONE);
 });
 
 after(async () => {
@@ -1061,6 +1062,7 @@ test('at 390 px a day type that follows another says so in a header that fits, w
   try {
     await page.setViewport({ width: 390, height: 760, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
     await page.waitForFunction(() => window.innerWidth === 390);
+    await deskEdits();
     await rowsAre(page, 'rooms');
     assert.equal(await exists(page, '.grd-head--day.is-follower [data-action="make-own"]'), true);
     await reach(page, '.grd-head--day.is-follower [data-action="make-own"]');
@@ -1074,6 +1076,7 @@ test('at 390 px a day type that follows another says so in a header that fits, w
   } finally {
     await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
     await page.waitForFunction(() => window.innerWidth === 1280);
+    await deskEdits();
     await undo(page, 1);
     await rowsAre(page, 'groups');
   }
@@ -1260,6 +1263,22 @@ test('after Shift-click and Ctrl-click on a teacher’s name the focus is on the
 // have gone to one of them while the desk page was behind (SPEC 3.10). It comes back within a few seconds,
 // and until it has, the store refuses a change (and since SV2-160 an Apply keeps its draft).
 const editing = (page) => page.waitForFunction(() => globalThis.sv2.storage.state.available && !globalThis.sv2.storage.state.readOnly, { timeout: 30000 });
+
+// A change of the desk page's emulation (touch, mobile) reloads it, and until the new page asks, the lock is free: the phone page's
+// ask, every 5 s, can come first (found on one core: the third reload of a page beside a phone page, SV2-163). The lock is then the
+// phone page's for as long as that page lives, which is the whole file, and the desk page is read-only: a wait for it only runs out.
+// That is the rule (first to ask, SPEC 3.10) and not a fault in it (test/browser/tabs.mjs holds that case), so the desk gets the
+// lock the way a person gets it: the phone page is closed, the desk asks within 5 s, and the phone page is opened again behind it.
+async function deskEdits() {
+  const { page } = desk;
+  await page.waitForFunction(() => globalThis.sv2 && globalThis.sv2.storage && globalThis.sv2.storage.state.available, { timeout: 30000 });
+  if (!(await page.evaluate(() => globalThis.sv2.storage.state.readOnly))) return;
+  assert.deepEqual(phone.problems(), { errors: [], blocked: [], shimmed: [] });
+  await phone.page.close().catch(() => {});
+  await editing(page);
+  phone = await openGrid(PHONE);
+  await page.bringToFront();
+}
 
 test('after an Apply the "Applied" words do not stay once it is undone, and the line says what the Undo took back', async () => {
   const { page } = desk;
