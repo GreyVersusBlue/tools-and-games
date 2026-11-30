@@ -999,7 +999,7 @@
       {
         "id": "hide",
         "label": "Hide the money among the goods",
-        "hint": "It costs nothing now. If a lord's man finds it, you must show him the coin, and your people are uneasy.",
+        "hint": "It costs no dinars. If a lord's man finds the coin, you must show it. Your people are uneasy: agents lose 1 standing in two seasons.",
         "now": [
           {
             "flag": "jeddah-money-hidden",
@@ -1021,12 +1021,11 @@
       {
         "id": "guard",
         "label": "Pay a guard for the party",
-        "hint": "It costs 1 load of copper, paid to the guard. The money stays safe, and the court hears of it.",
+        "hint": "It costs 9 dinars, paid to the guard. The money stays safe, and the court hears of it: the court gains 1 standing in two seasons.",
         "now": [
           {
             "trip": {
-              "cargo": "copper",
-              "by": -1
+              "purse": -9
             }
           }
         ],
@@ -1045,12 +1044,11 @@
       {
         "id": "gift",
         "label": "Send the sharif's man a gift of sugar",
-        "hint": "It costs 1 load of sugar. The man is pleased, and foreign houses hear of it.",
+        "hint": "It costs 9 dinars for the sugar. The man is pleased, and foreign houses hear of it: they gain 1 standing in two seasons.",
         "now": [
           {
             "trip": {
-              "cargo": "sugar",
-              "by": -1
+              "purse": -9
             }
           }
         ],
@@ -1072,7 +1070,8 @@
       "place-jeddah",
       "term-dirham",
       "person-ibn-battuta",
-      "term-load"
+      "term-load",
+      "term-dinar"
     ],
     "sources": [
       {

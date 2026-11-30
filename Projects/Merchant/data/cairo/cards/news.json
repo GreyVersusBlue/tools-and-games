@@ -1897,7 +1897,7 @@
       "role": "the Red Sea coast",
       "seal": null
     },
-    "title": "Driven ashore",
+    "title": "Stuck on the shore",
     "body": "A wind has turned your boat from Jeddah and driven it to a bare roadstead. There is no town, only a hut and a little water. Bujah herders come to meet you with camels. They will carry your goods by land.",
     "when": {
       "all": [
@@ -1920,7 +1920,7 @@
       {
         "id": "wait",
         "label": "Wait on the shore for another boat",
-        "hint": "It costs nothing now. The party waits, and your people tire of it.",
+        "hint": "It costs no dinars. The party waits, and your people tire of it: agents lose 1 standing in two seasons.",
         "now": [
           {
             "flag": "jeddah-shore-waited",
@@ -1942,12 +1942,11 @@
       {
         "id": "camels",
         "label": "Hire their camels for all the goods",
-        "hint": "It costs 2 loads of copper, paid to the herders. The goods reach the road safe, and foreign houses hear of it.",
+        "hint": "It costs 9 dinars, paid to the herders. The goods reach the road safe, and foreign houses hear of it: they gain 1 standing in two seasons.",
         "now": [
           {
             "trip": {
-              "cargo": "copper",
-              "by": -2
+              "purse": -9
             }
           }
         ],
@@ -1966,7 +1965,7 @@
       {
         "id": "part",
         "label": "Sell one load of linen and hire fewer camels",
-        "hint": "You sell 1 load of linen for 25 dinars, about half its price, and the trip keeps the money. Partners see you spent little.",
+        "hint": "You sell 1 load of linen for 36 dinars, where it would sell for 45 at home. The trip keeps the money. Partners see you spent little: they gain 1 standing in two seasons.",
         "now": [
           {
             "trip": {
@@ -1976,7 +1975,7 @@
           },
           {
             "trip": {
-              "purse": 25
+              "purse": 36
             }
           }
         ],
