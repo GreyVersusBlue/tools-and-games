@@ -227,25 +227,67 @@ export function mount(env) {
   // the blur of the field the press leaves, and a note that grows (a long
   // sentence on a phone is several lines) would carry Apply and Discard down
   // from under the finger. The note is painted when the press is over, a
-  // moment after its click (SV2-158c). A press that never says it is over
-  // (a release outside the window, a menu) is let go of after three seconds.
-  let pressedAt = 0;
+  // moment after its click (SV2-158c). A tap of a finger lets go before its
+  // mousedown (the blur) and its click come, so it holds on through them, and
+  // a tap that makes no click is let go of after TAP_CLICK (SV2-158d). A press
+  // that never says it is over (a release outside the window, a menu) is let
+  // go of after PRESS_LONGEST.
+  const TAP_CLICK = 400;
+  const PRESS_LONGEST = 3000;
+  let pressed = false;
+  let pressOnLink = false;
   let owed = false;
-  const pressing = () => pressedAt !== 0 && Date.now() - pressedAt < 3000;
-  const onDown = () => {
-    pressedAt = Date.now();
+  let clearOwed = false;
+  const downs = new Set();
+  let letGoTimer = 0;
+  let longestTimer = 0;
+  const pressing = () => pressed;
+  const hold = (event) => {
+    pressed = true;
+    pressOnLink = Boolean(event.target && event.target.closest && event.target.closest('a'));
+    // (a release timed by an earlier press does not end this one)
+    clearTimeout(letGoTimer);
+    clearTimeout(longestTimer);
+    longestTimer = setTimeout(letGo, PRESS_LONGEST);
   };
-  const onUp = () => {
-    if (pressedAt === 0) return;
-    // (the click comes in the task of the release: this is after it)
-    setTimeout(() => {
-      pressedAt = 0;
-      if (owed && element.isConnected) paintNote();
-    }, 0);
+  function letGo() {
+    clearTimeout(letGoTimer);
+    clearTimeout(longestTimer);
+    pressed = false;
+    downs.clear();
+    const clearing = clearOwed && !pressOnLink;
+    clearOwed = false;
+    if (!element.isConnected) return;
+    if (owed) paintNote();
+    // (a press on a name does not scroll: sheet.js goTo)
+    if (clearing) activeSheet().clearLater();
+  }
+  const letGoIn = (ms) => {
+    clearTimeout(letGoTimer);
+    letGoTimer = setTimeout(letGo, ms);
   };
-  document.addEventListener('pointerdown', onDown, true);
-  document.addEventListener('pointerup', onUp, true);
-  document.addEventListener('pointercancel', onUp, true);
+  const onDown = (event) => {
+    downs.add(event.pointerId);
+    hold(event);
+  };
+  const onMouseDown = (event) => {
+    hold(event);
+    // a tap's: the finger is up already
+    if (downs.size === 0) letGoIn(TAP_CLICK);
+  };
+  const onUp = (event) => {
+    downs.delete(event.pointerId);
+    // (a cancel is a swipe the page has taken over: the finger is still down and scrolling)
+    if (event.type === 'pointercancel') clearOwed = false;
+    if (!pressed || downs.size > 0) return;
+    // (a mouse's click comes in the task of the release: a timer of 0 is after it)
+    letGoIn(event.type === 'pointerup' && event.pointerType !== 'mouse' ? TAP_CLICK : 0);
+  };
+  const onClick = () => {
+    if (pressed && downs.size === 0) letGoIn(0);
+  };
+  const PRESS_EVENTS = [['pointerdown', onDown], ['mousedown', onMouseDown], ['pointerup', onUp], ['pointercancel', onUp], ['click', onClick]];
+  for (const [type, fn] of PRESS_EVENTS) document.addEventListener(type, fn, true);
 
   // `force`: the bar is being drawn, and what it shows is what is true now.
   function paintNote(force) {
@@ -759,10 +801,16 @@ export function mount(env) {
     const write = () => {
       if (grow) grow.el.style.marginBottom = grow.px === 0 ? '' : grow.px + 'px';
     };
-    // (an empty line takes no room; and no box is asked for before it is known there is a line: an arrow key asks the page for none, grid-pass; a pointer that is down is never scrolled from under, SV2-158b M6)
-    if (pressing()) return;
+    // (an empty line takes no room; and no box is asked for before it is known there is a line: an arrow key asks the page for none, grid-pass)
     if (status.textContent === '' || !element.isConnected) {
       write();
+      return;
+    }
+    // a pointer that is down is never scrolled from under (SV2-158b M6): the
+    // margin is given and the scrolling waits for the release
+    if (pressing()) {
+      write();
+      clearOwed = true;
       return;
     }
     const line = status.getBoundingClientRect();
@@ -827,9 +875,9 @@ export function mount(env) {
   // grid's is left listening.
   function unmount() {
     stopWatching();
-    document.removeEventListener('pointerdown', onDown, true);
-    document.removeEventListener('pointerup', onUp, true);
-    document.removeEventListener('pointercancel', onUp, true);
+    for (const [type, fn] of PRESS_EVENTS) document.removeEventListener(type, fn, true);
+    clearTimeout(letGoTimer);
+    clearTimeout(longestTimer);
   }
 
   function draw(project) {

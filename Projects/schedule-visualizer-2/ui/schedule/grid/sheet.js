@@ -616,7 +616,8 @@ export function sheet(options) {
       } else if (hidden[place(view.anchor).c]) {
         view.anchor = { row: view.anchor.row, col: model.columns[0].id };
       }
-      paint();      // the cursor's slot is not left under the line by this drawing (a frame on, once)
+      paint();
+      // the cursor's slot is not left under the line by this drawing (a frame on, once)
       clearLater();
     }
     const again = place(reopen);
@@ -1445,6 +1446,7 @@ export function sheet(options) {
     paste,
     clear,
     fillDown,
+    clearLater,
     // is the cursor of the page on a cell (and not in a field being typed in)?
     // put away, with nothing left in the page (the cursor is kept in `view`)
     release() {
