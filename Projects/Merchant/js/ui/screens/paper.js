@@ -538,9 +538,8 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
       // a return's rows that are sums (an `amount`, no `detail`) show it in a last column, so what a child reads adds up to the
       // Profit row to the dinar (MER-119); the road's detail rows say what happened, and their money is inside the next sum
       const table = h('table', { class: 'accounts-table' }, h('tbody', null, rows.map(r => paper.kind === 'return' || rows.some(q => Number.isFinite(q.amount)) ? sumRow(r) : row(r.label, r.text))));
-      body.push(paper.kind === 'return'
-        ? h('details', { class: 'account' }, h('summary', null, 'Show the account'), table)
-        : table);
+      // a loss paper's account is as long as a return's now that it adds up (MER-177: sent out, what the trip did, lost, the wage, the figure), so it folds the same way and the paper's question stays in view (MER-122)
+      body.push(h('details', { class: 'account' }, h('summary', null, 'Show the account'), table));
     }
     // DESIGN 2.1 rules 3 and 4: the paper ends by asking, when returns.json has an entry for the trip
     const choices = choicesOf(app, paper);

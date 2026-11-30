@@ -3588,6 +3588,13 @@ try {
       }
       const shown = await page.evaluate(() => [...document.querySelectorAll('.paper.kind-lost .accounts-table th, .paper.kind-lost .accounts-table td')].map(e => e.textContent.trim()));
       ok(shown.includes('Sent out') && shown.includes('Lost') && shown.includes('Came back'), `the lost paper's account is on the desk: ${JSON.stringify(shown)}`);
+      eq(await page.$eval('.paper.kind-lost details.account', d => d.open), false, 'MER-177: the loss paper\'s account is folded under "Show the account" like a return\'s, so its question stays in view');
+      // MER-177: the loss paper's sum rows carry their dinars in the last column, and the last one, "In dinars", is the paper's own figure for the ledger
+      const sums = await page.evaluate(() => [...document.querySelectorAll('.paper.kind-lost .accounts-table tr.sum')].map(r => [r.querySelector('th').textContent.trim(), r.querySelector('td.amount').textContent.trim()]));
+      ok(sums.length >= 2 && sums[0][0] === 'Lost' && sums.at(-1)[0] === 'In dinars', `the sum rows: ${JSON.stringify(sums)}`);
+      const figure = text => (/^[\u2212-]/.test(text) ? -1 : 1) * Number(text.replace(/[^\d]/g, ''));
+      eq(figure(sums.at(-1)[1]), paper.data.houseChange, 'In dinars on the page is the engine\'s figure');
+      eq(sums.slice(0, -1).reduce((n, [, a]) => n + figure(a), 0), figure(sums.at(-1)[1]), 'the rows above it add up to it, on the page');
     });
     await test('MER-172: no console error, nothing offsite', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
     await page.close();
