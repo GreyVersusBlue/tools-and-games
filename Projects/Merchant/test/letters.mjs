@@ -900,12 +900,12 @@ test('(MER-123) the facts a card\'s words rely on are written when a trip comes 
 
 // ---- MER-179: the clerk blames an agent only for a price he got
 {
-  const cases = [['as-hoped', null, false], ['more', null, false], ['prices', null, false], ['loss', null, false], ['order', null, false], ['own', 'sell', false], ['tolls', null, false], ['glut', 'sell', false],
+  const cases = [['as-hoped', 'sell', false], ['more', 'sell', false], ['prices', 'sell', false], ['loss', 'sell', false], ['order', 'sell', false], ['own', 'sell', false], ['tolls', 'sell', false], ['glut', 'sell', false],
     ['news', 'sell', true], ['news', 'buy', false], ['news', 'home', false]];
   for (const [cause, side, want] of cases) {
     test(`(MER-179) a return paper whose cause is ${cause}${cause === 'news' || side ? ` on the ${side} side` : ''} ${want ? 'sets' : 'does not set'} the undersold flag`, () => {
       const { s: base, p: k } = homeState();
-      const s = reopen(facts(base, k, { net: -12, hoped: 6, whyCause: cause, whySide: cause === 'news' ? side : null }), CAIRO);
+      const s = reopen(facts(base, k, { net: -12, hoped: 6, whyCause: cause, whySide: side }), CAIRO);
       eq(!!s.flags['ali-undersold'], want, 'the flag follows the cause and side alone');
     });
   }
