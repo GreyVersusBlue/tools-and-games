@@ -340,7 +340,7 @@ export function mount(env) {
     if (ops.length > 0) {
       remember(id);
       saying(id, undone || (said ? withoutTail(textOf(said)) : stepWords(ops)));
-      if (lost && lost.length > 0) stageLost(id, lost);
+      if (lost && lost.length > 0) stageLost(id, lost, ctx.store.project);
       for (const op of ops) {
         if (op.op === 'add') stageAdd(id, { ...op.group });
         else if (op.op === 'field') stageField(id, op.groupId, op.field, op.value);

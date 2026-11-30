@@ -11,7 +11,7 @@
 //   draft.groups   Map of group id to { name, grade, headCount, colour }, any of them
 //   draft.added    [{ id, name, grade, headCount, colour }]
 //   draft.removed  Set of group ids
-//   draft.lost     [{ text, groupId, dayTypeId, period }], what the staged edits took away, a sentence each (the bar says it; a step taken back or brought back takes it along)
+//   draft.lost     [{ text, groupId, dayTypeId, period, from }], what the staged edits took away, a sentence each, and whether the room was the project's or one only the draft gave (from: 'project' | 'draft') (the bar says it; a step taken back or brought back takes it along)
 
 import { applyGridEdits, countGroupChanges, groupChangesText } from '../../../engine/actions.js';
 import { isOwnCopy } from '../../../engine/day-types.js';
@@ -139,16 +139,28 @@ export function reconcile(project, draft) {
   // the same, the group or day type left, a later edit gave the room back), or
   // the schedule itself has no room there now, or has another (a loss that
   // went away must not come back when a slot is emptied again later).
+  // A room only the draft had given leaves no staged edit when it is taken
+  // away again (the slot is as the schedule has it), so that loss is said until
+  // the group has a room there, or the slot or the draft is gone (SV2-158d).
   if (draft.lost && draft.lost.length > 0) {
+    const empty = isEmptyDraft(draft);
     draft.lost = draft.lost.filter((each) => {
       const staged = draft.slots.get(slotKeyOf(each.groupId, each.dayTypeId, each.period));
-      if (!staged || staged.room !== null || (staged.roomText !== undefined && staged.roomText !== '')) return false;
       const group = groups.get(each.groupId);
       const current = group && group.days[each.dayTypeId] ? group.days[each.dayTypeId][each.period] : null;
-      return Boolean(current) && (current.room !== null || current.roomText !== '');
+      if (each.from === 'draft') {
+        const known = (group && !draft.removed.has(each.groupId)) || added.has(each.groupId);
+        if (empty || !known || !isOwnCopy(project, each.dayTypeId) || each.period >= project.settings.periods) return false;
+        const slot = { ...(current || emptySlot()), ...(staged || {}) };
+        return !hasRoom(slot);
+      }
+      if (!staged || staged.room !== null || (staged.roomText !== undefined && staged.roomText !== '')) return false;
+      return hasRoom(current);
     });
   }
 }
+
+const hasRoom = (slot) => Boolean(slot) && (slot.room !== null || slot.roomText !== '');
 
 // How many staged slot changes a project has waiting on one day type. The
 // Day tab says so before a delete or a change of kind takes the day type's
@@ -241,11 +253,17 @@ export function stageRemove(projectId, groupId) {
 
 // What an edit lost, said once, stays with the draft while the loss does:
 // a second edit, an Undo of a later one or a Redo of this one leaves it on
-// the bar (it travels in each step's snapshot, below).
-export function stageLost(projectId, entries) {
+// the bar (it travels in each step's snapshot, below). `project`, the schedule
+// as it is applied, says whose room it was: its own, or one only the draft gave
+// (reconcile drops the two differently).
+export function stageLost(projectId, entries, project) {
   const draft = draftFor(projectId);
   const kept = (draft.lost || []).filter((had) => !entries.some((each) => each.groupId === had.groupId && each.dayTypeId === had.dayTypeId && each.period === had.period));
-  draft.lost = kept.concat(entries);
+  draft.lost = kept.concat(entries.map((each) => {
+    const group = project.groups.find((other) => other.id === each.groupId);
+    const slot = group && group.days[each.dayTypeId] ? group.days[each.dayTypeId][each.period] : null;
+    return { ...each, from: hasRoom(slot) ? 'project' : 'draft' };
+  }));
 }
 
 export function lostOf(projectId) {
