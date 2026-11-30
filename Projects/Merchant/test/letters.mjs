@@ -922,6 +922,11 @@ test('MER-178 (b) "Ali and the price" is drawn only while Ali is at home, and it
   ok(!/\bis home\b|\bis out\b|\bhas left\b/i.test(card.body), card.body);
 });
 
+test('MER-178 (c) the robbers\' part-loss text says nothing about where the party is: it is not "goes on" or "still with" when the party is home', async () => {
+  const entry = JSON.parse(await fs.readFile(new URL('../data/cairo/returns.json', import.meta.url), 'utf8')).find(e => e.id === 'loss-robbers');
+  ok(entry && !/goes on|still with/i.test(entry.body), entry?.body);
+});
+
 test('(MER-123) "Yusuf is home with news" says he was told he could go further, and only after that was told during this trip', () => {
   const { s: base, p: k } = homeState(), card = CAIRO.cards.find(c => c.id === 'yusuf-aleppo');
   const sent = base.log.find(e => e.kind === 'outfit' && e.ref === base.desk[k].expedition)?.at;
