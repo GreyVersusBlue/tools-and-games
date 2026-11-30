@@ -1725,7 +1725,7 @@
 }
 
 /* A teacher's walks (DESIGN 17.2): six columns in the inspector's width, so none is cut off and nothing scrolls for the sample
-   school (SV2-157). The columns share what there is; a word too long for its share breaks rather than push a column out. */
+   school (SV2-157). The columns share what there is and a word is never broken (SV2-167: "From", a room number and "yes" were each cut in two); the Period column, which has words to spare, takes the squeeze. */
 .mov-travel__table--teacher {
   width: 100%;
 }
@@ -1734,7 +1734,7 @@
   width: auto;
   text-align: left;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   letter-spacing: 0;
   text-transform: none;
   font-size: var(--t-xs);
@@ -1748,7 +1748,7 @@
 .mov-travel__table--teacher td,
 .mov-travel__table--teacher tbody th {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   padding-right: var(--s-1);
 }
 

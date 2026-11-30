@@ -1005,3 +1005,45 @@ describe('the phone’s first line is three lines at most, on the shipped sample
     });
   }
 });
+
+// ---- (5) Travel time breaks no word
+
+// every word of every cell of the table is on one line of its own box: a word cut in two has two line boxes
+const brokenWords = (page, selector) => page.evaluate((wanted) => {
+  const broken = [];
+  const walker = document.createTreeWalker(document.querySelector(wanted), NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || parent.getClientRects().length === 0) continue;
+    const text = node.textContent;
+    for (const match of text.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      const lines = new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+      if (lines > 1) broken.push(match[0]);
+    }
+  }
+  return broken;
+}, selector);
+
+describe('Travel time breaks no word at 1440 by 900 (SV2-167 item 5)', () => {
+  test('a teacher’s walks, and the groups’ tables, on the shipped sample', async () => {
+    const session = await openShipped(DESKTOP);
+    try {
+      const { page } = session;
+      await putProject(page, shippedLate(await page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project))), false));
+      await change(page, { who: 'teacher', teacherId: 'tsample003' });
+      await inspectorTab(page, 'tables');
+      await page.waitForSelector('#inspector [data-travel="teacher-table"] tbody tr');
+      await mapAtRest(page);
+      assert.deepEqual(await brokenWords(page, '#inspector [data-travel="day"]'), [], 'a teacher’s Travel time breaks a word');
+      assert.equal(await page.$eval('#inspector [data-travel="day"]', (el) => el.scrollWidth > el.clientWidth + 1), false, 'the table scrolls sideways');
+      await change(page, { who: 'all' });
+      await page.waitForSelector('#inspector [data-travel="day"] table tbody tr');
+      assert.deepEqual(await brokenWords(page, '#inspector [data-travel="day"]'), [], 'the groups’ Travel time breaks a word');
+    } finally {
+      await session.close();
+    }
+  });
+});
