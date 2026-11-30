@@ -641,6 +641,9 @@ test('MER-112b (4) every proposal is expected to make about what the trip makes:
       w = step(w, c);
       if (w.expeditions.some(x => Object.keys(x.book.lost ?? {}).length)) lossy = true;
       paper = w.desk.find(p => p.kind === 'return' && !seen.has(p.id));
+      // MER-172: a loss that lands in the same closing as the return is not on `w.expeditions` any more (the step has already closed the trip), so it is read
+      // off the desk: a 'lost' paper the trip made, or the return paper's own fact that part of the load was lost
+      if (w.desk.some(p => p.kind === 'lost' && !seen.has(p.id)) || paper?.data.facts?.lost) lossy = true;
     }
     return { w, paper, lossy };
   };
