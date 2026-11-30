@@ -865,10 +865,11 @@ function homeState(alone = false) {
   }
   throw new Error('no cairo game in the search brought a trip home');
 }
-/** The facts the return paper at `k` of a state carries, set by hand: sold rows or none, the net and the hope. */
-function facts(base, k, { sold = true, net, hoped = null, agent = 'ali', lost = false }) {
+/** The facts the return paper at `k` of a state carries, set by hand: sold rows or none, the net and the hope, and the cause the paper named (a news cause by default, on the selling side). */
+function facts(base, k, { sold = true, net, hoped = null, agent = 'ali', lost = false, whyCause = 'news', whySide = 'sell' }) {
   const s = structuredClone(base), p = s.desk[k];
   p.agent = agent; p.data.houseNet = net; p.data.hoped = hoped;
+  p.data.whyCause = whyCause; p.data.whySide = whySide;   // as the engine writes them: the side is set only for a news cause, and is null otherwise
   p.data.account = p.data.account.filter(r => r.label !== 'Sold');
   if (sold) p.data.account.push({ label: 'Sold', text: '1 load', amount: 80, detail: true });
   if (lost) p.data.account.push({ label: 'Lost', text: '2 loads of pepper' });
@@ -896,6 +897,19 @@ test('(MER-123) the facts a card\'s words rely on are written when a trip comes 
   reopen(cleared, CAIRO);
   eq([cleared.flags['ali-undersold'], cleared.flags['ali-profit']], [undefined, undefined], 'and cleared at the next one, when no trip of his is home');
 });
+
+// ---- MER-179: the clerk blames an agent only for a price he got
+{
+  const cases = [['as-hoped', null, false], ['more', null, false], ['prices', null, false], ['loss', null, false], ['order', null, false], ['own', 'sell', false], ['tolls', null, false], ['glut', 'sell', false],
+    ['news', 'sell', true], ['news', 'buy', false], ['news', 'home', false]];
+  for (const [cause, side, want] of cases) {
+    test(`(MER-179) a return paper whose cause is ${cause}${cause === 'news' || side ? ` on the ${side} side` : ''} ${want ? 'sets' : 'does not set'} the undersold flag`, () => {
+      const { s: base, p: k } = homeState();
+      const s = reopen(facts(base, k, { net: -12, hoped: 6, whyCause: cause, whySide: cause === 'news' ? side : null }), CAIRO);
+      eq(!!s.flags['ali-undersold'], want, 'the flag follows the cause and side alone');
+    });
+  }
+}
 
 test('MER-139 (4) a trip the road robbed is not "undersold": the lost paper has already said where the shortfall went, and no second paper blames Ali\'s selling', () => {
   const { s: base, p: k } = homeState();
