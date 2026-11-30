@@ -2478,7 +2478,14 @@ const SV2_157 = [
   // the absolute scale chosen from its link: the focus on the legend's own choice
   { id: 'w8c-absolute-scale-focus-1440', hash: '#movement', viewport: W8_DESKTOP, open: async (page) => {
     await w8Movement(null, { toRoomId: 'rsample204' }, /Showing walks into/)(page);
-    await page.focus('[data-action="use-absolute"]');
+    // the link is drawn and the focus holds on it before Enter: page.focus on a link not yet drawn does nothing, and Enter then goes to
+    // the body (SV2-166). The wait takes the focus itself each time it looks, so a slow draw is waited out, not raced.
+    await page.waitForFunction(() => {
+      const link = document.querySelector('[data-action="use-absolute"]');
+      if (!link || link.hidden || link.offsetParent === null || link.closest('[inert]')) return false;
+      link.focus();
+      return document.activeElement === link;
+    }, { timeout: 30000 });
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => globalThis.sv2.store.project.settings.colourScale.mode === 'absolute' && document.activeElement !== document.body, { timeout: 30000 });
   } },
