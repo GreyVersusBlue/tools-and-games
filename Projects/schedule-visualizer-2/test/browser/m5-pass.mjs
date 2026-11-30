@@ -1630,15 +1630,18 @@ const FOOTED = [
   // the floors cannot be whole above the foot, nor either layout on the stage at all
   { width: 1100, height: 450 },
   { width: 740, height: 360, mobile: true },
-  // the foot 105 px over a 217 px stage, the first line kept
-  { width: 1600, height: 460 },
+  // the foot 139 px over a 320 px stage, the first line kept. Since W8 the
+  // controls are shorter, so at 460 tall the stage is 233 px and the playback
+  // bar no longer lies over it (SV2-165): these sizes are the windows where it
+  // does, found by a sweep of heights
+  { width: 1600, height: 580 },
   // the same at 1280 and 1366: the legend docking took the stage from 245
   // to 217 px, and a fit judged the old height against the new foot, then
   // turned back once the stage was measured: 3 fit turns (SV2-32b)
-  { width: 1280, height: 460 },
-  { width: 1366, height: 460 },
-  // the foot 12 px over the stage once the first line stops the scroll
-  { width: 800, height: 390, mobile: true },
+  { width: 1280, height: 580 },
+  { width: 1366, height: 600 },
+  // the foot 16 px over the stage once the first line stops the scroll
+  { width: 800, height: 430, mobile: true },
   { width: 844, height: 390, mobile: true },
 ];
 
