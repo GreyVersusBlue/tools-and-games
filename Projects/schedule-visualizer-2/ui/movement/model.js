@@ -1049,9 +1049,9 @@ function teacherSentence(project, picture) {
       if (list.length === 1) {
         parts.push({ text: ' ' }, ...list[0].parts);
       } else if (kind === 'two-rooms') {
-        parts.push({ text: ' ' }, name, { text: ' is in more than one room in ' + list.length + ' periods' }, { text: ', so no walk is drawn to or from them. Travel time lists each', long: 1 }, { text: '.' });
+        parts.push({ text: ' ', long: 3 }, { ...name, long: 3 }, { text: ' is in more than one room in ' + list.length + ' periods', long: 3 }, { text: ', so no walk is drawn to or from them. Travel time lists each', long: 1 }, { text: '.', long: 3 });
       } else {
-        parts.push({ text: ' ' + list.length + ' periods have a room that is not in the building' }, { text: ', so no routes are drawn to them. Travel time lists each', long: 1 }, { text: '.' });
+        parts.push({ text: ' ' + list.length + ' periods have a room that is not in the building', long: 3 }, { text: ', so no routes are drawn to them. Travel time lists each', long: 1 }, { text: '.', long: 3 });
       }
     }
   };
@@ -1097,10 +1097,12 @@ function teacherSentence(project, picture) {
   const sums = between.reduce((total, walk) => total + (walk.walking === null ? 0 : walk.walking + (walk.riding || 0)), 0);
   const pending = between.filter((walk) => walk.walking === null && walk.failed !== true).length;
   const words = [];
-  if (between.length > 0) words.push(walkCount(between.length) + ' between classes' + (sums > 0 || pending === 0 ? ', ' + formatDuration(sums) + ' (walking alone, not slowed by the crowd)' : ''));
-  if (across.length > 0) words.push(walkCount(across.length) + ' with a free period between');
-  if (words.length === 0) words.push('no walk between classes');
-  parts.push({ text: (words.length === 2 ? words[0] + ', and ' + words[1] : words[0]) + '.' });
+  // the clauses marked `long` go on a phone, whose first line is three lines at most (DESIGN 17.6): level 1 at once, level 2 and then 3 only
+  // while the line is still longer (controls.js); Travel time and Summary say what is left out
+  if (between.length > 0) words.push([{ text: walkCount(between.length) + ' between classes' }, ...(sums > 0 || pending === 0 ? [{ text: ', ' + formatDuration(sums), long: 2 }, { text: ' (walking alone, not slowed by the crowd)', long: 1 }] : [])]);
+  if (across.length > 0) words.push([{ text: walkCount(across.length) + ' with a free period between' }]);
+  if (words.length === 0) words.push([{ text: 'no walk between classes' }]);
+  parts.push(...words[0], ...(words.length === 2 ? [{ text: ', and ' }, ...words[1]] : []), { text: '.' });
   if (pending > 0) parts.push({ text: pending === 1 ? ' One walk is not worked out yet.' : ' ' + pending + ' walks are not worked out yet.' });
   const failed = picture.failed;
   const over = walks.filter((walk) => walk.late === true && walk.failed !== true);
@@ -1110,9 +1112,9 @@ function teacherSentence(project, picture) {
   }
   if (over.length > 0) {
     const walk = over[0];
-    parts.push({ text: over.length === 1 ? ' 1 does not fit: ' : ' ' + over.length + ' do not fit. The first: ' }, { text: walkWords(settings, walk.period, walk.toPeriod) + ', ' });
-    parts.push(...roomPartsById(project, walk.fromRoomId), { text: ' to ' }, ...roomPartsById(project, walk.toRoomId));
-    parts.push({ text: ', ' + formatDuration(walk.walking + (walk.riding || 0)) + ' for a ' + formatDuration(walk.passingSeconds) + ' passing time.' });
+    parts.push({ text: over.length === 1 ? ' 1 does not fit: ' : ' ' + over.length + ' do not fit. The first: ' }, { text: walkWords(settings, walk.period, walk.toPeriod) });
+    parts.push({ text: ', ', long: 2 }, ...roomPartsById(project, walk.fromRoomId).map((part) => ({ ...part, long: 2 })), { text: ' to ', long: 2 }, ...roomPartsById(project, walk.toRoomId).map((part) => ({ ...part, long: 2 })));
+    parts.push({ text: ', ' + formatDuration(walk.walking + (walk.riding || 0)) + ' for a ' + formatDuration(walk.passingSeconds) + ' passing time', long: 2 }, { text: '.' });
   }
   tail();
   // Show me goes to the first of them: its transition is chosen, so the map draws that walk, and the map moves to it

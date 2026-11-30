@@ -918,3 +918,90 @@ describe('a short window opens with the controls folded (SV2-167 item 3)', () =>
     });
   }
 });
+
+// ---- (4) the phone's first line is three lines at most, at 390, 360 and 320
+
+// the shipped sample with every second teacher given a second room, no bell times and 30 s of passing time (a walk that does not fit),
+// and, for `notes`, Ms. Halloran in two rooms in four periods
+function shippedLate(project, notes) {
+  const next = clone(project);
+  const rooms = next.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room'));
+  next.teachers.forEach((teacher, i) => {
+    if (i % 2) return;
+    const other = rooms[(i * 7 + 3) % rooms.length];
+    if (!other || teacher.roomIds.includes(other.id)) return;
+    teacher.roomIds.push(other.id);
+    other.teacherIds = [...(other.teacherIds || []), teacher.id];
+  });
+  for (const dayType of next.dayTypes) if (dayType.own) dayType.bells = dayType.bells.map(() => ({ start: '', end: '' }));
+  next.settings.defaultPassingSeconds = 30;
+  if (notes) {
+    const day = next.dayTypes[0].id;
+    const [one, two] = next.groups;
+    for (const period of [1, 2, 3, 4]) {
+      for (const group of [one, two]) group.days[day][period] = { ...group.days[day][period], teacherIds: [HALLORAN] };
+      one.days[day][period] = { ...one.days[day][period], room: next.groups[2].days[day][period].room };
+      two.days[day][period] = { ...two.days[day][period], room: next.groups[3].days[day][period].room };
+    }
+  }
+  return next;
+}
+
+// the line is fitted at its own width (the section's `fitted` mark), and the count of its lines
+async function firstLineFitted(page) {
+  await page.waitForFunction(() => {
+    const words = document.querySelector('#movement-line .mov-line__words');
+    return words.dataset.fitted === String(Math.round(words.getBoundingClientRect().width));
+  }, { timeout: 10000 });
+  return linesOfFirst(page);
+}
+
+async function putProject(page, project) {
+  await page.evaluate(async (source) => {
+    const { store } = globalThis.sv2;
+    const next = JSON.parse(source);
+    next.settings.theme = store.project.settings.theme;
+    store.replace(next);
+    await store.derived.results().catch(() => null);
+  }, JSON.stringify(project));
+  await settled(page);
+}
+
+describe('the phone’s first line is three lines at most, on the shipped sample (SV2-167 item 4)', () => {
+  for (const width of [390, 360, 320]) {
+    const size = { name: String(width), width, height: 844, phone: true };
+    test(width + ': a teacher with a walk that does not fit, and the same with notes', async () => {
+      for (const notes of [false, true]) {
+        const session = await openShipped(size);
+        try {
+          const { page } = session;
+          await putProject(page, shippedLate(await page.evaluate(() => JSON.parse(JSON.stringify(globalThis.sv2.store.project))), notes));
+          // Dr. Quillfeather has one walk that does not fit on A Day; Ms. Halloran has the notes
+          await change(page, { who: 'teacher', teacherId: notes ? HALLORAN : 'tsample003' });
+          const said = await line(page);
+          if (!notes) assert.match(said, /1 does not fit/, 'the case needs one late walk: ' + said);
+          else assert.match(said, /more than one room in \d+ periods/, 'the case needs notes: ' + said);
+          const lines = await firstLineFitted(page);
+          assert.ok(lines <= 3, 'the first line is ' + lines + ' lines at ' + width + ' px: ' + said);
+        } finally {
+          await session.close();
+        }
+      }
+    });
+
+    test(width + ': crowd-aware Going to a room where nobody shown moves', async () => {
+      const session = await open(size, 'halls');
+      try {
+        const { page } = session;
+        await change(page, { routes: 'crowd', toRoomId: 'rplan1e000' });
+        await crowd(page, 'ready');
+        const said = await line(page);
+        assert.match(said, /^Crowd-aware routes for walks into Room 1E on A Day: none .*takes another way.* A what-if: checks use the usual routes\.$/, said);
+        const lines = await firstLineFitted(page);
+        assert.ok(lines <= 3, 'the first line is ' + lines + ' lines at ' + width + ' px: ' + said);
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});

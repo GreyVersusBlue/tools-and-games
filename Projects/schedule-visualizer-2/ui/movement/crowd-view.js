@@ -191,7 +191,8 @@ export function comparisonParts(picture) {
   if (picture.transition) parts.push({ text: ', ' + picture.transition.name });
   parts.push({ text: ': ' });
   if (moved === 0) {
-    if (picture.elsewhere > 0) parts.push({ text: 'none of the groups shown takes another way; ' + plural(picture.elsewhere, 'group', 'groups') + ' elsewhere ' + (picture.elsewhere === 1 ? 'does' : 'do') + '.' });
+    // the groups elsewhere are a second-level clause: a phone's line, which names the room as well, is four lines with it (SV2-167)
+    if (picture.elsewhere > 0) parts.push({ text: 'none' }, { text: ' of the groups shown', long: 3 }, { text: ' takes another way' }, { text: '; ' + plural(picture.elsewhere, 'group', 'groups') + ' elsewhere ' + (picture.elsewhere === 1 ? 'does' : 'do'), long: 2 }, { text: '.' });
     else parts.push({ text: 'no group finds a quicker way round.' }, { text: ' The usual routes already use the building well.', long: 1 });
   } else {
     const less = usual.waiting - aware.waiting;

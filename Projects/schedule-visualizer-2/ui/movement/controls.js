@@ -259,7 +259,7 @@ export function controls(options) {
   }
 
   // On a phone the first line is three lines at most (DESIGN 17.6): the clauses marked level 1 are left out by the sheet; if the line is
-  // still longer than three, those marked level 2 go too. Said whole to a reader who has the room (a wider window shows every clause).
+  // still longer than three, those marked level 2 go too, and then level 3. Said whole to a reader who has the room (a wider window shows every clause).
   const PHONE_LINES = 3;
   let fitWidth = -1; // the width the line was last fitted at
   function fitWords() {
@@ -269,7 +269,12 @@ export function controls(options) {
     if (typeof matchMedia !== 'function' || !matchMedia('(max-width: 640px)').matches) return;
     const lineHeight = parseFloat(getComputedStyle(words).lineHeight);
     if (!(lineHeight > 0) || words.getClientRects().length === 0) return;
-    if (Math.round(words.getBoundingClientRect().height / lineHeight) > PHONE_LINES && words.querySelector('.mov-line__long[data-level="2"]')) words.dataset.fit = '2';
+    // level 2 goes when the line is still longer than three lines, and level 3 too when it still is
+    const lines = () => Math.round(words.getBoundingClientRect().height / lineHeight);
+    for (const level of ['2', '3']) {
+      if (lines() <= PHONE_LINES || !words.querySelector('.mov-line__long[data-level="' + level + '"]')) continue;
+      words.dataset.fit = level;
+    }
   }
 
   // A width change within the phone range (a turned phone, a narrower window) re-wraps the line without crossing a breakpoint
@@ -423,7 +428,7 @@ export function controls(options) {
       routes.set(choice.routes);
       drawRoutes();
       drawCrowd(crowd);
-      words.replaceChildren(...sentence.parts.map((part) => (part.long ? h('span', { class: 'mov-line__long', data: { level: String(part.long) } }, part.text) : part.name ? h('bdi', null, part.text) : part.text)));
+      words.replaceChildren(...sentence.parts.map((part) => (part.long ? h('span', { class: 'mov-line__long', data: { level: String(part.long) } }, part.name ? h('bdi', null, part.text) : part.text) : part.name ? h('bdi', null, part.text) : part.text)));
       // the offer ends the sentence, in its own flow, so a phone's first line stays at three lines before Change
       drawTry();
       fitWords();

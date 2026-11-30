@@ -198,8 +198,10 @@
 }
 
 /* with room across the hint is a third column, beside Rooms of subject, which it is about: it takes no row of its own (a row
-   of controls is as tall as a control, not a control and a line), and wraps to two lines in its own column */
-@media (min-width: 641px) {
+   of controls is as tall as a control, not a control and a line), and wraps to two lines in its own column. Only where the row has
+   the width: Who and the two filters with the hint are 1000 px across, and in a narrower window the filters would drop to a row of
+   their own (1280 by 800 lost 24 px of the map to it) */
+@media (min-width: 1400px) {
   .mov-ctl--filters {
     grid-template-columns: auto auto minmax(0, 10rem);
     align-items: end;
@@ -1706,8 +1708,19 @@
     display: none;
   }
 
-  .mov-line__words[data-fit="2"] .mov-line__long[data-level="2"] {
+  .mov-line__words[data-fit="2"] .mov-line__long[data-level="2"],
+  .mov-line__words[data-fit="3"] .mov-line__long[data-level="2"],
+  .mov-line__words[data-fit="3"] .mov-line__long[data-level="3"] {
     display: none;
+  }
+}
+
+/* A phone 340 px wide or less has 296 px for the first line: at the size of the text a crowd-aware line that names a room is four lines
+   even with its second and third level clauses gone, so the line is set a size smaller there (SV2-167). */
+@media (max-width: 340px) {
+  .mov-line.intro__first {
+    font-size: var(--t-sm);
+    line-height: var(--lh-sm);
   }
 }
 
