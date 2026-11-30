@@ -518,6 +518,10 @@ export function mount(env) {
   }
 
   function applyAll() {
+    // What a field held that was refused is said with what was applied: the Apply is
+    // pressed with it open, the field is left, and the refusal is gone once the
+    // draft is (SV2-168)
+    const refused = refusal ? refusal.text : '';
     const project = ctx.store.project;
     const staged = preview(project, project.id, ctx);
     if (!apply(env, applyGridEdits, payloadOf(draftFor(project.id)))) {
@@ -528,11 +532,11 @@ export function mount(env) {
     discard(project.id);
     forgetSteps(project.id);
     relent();
-    const words = 'Applied to the schedule: ' + staged.text + '.';
+    const words = 'Applied to the schedule: ' + staged.text + '.' + (refused ? ' Not taken: ' + refused : '');
     say(words);
     // these words are true until the schedule changes again, by an Undo or anything else
     state.applied = { project: ctx.store.project, text: staged.text, words };
-    ctx.toast({ text: 'Applied to the schedule: ' + staged.text + '.', action: { label: 'Undo', run: ctx.undo } });
+    ctx.toast({ text: words, action: { label: 'Undo', run: ctx.undo } });
     env.render(activeSheet().keyOfCursor());
   }
 

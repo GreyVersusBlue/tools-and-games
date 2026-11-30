@@ -2768,3 +2768,35 @@ for (const how of ['Enter', 'a double click']) {
     await rowsAre(page, 'groups');
   }));
 }
+
+// ---- Apply with a refused field says the refusal (SV2-168 2)
+
+for (const rows of ['rooms', 'teachers']) {
+  test('in the ' + rows + ' rows, Apply pressed while a field holds a refused name says what was applied and what was not taken, on the line and the message (SV2-168 2)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+    await rowsAre(page, rows);
+    const before = await schedule(page);
+    const owner = rows === 'rooms' ? 'rsample101' : 'tsample001';
+    await typeInto(page, slot(owner, DAY_A, 1), '6A');
+    await stagedIs(page, true);
+    // a second edit left open, with a name that is no class
+    const other = rows === 'rooms' ? 'rsample201' : 'tsample002';
+    await reach(page, slot(other, DAY_A, 4));
+    await page.focus(slot(other, DAY_A, 4));
+    await page.keyboard.type('7-9');
+    await page.waitForSelector('.grd-input');
+    const staged = await bar(page);
+    const count = /Not applied yet: ([^.]*)\./.exec(staged);
+    assert.ok(count, 'the bar counts what is staged: ' + staged);
+    await bringIntoView(page, '.grd-bar [data-action="apply"]');
+    await page.click('.grd-bar [data-action="apply"]');
+    await stagedIs(page, false);
+    const said = await status(page);
+    assert.equal(said, 'Applied to the schedule: ' + count[1] + '. Not taken: No class is called 7-9. Add it in the Groups rows first.', 'the line says both');
+    assert.equal(await page.$eval('.toasts', (el) => el.textContent.includes('Not taken: No class is called 7-9.')), true, 'and so does the message');
+    assert.equal(await exists(page, '.grd-input'), false, 'the refused field is gone');
+    await page.evaluate(() => document.querySelector('.toast__close')?.click());
+    await undo(page, 1);
+    assert.equal(await schedule(page), before, 'the Undo took the Apply back');
+    await rowsAre(page, 'groups');
+  }));
+}
