@@ -631,7 +631,10 @@ export const section = {
     // is docked as one line under the map. The stage is measured as it is
     // without that line, so that docking does not itself decide the answer.
     const probe = createViewport();
-    function coversFloor() {
+    // `slack` makes the card that much taller in the judgement: a card docked stays docked unless it clears the floors with that to
+    // spare. The card is 5 px taller docked than free (its heading), and on a stage held where the line's 45 px decide it, a judgement
+    // with no slack docked it, undocked it and docked it again every frame (SV2-167: 844 by 390, floors' row folded)
+    function coversFloor(slack) {
       const world = plan.world;
       if (!world || view.width === 0) return false;
       // the stage undocked: what docking the line took from it, which is
@@ -661,7 +664,7 @@ export const section = {
       // moves with the scroll and must not decide whether it docks
       const lifted = parseFloat(stage.style.getPropertyValue('--mov-under')) || 0;
       const bottom = height - ((parseFloat(style.bottom) || 0) - lifted);
-      const box = { left: right - width, top: bottom - tall, right, bottom };
+      const box = { left: right - width, top: bottom - tall - (slack || 0), right, bottom };
       const size = probe.size;
       return world.slots.some((slot) => {
         const left = probe.x + slot.x * size;
@@ -671,7 +674,7 @@ export const section = {
     }
     function dockLegend() {
       if (gone || key.element.hidden) return;
-      key.setDocked(phone.matches || coversFloor());
+      key.setDocked(phone.matches || coversFloor(key.element.dataset.docked === 'true' ? 8 : 0));
     }
     // each time the floors are laid out, before a fitted map is fitted again
     plan.onLayout(dockLegend);
