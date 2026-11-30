@@ -18,7 +18,7 @@ import { acrossModel, cellState, cellText, acrossOptions, namesUnknown, teacherR
 import { school, ctx } from '../engine/helpers.mjs';
 import { sampleSchool } from '../../data/sample-school.js';
 import { bigProject } from '../fixtures/big.mjs';
-import { draftFor, stageSlot, stageField, stageLost, lostOf, reconcile, preview, discard, remember, takeBack, putBack } from '../../ui/schedule/grid/staged.js';
+import { draftFor, stageSlot, stageField, stageAdd, stageRemove, stageLost, lostOf, reconcile, preview, touch, discard, remember, takeBack, putBack } from '../../ui/schedule/grid/staged.js';
 
 const A = 'dsample00a';
 const B = 'dsample00b';
@@ -361,7 +361,7 @@ function stagedLoss(project, id) {
   assert.equal(block.refused, null);
   remember(id);
   for (const { groupId, dayTypeId, period, fields } of block.slots) stageSlot(id, groupId, dayTypeId, period, fields);
-  stageLost(id, lossList(project, block, cells));
+  stageLost(id, lossList(project, block, cells), project);
   stageField(id, 'gsample06b', 'headCount', 31);
   return block;
 }
@@ -380,12 +380,23 @@ test('a loss goes when the schedule itself is changed so that nothing is lost, a
   const after = preview(changed, id, ctx());
   assert.equal(after.refusal, null);
   assert.deepEqual(lostOf(id), [], 'the schedule holds no room there, so the draft takes none: nothing is lost');
-  // the draft is emptied; later another edit empties the slot again, and the old sentence does not return
+  // the schedule's change is taken back, so 8B has Room 101 there again; another edit of the same draft empties the slot, and the old sentence does not return
+  const emptyAgain = () => {
+    stageSlot(id, 'gsample08b', A, 1, { room: null, roomText: '' });
+    const now = preview(project, id, ctx());
+    assert.equal(now.project.groups.find((group) => group.id === 'gsample08b').days[A][1].room, null, 'the draft empties the slot');
+  };
+  emptyAgain();
+  assert.deepEqual(lostOf(id), [], 'nothing resurfaces in the draft that lost it');
+  // nor in the one after it
+  stagedLoss(project, id);
+  preview(project, id, ctx());
+  assert.equal(lostOf(id).length, 1);
   discard(id);
   assert.deepEqual(lostOf(id), []);
-  stageSlot(id, 'gsample08b', A, 1, { room: null, roomText: '' });
-  reconcile(changed, draftFor(id));
-  assert.deepEqual(lostOf(id), [], 'nothing resurfaces');
+  emptyAgain();
+  assert.deepEqual(lostOf(id), [], 'nor in the draft after a Discard');
+  discard(id);
 });
 
 test('a loss goes when a later staged edit gives the group a room there again, and an Undo of that edit says it again', () => {
@@ -412,5 +423,85 @@ test('a loss goes with a group the schedule no longer has', () => {
   stagedLoss(project, id);
   reconcile({ ...project, groups: project.groups.filter((group) => group.id !== 'gsample08b') }, draftFor(id));
   assert.deepEqual(lostOf(id), [], 'the group is gone: nothing of it is lost');
+  discard(id);
+});
+
+// ---------------------------------------------------------------- a room only the draft had given (SV2-158d)
+
+// `text` typed into a room's slot in Period 2 on A Day, worked out against the schedule as the draft leaves it and staged as the grid stages it.
+function typeStaged(project, id, roomId, text) {
+  const now = preview(project, id, ctx()).project;
+  const model = acrossModel('rooms', project, now, new Map(), null, true);
+  const cells = [cellRequest(model, rowOf(model, roomId), columnOf(model, A + ':1'), text)];
+  const block = runAcross(now, cells);
+  assert.equal(block.refused, null, block.refused);
+  remember(id);
+  stageLost(id, lossList(now, block, cells), project);
+  for (const { groupId, dayTypeId, period, fields } of block.slots) stageSlot(id, groupId, dayTypeId, period, fields);
+  touch(id);
+  return preview(project, id, ctx());
+}
+const barSays = (result, id) => capText(stillLost(result.project, lostOf(id)).map((each) => each.text));
+
+test('a room only the draft had given is said as lost when a later edit takes it, though the schedule holds no room there', () => {
+  const id = 'draft-loss-staged-room';
+  const project = emptyIn(school(), 'gsample08b', 1);
+  typeStaged(project, id, 'rsample101', '8B');
+  assert.deepEqual(lostOf(id), [], '8B was given a room');
+  const after = typeStaged(project, id, 'rsample101', '6A');
+  assert.equal(after.refusal, null);
+  assert.equal(barSays(after, id), '8B now has no room in Period 2 on A Day (was 101).', 'the loss stays, and the bar says it');
+  // the next drawing, and a change of the schedule that is not about it, leave it
+  assert.equal(barSays(preview(editGroup(project, { id: 'gsample07a', headCount: 19 }, ctx()), id, ctx()), id), '8B now has no room in Period 2 on A Day (was 101).');
+  // a room in the draft takes it off, and an Undo says it again
+  const given = typeStaged(project, id, 'rsample102', '8B');
+  assert.equal(barSays(given, id), '');
+  assert.deepEqual(lostOf(id), []);
+  assert.equal(takeBack(id, project), true);
+  assert.equal(barSays(preview(project, id, ctx()), id), '8B now has no room in Period 2 on A Day (was 101).');
+  // a room in the schedule takes it off, for good
+  const placed = setSlot(project, { groupId: 'gsample08b', dayTypeId: A, period: 1, slot: { room: 'rsample102', roomText: '' } }, ctx());
+  preview(placed, id, ctx());
+  assert.deepEqual(lostOf(id), []);
+  preview(project, id, ctx());
+  assert.deepEqual(lostOf(id), [], 'and it does not come back');
+  discard(id);
+});
+
+test('a room only the draft had given goes with its group, and with a draft that has nothing left in it', () => {
+  const id = 'draft-loss-staged-gone';
+  const project = emptyIn(school(), 'gsample08b', 1);
+  typeStaged(project, id, 'rsample101', '8B');
+  typeStaged(project, id, 'rsample101', '6A');
+  assert.equal(lostOf(id).length, 1);
+  reconcile({ ...project, groups: project.groups.filter((group) => group.id !== 'gsample08b') }, draftFor(id));
+  assert.deepEqual(lostOf(id), [], 'the group is gone');
+  discard(id);
+  // 8B into 101 and out again: nothing is staged, so there is nothing to say of it later
+  typeStaged(project, id, 'rsample101', '8B');
+  typeStaged(project, id, 'rsample101', '');
+  assert.deepEqual(lostOf(id), [], 'an empty draft has lost nothing');
+  discard(id);
+});
+
+test('a group that is only in the draft is said as losing its room', () => {
+  const id = 'draft-loss-new-group';
+  const project = school();
+  preview(project, id, ctx());
+  remember(id);
+  stageAdd(id, { id: 'gnewgroup9', name: '9Z', grade: '8', headCount: 20, colour: '#336699' });
+  touch(id);
+  assert.equal(preview(project, id, ctx()).refusal, null);
+  const given = typeStaged(project, id, 'rsample101', '9Z');
+  assert.equal(given.refusal, null);
+  assert.equal(barSays(given, id), '8B now has no room in Period 2 on A Day (was 101).');
+  const after = typeStaged(project, id, 'rsample101', '6A');
+  assert.equal(after.refusal, null);
+  assert.equal(barSays(after, id), '8B now has no room in Period 2 on A Day (was 101). 9Z now has no room in Period 2 on A Day (was 101).', 'the new group’s loss is said too');
+  // taken out of the draft, its loss goes with it
+  stageRemove(id, 'gnewgroup9');
+  touch(id);
+  assert.equal(barSays(preview(project, id, ctx()), id), '8B now has no room in Period 2 on A Day (was 101).');
+  assert.equal(lostOf(id).length, 1);
   discard(id);
 });

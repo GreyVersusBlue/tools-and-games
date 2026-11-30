@@ -783,6 +783,13 @@ test('Apply in a read-only tab keeps the draft and says the tab is read-only, no
     assert.equal(await second.$eval(cell + ' .grd-cell__text', (el) => el.textContent), '303', 'the staged room is still in its cell');
     assert.match(await second.$eval('.grd-bar__text', (el) => el.textContent), /^Not applied yet: /);
     assert.doesNotMatch(await second.$eval('.grd-status', (el) => el.textContent), /Applied to the schedule/);
+    // the grid's own line says it, and says it again for a second Apply, when the store's message has been said just now (SV2-158d)
+    assert.equal(await second.$eval('.grd-status', (el) => el.textContent), 'Not applied: this tab is read-only.');
+    await second.focus(cell);
+    await second.keyboard.press('Escape');
+    assert.equal(await second.$eval('.grd-status', (el) => el.textContent), '');
+    await second.click('.grd-bar [data-action="apply"]');
+    await second.waitForFunction(() => document.querySelector('.grd-status').textContent === 'Not applied: this tab is read-only.', { timeout: 10000 });
     const toasts = await second.$$eval('.toast .toast__text', (all) => all.map((el) => el.textContent));
     assert.equal(toasts.some((line) => /^Applied to the schedule/.test(line)), false, 'no toast says it was applied');
     assert.deepEqual(await second.evaluate(() => globalThis.sv2.store.project), before, 'the project is as it was');

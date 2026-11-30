@@ -2158,7 +2158,7 @@ for (const rows of ['rooms', 'teachers', 'groups']) {
     await rowsAre(page, rows);
     // the last row's slot: the window's foot is the table's
     const [, a] = await footSlots(page, rows);
-    if (rows === 'rooms') {
+    if (rows !== 'groups') {
       // Enter: the cursor stays on the last row's slot, which the line and the bar's coming down take to the foot
       await atFoot(page, a);
       const held = await page.$eval(byKey(a), (el) => el.textContent);
@@ -2168,11 +2168,10 @@ for (const rows of ['rooms', 'teachers', 'groups']) {
       await stagedIs(page, true);
       await clearNow(page, a, 'after Enter in a slot');
     }
-    if (rows !== 'teachers') {
-      await atFoot(page, a);
-      await pasteHere(page, rows === 'rooms' ? '8B' : '102');
-      await clearNow(page, a, 'after a paste');
-    }
+    await atFoot(page, a);
+    await pasteHere(page, rows === 'groups' ? '102' : '8B');
+    await stagedIs(page, true);
+    await clearNow(page, a, 'after a paste');
     await atFoot(page, a);
     await page.keyboard.press('Delete');
     await clearNow(page, a, 'after Delete');
@@ -2212,14 +2211,23 @@ test('the bar’s loss goes when the schedule is changed so that the draft takes
   await undo(page, 1);
   await page.waitForFunction(() => document.querySelector('.grd-bar__text'), { timeout: 5000 });
   assert.equal(await noteOf(page, 'lost'), '', 'and it does not come back with the Undo');
-  // the head count is all that is left; emptied, the draft is empty, and a later edit of another slot says nothing of the old loss
+  // Emptying the slot in the Groups rows (which says no loss of its own) in the draft that lost it: 8B has no room there in it, and the old sentence does
+  // not come back with it. The same in the draft after a Discard.
+  const emptied = byKey('grid:gsample08b:' + DAY_A + ':1');
+  const emptyIt = async (words) => {
+    await settled(page);
+    await page.focus(emptied);
+    await page.keyboard.press('Delete');
+    await stagedIs(page, true);
+    await page.waitForFunction((selector) => document.querySelector(selector).classList.contains('is-staged') || /No room/.test(document.querySelector(selector).textContent), { timeout: 5000 }, emptied);
+    assert.match(await bar(page), /^Not applied yet: /);
+    assert.equal(await noteOf(page, 'lost'), '', words);
+  };
+  await emptyIt('nothing resurfaces in the draft that lost it');
+  assert.match(await bar(page), /3 groups changed/, '6A, the head count and the emptied slot');
   await discard(page);
-  await rowsAre(page, 'rooms');
-  await typeInto(page, slot('rsample102', DAY_A, 0), '7C');
-  await stagedIs(page, true);
-  assert.doesNotMatch(await bar(page), /8B now has no room/, 'nothing resurfaces');
+  await emptyIt('nor in the draft after a Discard');
   await discard(page);
-  await rowsAre(page, 'groups');
 }));
 
 // ---- Groups rows: a refused edit's sentence, and "No group matches." (SV2-158c 4)
@@ -2288,7 +2296,7 @@ test('a message already up when the Grid is entered does not cover the line, and
   await page.evaluate(() => {
     // a message that stays while the tab is left and entered again
     globalThis.sv2.ctx.toast({ text: 'A message that is already up', duration: 120000 });
-    globalThis.__watch = { observed: 0, disconnected: 0, resizeOn: 0, resizeOff: 0 };
+    globalThis.__watch = { observed: 0, disconnected: 0, resizeOn: 0, resizeOff: 0, pressOn: {}, pressOff: {} };
     const w = globalThis.__watch;
     const observe = MutationObserver.prototype.observe;
     const disconnect = MutationObserver.prototype.disconnect;
@@ -2307,6 +2315,22 @@ test('a message already up when the Grid is entered does not cover the line, and
     const remove = window.removeEventListener;
     window.addEventListener = function (type, ...rest) { if (type === 'resize') w.resizeOn += 1; return add.call(this, type, ...rest); };
     window.removeEventListener = function (type, ...rest) { if (type === 'resize') w.resizeOff += 1; return remove.call(this, type, ...rest); };
+    // what the grid holds the bar's note still with: capture listeners on the document (each removal is counted when it is of a listener that was added)
+    const held = new Set();
+    const press = ['pointerdown', 'mousedown', 'pointerup', 'pointercancel', 'click'];
+    const docAdd = document.addEventListener;
+    const docRemove = document.removeEventListener;
+    document.addEventListener = function (type, fn, capture) {
+      if (press.includes(type) && capture === true) {
+        held.add(fn);
+        w.pressOn[type] = (w.pressOn[type] || 0) + 1;
+      }
+      return docAdd.call(this, type, fn, capture);
+    };
+    document.removeEventListener = function (type, fn, capture) {
+      if (press.includes(type) && capture === true && held.has(fn)) w.pressOff[type] = (w.pressOff[type] || 0) + 1;
+      return docRemove.call(this, type, fn, capture);
+    };
   });
   await page.waitForSelector('.toast', { timeout: 5000 });
   await toTab('grid');
@@ -2315,11 +2339,14 @@ test('a message already up when the Grid is entered does not cover the line, and
   let watch = await page.evaluate(() => globalThis.__watch);
   assert.equal(watch.observed, 1, 'the tab entered watches the messages once: ' + JSON.stringify(watch));
   assert.equal(watch.resizeOn, 1, 'and the window’s size once: ' + JSON.stringify(watch));
+  const each = { pointerdown: 1, mousedown: 1, pointerup: 1, pointercancel: 1, click: 1 };
+  assert.deepEqual(watch.pressOn, each, 'and a press by its five events');
   await toTab('teachers');
   // the tab left: its observer is disconnected and its resize listener removed then, not at the next message
   watch = await page.evaluate(() => globalThis.__watch);
   assert.equal(watch.disconnected, 1, 'the observer of the tab left was disconnected: ' + JSON.stringify(watch));
   assert.equal(watch.resizeOff, 1, 'the resize listener of the tab left was removed: ' + JSON.stringify(watch));
+  assert.deepEqual(watch.pressOff, each, 'and so were the press’s five');
   await toTab('grid');
   await page.waitForFunction(() => parseFloat(document.querySelector('.grd-status').style.getPropertyValue('--grd-lift')) > 0, { timeout: 5000 });
   await rowsAre(page, 'rooms');
@@ -2366,9 +2393,27 @@ test('while a pointer is down, a key that moves the cursor under the line does n
   const covered = await underLine(page);
   assert.equal(covered && covered.covered, true, 'the slot is under the line, which is why this case can tell (' + JSON.stringify(covered) + ')');
   await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 })));
-  // the pointer is up: the next key that moves the cursor clears the line again
+  // the pointer is up: what was held back is done, with no key pressed
+  await clearNow(page, b, 'with the pointer up');
   await page.keyboard.press('ArrowUp');
-  await clearNow(page, a, 'with the pointer up');
+  await clearNow(page, a, 'and a key clears it again');
+  // a press on a link does not scroll when it is over either
+  await atFoot(page, a);
+  const left = await page.evaluate(async () => {
+    const link = Array.from(document.querySelectorAll('a[href]')).find((each) => !each.closest('.grd'));
+    const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const read = () => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop;
+    link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, pointerType: 'mouse' }));
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    const was = read();
+    await frames();
+    link.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'mouse' }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await frames();
+    return read() - was;
+  });
+  assert.equal(left, 0, 'nothing was scrolled by the end of a press on a link');
+  assert.equal((await underLine(page)).covered, true, 'the slot is under the line, which is why this can tell');
   await discard(page);
   await rowsAre(page, 'groups');
 }));
@@ -2461,4 +2506,150 @@ test('a key typed with the In field or a refusal open is at most one layout read
     await undo(page, 1);
     await rowsAre(page, 'groups');
   }
+}));
+
+// ---------------------------------------------------------------- SV2-158d: the review's findings on SV2-158c
+
+// Where `selector` is as each event of a tap reaches the page, read before anything on the page has run for it.
+async function watchTap(page, selector) {
+  await page.evaluate((wanted) => {
+    const first = globalThis.__tap === undefined;
+    globalThis.__tap = [];
+    globalThis.__tapOn = wanted;
+    if (!first) return;
+    const read = (event) => {
+      const el = document.querySelector(globalThis.__tapOn);
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      globalThis.__tap.push({ type: event.type, on: el.contains(event.target), box: [box.left, box.top, box.width, box.height].map(Math.round).join(' ') });
+    };
+    for (const type of ['pointerdown', 'mousedown', 'click']) window.addEventListener(type, read, true);
+  }, selector);
+}
+async function tapOn(page, selector) {
+  const at = await page.$eval(selector, (el) => {
+    const box = el.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  await page.touchscreen.tap(at.x, at.y);
+}
+async function tapStayed(page, what) {
+  await page.waitForFunction(() => globalThis.__tap.some((each) => each.type === 'click'), { timeout: 5000 });
+  const tap = await page.evaluate(() => globalThis.__tap);
+  const said = what + ': ' + JSON.stringify(tap);
+  for (const type of ['pointerdown', 'mousedown', 'click']) {
+    const found = tap.find((each) => each.type === type);
+    assert.ok(found, 'there is a ' + type + ', ' + said);
+    assert.equal(found.on, true, 'the ' + type + ' is on the button, ' + said);
+    assert.equal(found.box, tap[0].box, 'the button is at the ' + type + ' where the finger went down on it, ' + said);
+  }
+}
+
+test('at 390 x 844 a tap on Discard or Apply takes effect, and the button does not move under the finger, when the tap leaves a field whose refusal is long (SV2-158d H1)', () => onOwnPage({ width: 390, height: 844, mobile: true, fullSample: true }, async (page) => {
+  await refusedDraftWithLoss(page);
+  await refusedOpen(page);
+  await bringIntoView(page, '.grd-bar [data-action="discard"]');
+  let tall = (await placeOf(page, '.grd-bar'))[3];
+  await watchTap(page, '.grd-bar [data-action="discard"]');
+  await tapOn(page, '.grd-bar [data-action="discard"]');
+  await page.waitForSelector('dialog[open]', { timeout: 5000 });
+  await tapStayed(page, 'Discard');
+  await page.keyboard.press('Escape');
+  await dialogGone(page);
+  await noteShown(page);
+  assert.ok((await placeOf(page, '.grd-bar'))[3] > tall, 'the bar is taller with the sentence: the hold was needed');
+  await undo(page, 1);
+  await discard(page);
+  // a draft that can be applied, and a field whose text names a class with a long name
+  await rowsAre(page, 'rooms');
+  await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
+  await stagedIs(page, true);
+  const before = await schedule(page);
+  await refusedOpen(page);
+  await page.keyboard.type(' of the long name that no class in this school has ever had or will have');
+  await bringIntoView(page, '.grd-bar [data-action="apply"]');
+  tall = (await placeOf(page, '.grd-bar'))[3];
+  await watchTap(page, '.grd-bar [data-action="apply"]');
+  await tapOn(page, '.grd-bar [data-action="apply"]');
+  await tapStayed(page, 'Apply');
+  await stagedIs(page, false);
+  assert.notEqual(await schedule(page), before, 'the tap landed on Apply: the change is in the schedule');
+  await page.evaluate(() => document.querySelector('.toast__close')?.click());
+  await undo(page, 1);
+  await rowsAre(page, 'groups');
+}));
+
+test('the bar’s note is painted when the last finger is up, after a tap that makes no click, and by itself after a press that never ends; a late release of an earlier press does not end a later one (SV2-158d H1, L1, L2)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+  await rowsAre(page, 'rooms');
+  await typeInto(page, slot('rsample101', DAY_A, 1), '6A');
+  await stagedIs(page, true);
+  // The presses `first`, then the field left (its refusal comes), then the presses `then`; is the note there at once, and 700 ms on (a tap with no click is
+  // let go of in 400)? It is in one go in the page, so a slow machine does not bring the press to its longest.
+  const round = async (first, then) => {
+    await refusedOpen(page);
+    return page.evaluate(async (before, after) => {
+      const send = (list) => {
+        for (const each of list) {
+          const [type, id] = each.split(' ');
+          document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: Number(id), pointerType: 'touch' }));
+        }
+      };
+      const shown = () => !document.querySelector('.grd-bar__note[data-kind="refused"]').hidden;
+      send(before);
+      document.querySelector('.grd-day').focus();
+      send(after);
+      const atOnce = shown();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return [atOnce, shown()];
+    }, first, then);
+  };
+  const clean = async () => {
+    await settled(page);
+    await page.focus(LIB());
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('.grd-bar__note[data-kind="refused"]').hidden, { timeout: 5000 });
+  };
+  const up = (id) => page.evaluate((pointerId) => { document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId, pointerType: 'touch' })); }, id);
+  assert.deepEqual(await round(['pointerdown 7'], ['pointerup 7']), [false, true], 'a tap with no click: not at once, and then it is painted');
+  await clean();
+  assert.deepEqual(await round(['pointerdown 7', 'pointerdown 8'], ['pointerup 8']), [false, false], 'the second finger is up and the first is not: still held');
+  await up(7);
+  await noteShown(page);
+  await clean();
+  assert.deepEqual(await round(['pointerdown 7', 'pointerup 7', 'pointerdown 8'], []), [false, false], 'the first press’s release does not end the second');
+  await up(8);
+  await noteShown(page);
+  await clean();
+  assert.deepEqual(await round(['pointerdown 7'], []), [false, false], 'a press that is down holds it');
+  // no release, and nothing else happens on the page: painted all the same
+  await noteShown(page);
+  // (the section draws nothing while a finger is down)
+  await up(7);
+  await clean();
+  await discard(page);
+  await rowsAre(page, 'groups');
+}));
+
+test('while a pointer is down the sheet is still given the room a refusal under its last row takes (SV2-158d L3)', () => onOwnPage({ width: 1280, height: 800, fullSample: true }, async (page) => {
+  await rowsAre(page, 'rooms');
+  const [, b] = await footSlots(page, 'rooms');
+  await atFoot(page, b);
+  await page.keyboard.type('7-9');
+  await page.waitForSelector('.grd-input', { timeout: 5000 });
+  await twoFrames(page);
+  const margins = await page.evaluate(async () => {
+    const sheet = document.querySelector('.grd-sheet:not([hidden])');
+    const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const was = parseFloat(sheet.style.marginBottom) || 0;
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, pointerType: 'touch' }));
+    document.querySelector('.grd-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await frames();
+    return [was, parseFloat(sheet.style.marginBottom) || 0, sheet.querySelector('.grd-refusal').hidden];
+  });
+  assert.equal(margins[2], false, 'the refusal is up');
+  assert.ok(margins[0] === 0 && margins[1] > 0, 'the margin is written with the pointer down: ' + JSON.stringify(margins));
+  await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'touch' })));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.grd-input'));
+  await rowsAre(page, 'groups');
 }));
