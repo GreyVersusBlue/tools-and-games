@@ -109,6 +109,29 @@ const BUTTONS = ['New game', 'About this game', 'Settings'];
 const server = await serve(PORT);
 const browser = await launch();
 
+// MER-180 (M4h play problem 10): with a paper's account unfolded on a wide frame the sender and headline are in view, at least four rows of the account are in view
+// in its own box, and the choices stand in view beside it, in flow, not sticky over the rows. Returns what it measured; a phone frame is not asked.
+async function accountReadable(page) {
+  return page.evaluate(() => {
+    const box = document.querySelector('.account[open] .account-rows'), foot = document.querySelector('.sheet .choices'), clip = document.querySelector('.sheet-box')?.getBoundingClientRect();
+    if (!box || !foot || !clip) return { missing: [!box, !foot, !clip] };
+    const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0, b = box.getBoundingClientRect(), c = foot.getBoundingClientRect();
+    const inView = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return r.top >= Math.max(bar, clip.top) - 0.5 && r.bottom <= Math.min(clip.bottom, innerHeight) + 0.5; };
+    const rows = [...document.querySelectorAll('.account[open] .accounts-table tr')], top = Math.max(b.top, clip.top, bar), bottom = Math.min(b.bottom, clip.bottom, innerHeight);
+    return { sender: inView('.sheet .sender'), headline: inView('.sheet-title'), lastChoice: inView('.sheet .choices .choice:last-of-type'),
+      rows: rows.length, seen: rows.filter(r => { const q = r.getBoundingClientRect(); return q.height > 0 && q.top >= top - 0.5 && q.bottom <= bottom + 0.5; }).length,
+      apart: c.left >= b.right - 0.5 || c.right <= b.left + 0.5 || c.top >= b.bottom - 0.5 || c.bottom <= b.top + 0.5,
+      sticky: getComputedStyle(foot.closest('.paper-foot') ?? foot).position === 'sticky' || getComputedStyle(foot).position === 'sticky' };
+  });
+}
+const readableOk = (got, label) => {
+  ok(!got.missing, `${label}: the account box, the choices or the paper's box is missing ${JSON.stringify(got)}`);
+  ok(got.sender && got.headline, `${label}: the sender and the headline are in view: ${JSON.stringify(got)}`);
+  ok(got.seen >= Math.min(4, got.rows), `${label}: ${got.seen} of ${got.rows} account rows are in view`);
+  ok(got.lastChoice, `${label}: the last choice is in view`);
+  ok(got.apart && !got.sticky, `${label}: the choices stand beside the account, not over it: ${JSON.stringify(got)}`);
+};
+
 async function open(frame, hash = '') {
   const page = await prepPage(browser, BASE, { width: frame.width, height: frame.height, dsf: 1, mobile: !!frame.mobile });
   const consoleErrors = [];
@@ -1452,6 +1475,11 @@ try {
           eq(await page.$eval('.account', d => d.open), false, 'the account is folded shut on the first return of a game');
           ok((await page.$eval('.account summary', e => e.textContent)) === 'Show the account');
           await page.click('.account summary');
+          // MER-180: on a wide frame the unfolded account is readable and the return's choices stand beside it
+          if (!page.viewport().isMobile && page.viewport().width >= 701 && await page.$('.sheet .choices')) {
+            await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'));
+            readableOk(await accountReadable(page), `MER-180 return at ${page.viewport().width}`);
+          }
           const rows = await page.$$eval('.account tr', trs => trs.map(t => t.textContent));
           ok(rows.length >= 3 && rows.some(r => r.includes('Profit') || r.includes('Back home')), rows.join(' | '));
           // MER-119: the rows a child reads add up. Each sum row shows its dinars, and the ones before the last come to the last,
@@ -3675,6 +3703,15 @@ try {
       eq(figure(sums.at(-1)[1]), paper.data.houseChange, 'In dinars on the page is the engine\'s figure');
       eq(sums.slice(0, -1).reduce((n, [, a]) => n + figure(a), 0), figure(sums.at(-1)[1]), 'the rows above it add up to it, on the page');
     });
+    // MER-180: the same loss paper at the three wide frames, its account unfolded
+    for (const f of FRAMES.filter(f => !f.mobile)) {
+      await test(`MER-180 (${f.name}): the loss paper's unfolded account is readable: headline in view, four rows, the choices beside it`, async () => {
+        await page.setViewport({ width: f.width, height: f.height, deviceScaleFactor: 1 });
+        if (!(await page.$eval('.paper.kind-lost details.account', d => d.open))) await page.click('.paper.kind-lost details.account summary');
+        await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'));
+        readableOk(await accountReadable(page), `${f.name}`);
+      });
+    }
     await test('MER-172: no console error, nothing offsite', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
     await page.close();
   }
