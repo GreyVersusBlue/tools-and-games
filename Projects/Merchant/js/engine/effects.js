@@ -13,7 +13,7 @@
 // in the content.
 import { seasonIndex } from './calendar.js';
 import { find, addPaper, REP_GROUPS } from './state.js';
-import { leftHow } from './agents.js';
+import { leftHow, legSeasons } from './agents.js';
 
 const ARGS = {
   money: [], stock: ['by'], rep: ['by'], trust: ['by'], memory: ['kind'],
@@ -96,6 +96,47 @@ export function check(effect) {
     if (k !== head && !ARGS[head].includes(k)) throw new Error(`effect ${head}: unknown key "${k}"`);
   }
   return head;
+}
+
+
+// MER-176: what a road card did to a trip is booked with the place the party is at that season and the paper's title, and in words, so the
+// return's 'On the road' row says what it was and where the party stood, not the place its leg began. A sale (loads out and money in, from one card) is one entry.
+const loadsOf = (content, good, n) => `${n} ${n === 1 ? 'load' : 'loads'} of ${((content.goods ?? []).find(g => g.id === good)?.name ?? good).toLowerCase()}`;
+const stopWords = (content, id) => (content.stops ?? []).find(st => st.id === id)?.name ?? id;
+
+/** Where the party is at this season: { at: stop id, riding } for the stop it stands at, or `riding` true with the stop it is riding to. */
+export function partyPlace(state, content, x) {
+  const route = (content.routes ?? []).find(r => r.id === x.route), leg = route?.legs?.[Math.min(x.leg, (route?.legs?.length ?? 1) - 1)];
+  if (!leg) return null;
+  const agent = (content.agents ?? []).find(a => a.id === x.agent);
+  const standing = x.status === 'waiting' || x.left >= legSeasons(agent, leg);
+  return standing ? { at: leg.from, riding: false } : { at: leg.to, riding: true };
+}
+
+function roadLog(state, content, x, entry, road) {
+  if (!x.book) return;
+  const list = (x.book.road ??= []), place = partyPlace(state, content, x), title = road?.title ?? null;
+  const e = { ...entry, ...(place ? { at: place.at, ...(place.riding ? { riding: true } : {}) } : {}), ...(title ? { title } : {}) };
+  const last = list.at(-1), same = last && (last.title ?? null) === (title ?? null) && last.at === e.at && !last.paired;
+  if (same && title && ((e.purse > 0 && last.good && last.by < 0 && last.purse === undefined) || (e.by < 0 && last.purse > 0 && !last.good))) {
+    Object.assign(last, e.purse > 0 ? { purse: e.purse } : { good: e.good, by: e.by }, { paired: true });
+    last.text = roadText(content, last, road);
+    return;
+  }
+  e.text = roadText(content, e, road);
+  list.push(e);
+}
+
+/** The words of one book entry: what changed, to whom a sale was made when the card says so, and where and by which paper. */
+function roadText(content, e, road) {
+  const stop = (content.stops ?? []).some(st => st.name === road?.role) ? road.role : null;
+  const buyer = road?.name ? `${road.name}${stop ? ` of ${stop}` : ''}` : null;
+  let body;
+  if (e.paired) body = `${loadsOf(content, e.good, -e.by)} sold to ${buyer ?? 'a buyer'}, for ${coinWords(content, e.purse)}`;
+  else if (e.purse !== undefined) body = e.purse > 0 ? `${coinWords(content, e.purse)} came into the purse` : `${coinWords(content, -e.purse)} left the purse`;
+  else body = e.by > 0 ? `${loadsOf(content, e.good, e.by)} added to the cargo` : `${loadsOf(content, e.good, -e.by)} taken from the cargo`;
+  const where = e.at ? `${e.riding ? 'on the way to' : 'at'} ${stopWords(content, e.at)}` : null, tag = [e.title, where].filter(Boolean).join(', ');
+  return tag ? `${body} (${tag})` : body;
 }
 
 export function apply(state, content, effect, ctx = {}) {
@@ -207,8 +248,7 @@ export function apply(state, content, effect, ctx = {}) {
       if (ctx.dry) return;   // a trial run of a later effect checks references only: the trip it will find then is not the trip now
       const x = ctx.expedition && state.expeditions.find(e => e.id === ctx.expedition);
       if (!x || x.status === 'home') throw new Error('The party is no longer on the road, so this cannot change its trip');
-      const route = (content.routes ?? []).find(r => r.id === x.route), at = route?.legs?.[x.leg]?.from;
-      const log = entry => { if (x.book) (x.book.road ??= []).push(at ? { ...entry, at } : entry); };
+      const log = entry => roadLog(state, content, x, entry, ctx.road);
       if (shape === 'purse') {
         if (n < 0 && -n > x.purse) throw new Error(`The party carries ${coinWords(content, x.purse)}; this takes ${coinWords(content, -n)}`);
         x.purse += n;

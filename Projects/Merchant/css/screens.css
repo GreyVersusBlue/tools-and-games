@@ -671,3 +671,5 @@ dialog.book .panel-actions { flex: none; }
 @media (min-width: 701px) and (min-height: 501px) {
   .sheet:has(.account[open]) .choices { position: sticky; bottom: 0; z-index: 1; background: var(--paper); padding-top: var(--s2); box-shadow: 0 -.4rem .5rem -.3rem rgba(0, 0, 0, .18); }
 }
+/* MER-176: the line of an answer that changes the trip, said like house money */
+.sheet-title .trip-change { font-weight: 700; }

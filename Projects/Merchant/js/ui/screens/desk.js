@@ -5,7 +5,7 @@
 import { h, qs, qsa } from '../dom.js';
 import * as engine from '../../engine/index.js';
 import { leftHow } from '../../engine/agents.js';
-import { front, back, record, edge, paperTitle, happened, num, dinars, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
+import { front, back, record, edge, paperTitle, happened, tripLine, tripWho, num, dinars, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
 
 const WORDS = ['one', 'two', 'three', 'four'];
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
@@ -195,7 +195,7 @@ export function createDesk(app) {
     const paper = list.find(p => p.id === cur);
     if (paper) {
       if (backOf) {
-        node = back(app, paper, { now: backOf.now, fresh: backOf.fresh, onNext: next });
+        node = back(app, paper, { now: backOf.now, bold: backOf.bold, fresh: backOf.fresh, onNext: next });
         node.dataset.face = 'back';
       } else if (RECORD_KINDS.includes(paper.kind)) node = record(app, paper, { open: returnsSeen() > 1, onDone: () => answer(paper, { id: 'ok', now: [] }), onChoose: c => answer(paper, c), locked: () => busy });
       else node = front(app, paper, { onChoose: (c) => answer(paper, c), locked: () => busy });
@@ -350,9 +350,11 @@ export function createDesk(app) {
     if (RECORD_KINDS.includes(paper.kind) && choice.id === 'ok') { busy = false; raised = null; draw({ focus: 'next' }); return; }
     const fresh = app.state.notebook.filter(id => !before.has(id)).map(id => (content.notebook ?? []).find(n => n.id === id)?.title ?? id);
     const answered = app.state.desk.find(p => p.id === paper.id);
-    const now = paper.kind === 'notice' ? 'Noted.' : happened(content, choice.now, app, { agent: paper.agent, result: choice.result });
+    const who = tripWho(app, paper);   // read before the answer: the trip may be gone by the time the sheet turns
+    const now = paper.kind === 'notice' ? 'Noted.' : happened(content, choice.now, app, { agent: paper.agent, result: choice.result, tripWho: who });
+    const bold = paper.kind === 'notice' ? null : tripLine(content, choice.now, who);
     const done = () => {
-      backOf = { paper: answered, now, fresh, outfit: outfitOf(choice, tripTo, paper.agent) };
+      backOf = { paper: answered, now, bold, fresh, outfit: outfitOf(choice, tripTo, paper.agent) };
       busy = false;
       draw({ focus: 'back', flipped: true });
       // `data-flip` is on the back from its first frame until it lies flat: a press or a click on

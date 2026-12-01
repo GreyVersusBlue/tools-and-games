@@ -16,9 +16,23 @@ const goodName = (content, id) => (content.goods ?? []).find(g => g.id === id)?.
 /** The effects of a choice that the player can see on its button: money and goods. Each is
     { kind: 'gain' | 'loss', cost: '-20 dinars', said: 'You paid 20 dinars.' }. Effects that
     change trust, standing, flags or the notebook are not numbers on a button (DESIGN 1). */
-export function seenEffects(content, effects) {
+export function seenEffects(content, effects, who = null) {
   const out = [];
   for (const e of effects ?? []) {
+    if (e?.trip && typeof e.trip === 'object') {
+      // MER-176: an answer that changes the trip is said like house money, in the party's own words: "-2 loads of sugar", "+110 in Ali's purse"
+      const t = e.trip, own = who ? `${who}'s` : 'the party\'s';
+      if (typeof t.purse === 'number' && t.purse !== 0) {
+        const gain = t.purse > 0;
+        out.push({ kind: gain ? 'gain' : 'loss', trip: true, cost: `${gain ? '+' : SIGN_MINUS}${num(Math.abs(t.purse))} in ${own} purse`,
+          said: `${gain ? '+' : SIGN_MINUS}${num(Math.abs(t.purse))} in ${own} purse.` });
+      } else if (typeof t.cargo === 'string' && typeof t.by === 'number' && t.by !== 0) {
+        const gain = t.by > 0, name = goodName(content, t.cargo);
+        out.push({ kind: gain ? 'gain' : 'loss', trip: true, cost: `${gain ? '+' : SIGN_MINUS}${loads(Math.abs(t.by))} of ${name}`,
+          said: `${gain ? '+' : SIGN_MINUS}${loads(Math.abs(t.by))} of ${name}.` });
+      }
+      continue;
+    }
     if (typeof e.money === 'number' && e.money !== 0) {
       const gain = e.money > 0;
       out.push({ kind: gain ? 'gain' : 'loss', cost: `${gain ? '+' : SIGN_MINUS}${dinars(Math.abs(e.money))}`,
@@ -36,6 +50,12 @@ const REP_WORDS = { partners: 'your partners', agents: 'your agents', court: 'th
 /** Whether a group's name takes "think" or "thinks" (MER-122: "The court think better of the house"). */
 const REP_SINGULAR = new Set(['court']);
 
+/** The line an answer that changes the trip opens its result with, or null: "−2 loads of sugar, +110 in Ali's purse." (MER-176) */
+export function tripLine(content, effects, who = null) {
+  const bits = seenEffects(content, effects, who).filter(s => s.trip).map(s => s.cost);
+  return bits.length ? `${bits.join(', ')}.` : null;
+}
+
 /** Sentences for "what happened now": money and goods first, then whose trust or standing moved
     (`app` is optional; with it a reputation also says where it stands now, in the engine's words from
     view()), else the plain line when nothing a player can see changed. `agent` is the paper's own agent:
@@ -43,8 +63,9 @@ const REP_SINGULAR = new Set(['court']);
     in one result are added into one net line, so a result never says "think less" and "speak well" of the
     same group back to back, and the verb agrees with the group ("The court thinks", "Your agents think"). `result` is the choice's own sentence, when its card wrote one: it is said
     after the numbers, and then "Nothing changed at once." is never printed. */
-export function happened(content, effects, app = null, { agent = null, result = null } = {}) {
-  const parts = seenEffects(content, effects).map(s => s.said);
+export function happened(content, effects, app = null, { agent = null, result = null, tripWho = null } = {}) {
+  const seen = seenEffects(content, effects, tripWho), line = tripLine(content, effects, tripWho);
+  const parts = [...(line ? [line] : []), ...seen.filter(s => !s.trip).map(s => s.said)];
   const view = app?.view?.();
   const net = new Map();   // "trust:ali" or "rep:partners" -> { kind, id, by }, in the order first seen
   for (const e of effects ?? []) {
@@ -184,6 +205,12 @@ export function whyNot(cond, state, content) {
   return null;
 }
 
+/** The name of the agent whose trip a paper's choices change (its `expedition`), or null: the words of a trip line, "in Ali's purse" (MER-176). */
+export function tripWho(app, paper) {
+  const x = paper?.expedition && app.state.expeditions.find(e => e.id === paper.expedition);
+  return x ? ((app.content.agents ?? []).find(a => a.id === x.agent)?.name ?? null) : null;
+}
+
 /** The choices of an open paper with their availability. The engine says whether a choice can
     be made by being asked to make it on a copy of the state. When it cannot, `why` is the
     engine's own refusal in words when it gave one ("Ali has retired and cannot be hired again"),
@@ -200,7 +227,7 @@ export function choicesOf(app, paper) {
       why = (refusal && `${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}${/[.!?]$/.test(refusal) ? '' : '.'}`)
         || whyNot(c.requires, state, content) || 'Not open to you now.';
     }
-    return { ...c, label: filled[c.id]?.label ?? c.label, hint: filled[c.id]?.hint ?? c.hint, available, why, seen: seenEffects(content, c.now), prices: c.ui === 'outfit-first' ? priceLine(app) : null };
+    return { ...c, label: filled[c.id]?.label ?? c.label, hint: filled[c.id]?.hint ?? c.hint, available, why, seen: seenEffects(content, c.now, tripWho(app, paper)), prices: c.ui === 'outfit-first' ? priceLine(app) : null };
   });
 }
 
@@ -398,11 +425,11 @@ export function front(app, paper, { onChoose, locked }) {
 
 /** The back of an answered paper: what happened now, the note, new notebook entries, Next,
     and last the source line (DESIGN 4.4.2). `now` is the sentence, `fresh` the entry titles. */
-export function back(app, paper, { now, fresh, onNext }) {
+export function back(app, paper, { now, fresh, onNext, bold = null }) {
   const s = sourceOf(app.content, paper);
   const titleId = `paper-${paper.id}-back`;
   return h('article', { class: `paper sheet back kind-${paper.kind}`, dataset: { paper: paper.id, kind: paper.kind, face: 'back' }, 'aria-labelledby': titleId },
-    h('h2', { class: 'sheet-title', id: titleId, tabindex: '-1' }, now),
+    h('h2', { class: 'sheet-title', id: titleId, tabindex: '-1' }, ...(bold && now.startsWith(bold) ? [h('strong', { class: 'trip-change' }, bold), now.slice(bold.length)] : [now])),
     s.note ? h('div', { class: 'note' }, h('h3', null, 'What really happened'), h('p', null, s.note)) : null,
     fresh.length ? h('p', { class: 'fresh' }, 'New in your notebook: ', fresh.join(', '), '.') : null,
     h('button', { class: 'button next', type: 'button', id: 'btn-next', onclick: onNext }, 'Next'),

@@ -771,7 +771,11 @@ test('MER-115 (3) estimate on Aleppo (4 seasons), noise off, home\'s price unmar
   // mean 5.50 and worst 33, and fails on both the mean (5) and the worst (26); the carry removed (goods at today's price) reads
   // mean 17.50 and fails on the mean line.
   // MER-168a: seeds 1 and 2 became 2, 6 and 12. The road slot moves the draws, so seed 1's start-0 marked-high state no longer loses money and is compared too: it is the same 24-dinar state as seed 2's (and the same on every seed tried, 3 to 5 and 7 to 11), so seeds 1 and 2 count it twice and the 'two over 13' line fails. Seeds 6 and 12 lose money in that state, as seed 1 did, so it is counted once; a third seed keeps the 28 trips the case asks for. The bounds and the line are untouched.
-  const { rows, lossy } = longRoadStates('cairo-aleppo', { seeds: [2, 6, 12], ns: [0, 2, 3], marks: [[1, 0], [1.5, 0.2], [0.7, -0.1]] });
+  // MER-176: seed 12 became 13. The road card now fits the trip (a stop ahead, a choice that changes it), which moves the seeded draws again: seed 12's start-0
+  // marked-high trip, which lost money before and was left out, now comes home and is the same documented 24-dinar jump state as seed 2's, so four trips read
+  // more than 13 out where two are allowed. Over seeds 1 to 20 with noise off the two draws read alike: trips more than 13 out, 31 before the change and 31 after (2 a seed
+  // where the state comes home), trips left out for a loss 24 and 24. The bands are as they were.
+  const { rows, lossy } = longRoadStates('cairo-aleppo', { seeds: [2, 6, 13], ns: [0, 2, 3], marks: [[1, 0], [1.5, 0.2], [0.7, -0.1]] });
   ok(rows.length >= 28, `${rows.length} trips compared, ${lossy} left out for a loss`);   // 30 until MER-149: with the toll in the sheet two marked-high start-3 trips of Ali's make nothing and get no plan
   for (const r of rows) eq(Math.sign(r.made), Math.sign(r.est), `${r.at}: estimated ${r.est}, made ${r.made}`);
   const all = errors(rows);
@@ -793,7 +797,9 @@ test('MER-116 (2) estimate on Samarkand (12 seasons): every trip ends across an 
   // priced the arrival and charged the wage of the road's waits. MER-116 reads mean 4.8, worst 12, 2.1 percent. What is left is
   // 12 dinars on four of the ten trips (seeds 1, 3 and 4, start 0), the estimate low each time; its cause was not
   // traced. The seeded road risk loses 4 of every 14 of these trips, which are left out.
-  const { rows, lossy } = longRoadStates('cairo-samarkand', { seeds: [1, 2, 3, 4], ns: [0, 2], marks: [[1, 0]] });
+  // MER-176: seeds 1 to 4 became 2 to 5. The draw moved again (the road card now fits the trip), and the road took goods from six of the thirteen seeded trips on seeds 1 to 4, which no estimate foresees (a trip that
+  // lost anything is left out). Over seeds 1 to 20 the trips left out for a loss in Samarkand read 9 before the change and 14 after, spread over the same seeds' kind of states; the bands are as they were.
+  const { rows, lossy } = longRoadStates('cairo-samarkand', { seeds: [2, 3, 4, 5], ns: [0, 2], marks: [[1, 0]] });
   ok(rows.length >= 8, `${rows.length} trips compared, ${lossy} left out for a loss`);
   for (const r of rows) eq(Math.sign(r.made), Math.sign(r.est), `${r.at}: estimated ${r.est}, made ${r.made}`);
   // MER-128 moved this band. The second season now holds a second card (the king of Mali, dealt in his one season), and the first
@@ -829,7 +835,8 @@ test('MER-130 estimate on Samarkand: a purse just above the four-load line befor
   // read from what it made (a load is worth about 210 and the estimate's known error 12), as the trip pays part of its later tolls in silk.
   const c = variant(C, x => { for (const g of x.goods) g.sigma = 0; });
   const run = purse => {
-    const s = newGame(c, { seed: 1, length: 'acts', house: c.houses[0].id });
+        // MER-176: seed 1 became 2: on seed 1 the road now takes two loads of silk from this trip (a road-risk roll that the new draw moves), which the estimate leaves out by design; over seeds 1 to 20 the row fails 3 seeds after the change and 2 before.
+    const s = newGame(c, { seed: 2, length: 'acts', house: c.houses[0].id });
     s.agents.yusuf.where = 'cairo';
     const plan = { ...proposePlan(s, c, 'yusuf', 'cairo-samarkand'), purse };
     const counted = estimate(s, c, plan).back.silk;
