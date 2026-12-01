@@ -3920,7 +3920,9 @@ try {
       eq(await page.$eval('.sheet .ask-title', e => e.textContent), ret.desk[0].data.ask.title);
       eq(await page.$('#btn-next'), null, 'the paper does not offer Next while it asks');
       const after = await page.$eval('.sheet', e => [...e.children].map(c => c.className).join(' '));
-      ok(after.indexOf('account') < after.indexOf('ask'), after);
+      // MER-180: the question and its choices are one box, .paper-foot, after the account
+      ok(after.indexOf('account') < after.indexOf('paper-foot'), after);
+      eq(await page.$eval('.sheet > .paper-foot', e => [...e.children].map(c => c.className.split(' ')[0])), ['ask', 'choices'], 'the foot holds the question, then the choices');
     });
     // MER-122 (play a062, b070): from the second return on the desk used to open the account and scroll the stack down to the bonus choice, so the
     // focused headline sat above the top of the sheet (y=-292). The earlier return the desk counts is the same entry logged twice.
