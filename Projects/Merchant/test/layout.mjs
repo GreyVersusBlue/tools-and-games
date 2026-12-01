@@ -1667,6 +1667,94 @@ try {
       await page.close();
     }
   }
+
+  // MER-181 (M4h play problem 9, phone upright): "Hormuz" lay on Tabriz's dot, "Famagusta" on the Delta's, "Cairo, Nile Delta" read as Iraq's, Tabriz lost its
+  // name once two trips were out, and a red 2 covered a stop. The map is 390 px wide and carries fifteen names, so on a phone a name that is not beside its
+  // own dot is tied to it by a line. Each state is measured the way a player reads it: every stop's name is shown, no name lies on another stop's dot or on
+  // another name, a name either has its own dot nearest or a line to it that crosses no dot or name (a piece is drawn over a line), a stack's number covers no dot or name, and
+  // each token has a name for a screen reader (its caption is not drawn on a phone).
+  if (!ONLY.length || ONLY.includes('map-phone-names')) {
+    const measurePhone = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const name = l => (l.dataset.stop ?? l.dataset.cluster);
+      const labels = [...document.querySelectorAll('.stop-label')].map(l => ({ id: name(l), shown: !l.hidden && l.checkVisibility(), r: box(l), own: box(document.querySelector(`.dot[data-${l.dataset.stop ? 'stop' : 'cluster'}="${name(l)}"]`)) }));
+      const dots = [...document.querySelectorAll('.dot')].map(d => ({ id: d.dataset.stop ?? d.dataset.cluster, r: box(d) }));
+      const pieces = [...document.querySelectorAll('.token-piece')].map(box);
+      const numbers = [...document.querySelectorAll('.token-count')].map(box);
+      const leaders = [...document.querySelectorAll('.stop-leader')].filter(l => !l.hidden && l.checkVisibility()).map(l => {
+        const d = l.nextElementSibling, dr = box(d), x = (dr.left + dr.right) / 2, y = (dr.top + dr.bottom) / 2;
+        return { id: d.dataset.stop ?? d.dataset.cluster, x, y };
+      });
+      const tokens = [...document.querySelectorAll('.token')].map(t => ({ role: t.getAttribute('role'), name: t.getAttribute('aria-label') ?? '' }));
+      return { labels, dots, pieces, numbers, leaders, tokens, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    };
+    const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const awayFrom = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    const L = (...x) => x.map(([a, r, l, n]) => [a, r, l, n ?? 1]);
+    const PHONE = {
+      rest: [],
+      'two trips, Tabriz and Hormuz legs': L(['yusuf', 'cairo-tabriz', 2], ['ali', 'cairo-hormuz-by-land', 3]),
+      'two parties set out from Cairo': L(['yusuf', 'cairo-damascus', 0], ['ali', 'cairo-quseir', 0]),
+      'a stack on Qus': L(['yusuf', 'cairo-quseir', 1], ['ali', 'cairo-aydhab', 1], ['samir', 'cairo-jeddah', 1]),
+      'six parties on six stops': L(['yusuf', 'cairo-damascus', 1], ['ali', 'cairo-aleppo', 2], ['samir', 'cairo-famagusta', 2], ['mariam', 'cairo-aydhab', 1], ['yusuf', 'cairo-quseir', 2], ['ali', 'cairo-alexandria', 1]),
+      'Tabriz with two out': L(['yusuf', 'cairo-tabriz', 3], ['ali', 'cairo-tabriz', 4]),
+      'Damascus and Aleppo with two out': L(['yusuf', 'cairo-aleppo', 0], ['ali', 'cairo-aleppo', 1]),
+      'Hormuz, Aden and Calicut': L(['yusuf', 'cairo-calicut', 4], ['ali', 'cairo-hormuz', 4], ['samir', 'cairo-aden', 3]),
+    };
+    for (const frame of FRAMES.filter(f => f.name === 'phone-upright')) {
+      const { page } = await open(frame);
+      for (const [what, list] of Object.entries(PHONE)) {
+        const tag = `map-phone-names @ ${frame.name}: ${what}`;
+        await load(page, '#map', { state: tripsOn(list) });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 400)));
+        const got = await page.evaluate(measurePhone);
+        const shown = got.labels.filter(l => l.shown);
+        await test(`${tag}: every stop is named on the picture`, async () => { eq(got.labels.filter(l => !l.shown).map(l => l.id), [], 'a name is hidden'); });
+        await test(`${tag}: no name lies on another stop's dot or on another name`, async () => {
+          const bad = [];
+          for (const l of shown) {
+            for (const d of got.dots) if (d.id !== l.id && over(l.r, d.r)) bad.push(`${l.id} on the dot of ${d.id}`);
+            for (const o of shown) if (o.id < l.id && over(l.r, o.r)) bad.push(`${l.id} on the name ${o.id}`);
+          }
+          eq(bad, []);
+        });
+        await test(`${tag}: a name reads as its own stop's (its dot is nearest, or a line leads to it and crosses no dot or name)`, async () => {
+          const bad = [];
+          for (const l of shown) {
+            const cx = (l.own.left + l.own.right) / 2, cy = (l.own.top + l.own.bottom) / 2, mine = awayFrom(l.r, cx, cy);
+            const nearer = got.dots.filter(d => d.id !== l.id && awayFrom(l.r, (d.r.left + d.r.right) / 2, (d.r.top + d.r.bottom) / 2) <= mine + 1);
+            if (!nearer.length && mine <= 36.5) continue;
+            const line = got.leaders.find(q => q.id === l.id);
+            if (!line) { bad.push(`${l.id}: nearer to ${nearer.map(d => d.id).join(', ') || 'nothing, but ' + Math.round(mine) + ' px off'}, with no line`); continue; }
+            const px = Math.max(l.r.left, Math.min(cx, l.r.right)), py = Math.max(l.r.top, Math.min(cy, l.r.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 3));
+            for (let j = 0; j <= n; j++) {
+              const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n;
+              if (Math.hypot(x - cx, y - cy) < 9) continue;
+              for (const d of got.dots) if (d.id !== l.id && x > d.r.left && x < d.r.right && y > d.r.top && y < d.r.bottom) { bad.push(`${l.id}: its line crosses the dot of ${d.id}`); break; }
+              for (const o of shown) if (o.id !== l.id && x > o.r.left && x < o.r.right && y > o.r.top && y < o.r.bottom) { bad.push(`${l.id}: its line crosses the name ${o.id}`); break; }
+            }
+          }
+          eq([...new Set(bad)], []);
+        });
+        await test(`${tag}: a stack's number covers no dot and no name`, async () => {
+          const bad = [];
+          for (const b of got.numbers) {
+            for (const d of got.dots) if (over(b, d.r)) bad.push(`a number on the dot of ${d.id}`);
+            for (const l of shown) if (over(b, l.r)) bad.push(`a number on the name ${l.id}`);
+          }
+          eq(bad, []);
+        });
+        await test(`${tag}: each token has a name, no sideways scroll`, async () => {
+          eq(got.tokens.filter(t => t.role !== 'img' || !/home about/.test(t.name)).length, 0, 'a token with no name');
+          eq(got.tokens.length > 0, list.length > 0);
+          eq(got.sideways <= 0, true, 'the page scrolls sideways');
+        });
+      }
+      await page.close();
+    }
+  }
 } finally {
   await browser.close();
   server.close();

@@ -1,3 +1,4 @@
+    const FRACS = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1], GAPS = [4, 8, 12, 18, 24, 30, 36, 44, 52, 60, 70, 80, 90], FAR = 90;
 // The map table (DESIGN 4.7): the A03 still with the stops, roads and expeditions drawn over it
 // by the game, the price board, and the way into outfitting. Stop positions come from
 // map-cairo-geo.json in the picture's own pixels and are placed as percentages of the shown
@@ -216,15 +217,17 @@ export function createMap(app, nav) {
         const named = ms.some(m => m.id === home) ? `${stopName(content, home)}, ${clusterName(s.cluster)}` : clusterName(s.cluster);
         const dot = h('span', { class: 'dot cluster', role: 'img', 'aria-label': `${named}, ${ms.length} stops`, style: `left:${x}%;top:${y}%`, dataset: { cluster: s.cluster } });
         const label = h('span', { class: 'stop-label cluster-label', 'aria-hidden': 'true', style: `left:${x}%;top:${y}%`, dataset: { cluster: s.cluster, ...(ms.some(m => m.id === home) ? { keep: '1' } : {}) } }, `${named}: ${ms.length} stops`);
-        out.push(dot, label); pairs.push({ dot, label, side: null, rank: ms.some(m => m.id === home) ? 0 : 1 });
+        const lead = h('span', { class: 'stop-leader', 'aria-hidden': 'true', hidden: true, style: `left:${x}%;top:${y}%` });
+        out.push(lead, dot, label); pairs.push({ dot, label, lead, side: null, rank: ms.some(m => m.id === home) ? 0 : 1 });
         continue;
       }
       // The dot names the stop to a screen reader even when its label is hidden for want of room
       const p = pos[s.id], lab = s.label ?? { dx: 12, dy: 0, anchor: 'start' };
       const dot = h('span', { class: `dot${s.id === home ? ' home' : ''}${s.id === selected ? ' on' : ''}`, role: 'img', 'aria-label': s.name, tabindex: '-1', style: `left:${p.x}%;top:${p.y}%`, dataset: { stop: s.id } });
       const label = h('span', { class: `stop-label${s.id === home ? ' home' : ''}${s.id === selected ? ' on' : ''}`, 'aria-hidden': 'true', style: `left:${p.x}%;top:${p.y}%`, dataset: { stop: s.id, ...(s.id === home ? { keep: '1' } : {}) } }, s.name);
-      out.push(dot, label);
-      pairs.push({ dot, label, side: { dx: lab.dx, dy: lab.dy, ax: ANCHOR_AX[lab.anchor] ?? 0, ay: -0.5 }, rank: s.id === home ? 0 : 2 });   // MER-147: the order labels choose in is the same whatever is selected or where a party stands, so a label's place depends only on what lies near it
+      const lead = h('span', { class: 'stop-leader', 'aria-hidden': 'true', hidden: true, style: `left:${p.x}%;top:${p.y}%` });
+      out.push(lead, dot, label);
+      pairs.push({ dot, label, lead, side: { dx: lab.dx, dy: lab.dy, ax: ANCHOR_AX[lab.anchor] ?? 0, ay: -0.5 }, rank: s.id === home ? 0 : 2 });   // MER-147: the order labels choose in is the same whatever is selected or where a party stands, so a label's place depends only on what lies near it
     }
     // expeditions as tokens (MER-137). A token's place is the trip's own: the stop it stands on, or the fraction of its leg done, and nothing
     // the player has open (a selected stop, a free agent, a label) moves it. Parties that stand on one stop, whatever road each is about to
@@ -335,8 +338,26 @@ export function createMap(app, nav) {
     // (the badge of a stack is its own obstacle, one a label may never cover: its number has to read)
     pieces.forEach((r, i) => {
       taken.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, piece: true });
-      if (Number(tokens[i].dataset.count) > 1) taken.push({ left: r.right - 16, right: r.right + 10, top: r.top - 10, bottom: r.top + 16, piece: false, badge: true });
+      if (Number(tokens[i].dataset.count) > 1) {
+        // MER-181 (play problem 9): a stack's number sits where it covers no stop's dot: round its piece, from the top right (its own place) by twelve
+        // directions at three distances, the first that is inside the picture and over no dot; a red 2 never hides a stop
+        const nb = qs('.token-count', tokens[i]), bw = nb.offsetWidth, bh = nb.offsetHeight, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const dflt = { x: r.width / 2 - 6.4, y: -r.height / 2 + 6.4 };   // the number's centre by its own css: .3rem in from the piece's top right corner (offset from the piece's centre)
+        let pick = null;
+        for (const R of [18, 26, 34, 42]) {
+          for (const deg of [-45, -15, -75, 15, -105, 45, -135, 75, -165, 105, 135, 165, -30, -60, 0, -90, 30, 60, 90, 120, 150, 180, -120, -150]) {
+            const x = cx + R * Math.cos(deg * Math.PI / 180), y = cy + R * Math.sin(deg * Math.PI / 180), b = { left: x - bw / 2, right: x + bw / 2, top: y - bh / 2, bottom: y + bh / 2 };
+            if (!inside(b, clip) || dots.some(d => b.left < d.r.right && d.r.left < b.right && b.top < d.r.bottom && d.r.top < b.bottom)) continue;
+            pick = { x, y, b }; break;
+          }
+          if (pick) break;
+        }
+        if (!pick) pick = { x: cx + dflt.x, y: cy + dflt.y, b: { left: cx + dflt.x - bw / 2, right: cx + dflt.x + bw / 2, top: cy + dflt.y - bh / 2, bottom: cy + dflt.y + bh / 2 } };
+        tokens[i].style.setProperty('--nx', `${Math.round(pick.x - cx - dflt.x)}px`); tokens[i].style.setProperty('--ny', `${Math.round(pick.y - cy - dflt.y)}px`);
+        taken.push({ left: pick.b.left - 3, right: pick.b.right + 3, top: pick.b.top - 3, bottom: pick.b.bottom + 3, piece: false, badge: true });
+      }
     });
+    if (small()) { placeSmall(pairs, { clip, walls, dots, taken: taken.slice(), centre }); return; }
     const squeezed = [], chosen = [];   // MER-145: the captions that found no clear place; MER-147: every caption's place, for the second pass
     // MER-181: `fixed` are the places a first pass chose; the second pass puts each caption back on its own, because the labels were placed round exactly those
     const placeCaptions = (fixed = null) => tokens.forEach((t, i) => {
@@ -509,6 +530,130 @@ export function createMap(app, nav) {
     };
     run([]);
     if (squeezed.length) { const first = chosen.map(q => ({ ...q })); run(first.flatMap(q => [{ ...q.r, piece: false, owner: q.i }, ...q.lead.map(b => ({ ...b, piece: false, owner: q.i, lead: true }))]), first); }
+  }
+
+  /** MER-181 (M4h play problem 9): on a phone the picture is 390 px wide and carries fifteen names. The greedy placing above left "Hormuz" on
+      Tabriz's dot, "Famagusta" on the Delta's and the Delta's own name over Iraq, and hid Tabriz once two trips were out. Here the labels are
+      found together: a label never covers another stop's dot, never lies on another label, a stack's number or the middle of a piece, and
+      only a place whose own dot is the nearest dot to it (so it reads as that stop's) or that has a short line back to its dot may be taken;
+      the line crosses no dot, label or piece. The house's label chooses first; each label keeps the place it has with nobody out unless a
+      piece or number is on it (MER-170), and a label that must move takes the nearest free place to its own. A label with no place at all is
+      hidden and its dot keeps the name. `env`: { clip, walls, dots, taken, centre } from placeLabels. */
+  function placeSmall(pairs, { clip, walls, dots, taken, centre }) {
+    const FRACS = [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1], GAPS = [4, 8, 12, 18, 24, 30, 36, 44, 52, 60, 70], FAR = 70;
+    const mid = q => { const w = (q.right - q.left) / 4; return { left: q.left + w, right: q.right - w, top: q.top + w, bottom: q.bottom - w }; };
+    const solid = taken.filter(q => q.piece), numbers = taken.filter(q => q.badge);
+    const centres = dots.map(d => ({ d, x: (d.r.left + d.r.right) / 2, y: (d.r.top + d.r.bottom) / 2 }));
+    const marks = pairs.map(p => ({ p, at: centre(p.dot), w: p.label.offsetWidth, h: p.label.offsetHeight })).sort((a, b) => a.p.rank - b.p.rank);
+    for (const p of pairs) { p.label.hidden = false; p.lead.hidden = true; }
+    const sampleLine = (from, to) => { const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 4)); return Array.from({ length: n + 1 }, (_, j) => ({ x: from.x + (to.x - from.x) * j / n, y: from.y + (to.y - from.y) * j / n })); };
+    const pin = (pt, r, g = 0) => pt.x > r.left - g && pt.x < r.right + g && pt.y > r.top - g && pt.y < r.bottom + g;
+    /** every place a label may take, with what it costs; `withPieces`: whether the pieces and numbers count (not for the places at rest) */
+    const candidates = (m, withPieces) => {
+      const list = [], seen = new Set(), reachMax = m.p.rank === 0 ? FAR : FAR - 10;
+      const add = t => {
+        const left = m.at.x + t.dx + t.ax * m.w, top = m.at.y + t.dy + t.ay * m.h, r = { left, top, right: left + m.w, bottom: top + m.h };
+        const key = `${Math.round(left)},${Math.round(top)}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (!inside(r, clip) || walls.some(w => hits(r, w))) return;
+        const covered = dots.filter(o => o.el !== m.p.dot && hits(r, o.r)).length;
+        if (covered && (m.p.rank !== 0 || !m.coverOk)) return;   // the house's name is never hidden: with no clear place at all it takes one that covers a dot
+        const reach = away(r, m.at);
+        if (reach > reachMax) return;
+        const reads = centres.every(o => o.d.el === m.p.dot || away(r, o) > reach + 1);
+        let line = null;
+        if (!reads || reach > MAX_AWAY) {
+          const to = { x: Math.max(r.left, Math.min(m.at.x, r.right)), y: Math.max(r.top, Math.min(m.at.y, r.bottom)) };
+          const pts = sampleLine(m.at, to).filter(pt => Math.hypot(pt.x - m.at.x, pt.y - m.at.y) > 9);
+          if (pts.some(pt => centres.some(o => o.d.el !== m.p.dot && pin(pt, o.d.r, 1)))) return;
+          line = { from: m.at, to, pts, across: withPieces ? solid.filter(q => pts.some(pt => pin(pt, q))).length : 0 };
+        }
+        let cost = reach * 0.5 + (line ? 200 + reach + line.across * 1000 : 0) + covered * 20000 - (t === m.p.side ? 5 : 0);
+        if (withPieces) {
+          for (const q of solid) if (hits(r, mid(q))) cost += 1000; else if (hits(r, q)) cost += 60;
+          for (const q of numbers) if (hits(r, q)) { if (m.p.rank !== 0) return; cost += 5000; }   // only the house's name may lie on a stack's number, and only with nowhere else
+        }
+        list.push({ t, r, line, cost });
+      };
+      if (m.p.side) add(m.p.side);
+      for (const t of Object.values(SIDES)) add(t);
+      for (const g of GAPS) {
+        for (const f of FRACS) { add({ dx: g, dy: 0, ax: 0, ay: -f }); add({ dx: -g, dy: 0, ax: -1, ay: -f }); add({ dx: 0, dy: -g, ax: -f, ay: -1 }); add({ dx: 0, dy: g, ax: -f, ay: 0 }); }
+        add({ dx: g, dy: -g, ax: 0, ay: -1 }); add({ dx: g, dy: g, ax: 0, ay: 0 }); add({ dx: -g, dy: -g, ax: -1, ay: -1 }); add({ dx: -g, dy: g, ax: -1, ay: 0 });
+      }
+      return list;
+    };
+    const clash1 = (c, q) => hits(c.r, q.r) || (c.line && c.line.pts.some(pt => pin(pt, q.r, 1))) || (q.line && q.line.pts.some(pt => pin(pt, c.r, 1)));
+    const mapOf = new Map(marks.map(m => [m, null]));
+    /** Place `movers` round `fixed` (placed candidates); `anchor`: each mover's resting place, so the nearest free place wins. The label with the fewest places
+        left goes next (a crowd's labels first), and a layout that leaves a label none is given up on at once; true if every mover was placed. */
+    const solve = (movers, fixed, withPieces, anchor, skip) => {
+      for (const m of movers) {
+        m.coverOk = false;
+        m.cs = candidates(m, withPieces).filter(c => !fixed.some(q => clash1(c, q)));
+        if (!m.cs.length && m.p.rank === 0) { m.coverOk = true; m.cs = candidates(m, withPieces).filter(c => !fixed.some(q => clash1(c, q))); }
+        const a = anchor && m.rest ? m.rest.r : null;
+        const far = c => (a ? Math.hypot((c.r.left + c.r.right - a.left - a.right) / 2, (c.r.top + c.r.bottom - a.top - a.bottom) / 2) : 0);
+        const key = c => (a ? c.cost - c.cost % 1000 + far(c) * 0.01 : c.cost);
+        m.cs.sort((x, y) => key(x) - key(y));
+      }
+      const pick = new Map();
+      let nodes = 0, skipNow = false;
+      const go = (doms, put) => {
+        if (++nodes > 200000) return false;
+        let next = null;
+        for (const [m, dom] of doms) {
+          if (!dom.length) {
+            if (skipNow && m.p.rank !== 0) { pick.set(m, null); const rest = new Map(doms); rest.delete(m); if (go(rest, put)) return true; pick.delete(m); }
+            return false;
+          }
+          if (!next || dom.length < doms.get(next).length) next = m;
+        }
+        if (!next) return true;
+        const rest = new Map(doms); rest.delete(next);
+        for (const c of doms.get(next)) {
+          pick.set(next, c);
+          if (go(new Map([...rest].map(([m, d]) => [m, d.filter(x => !clash1(x, c))])), [...put, c])) return true;
+          pick.delete(next);
+        }
+        return false;
+      };
+      const start = () => new Map(movers.map(m => [m, m.cs]));
+      // every name shown if any layout shows them all; only then may a label be given up (never the house's)
+      let ok = go(start(), fixed);
+      if (!ok && skip) { nodes = 0; pick.clear(); skipNow = true; ok = go(start(), fixed); }
+      if (!ok) {   // out of budget: each label in turn takes its cheapest free place, the rest are hidden
+        pick.clear();
+        const put = [...fixed];
+        for (const m of movers.slice().sort((x, y) => (x.p.rank === 0 ? 0 : 1) - (y.p.rank === 0 ? 0 : 1) || x.cs.length - y.cs.length)) { const c = m.cs.find(c => !put.some(q => clash1(c, q))); pick.set(m, c ?? null); if (c) put.push(c); }
+        ok = [...pick.values()].every(Boolean);
+      }
+      for (const [m, c] of pick) mapOf.set(m, c);
+      return ok;
+    };
+    const free = (m, c) => c && !solid.some(q => hits(c.r, mid(q))) && !numbers.some(q => hits(c.r, q)) && !(c.line && c.line.across);
+    // the places with nobody out
+    solve(marks, [], false, false, true);
+    for (const m of marks) m.rest = mapOf.get(m);
+    if (solid.length) {
+      const keep = marks.filter(m => m.rest && free(m, m.rest)), move = marks.filter(m => !keep.includes(m));
+      // keepers first, as they were; if the rest cannot all be placed round them, the keepers choose again too (the nearest place to their own)
+      const kept = keep.map(m => ({ ...m.rest, m }));
+      for (const m of keep) mapOf.set(m, m.rest);
+      if (!solve(move, kept, true, true, false)) solve(marks, [], true, true, true);
+    }
+    for (const m of marks) {
+      const c = mapOf.get(m), el = m.p.label, lead = m.p.lead;
+      el.hidden = !c; lead.hidden = true;
+      if (!c) continue;
+      el.style.setProperty('--dx', String(c.t.dx)); el.style.setProperty('--dy', String(c.t.dy));
+      el.style.setProperty('--ax', `${c.t.ax * 100}%`); el.style.setProperty('--ay', `${c.t.ay * 100}%`);
+      if (c.line) {
+        const len = Math.hypot(c.line.to.x - c.line.from.x, c.line.to.y - c.line.from.y);
+        lead.style.width = `${len}px`; lead.style.transform = `scale(calc(1 / var(--k, 1))) rotate(${Math.atan2(c.line.to.y - c.line.from.y, c.line.to.x - c.line.from.x)}rad)`; lead.hidden = false;
+      }
+    }
   }
 
   // ---- a press on the picture goes to the nearest stop within 48 px
