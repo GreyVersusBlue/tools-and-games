@@ -1131,6 +1131,9 @@
 }
 
 .mov-groups__table tbody th {
+  /* the row's rule runs under the name as well as the figures: a group's name cell carries "another way", "late" and the Usual
+     button over several lines, and the rule that only the figures' cells drew stopped short at the name (SV2-173 item 4) */
+  border-top: var(--border);
   color: var(--ink);
   font-size: inherit;
   font-weight: var(--w-medium);

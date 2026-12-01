@@ -176,6 +176,15 @@ export function controls(options) {
   });
   roomPick.input.setAttribute('aria-label', 'Going to: choose a room');
   roomPick.input.dataset.control = 'going-to';
+  // Text typed here and not chosen is not a filter, and the field must not look like one (SV2-173 item 2): Escape and leaving the
+  // field (Tab, or a click elsewhere) take it away. A room that is chosen is the chip beside the field, which stays; a room picked
+  // from the list cleared the text already. The picker's own Escape closes its list first (it runs before this one).
+  roomPick.input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && roomPick.input.value !== '') roomPick.input.value = '';
+  });
+  roomPick.input.addEventListener('blur', () => {
+    if (roomPick.input.value !== '') roomPick.input.value = '';
+  });
   const subjectId = uid('mov-subject');
   const subjectHint = uid('mov-subject-hint');
   const subjectSelect = h('select', { class: 'field__input mov-ctl__select', id: subjectId, 'aria-describedby': subjectHint, data: { control: 'subject' }, on: { change: () => options.change({ subjectId: subjectSelect.value === ANY_SUBJECT ? null : subjectSelect.value === NO_SUBJECT ? '' : subjectSelect.value }) } });

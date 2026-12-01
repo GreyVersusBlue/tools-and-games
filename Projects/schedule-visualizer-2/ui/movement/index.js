@@ -393,6 +393,17 @@ export const section = {
       if (Math.abs(by) < 1) return;
       root.scrollTop = Math.max(0, Math.round(root.scrollTop + by));
     }
+    // With the controls open by the reader's choice (Change, here or on an earlier visit) the first line and Change stay in view: the
+    // hold on the map's own scroll is made, and the section is put back at the line if Fit's scroll took it away
+    function keepLineIn() {
+      if (gone || memory.controls !== 'open' || top.folded) return;
+      plan.holdScroll();
+      const root = plan.root;
+      const lead = top.element.querySelector('.mov-top__lead');
+      if (root.getClientRects().length === 0 || !lead) return;
+      const by = Math.round(lead.getBoundingClientRect().top - root.getBoundingClientRect().top);
+      if (by < 0) root.scrollTop = Math.max(0, Math.round(root.scrollTop + by));
+    }
     // the window's default fold waits while the focus is in the controls or a picker's list is open and only its height crossed
     // 480 px (a soft keyboard shrinks the layout mid-typing): it is applied when the focus leaves, and the focus never moves
     // (SV2-167b). A width crossing 900 px folds at once and the focus goes to Change, as before (SV2-52 item 9)
@@ -894,6 +905,9 @@ export const section = {
         return true;
       } else if (ev.kind === 'view') {
         clearPoint();
+        // Fit arms the map's scroll that clears the stage of the foot, which takes the first line and Change out of view where the
+        // controls are open and tall (1366 by 460, a phone): the line is put back and the hold made again (SV2-173 item 1)
+        keepLineIn();
       } else if (ev.kind === 'resize') {
         // a card under the pointer goes with the old size; one the reader tapped open is put back on its cell
         const held = tapped();
@@ -924,6 +938,8 @@ export const section = {
     }
     tick();
 
+    // coming back with the controls open as the reader left them: the first line and Change are where they were (SV2-173 item 1)
+    if (memory.controls === 'open' && !top.folded) plan.holdScroll();
     ask();
     askCrowd();
     refresh();

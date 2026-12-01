@@ -98,8 +98,9 @@
 //   map.dock()              measure again where a message may lie (the
 //                           section's head moved with no change of size)
 //   map.holdScroll()       the section stays where the reader put it: the stage is not
-//                           scrolled clear of the foot again until Fit is pressed or the
-//                           window changes (Movement's Change opening the controls, SV2-167c)
+//                           scrolled clear of the foot again until Fit is pressed or
+//                           armScroll (Movement's Change opening the controls, SV2-167c);
+//                           a window of another size does not end it (SV2-173)
 //   map.armScroll()        the foot-clearing scroll is armed again, from where the section is
 //   map.setLabelScale(k)    every label drawn k times its size, caps
 //                           included (1 by default; presentation mode's
@@ -786,8 +787,12 @@ export function createPlanMap(asked) {
       // away is no change either. A change of width (a rotation) is armed.
       const taller = Math.abs(windowNow.height - windowSeen.height) > REARM_HEIGHT && released !== true;
       if (wider || taller) {
-        keepClear = true;
-        ownScroll = parts && parts.root ? Math.round(parts.root.scrollTop) : null;
+        // a window of another size arms the foot-clearing scroll again, unless the reader's own move is held (holdScroll): Movement's
+        // controls opened by Change stay in view as the window's height changes and changes back (SV2-173 item 1)
+        if (!held) {
+          keepClear = true;
+          ownScroll = parts && parts.root ? Math.round(parts.root.scrollTop) : null;
+        }
         windowSeen = windowNow;
       }
     }
@@ -999,10 +1004,15 @@ export function createPlanMap(asked) {
   // The reader's own move of the section, made by a control of the page (Movement's Change opened the controls and brought them into
   // view, SV2-167c): the foot-clearing scroll that opening started would take the first line and the controls out of view again. It
   // is held until Fit (fit) or a window of another size (rearm) arms it again.
+  // The hold lasts through a window of another size (rearm) as well; armScroll, and Fit (which arms by itself), end it for the map's
+  // own scroll, and a section that holds the line in view itself says holdScroll again after Fit (Movement, SV2-173).
+  let held = false;
   function holdScroll() {
     keepClear = false;
+    held = true;
   }
   function armScroll() {
+    held = false;
     keepClear = true;
     ownScroll = parts && parts.root ? Math.round(parts.root.scrollTop) : null;
   }
