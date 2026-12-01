@@ -3262,7 +3262,8 @@ for (const [name, size] of [['1280 x 800', { width: 1280, height: 800 }], ['390 
           await settled(page);
         }
         await page.keyboard.press('Escape');
-        await page.waitForFunction(() => !document.querySelector('.grd-input') && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 });
+        // (a press that has only just ended holds the bar's note still for a moment, and paints it as the press is over: the page says it is by taking the note off)
+        await page.waitForFunction(() => !document.querySelector('.grd-input') && document.querySelector('.sch').dataset.pending !== 'true' && !Array.from(document.querySelectorAll('.grd-bar__note[data-kind="refused"]')).some((el) => !el.hidden), { timeout: 5000 });
         assert.deepEqual(await notTakenShown(page), [], 'nothing says "Not taken" after Escape');
         assert.match(await bar(page), /^Not applied yet: /, 'the count stays');
         await discard(page);
