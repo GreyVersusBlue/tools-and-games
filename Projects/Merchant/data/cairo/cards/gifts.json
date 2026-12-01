@@ -665,7 +665,7 @@
       "seal": null
     },
     "title": "Water has a price",
-    "body": "Tahir lives in Hormuz, on an island with no springs. The water comes in skins from far away, so it has a price. He asks what your people will pay.",
+    "body": "Tahir lives in Hormuz, a town on an island. Its water comes from springs some way off. People carry it in skins on their backs, then by boat, so it has a price. He asks what your people will pay.",
     "when": {
       "road": [
         "hormuz"
