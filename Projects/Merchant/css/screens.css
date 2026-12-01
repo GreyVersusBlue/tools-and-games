@@ -663,10 +663,39 @@ dialog.book .panel-actions { flex: none; }
 /* MER-163 (M4g play problem 15): Outfit with nobody free looked like Back to the desk, a live button. A button that cannot be pressed has a dashed edge and is dimmer. */
 .board-actions .button[aria-disabled="true"] { border-style: dashed; opacity: .7; box-shadow: none; }
 
-/* MER-163 (M4g play problem 13): with a return's account unfolded the choices lay below the paper's fold (y 1166 and 1285 at 1920x1080) and had to be scrolled
-   to. They now stay at the foot of the paper's own scroll while the account passes above them. The phones lay the paper in the page's flow and keep their rules. */
-@media (min-width: 701px) and (min-height: 501px) {
-  .sheet:has(.account[open]) .choices { position: sticky; bottom: 0; z-index: 1; background: var(--paper); padding-top: var(--s2); box-shadow: 0 -.4rem .5rem -.3rem rgba(0, 0, 0, .18); }
+/* MER-163 (M4g play problem 13) and MER-180 (M4h play problem 10): with an account unfolded the choices must be reachable without scrolling the paper, and the
+   account must be readable. MER-163 made the choices sticky over the paper's own scroll; at 1366 they covered every row (zero rows in view, one and a half at 1920).
+   Now the paper is a column no taller than its box: headline, sender and the question keep their size, the choices stay in flow under the account, and the
+   account's rows take what is left and scroll inside their own box, never fewer than four rows. A fade at the cut edge and the scrollbar say there is more.
+   The phones lay the paper in the page's flow and keep their rules. */
+/* a browser without ::details-content keeps MER-163's rule, as it was */
+@supports not selector(::details-content) {
+  @media (min-width: 701px) and (min-height: 501px) {
+    .sheet:has(.account[open]) .choices { position: sticky; bottom: 0; z-index: 1; background: var(--paper); padding-top: var(--s2); box-shadow: 0 -.4rem .5rem -.3rem rgba(0, 0, 0, .18); }
+  }
+}
+@supports selector(::details-content) {
+  .paper-foot { display: contents; }
+  @media (min-width: 701px) and (min-height: 501px) {
+    .account[open]::details-content { display: contents; }   /* so the summary and the rows are the flex items of the account, not of its hidden content slot */
+    /* The room: a paper with its account unfolded takes the desk's width and the height from under the top bar to the End the season bar, and lays the
+       account beside the question: left the sender, headline and account (its rows scroll in a box of their own, never fewer than four in view), right
+       the question and its choices, in flow, never over the rows. At 1366 x 768 no single column holds all of it; two do. */
+    .stack:has(.account[open]) { left: 50%; width: min(64rem, calc(100% - 2 * var(--s3))); transform: translateX(-50%); top: 3.8rem; }
+    .sheet-box:has(.account[open]) { align-items: stretch; }
+    .sheet:has(.account[open]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 22rem); grid-template-rows: auto auto auto auto minmax(0, 1fr); column-gap: var(--s4);
+      align-content: start; max-width: none; height: 100%; min-height: 0; }
+    .sheet:has(.account[open]) > * { grid-column: 1; min-width: 0; }
+    .sheet:has(.account[open]) > .paper-foot { display: block; grid-column: 2; grid-row: 1 / -1; align-self: start; max-height: 100%; overflow-y: auto; }
+    .sheet:has(.account[open]) .picture-frame { aspect-ratio: auto; height: 3.5rem; max-height: none; }   /* the loss paper's picture is a band while the rows are open */
+    .sheet:has(.account[open]) .picture-slot { margin-bottom: var(--s2); }
+    .sheet:has(.account[open]) > .account { grid-row: 5; min-height: 0; display: flex; flex-direction: column; }
+    .account[open] > summary { flex: none; }
+    .account[open] > .account-rows { flex: 1 1 auto; min-height: 12rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+      /* the fade: paper-coloured covers that travel with the text and thin out at each end, over shadows that stay put (no script) */
+      background: linear-gradient(var(--paper) 30%, rgba(0, 0, 0, 0)) 0 0 / 100% 1.6rem no-repeat local, linear-gradient(rgba(0, 0, 0, 0), var(--paper) 70%) 0 100% / 100% 1.6rem no-repeat local,
+        radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, .22), rgba(0, 0, 0, 0)) 0 0 / 100% .5rem no-repeat scroll, radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, .22), rgba(0, 0, 0, 0)) 0 100% / 100% .5rem no-repeat scroll; }
+  }
 }
 /* MER-176: the line of an answer that changes the trip, said like house money */
 .sheet-title .trip-change { font-weight: 700; }

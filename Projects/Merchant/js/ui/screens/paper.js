@@ -566,7 +566,7 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
       // Profit row to the dinar (MER-119); the road's detail rows say what happened, and their money is inside the next sum
       const table = h('table', { class: 'accounts-table' }, h('tbody', null, rows.map(r => paper.kind === 'return' || rows.some(q => Number.isFinite(q.amount)) ? sumRow(r) : row(r.label, r.text))));
       // a loss paper's account is as long as a return's now that it adds up (MER-177: sent out, what the trip did, lost, the wage, the figure), so it folds the same way and the paper's question stays in view (MER-122)
-      body.push(h('details', { class: 'account' }, h('summary', null, 'Show the account'), table));
+      body.push(h('details', { class: 'account' }, h('summary', null, 'Show the account'), h('div', { class: 'account-rows' }, table)));
     }
     // DESIGN 2.1 rules 3 and 4: the paper ends by asking, when returns.json has an entry for the trip
     const choices = choicesOf(app, paper);
@@ -574,10 +574,11 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
       asking = true;
       const asked = askTitle(content, paper);
       const askId = `paper-${paper.id}-ask`;
-      body.push(h('div', { class: 'ask', id: askId },
+      // MER-180: the question and its choices are one box, so that a wide frame with the account unfolded can lay it beside the account (it is display: contents elsewhere)
+      body.push(h('div', { class: 'paper-foot' }, h('div', { class: 'ask', id: askId },
         asked ? h('h3', { class: 'ask-title' }, asked) : null,
         d.ask?.body ? h('p', { class: 'sheet-body' }, d.ask.body) : null),
-      choiceList(choices, { titleId: asked ? askId : titleId, paper, onChoose, locked }));
+      choiceList(choices, { titleId: asked ? askId : titleId, paper, onChoose, locked })));
     }
   } else if (paper.kind === 'news') {
     if (paper.line) body.push(h('p', { class: 'sheet-body' }, paper.line));

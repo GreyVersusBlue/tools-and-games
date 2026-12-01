@@ -87,6 +87,8 @@ const LAST_FRAMES = new Set(['board', 'laptop']);
 // choices are asserted whole in view at the board frame only; at the laptops the headline test below holds and the choices are one scroll or Tab away.
 const HEADLINE_WINS = new Set(['desk-return']);
 // MERCHANT_LAYOUT_ONLY=desk-loss,desk-return runs just those screens (a development shortcut; the suite must run whole to count)
+// MER-180: the papers with their account unfolded (a return, a return that lost money, a return with several choices, the loss paper)
+const ACCOUNT_OPEN = new Set(['desk-return-open', 'desk-return2-open', 'desk-return-lost-open', 'desk-loss-open']);
 const ONLY = (process.env.MERCHANT_LAYOUT_ONLY || '').split(',').filter(Boolean);
 const FITS = new Set(['title', 'title-continue', 'desk-letter', 'desk-question', 'desk-report', 'desk-papers', 'desk-return', 'desk-accounts', 'between-acts']);
 
@@ -362,6 +364,15 @@ const SCREENS = [
     } },
   { name: 'desk-loss',
     go: async (p, f) => { await load(p, '#desk', { state: states.loss, large: f.large }); await p.waitForSelector('#screen-desk .picture-slot'); } },
+  // MER-180: the loss paper with "Show the account" pressed
+  { name: 'desk-loss-open',
+    go: async (p, f) => {
+      await load(p, '#desk', { state: states.loss, large: f.large });
+      await p.waitForSelector('#screen-desk .picture-slot');
+      await p.$eval('.account summary', e => e.scrollIntoView({ block: 'center' }));
+      await p.click('.account summary');
+      await p.waitForSelector('.account[open] .accounts-table');
+    } },
   { name: 'desk-loss-storm',
     go: async (p, f) => { await load(p, '#desk', { state: states.lossStorm, large: f.large }); await p.waitForSelector('#screen-desk .picture-slot'); } },
   { name: 'desk-accounts',
@@ -747,11 +758,25 @@ try {
             ok(!bad, bad ?? '');
           });
         }
-        // MER-163 (play a106): with the account unfolded the paper's choices are in view without scrolling the paper, at the frames that scroll it inside a box
-        if (screen.name === 'desk-return-lost-open' && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
-          await test(`${tag}: the account is open and the choices are in view, no scrolling`, async () => {
-            const bad = await page.evaluate(wholeInView, '.sheet .choices .choice:last-of-type');
-            ok(!bad, bad ?? '');
+        // MER-163 (play a106) and MER-180 (M4h play problem 10): with the account unfolded the paper is whole in its box: the sender and the headline in view,
+        // at least four rows of the account in view above the choices (the rest scroll in the account's own box), and every choice in view, no scrolling the paper
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: the account is open: sender and headline in view, four rows in view, the choices beside it and in view`, async () => {
+            for (const sel of ['.sheet .sender', '.sheet-title', '.sheet .choices .choice:last-of-type']) { const bad = await page.evaluate(wholeInView, sel); ok(!bad, bad ?? ''); }
+            const got = await page.evaluate(() => {
+              const box = document.querySelector('.account[open] .account-rows'), rows = [...document.querySelectorAll('.account[open] .accounts-table tr')];
+              const foot = document.querySelector('.sheet .choices'), clip = document.querySelector('.sheet-box').getBoundingClientRect();
+              if (!box || !foot) return { box: !!box, choices: !!foot };
+              const b = box.getBoundingClientRect(), c = foot.getBoundingClientRect();
+              const top = Math.max(b.top, clip.top, document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0), bottom = Math.min(b.bottom, clip.bottom, innerHeight);
+              const seen = rows.filter(r => { const q = r.getBoundingClientRect(); return q.height > 0 && q.top >= top - 0.5 && q.bottom <= bottom + 0.5; }).length;
+              const apart = c.left >= b.right - 0.5 || c.right <= b.left + 0.5 || c.top >= b.bottom - 0.5 || c.bottom <= b.top + 0.5;
+              return { box: true, choices: true, rows: rows.length, seen, apart, boxBox: [b.left, b.top, b.right, b.bottom].map(Math.round), choicesBox: [c.left, c.top, c.right, c.bottom].map(Math.round), sticky: getComputedStyle(foot.closest('.paper-foot') ?? foot).position };
+            });
+            ok(got.box && got.choices, `no account box or no choices: ${JSON.stringify(got)}`);
+            ok(got.seen >= Math.min(4, got.rows), `${got.seen} of ${got.rows} account rows are whole in view (account box ${got.boxBox})`);
+            ok(got.apart, `the choices lie over the account: its box is ${got.boxBox} and theirs ${got.choicesBox}`);
+            ok(got.sticky !== 'sticky', 'the choices are sticky over the account, as MER-163 left them');
           });
         }
         if (screen.name === 'desk-return') {
