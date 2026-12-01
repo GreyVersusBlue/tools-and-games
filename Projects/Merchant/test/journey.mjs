@@ -3413,6 +3413,16 @@ try {
           eq(await page.$eval('details.account', d => d.open), !open0);
           eq((await doneIds(page)).length, 0);
         });
+        // MER-188 (M4h play 2, problem 23): the line says what Enter will do next
+        await test('the account line reads "Hide the account" while the account is open and "Show the account" when it is shut', async () => {
+          const say = async want => { await page.waitForFunction(w => document.querySelector('details.account summary').textContent === w, { timeout: 2000 }, want).catch(() => {}); return page.$eval('details.account summary', e => e.textContent); };
+          const open = await page.$eval('details.account', d => d.open);
+          eq(await say(open ? 'Hide the account' : 'Show the account'), open ? 'Hide the account' : 'Show the account', 'at the start');
+          await page.keyboard.press('Enter');
+          eq(await say(open ? 'Show the account' : 'Hide the account'), open ? 'Show the account' : 'Hide the account', 'after Enter');
+          await page.keyboard.press('Enter');
+          eq(await say(open ? 'Hide the account' : 'Show the account'), open ? 'Hide the account' : 'Show the account', 'after a second Enter');
+        });
         await test('keyboard, finding 8: no offsite request, no console error', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
         await page.close();
       }
