@@ -3163,3 +3163,111 @@ for (const rows of ['rooms', 'teachers']) {
     }));
   }
 }
+
+// ---- a redraw nobody asked for leaves the page where the person put it (SV2-172 1)
+
+// Everything that scrolls, summed: the page's box, the table's frame and the rest.
+const scrollSum = (page) => page.evaluate(() => Array.from(document.querySelectorAll('*')).reduce((sum, el) => sum + el.scrollTop, 0) + document.scrollingElement.scrollTop);
+// which boxes are scrolled, and how far each can go (a failed case says where the page went)
+const scrollers = (page) => page.evaluate(() => JSON.stringify(Array.from(document.querySelectorAll('*')).filter((el) => el.scrollTop !== 0).map((el) => [el.className || el.tagName, el.scrollTop, el.scrollHeight - el.clientHeight])));
+
+// The page scrolled so that the open field is out of the window: down past it if the page goes there, else up.
+async function scrollAwayFrom(page, selector) {
+  await page.evaluate((wanted) => {
+    const field = document.querySelector(wanted);
+    const out = () => {
+      const r = field.getBoundingClientRect();
+      return r.bottom <= 0 || r.top >= innerHeight;
+    };
+    const surface = document.querySelector('.surface');
+    for (const to of [surface.scrollHeight, 0]) {
+      surface.scrollTop = to;
+      if (out()) return;
+    }
+  }, selector);
+  await settled(page);
+  await twoFrames(page);
+  assert.equal(await page.$eval(selector, (el) => {
+    const r = el.getBoundingClientRect();
+    return r.bottom <= 0 || r.top >= innerHeight;
+  }), true, 'the field is out of the window, which is why this case can tell');
+}
+
+for (const [name, size] of [['1440 x 900', { width: 1440, height: 900 }], ['1440 x 600', { width: 1440, height: 600 }], ['390 x 844', { width: 390, height: 844, mobile: true }]]) {
+  for (const how of ['the store’s Undo', 'the message’s Undo', 'Ctrl+Z outside the field']) {
+    test('at ' + name + ', with an edit open and its field out of the window, ' + how + ' redraws the grid and the page does not move (SV2-172 1)', () => onOwnPage({ ...size, fullSample: true }, async (page) => {
+      let step = 'start';
+      try {
+        await rowsAre(page, 'teachers');
+        step = 'a change applied, so there is something to undo';
+        await reach(page, slot('tsample001', DAY_A, 1));
+        await typeInto(page, slot('tsample001', DAY_A, 1), '6A');
+        await stagedIs(page, true);
+        await page.evaluate(() => document.querySelector('.grd-bar [data-action="apply"]').click());
+        await stagedIs(page, false);
+        await page.waitForSelector('.toast button');
+        step = 'an edit left open on the last row’s slot';
+        const last = await page.evaluate(() => Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) tbody tr.grd-row')).pop().querySelector('td[data-key*=":dsample00a:4"]').dataset.key);
+        // (not `reach`: the message of the Apply is up over the foot of the window, where this slot may be, and reach waits for a slot nothing covers)
+        await page.$eval(byKey(last), (el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
+        await settled(page);
+        await page.focus(byKey(last));
+        await page.keyboard.type('7');
+        await page.waitForSelector('.grd-input');
+        await settled(page);
+        step = 'the page scrolled away from the field';
+        await scrollAwayFrom(page, '.grd-input');
+        const before = await scrollSum(page);
+        const where = await scrollers(page);
+        step = 'the undo';
+        if (how === 'the store’s Undo') await page.evaluate(() => globalThis.sv2.store.undo());
+        else if (how === 'the message’s Undo') await page.evaluate(() => document.querySelector('.toast button').click());
+        else await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })));
+        step = 'the redraw after the undo';
+        await page.waitForFunction(() => globalThis.sv2.store.redoLabel !== null, { timeout: 5000 });
+        await settled(page);
+        await twoFrames(page);
+        await twoFrames(page);
+        step = 'the measure';
+        assert.equal(await scrollSum(page) - before, 0, 'the page was not moved by the redraw: ' + where + ' became ' + await scrollers(page));
+        assert.equal(await exists(page, '.grd-input'), true, 'the edit is still open');
+        await page.keyboard.press('Escape');
+        await rowsAre(page, 'groups');
+      } catch (error) {
+        if (error instanceof Error && !error.message.includes('[at ')) error.message += ' [at ' + step + ']';
+        throw error;
+      }
+    }));
+  }
+}
+
+// ---- the bar's "Not taken" note goes with its edit (SV2-172 2)
+
+const notTakenShown = (page) => page.evaluate(() => Array.from(document.querySelectorAll('.grd-bar__note[data-kind="refused"], .grd-bar__text, .grd-status')).filter((el) => !el.hidden && el.getClientRects().length > 0 && el.textContent.includes('Not taken')).map((el) => el.className + ': ' + el.textContent));
+
+for (const [name, size] of [['1280 x 800', { width: 1280, height: 800 }], ['390 x 844', { width: 390, height: 844, mobile: true }]]) {
+  for (const rows of ['groups', 'rooms', 'teachers']) {
+    for (const how of ['Escape in the field', 'a click on another slot, then Escape', 'the refused words typed over, then Escape']) {
+      test('at ' + name + ' in the ' + rows + ' rows, after a refusal, ' + how + ' takes the "Not taken" note off the bar and the line, and the staged count stays (SV2-172 2)', () => onOwnPage({ ...size, fullSample: true }, async (page) => {
+        await stageAndLeaveOpen(page, rows, true);
+        assert.match(await bar(page), /Not taken: /, 'the refusal is on the bar, so the case can tell');
+        if (how === 'a click on another slot, then Escape') {
+          const other = await page.evaluate(() => Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) td[data-key*=":dsample00a:2"], .grd-sheet:not([hidden]) [data-col="grade"]'))[0].dataset.key);
+          await reach(page, byKey(other));
+          await page.click(byKey(other));
+          await page.waitForFunction(() => !document.querySelector('.grd-input') && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 });
+          await page.focus(byKey(other));
+        } else if (how === 'the refused words typed over, then Escape') {
+          await page.keyboard.type('x');
+          await settled(page);
+        }
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('.grd-input') && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 });
+        assert.deepEqual(await notTakenShown(page), [], 'nothing says "Not taken" after Escape');
+        assert.match(await bar(page), /^Not applied yet: /, 'the count stays');
+        await discard(page);
+        await rowsAre(page, 'groups');
+      }));
+    }
+  }
+}
