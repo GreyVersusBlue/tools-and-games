@@ -2652,7 +2652,7 @@
     "sources": [
       {
         "src": "hill-2017",
-        "at": "p. 49; no evidence that Catalans or Genoese suspended trade with Alexandria"
+        "at": "p. 48 (note 51); no evidence that Catalans or Genoese suspended trade with Alexandria"
       }
     ]
   },
@@ -2705,7 +2705,7 @@
         ]
       }
     ],
-    "note": "In the account books 20 dirhams made a dinar. In the market, 22 to 25 dirhams bought a dinar of gold.",
+    "note": "In their account books, merchants counted about 20 dirhams to a dinar. The market rate moved. In Cairo, al-Umari wrote, a gold dinar cost 25 dirhams or more before 1324, and 22 or less after.",
     "unlocks": [
       "term-dirham",
       "term-dinar"
@@ -2713,7 +2713,11 @@
     "sources": [
       {
         "src": "jacoby-2018",
-        "at": "pp. 121 to 123; the dirham in the account books and in the market"
+        "at": "p. 122; the dirham of account, about 20 to the dinar"
+      },
+      {
+        "src": "gaudefroy-1927",
+        "at": "p. 79; the price of the gold mithqal in Cairo before and after Mansa Musa"
       }
     ]
   },
