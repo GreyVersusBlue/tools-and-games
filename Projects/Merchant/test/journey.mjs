@@ -2357,7 +2357,9 @@ try {
     await reduceMotion(page);
     await start(page, how === 'pointer' ? 'pointer' : 'keys');
     let model = eng.newGame(nodeContent, { seed: SEED, length: 'acts', house: 'spice' });
-    const state = () => engineState(page);
+    // MER-182: a card that agrees a contract has the page keep it on the agent (`terms`, engine/agents.js); this walk never builds those
+    // terms in Node, and the cancelled-sheet cases in mer163 check them, so the comparison leaves them out
+    const state = async () => { const s = await engineState(page); for (const a of Object.values(s.agents ?? {})) delete a.terms; return s; };
     // the engine's side of a season: the first choice that is open to the player, the first
     // expedition sent on the engine's own plan, every other paper set aside, then End the season
     const nodeSeason = s => {
