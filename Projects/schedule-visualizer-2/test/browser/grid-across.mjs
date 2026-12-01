@@ -3247,16 +3247,16 @@ const notTakenShown = (page) => page.evaluate(() => Array.from(document.querySel
 
 for (const [name, size] of [['1280 x 800', { width: 1280, height: 800 }], ['390 x 844', { width: 390, height: 844, mobile: true }]]) {
   for (const rows of ['groups', 'rooms', 'teachers']) {
-    for (const how of ['Escape in the field', 'a click on another slot, then Escape', 'the refused words typed over, then Escape']) {
+    for (const how of ['Escape in the field', 'the focus moved to another slot, then Escape', 'the refused words typed over, then Escape']) {
       test('at ' + name + ' in the ' + rows + ' rows, after a refusal, ' + how + ' takes the "Not taken" note off the bar and the line, and the staged count stays (SV2-172 2)', () => onOwnPage({ ...size, fullSample: true }, async (page) => {
         await stageAndLeaveOpen(page, rows, true);
         assert.match(await bar(page), /Not taken: /, 'the refusal is on the bar, so the case can tell');
-        if (how === 'a click on another slot, then Escape') {
-          const other = await page.evaluate(() => Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) td[data-key*=":dsample00a:2"], .grd-sheet:not([hidden]) [data-col="grade"]'))[0].dataset.key);
-          await reach(page, byKey(other));
-          await page.click(byKey(other));
-          await page.waitForFunction(() => !document.querySelector('.grd-input') && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 });
+        if (how === 'the focus moved to another slot, then Escape') {
+          const other = await page.evaluate(() => Array.from(document.querySelectorAll('.grd-sheet:not([hidden]) .grd-cell[data-key]')).find((el) => el.getClientRects().length > 0 && !el.querySelector('input') && el.getAttribute('tabindex') !== null).dataset.key);
+          // (the focus moved to another slot, which leaves the refused field the way a click does; a press is not made, so there is no press for the bar to wait out)
+          await page.$eval(byKey(other), (el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
           await page.focus(byKey(other));
+          await page.waitForFunction(() => !document.querySelector('.grd-input') && document.querySelector('.sch').dataset.pending !== 'true', { timeout: 5000 });
         } else if (how === 'the refused words typed over, then Escape') {
           await page.keyboard.type('x');
           await settled(page);

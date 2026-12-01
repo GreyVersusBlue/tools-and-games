@@ -542,7 +542,7 @@ export function sheet(options) {
     // again in a cell with no box, where it would hold the table's keys and
     // show nothing. What it held is read into the cell as leaving it does,
     // so what was typed is staged; text that cannot be read is let go.
-    let reopen = editor && !editor.committed ? { row: editor.row.id, col: editor.column.id, text: editor.typed ? editor.input.value : undefined } : null;
+    let reopen = editor && !editor.committed ? { row: editor.row.id, col: editor.column.id } : null;
     if (editor && model) {
       const at = place(reopen);
       if (at && hiddenColumns()[at.c]) {
@@ -556,12 +556,13 @@ export function sheet(options) {
     }
     // (the focus was in the field or the In field: the field drawn in its place has it, below)
     const hadFocus = editor && !editor.committed ? (document.activeElement === editor.input ? 'input' : editor.into && document.activeElement === editor.into ? 'into' : null) : null;
-    // The scroll of every box the sheet is in, as the person left it. What hangs under the field (the picker, the In field) is
-    // taken away with the field and put back with it, and a layout between the two, with the page scrolled to its end, has the
-    // browser scroll the page up to the shorter page's end and leave it there (SV2-172).
+    // The scroll of every box the sheet is in, as the person left it. A field put back is drawn with its whole list until the
+    // page carries the typed words over to it (ui/schedule/index.js), and the list it had hung under the sheet: the page is
+    // shorter or longer in between, and a layout then, with the page scrolled to its end, has the browser scroll it up to the
+    // end it has and leave it there (SV2-172). The room given under the sheet is kept through the drawing too, and what the
+    // browser scrolled meanwhile is given back below.
     const left = [];
     if (reopen) for (let up = scroll; up; up = up.parentElement) if (up.scrollTop > 0) left.push([up, up.scrollTop]);
-    // (the room given under the sheet for them is kept too, until the picker has been drawn again: SV2-168's margin)
     const room = reopen ? element.style.marginBottom : '';
     drawing = true;
     closeEditor();
@@ -632,7 +633,7 @@ export function sheet(options) {
     }
     const again = place(reopen);
     if (again) {
-      openEditor(again.r, again.c, { focus: false, text: reopen.text });
+      openEditor(again.r, again.c, { focus: false });
       // A field put back by a drawing nobody asked for (an Undo, a change made elsewhere) takes the focus back where it is: the
       // page's own hand-over would focus it with a scroll, and a person who has scrolled away from it would be taken back
       // up to it (SV2-172).
