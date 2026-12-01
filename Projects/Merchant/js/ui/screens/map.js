@@ -338,7 +338,8 @@ export function createMap(app, nav) {
       if (Number(tokens[i].dataset.count) > 1) taken.push({ left: r.right - 16, right: r.right + 10, top: r.top - 10, bottom: r.top + 16, piece: false, badge: true });
     });
     const squeezed = [], chosen = [];   // MER-145: the captions that found no clear place; MER-147: every caption's place, for the second pass
-    const placeCaptions = () => tokens.forEach((t, i) => {
+    // MER-181: `fixed` are the places a first pass chose; the second pass puts each caption back on its own, because the labels were placed round exactly those
+    const placeCaptions = (fixed = null) => tokens.forEach((t, i) => {
       const cap = qs('.token-label', t);
       if (!cap.offsetWidth) return;                      // this frame shows no captions
       const pr = pieces[i], cr = cap.getBoundingClientRect(), w = cr.width, hgt = cr.height, cx = pr.left + pr.width / 2, cy = pr.top + pr.height / 2;
@@ -366,9 +367,10 @@ export function createMap(app, nav) {
         return list.filter(q => { for (let j = 0; j <= n; j++) { const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n; if (x > q.left && x < q.right && y > q.top && y < q.bottom) return true; } return false; }).length;
       };
       const crossable = [...placed, ...others.filter(q => q.piece), ...dots.map(d => d.r)];
-      let won = null, clearlyFound = true;
+      const kept = fixed?.find(q => q.i === i);
+      let won = kept ? { name: kept.name, r: kept.r } : null, clearlyFound = true;
       const fits = r => inside(r, clip) && !walls.some(q => hits(r, q));
-      for (const [name, s] of Object.entries(sides)) {
+      if (!won) for (const [name, s] of Object.entries(sides)) {
         const r = box(s);
         if (!fits(r) || others.some(q => hits(r, q)) || dots.some(d => hits(r, d.r)) || leaderHits(name, r, crossable)) continue;
         won = { name, r }; break;
@@ -389,7 +391,7 @@ export function createMap(app, nav) {
         // every caption's box and leader are kept: if any caption had to lie over something, the labels are placed again round all of them, so no label
         // takes a place another caption was counting on (a stack's leader crossed Damascus's label; Tunis's label lay under Yusuf's caption)
         const px = Math.max(won.r.left, Math.min(cx, won.r.right)), py = Math.max(won.r.top, Math.min(cy, won.r.bottom)), n = won.name.includes('+') ? Math.ceil(Math.hypot(px - cx, py - cy) / 6) : 0;
-        chosen.push({ i, r: won.r, lead: Array.from({ length: n + 1 }, (_, j) => { const x = cx + (px - cx) * j / Math.max(n, 1), y = cy + (py - cy) * j / Math.max(n, 1); return { left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }; }).slice(n ? 0 : 1) });
+        chosen.push({ i, r: won.r, name: won.name, lead: Array.from({ length: n + 1 }, (_, j) => { const x = cx + (px - cx) * j / Math.max(n, 1), y = cy + (py - cy) * j / Math.max(n, 1); return { left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }; }).slice(n ? 0 : 1) });
         if (!clearlyFound) squeezed.push(i);
       }
       t.dataset.side = won.name;
@@ -497,16 +499,16 @@ export function createMap(app, nav) {
       for (const m of moving) placeLabel(m, anchored ? m.rest : null);
       return marks.filter(m => m.p.label.hidden);
     };
-    const run = reserved => {
+    const run = (reserved, fixed = null) => {
       reservedNow = reserved;
       let lost = layout(true);
       // a label with no place left (the labels that moved took its places) goes first in the next try; three tries, then the old way if it hides fewer
       for (let i = 0, tried = new Set(); lost.length && i < 3 && !lost.every(m => tried.has(m)); i++) { lost.forEach(m => tried.add(m)); lost = layout(true, [...tried]); }
       if (lost.length) { const was = lost.length, anchoredHidden = lost; if (layout(false).length >= was) layout(true, [...anchoredHidden]); }
-      squeezed.length = 0; chosen.length = 0; placeCaptions();
+      squeezed.length = 0; chosen.length = 0; placeCaptions(fixed);
     };
     run([]);
-    if (squeezed.length) run(chosen.flatMap(q => [{ ...q.r, piece: false, owner: q.i }, ...q.lead.map(b => ({ ...b, piece: false, owner: q.i, lead: true }))]));
+    if (squeezed.length) { const first = chosen.map(q => ({ ...q })); run(first.flatMap(q => [{ ...q.r, piece: false, owner: q.i }, ...q.lead.map(b => ({ ...b, piece: false, owner: q.i, lead: true }))]), first); }
   }
 
   // ---- a press on the picture goes to the nearest stop within 48 px

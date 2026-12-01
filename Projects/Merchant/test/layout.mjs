@@ -1599,6 +1599,74 @@ try {
       await page.close();
     }
   }
+
+  // MER-181 (M4h play, problem 8): MER-170 measured one party on five legs at two frames. The play had more out at once and a party standing on
+  // a stop; labels still moved (1920: Cairo, Famagusta, Constantinople, Alexandria, Qus, Tuat; 1366: "Cairo" beside Famagusta's dot). This
+  // lays every leg of every road with one party out, and a set of crowds, at the three frames the play took, and fails on any label that left a
+  // place nothing was on.
+  if (!ONLY.length || ONLY.includes('map-labels-trips')) {
+    const measure181 = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const labels = {}, dots = {}, solid = [], leads = [], seen = {};
+      for (const l of document.querySelectorAll('.stop-label')) { seen[l.dataset.stop ?? l.dataset.cluster] = { hidden: l.hidden || !l.checkVisibility(), text: l.textContent }; if (!l.hidden && l.checkVisibility()) labels[l.dataset.stop ?? l.dataset.cluster] = box(l); }
+      for (const d of document.querySelectorAll('.dot')) dots[d.dataset.stop ?? d.dataset.cluster] = box(d);
+      const walls = [...document.querySelectorAll('#board, #map-unzoom')].filter(b => !b.hidden && b.checkVisibility()).map(box);
+      for (const t of document.querySelectorAll('.token')) {
+        const pc = box(t.querySelector('.token-piece')), cap = t.querySelector('.token-label');
+        solid.push(pc);
+        if (Number(t.dataset.count) > 1) solid.push({ left: pc.right - 16, right: pc.right + 10, top: pc.top - 10, bottom: pc.top + 16 });
+        if (cap.offsetWidth) {
+          const c = box(cap), cx = (pc.left + pc.right) / 2, cy = (pc.top + pc.bottom) / 2;
+          solid.push(c);
+          if (!t.querySelector('.token-leader').hidden) {
+            const px = Math.max(c.left, Math.min(cx, c.right)), py = Math.max(c.top, Math.min(cy, c.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 6));
+            for (let j = 0; j <= n; j++) { const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n; leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
+          }
+        }
+      }
+      return { labels, dots, solid, leads, walls, seen };
+    };
+    const g3 = 3, close = (a, b) => a.left < b.right + g3 && b.left < a.right + g3 && a.top < b.bottom + g3 && b.top < a.bottom + g3;
+    // crowds that moved a label on a clear place at 1920 on merchant 28100a06 (found by laying every leg of every road alone and 24 crowds by a
+    // fixed walk: seven crowds failed, Tuat's label in six and Hormuz's in two), and three single parties for the plain case
+    const L = (...x) => x.map(([a, r, l, n]) => [a, r, l, n ?? 1]);
+    const cases = [
+      L(['yusuf', 'cairo-quseir', 0], ['ali', 'cairo-quseir', 0]),
+      L(['yusuf', 'cairo-aydhab', 0], ['ali', 'cairo-hormuz-by-land', 0], ['samir', 'cairo-damascus', 0]),
+      L(['yusuf', 'cairo-aden', 0], ['ali', 'cairo-tunis', 0], ['samir', 'cairo-quseir', 0], ['mariam', 'cairo-hormuz-by-land', 0]),
+      L(['yusuf', 'cairo-aden', 0], ['ali', 'cairo-hormuz', 4, 1], ['samir', 'cairo-samarkand', 0]),
+      L(['yusuf', 'cairo-samarkand', 0], ['ali', 'cairo-tunis', 0]),
+      L(['yusuf', 'cairo-tuat', 0], ['ali', 'cairo-hormuz-by-land', 0], ['samir', 'cairo-constantinople', 0], ['mariam', 'cairo-venice', 2]),
+      L(['yusuf', 'cairo-calicut', 0], ['ali', 'cairo-damascus', 0], ['samir', 'cairo-hormuz', 8], ['mariam', 'cairo-damascus', 0]),
+      L(['yusuf', 'cairo-famagusta', 1]), L(['yusuf', 'cairo-tuat', 1]), L(['yusuf', 'cairo-qus', 0]),
+    ];
+    for (const frame of FRAMES.filter(f => ['board', 'laptop', 'phone-upright'].includes(f.name))) {
+      const { page } = await open(frame);
+      const read = async state => {
+        await load(page, '#map', { state });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+        return page.evaluate(measure181);
+      };
+      const rest = await read(tripsOn([]));
+      const bad = [];
+      for (const list of cases) {
+        const got = await read(tripsOn(list));
+        const moved = [];
+        for (const [id, a] of Object.entries(rest.labels)) {
+          const b = got.labels[id];
+          if (b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.top - b.top) < 0.6) continue;
+          const covered = got.solid.some(q => close(a, q)) || got.leads.some(q => close(a, q)) || got.walls.some(q => close(a, q))
+            || Object.entries(got.dots).some(([o, d]) => o !== id && close(a, d)) || Object.entries(got.labels).some(([o, d]) => o !== id && close(a, d));
+          if (!covered) moved.push(`${id}${b ? '' : ' (hidden)'}`);
+        }
+        if (moved.length) bad.push(`${list.map(x => x.slice(1).join(' ')).join(' | ')}: ${moved.join(', ')}`);
+      }
+      await test(`map-labels-trips @ ${frame.name}: a label whose place has nothing on it has not moved (${cases.length} states)`, async () => { eq(bad, []); });
+      await page.close();
+    }
+  }
 } finally {
   await browser.close();
   server.close();
