@@ -800,4 +800,16 @@ test('MER-187: no card names the right of bandar as dandar (Gibb prints bandar)'
   ok(/bandar/.test(cardOf(cairo, 'calicut-dandar').note));
 });
 
+test('MER-189 (M4h play 2 problem 9): a hint that says coin comes out of the trip has a trip purse effect to take it', () => {
+  const bad = [];
+  for (const card of cairo.cards) for (const ch of card.choices ?? []) {
+    if (!/out of the trip|from the trip's (?:purse|money)/i.test(`${ch.label} ${ch.hint ?? ''}`) || !/coin|dinar/i.test(`${ch.label} ${ch.hint ?? ''}`)) continue;
+    const effects = [...(ch.now ?? []), ...(ch.later ?? []).flatMap(l => l.do ?? [])];
+    if (!effects.some(e => e.trip && 'purse' in e.trip)) bad.push(`${card.id}/${ch.id}`);
+  }
+  eq(bad, [], 'a choice names coin from the trip and takes none');
+  const both = cardOf(cairo, 'aden-water-cut').choices.find(c => c.id === 'both');
+  ok(!/coin/i.test(`${both.label} ${both.hint}`), 'aden-water-cut asks for cloth only, as its effect takes: ' + both.hint);
+});
+
 await done();

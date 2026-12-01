@@ -608,8 +608,8 @@
       },
       {
         "id": "both",
-        "label": "Share the cost in cloth and coin",
-        "hint": "It costs 1 load of linen for the cloth, and the coin comes out of the trip. The town has water, and foreign houses hear of it.",
+        "label": "Share the cost in cloth",
+        "hint": "It costs 1 load of linen from the trip, the cloth the bedouins ask for. The town has water, and foreign houses hear of it.",
         "now": [
           {
             "trip": {
