@@ -1271,7 +1271,7 @@
       "whole": false
     },
     "title": "Robbers took some of the goods",
-    "body": "Robbers took part of the load on the way to {to}. {agent} is safe and goes on. The rest of the goods are still with {agent}.",
+    "body": "Robbers took part of the load on the way to {to}. {agent} is safe. The rest of the goods were not taken.",
     "choices": [
       {
         "id": "officers",

@@ -1993,7 +1993,8 @@ try {
       });
       eq(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.id])), { nobody: 'nobody', money: 'money', news: 'news', pays: 'pays' });
       eq(new Set(Object.values(got).map(v => v.text)).size, 4, 'four different lines');
-      ok(/^Nobody is free/.test(got.nobody.text) && /too little money for even one load \(\d+ dinars?\)/.test(got.money.text) && /no news yet/.test(got.news.text) && /no trade pays/.test(got.pays.text), JSON.stringify(got));
+      ok(/^Nobody is free/.test(got.nobody.text) && /too little money for even one load \(\d+ dinars?\)/.test(got.money.text) && /no news yet/.test(got.news.text) && /no trade the house can make pays/.test(got.pays.text), JSON.stringify(got));
+      ok(!/\b(own|owned|held|hold|stock|warehouse|goods you)\b/i.test(got.pays.text), `MER-178: the no-trade line says no word about goods the house owns: ${got.pays.text}`);
     });
 
     await test('MER-113b: Nothing does not promise money home when a purse is set; with no purse it says the goods come home as money', async () => {
@@ -3588,6 +3589,13 @@ try {
       }
       const shown = await page.evaluate(() => [...document.querySelectorAll('.paper.kind-lost .accounts-table th, .paper.kind-lost .accounts-table td')].map(e => e.textContent.trim()));
       ok(shown.includes('Sent out') && shown.includes('Lost') && shown.includes('Came back'), `the lost paper's account is on the desk: ${JSON.stringify(shown)}`);
+      eq(await page.$eval('.paper.kind-lost details.account', d => d.open), false, 'MER-177: the loss paper\'s account is folded under "Show the account" like a return\'s, so its question stays in view');
+      // MER-177: the loss paper's sum rows carry their dinars in the last column, and the last one, "In dinars", is the paper's own figure for the ledger
+      const sums = await page.evaluate(() => [...document.querySelectorAll('.paper.kind-lost .accounts-table tr.sum')].map(r => [r.querySelector('th').textContent.trim(), r.querySelector('td.amount').textContent.trim()]));
+      ok(sums.length >= 2 && sums[0][0] === 'Lost' && sums.at(-1)[0] === 'In dinars', `the sum rows: ${JSON.stringify(sums)}`);
+      const figure = text => (/^[\u2212-]/.test(text) ? -1 : 1) * Number(text.replace(/[^\d]/g, ''));
+      eq(figure(sums.at(-1)[1]), paper.data.houseChange, 'In dinars on the page is the engine\'s figure');
+      eq(sums.slice(0, -1).reduce((n, [, a]) => n + figure(a), 0), figure(sums.at(-1)[1]), 'the rows above it add up to it, on the page');
     });
     await test('MER-172: no console error, nothing offsite', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
     await page.close();

@@ -219,9 +219,13 @@ const plain = s => JSON.parse(JSON.stringify(s));
   const entry = content.returns.find(e => e.id === 'loss-sea-gone'), fill = x => x?.replaceAll('{agent}', 'Ali').replaceAll('{to}', 'Damascus');
   states.loss = { ...base, desk: [{ id: 'p80-0', state: 'open', kind: 'lost', ref: 'lost', agent: 'ali', expedition: r.expedition, data: {
     headline: 'Ali\'s galley was lost on the way from Cairo to Damascus. Ali did not come back.', route: 'cairo-damascus', whole: true, survived: false,
-    lines: [{ label: 'Lost', text: 'The ship and what it carried.' },
-      // routes.js lossLine, as the engine words it (MER-125): what the loss came to in dinars, then what the sheet had hoped
-      { label: 'In dinars', text: 'The house lost about 200 dinars: the goods at Cairo\'s price and the money that was aboard. It had hoped to make 120 dinars.' }, { label: 'The house lost', text: '200 dinars' }], costs: [], trip: {}, entry: entry.id,
+    // the account as routes.js `lostPaper` writes it (MER-177): detail rows for what happened, sum rows (an `amount`) that come to the last one, the ledger's figure
+    lines: [{ label: 'Sent out', text: '10 loads of linen, 40 dinars to spend: 161 dinars of the house\'s money in all', detail: true },
+      { label: 'Lost', text: 'The ship and what it carried, about 200 dinars in all at Cairo\'s price', amount: -200 },
+      { label: 'Came back', text: 'nothing of the trip', detail: true },
+      { label: 'Over the whole trip', text: 'the house put in 161 dinars, so against that the trip cost it 161 dinars', detail: true },
+      { label: 'In dinars', text: 'The house loses 200 dinars, what was lost at Cairo\'s price. It had hoped to make 120 dinars.', amount: -200 }],
+    costs: [], trip: {}, entry: entry.id,
     ask: { title: fill(entry.title), body: fill(entry.body) },
     choices: entry.choices.map(c => ({ ...structuredClone(c), label: fill(c.label), ...(c.hint !== undefined ? { hint: fill(c.hint) } : {}) })) } }] };
   states.lossStorm = structuredClone(states.loss);   // MER-145 (MER-146's data.picture and data.eventWords): the same paper with a storm's picture and the words under it
@@ -1011,7 +1015,7 @@ try {
           // MER-125: the lost paper's own line in dinars, under its label, in the engine's words
           await test(`${tag}: the lost paper has its 'In dinars' row`, async () => {
             const row = await page.evaluate(() => { const th = [...document.querySelectorAll('.accounts-table th')].find(t => t.textContent.trim() === 'In dinars'); return th ? th.nextElementSibling?.textContent.replace(/\s+/g, ' ').trim() ?? '' : null; });
-            ok(row !== null && /^The house lost about \d+ dinars/.test(row), `the 'In dinars' row says: ${row}`);
+            ok(row !== null && /^The house loses \d+ dinars/.test(row), `the 'In dinars' row says: ${row}`);   // MER-177: the sentence is "The house loses N dinars, what was lost at ...", the figure the ledger takes, as routes.js lossLine words it now
           });
         }
         if (screen.name === 'desk-papers' || screen.name === 'desk-return') {

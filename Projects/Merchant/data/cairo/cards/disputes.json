@@ -297,7 +297,7 @@
       "seal": null
     },
     "title": "Ali and the price",
-    "body": "Ali is home from {to}. Your clerk thinks Ali sold too cheaply. The house made less than the sheet hoped. Ali says the prices were fair and that he did it for the house.",
+    "body": "Your clerk thinks Ali sold too cheaply on the trip to {to}. The house made less than the sheet hoped. Ali says the prices were fair and that he did it for the house.",
     "when": {
       "all": [
         {
@@ -305,6 +305,10 @@
             "agent": "ali",
             "is": "home"
           }
+        },
+        {
+          "agent": "ali",
+          "where": "cairo"
         },
         {
           "flag": "ali-undersold"

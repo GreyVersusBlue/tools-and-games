@@ -229,7 +229,7 @@ test('suggestPlan: a free agent who knows the stop, the best road, the ten loads
   const plan = suggestPlan(s, calmC, 'damascus');
   // MER-139: the first sheet is proposePlan's (see the case below), so the cargo is more than linen; the agent, the road and the ten loads of linen are as before
   // the card's ten loads or the rule's own count if it is more: 10 until MER-149, 11 now (Damascus's linen came down from 57 to 50, and the rule finds the eleventh load adds)
-  eq([plan.agent, plan.route, plan.cargo.linen, plan.sell.includes('linen')], ['yusuf', 'cairo-damascus', Math.max(10, R.proposePlan(s, calmC, 'yusuf', 'cairo-damascus').cargo.linen ?? 0), true]);
+  eq([plan.agent, plan.route, plan.cargo.linen, plan.sell.includes('linen')], ['yusuf', 'cairo-damascus', Math.max(10, R.proposePlan(s, calmC, 'yusuf', 'cairo-damascus', { count: 'stake' }).cargo.linen ?? 0), true]);   // MER-177: the opening sheet keeps counting the warehouse's goods against the ceiling, so its rule is proposePlan with `count: 'stake'`
   ok(plan.cargo.linen >= 10, 'never fewer than the ten the card names');
   eq(checkPlan(s, calmC, plan).ok, true);
   eq(suggestPlan(s, calmC, 'cairo'), null, 'nowhere to go from home to home');
@@ -453,7 +453,7 @@ test('MER-139 (5) the first expedition\'s sheet is the sheet\'s own rule: propos
   for (const house of ['spice', 'cloth']) {
     const s = cairo({ house });
     const plan = suggestPlan(s, calmC, 'damascus');
-    const rule = R.proposePlan(s, calmC, plan.agent, 'cairo-damascus');
+    const rule = R.proposePlan(s, calmC, plan.agent, 'cairo-damascus', { count: 'stake' });   // MER-177: the opening sheet counts the warehouse's goods against the ceiling as it always has; later sheets count what is spent
     ok(Object.keys(plan.cargo).length > 1, `${house}: linen alone is not the first sheet (${JSON.stringify(plan.cargo)})`);
     eq(plan.cargo.linen, Math.max(10, rule.cargo.linen ?? 0), `${house}: the card's ten loads of linen, or the rule's own count when it is more (11 at Damascus's linen of 50, MER-149)`);
     ok(plan.cargo.linen >= 10, `${house}: never fewer than the card's ten`);

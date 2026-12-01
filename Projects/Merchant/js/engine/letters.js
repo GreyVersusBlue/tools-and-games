@@ -189,7 +189,7 @@ function tripFacts(s, content) {
     s.flags[`${p.agent}-profit`] = net;
     // a trip the road robbed already has its blame paper (the lost paper): the clerk does not blame the agent's selling for what the robbers took (MER-139, play problem 10)
     const robbed = (p.data.account ?? []).some(r => r.label === 'Lost');
-    if (sold && !robbed && Number.isFinite(p.data.hoped) && p.data.hoped - net > hopeSmall(p.data.hoped)) s.flags[`${p.agent}-undersold`] = 1;   // short of the hope by more than "about as hoped" allows (MER-148)
+    if (sold && !robbed && p.data.whyCause === 'news' && p.data.whySide === 'sell' && Number.isFinite(p.data.hoped) && p.data.hoped - net > hopeSmall(p.data.hoped)) s.flags[`${p.agent}-undersold`] = 1;   // short of the hope by more than "about as hoped" allows (MER-148)
     const sent = sentSeason(s, p.expedition), given = s.flags[`${p.agent}-widened`];
     if (sent !== null && Number.isFinite(given) && given >= sent) s.flags[`${p.agent}-widened-trip`] = 1;
   }

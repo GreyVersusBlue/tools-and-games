@@ -72,7 +72,7 @@ export function noTradesWhy(app, v) {
   if (!stocked && Number.isFinite(loadCost) && v.money < loadCost) return { id: 'money', text: `The house has too little money for even one load (${dinars(loadCost)}), so no trade is listed.` };
   const news = Object.entries(v.prices).some(([stopId, goods]) => stopId !== home && Object.values(goods ?? {}).some(p => p?.p != null));
   if (!news) return { id: 'news', text: 'The house has no news yet of what goods sell for in other stops. Letters from far stops arrive late.' };
-  return { id: 'pays', text: 'The house knows the prices in other stops, and no trade pays after the road and the wage. Check again when a letter brings new prices.' };
+  return { id: 'pays', text: 'The house knows the prices in other stops, and no trade the house can make pays after the road and the wage. Check again when a letter brings new prices.' };
 }
 
 export function createMap(app, nav) {

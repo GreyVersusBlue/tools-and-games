@@ -10,13 +10,14 @@ import { apply } from '../js/engine/effects.js';
 import { lintContent, tripFailures } from '../tools/lint-content.mjs';
 import { destinations, risk, accountItem, repSentence, estimate, askOf } from '../js/engine/routes.js';
 import { moneyTrail, jumpWords, trailJumpWords, seasonLines, whereIsExpedition, whereIsAgent, wherePlace } from '../js/ui/screens/ledger.js';
-import { whyLine } from '../js/engine/routes.js';
+import { whyLine, whyOf } from '../js/engine/routes.js';
 import { trail } from '../js/engine/turn.js';
 import { newGame, openSeason, endSeason, choose, paperChoices, outfit, view, sellHomeQuote, suggestPlan, canEndSeason, recall } from '../js/engine/index.js';
 import { seasonIndex } from '../js/engine/calendar.js';
 import { cityOf } from '../js/engine/state.js';
 import * as M from '../js/engine/market.js';
 import { writeSeason } from '../js/engine/market.js';
+import * as W from '../js/engine/worth.js';
 
 const T = await loadContent('testport', { fs });
 const variant = (c, edit) => { const x = structuredClone(c); edit(x); return x; };
@@ -299,15 +300,19 @@ test('MER-172: a trip lost inside the Years pass leaves a lost paper with the ac
   const paper = s.desk.find(p => p.kind === 'lost');
   ok(paper, 'the desk has a lost paper');
   eq(line.paper, true, 'the page points to the paper');
-  eq(paper.data.lines.map(r => r.label).slice(0, 4), ['Sent out', 'Sold first', 'Lost', 'Came back'], 'the account: what went out, what was lost, what came back');
-  ok(/10 loads of wool/.test(paper.data.lines[0].text) && /wool/.test(paper.data.lines[1].text) && /coins/.test(paper.data.lines[2].text), JSON.stringify(paper.data.lines));
+  // MER-177: the account also names the toll the trip paid before the road took its share, so the labels are read as an ordered subset
+  const labels = paper.data.lines.map(r => r.label);
+  eq(['Sent out', 'Sold first', 'Lost', 'Came back'].filter(l => labels.includes(l)), ['Sent out', 'Sold first', 'Lost', 'Came back'], 'the account: what went out, what was lost, what came back');
+  ok(labels.indexOf('Sent out') < labels.indexOf('Sold first') && labels.indexOf('Sold first') < labels.indexOf('Lost') && labels.indexOf('Lost') < labels.indexOf('Came back'), labels.join(', '));
+  const row = l => paper.data.lines.find(r => r.label === l).text;
+  ok(/10 loads of wool/.test(row('Sent out')) && /wool/.test(row('Sold first')) && /coins/.test(row('Lost')), JSON.stringify(paper.data.lines));
   ok(/was lost on the way/.test(paper.data.headline) && paper.data.whole === true, paper.data.headline);
   // a part loss: the trip goes on, and the years pass settles it home with the paper of what the road took beside its return
   const part = variant(calm, x => { for (const r of x.routes) for (const l of r.legs) l.risk = 0.5; x.city.jump = { wholeLoss: 0, partial: [0.5, 0.5] }; });
   const q = Array.from({ length: 40 }, (_, i) => i + 1).map(sd => atJump(part, sd, { ...WOOL, sell: [] })).find(z => z && view(z, part).interlude.settled.some(l => l.result === 'home' && l.paper));
   ok(q, 'no seed lost part of a load at the jump');
   const pp = q.desk.filter(p => p.kind === 'lost').at(-1);   // the jump's paper is the last one put
-  eq([pp.data.whole, pp.data.lines.map(r => r.label).includes('Goes on')], [false, true]);
+  eq([pp.data.whole, pp.data.lines.map(r => r.label).includes('The rest'), pp.data.lines.map(r => r.label).includes('Goes on')], [false, true, false], 'a party the years carried home does not "go on" (MER-177)');
   ok(q.desk.some(p => p.kind === 'return'), 'its return paper is there too');
   eq(view(q, part).interlude.settled.find(l => l.result === 'home').paper, true);
 });
@@ -585,16 +590,18 @@ test('MER-125 (5) a lost paper says in one sentence what the house lost in coins
   for (let seed = 1; seed <= 60 && (whole < 2 || part < 2); seed++) {
     const s = structuredClone(base); s.rng = seed;
     s.expeditions[0].rode = { leg: 0, start: 1 };
+    const w0 = W.worthOf(s, c);
     risk(s, c);
     const paper = s.desk.at(-1);
     if (paper.kind !== 'lost') continue;
     const d = paper.data, x = s.expeditions[0] ?? base.expeditions[0];
     paper.data.whole ? whole++ : part++;
-    // the figure, from the goods the road took at home's price now and the money that was aboard
+    // MER-177: the figure is what the house's books lose, the move of worth the closing writes (goods by the run Sell at home would make, the broker's cut off),
+    // and no longer a price a load times the loads, which was not the ledger's number
     const lostGoods = d.whole ? { wool: 10 } : s.expeditions[0].book.lost;
-    const expected = Object.entries(lostGoods).reduce((v, [g, n]) => v + n * M.truePrice(s, c, home, g), d.whole ? 30 : 0);
-    eq(d.worth, expected, `seed ${seed}: the figure`);
-    ok(expected > 0 && d.lossLine.includes(`about ${expected} coins`), `seed ${seed}: the sentence says ${expected}: ${d.lossLine}`);
+    ok(Object.keys(lostGoods).length > 0, 'something was lost');
+    eq(d.costs.house, w0 - W.worthOf(s, c) - (d.whole && d.survived ? 10 : 0), `seed ${seed}: the figure is the ledger's move of worth less the wage`);
+    ok(d.costs.house > 0 && d.lossLine.includes(`${d.costs.house} coins`), `seed ${seed}: the sentence says ${d.costs.house}: ${d.lossLine}`);
     const hoped = base.expeditions[0].hoped;
     ok(Number.isFinite(hoped) && d.lossLine.includes(`${Math.abs(hoped)} coins`), `seed ${seed}: the sentence says what was hoped (${hoped}): ${d.lossLine}`);
     ok(hoped > 0 ? /hoped to make/.test(d.lossLine) : /lose about/.test(d.lossLine), `seed ${seed}: the sentence says which way: ${d.lossLine}`);
@@ -726,4 +733,96 @@ await test('(MER-168a) the return paper says what a road card changed on the tri
   eq(paper.data.purse + rows.filter(r => r.detail && Number.isFinite(r.amount)).reduce((a, r) => a + r.amount, 0), paper.data.moneyBack, 'the purse sent, with the rows inside it, leaves what came back');
   eq(paper.data.account.filter(r => r.label === 'Sent out').length, 1);
 });
+// ---- MER-177: the loss paper's account adds up, the blame is fair
+// THE IDENTITY: the rows of a lost paper with an `amount` and no `detail` (Lost, the wage where one is paid now) come to its last row, "In dinars", which is
+// the ledger's move for the house in the closing the loss fell in (the 'loss' worth line of the risk step, wage included). Named after the three states of M4h play problem 3.
+const sumRows = d => d.lines.filter(r => Number.isFinite(r.amount) && !r.detail && r.label !== 'In dinars');
+const inDinars = d => d.lines.find(r => r.label === 'In dinars').amount;
+/** Plays WOOL on a road whose legs have these risks, with every loss a whole one (or a part one), to the first lost paper; the paper and the ledger's line for it. */
+function lostOn(risks, jump, seed, over = {}) {
+  const c = variant(calm, x => { x.routes.find(r => r.id === WOOL.route).legs.forEach((l, i) => { l.risk = risks[i]; }); x.city.jump = jump; x.city.contracts = { qirad: { agentShare: [1, 3] } }; });
+  let s = outfit(game(c, { seed }), c, { ...WOOL, purse: 40, ...over });
+  for (let i = 0; i < 12 && s.phase !== 'recall' && !s.desk.some(p => p.kind === 'lost'); i++) s = step(s, c);
+  const paper = s.desk.find(p => p.kind === 'lost');
+  if (!paper) return null;
+  return { c, s, paper, d: paper.data, ledger: s.log.filter(e => e.kind === 'worth' && e.cause === 'loss' && e.at === seasonIndex(s, c) - 1).map(e => e.change).reduce((a, b) => a + b, 0) };
+}
+const firstLost = (risks, jump, over = {}) => { for (let seed = 1; seed <= 40; seed++) { const r = lostOn(risks, jump, seed, over); if (r) return r; } return null; };
+
+test('MER-177 case A7: a whole loss at the far end (the party sold, then the road took everything): Sold first, the toll, Lost, the wage and In dinars add up, and equal the ledger\'s line', () => {
+  const r = firstLost([0, 0.95], { wholeLoss: 1, survivesWhole: 1 });
+  ok(r && r.d.whole && r.d.survived, 'a whole loss with the agent home');
+  const labels = r.d.lines.map(l => l.label);
+  ok(labels.includes('Sold first') && labels.includes('Lost') && labels.includes('Came back'), labels.join(', '));
+  ok(labels.includes("Mira's wage"), 'the wage is on a line');
+  const rows = sumRows(r.d);
+  eq(rows.map(l => l.label), ['Lost', "Mira's wage"]);
+  eq(rows.reduce((a, l) => a + l.amount, 0), inDinars(r.d), 'the rows come to In dinars');
+  eq(inDinars(r.d), r.ledger, 'In dinars is the ledger\'s change');
+  ok(/the house's money/.test(r.d.lines[0].text) && !/partners/.test(r.d.lines[0].text), 'an own-money trip says the house\'s money: ' + r.d.lines[0].text);
+  ok(!r.d.lines.some(l => l.label === 'The partners'), 'no partner row without a partner');
+  eq(r.d.lines.find(l => l.label === 'Over the whole trip').text.includes('wages'), true);
+});
+
+test('MER-177 case B2: a part loss on the way out says what went out, who is still out, and that the wage comes with the return', () => {
+  const r = firstLost([0.95, 0], { wholeLoss: 0, partial: [0.5, 0.5] });
+  ok(r && !r.d.whole, 'a part loss');
+  const labels = r.d.lines.map(l => l.label);
+  ok(labels.includes('Goes on') && !labels.includes('Came back'), labels.join(', '));
+  ok(/goes on/.test(r.d.headline), r.d.headline);
+  const wage = r.d.lines.find(l => l.label === "Mira's wage");
+  ok(wage && wage.detail && /return paper/.test(wage.text), 'the wage is said to come at the return, not taken now');
+  eq(sumRows(r.d).reduce((a, l) => a + l.amount, 0), inDinars(r.d));
+  eq(inDinars(r.d), r.ledger, 'In dinars is the ledger\'s change');
+});
+
+test('MER-177: a part loss on the last leg does not say the party goes on; it reaches home with the rest', () => {
+  const r = firstLost([0, 0.95], { wholeLoss: 0, partial: [0.5, 0.5] }, { sell: [] });
+  ok(r && !r.d.whole, 'a part loss');
+  ok(!/goes on/i.test(r.d.headline) && /reaches Testport with the rest|reaches .* with the rest/.test(r.d.headline), r.d.headline);
+  ok(r.d.lines.some(l => l.label === 'Comes home') && !r.d.lines.some(l => l.label === 'Goes on'));
+  eq(inDinars(r.d), r.ledger);
+});
+
+test('MER-177: a loss at a Years pass has the same account, with the wage, and the settled line carries what the trip cost in all', () => {
+  const hard = jump => variant(calm, x => { for (const r of x.routes) for (const l of r.legs) l.risk = 0.95; x.city.jump = jump; });
+  const atJump = (c, seed, plan = WOOL) => { let s = game(c, { length: 'acts', seed }); s = step(s, c); s = outfit(s, c, plan); s = playTo(s, c, q => q.phase === 'interlude' || q.phase === 'recall', 6); return s.phase === 'interlude' ? s : null; };
+  const whole = hard({ wholeLoss: 1, survivesWhole: 1 });
+  const s = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(sd => atJump(whole, sd)).find(q => q && view(q, whole).interlude.settled.some(l => l.result === 'lost'));
+  ok(s, 'no seed lost a trip at the jump');
+  const d = s.desk.find(p => p.kind === 'lost').data, line = view(s, whole).interlude.settled.find(l => l.result === 'lost');
+  eq(sumRows(d).map(l => l.label), ['Lost', "Mira's wage"], 'the wage is on a line');
+  eq(sumRows(d).reduce((a, l) => a + l.amount, 0), inDinars(d));
+  const stake = s.log.find(e => e.kind === 'outfit') ? null : null;
+  ok(/years passed/.test(d.lines.find(l => l.label === "Mira's wage").text) || /season/.test(d.lines.find(l => l.label === "Mira's wage").text), 'the wage words');
+  ok(line.houseNet < 0 && /put in/.test(d.lines.find(l => l.label === 'Over the whole trip').text), 'the page\'s figure is the whole trip');
+  const part = variant(calm, x => { for (const r of x.routes) for (const l of r.legs) l.risk = 0.5; x.city.jump = { wholeLoss: 0, partial: [0.5, 0.5] }; });
+  const atYears = z => z.desk.some(p => p.kind === 'lost' && !p.data.whole && /years passed/.test(p.data.headline));
+  const q = Array.from({ length: 40 }, (_, i) => i + 1).map(sd => atJump(part, sd, { ...WOOL, sell: [] })).find(z => z && atYears(z));
+  ok(q, 'no part loss at the jump');
+  const pd = q.desk.find(p => p.kind === 'lost' && !p.data.whole && /years passed/.test(p.data.headline)).data;
+  ok(!/goes on/i.test(pd.headline) && !pd.lines.some(l => l.label === 'Goes on'), 'the years carried it: ' + pd.headline);
+  eq(sumRows(pd).reduce((a, l) => a + l.amount, 0), inDinars(pd));
+});
+
+test('MER-177: a qirad\'s loss paper shows the partners\' share, and says the house\'s and its partners\' money; the sums still add up', () => {
+  const r = firstLost([0, 0.95], { wholeLoss: 1, survivesWhole: 1 }, { contract: 'qirad', partners: 20 });
+  ok(/partners' money/.test(r.d.lines[0].text), r.d.lines[0].text);
+  ok(r.d.lines.some(l => l.label === 'The partners'), 'the partners\' row');
+  eq(sumRows(r.d).reduce((a, l) => a + l.amount, 0), inDinars(r.d));
+  eq(inDinars(r.d), r.ledger);
+});
+
+test('MER-177: whyOf names the cause behind the why sentence, so a card that blames an agent can tell a price the agent got from the house\'s own trading', () => {
+  const x = { id: 'x1', agent: 'mira', route: 'harbour-hilltown', hope: { net: 200, home: { salt: 90 }, homeValue: { salt: 450 }, homeLoads: { salt: 5 }, ageWords: 'a season old', tolls: 0 },
+    book: { tolls: 0, sold: [], bought: [], seen: [], lost: {}, orders: [] }, cargo: { salt: 5 }, contract: { kind: 'own' } };
+  const s = { market: {}, known: {}, stock: {}, t: 0, log: [] };
+  // a +200 hope met with 195: about as hoped, whoever's price it was; a gain is "more"; a gap of the home price is a price at home, not what the agent sold for
+  eq(whyOf(s, calm, x, { houseNet: 195, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 450 } }).cause, 'as-hoped');
+  eq(whyOf(s, calm, x, { houseNet: 300, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 450 } }).cause, 'more');
+  const short = whyOf(s, calm, x, { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } });
+  eq([short.cause, short.side], ['news', 'home'], 'a gap in what the goods counted for at home is the home price, which the agent did not set');
+  eq(short.text, whyLine(s, calm, x, { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } }), 'the sentence is the one whyLine gives');
+});
+
 done();

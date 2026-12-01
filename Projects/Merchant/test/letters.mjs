@@ -865,10 +865,11 @@ function homeState(alone = false) {
   }
   throw new Error('no cairo game in the search brought a trip home');
 }
-/** The facts the return paper at `k` of a state carries, set by hand: sold rows or none, the net and the hope. */
-function facts(base, k, { sold = true, net, hoped = null, agent = 'ali', lost = false }) {
+/** The facts the return paper at `k` of a state carries, set by hand: sold rows or none, the net and the hope, and the cause the paper named (a news cause by default, on the selling side). */
+function facts(base, k, { sold = true, net, hoped = null, agent = 'ali', lost = false, whyCause = 'news', whySide = 'sell' }) {
   const s = structuredClone(base), p = s.desk[k];
   p.agent = agent; p.data.houseNet = net; p.data.hoped = hoped;
+  p.data.whyCause = whyCause; p.data.whySide = whySide;   // as the engine writes them: the side is set only for a news cause, and is null otherwise
   p.data.account = p.data.account.filter(r => r.label !== 'Sold');
   if (sold) p.data.account.push({ label: 'Sold', text: '1 load', amount: 80, detail: true });
   if (lost) p.data.account.push({ label: 'Lost', text: '2 loads of pepper' });
@@ -897,6 +898,19 @@ test('(MER-123) the facts a card\'s words rely on are written when a trip comes 
   eq([cleared.flags['ali-undersold'], cleared.flags['ali-profit']], [undefined, undefined], 'and cleared at the next one, when no trip of his is home');
 });
 
+// ---- MER-179: the clerk blames an agent only for a price he got
+{
+  const cases = [['as-hoped', 'sell', false], ['more', 'sell', false], ['prices', 'sell', false], ['loss', 'sell', false], ['order', 'sell', false], ['own', 'sell', false], ['tolls', 'sell', false], ['glut', 'sell', false],
+    ['news', 'sell', true], ['news', 'buy', false], ['news', 'home', false]];
+  for (const [cause, side, want] of cases) {
+    test(`(MER-179) a return paper whose cause is ${cause}${cause === 'news' || side ? ` on the ${side} side` : ''} ${want ? 'sets' : 'does not set'} the undersold flag`, () => {
+      const { s: base, p: k } = homeState();
+      const s = reopen(facts(base, k, { net: -12, hoped: 6, whyCause: cause, whySide: side }), CAIRO);
+      eq(!!s.flags['ali-undersold'], want, 'the flag follows the cause and side alone');
+    });
+  }
+}
+
 test('MER-139 (4) a trip the road robbed is not "undersold": the lost paper has already said where the shortfall went, and no second paper blames Ali\'s selling', () => {
   const { s: base, p: k } = homeState();
   const undersold = o => !!reopen(facts(base, k, { net: -12, hoped: 6, ...o }), CAIRO).flags['ali-undersold'];
@@ -906,12 +920,25 @@ test('MER-139 (4) a trip the road robbed is not "undersold": the lost paper has 
 
 test('(MER-123) "Ali and the price" is drawn only after a sale that fell short; its words no longer give a loss or a number', () => {
   const { s: base, p: k } = homeState(), card = CAIRO.cards.find(c => c.id === 'ali-beyond-the-paper');
-  const when = o => holds(card.when, reopen(facts(base, k, o), CAIRO), CAIRO);
+  const when = o => { const s = reopen(facts(base, k, o), CAIRO); s.agents.ali.where = 'cairo'; return holds(card.when, s, CAIRO); };
   eq(when({ net: -12, hoped: 6 }), true);
   eq(when({ net: 24, hoped: 6 }), false, 'a trip that beat its estimate');
   eq(when({ net: -12, hoped: 6, sold: false }), false, 'a trip that sold nothing');
   ok(!/lost about \d+|\d+ dinars/.test(card.body), card.body);
   ok(JSON.stringify(card.when).includes('ali-undersold'), 'the card requires the fact');
+});
+
+test('MER-178 (b) "Ali and the price" is drawn only while Ali is at home, and its words never say where he is', () => {
+  const { s: base, p: k } = homeState(), card = CAIRO.cards.find(c => c.id === 'ali-beyond-the-paper');
+  const when = where => { const s = reopen(facts(base, k, { net: -12, hoped: 6 }), CAIRO); s.agents.ali.where = where; return holds(card.when, s, CAIRO); };
+  eq(when('cairo'), true, 'at home');
+  eq(when('road'), false, 'out again on the road');
+  ok(!/\bis home\b|\bis out\b|\bhas left\b/i.test(card.body), card.body);
+});
+
+test('MER-178 (c) the robbers\' part-loss text says nothing about where the party is: it is not "goes on" or "still with" when the party is home', async () => {
+  const entry = JSON.parse(await fs.readFile(new URL('../data/cairo/returns.json', import.meta.url), 'utf8')).find(e => e.id === 'loss-robbers');
+  ok(entry && !/goes on|still with/i.test(entry.body), entry?.body);
 });
 
 test('(MER-123) "Yusuf is home with news" says he was told he could go further, and only after that was told during this trip', () => {
