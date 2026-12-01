@@ -394,10 +394,12 @@ async function mer147() {
           ok(m.labels.some(l => l.keep && l.shown), `${name}: Cairo has no label`);
           // every group of close stops keeps its name within 36 px of its dot (layout's and journey's older case: "every cluster is labelled by its name")
           eq(m.dots.filter(d => d.cluster && !m.labels.some(l => l.id === d.id && l.shown)).map(d => d.id), [], `${name}: a cluster has no label`);
+          // MER-181: on a phone a name set further out is tied to its dot by a line (.stop-leader, drawn just before its dot), and may lie further than 36 px
+          const tied = new Set(await page.evaluate(() => [...document.querySelectorAll('.stop-leader')].filter(q => !q.hidden && q.checkVisibility()).map(q => q.nextElementSibling.dataset.stop ?? q.nextElementSibling.dataset.cluster)));
           for (const l of m.labels.filter(q => q.shown)) {
             const own = m.dots.find(d => d.id === l.id);
             const away = Math.hypot(Math.max(l.r.left - own.x, 0, own.x - l.r.right), Math.max(l.r.top - own.y, 0, own.y - l.r.bottom));
-            ok(away <= 36.5, `${name}: the label "${l.text}" is ${away.toFixed(0)} px from its dot`);
+            ok(away <= 36.5 || tied.has(l.id), `${name}: the label "${l.text}" is ${away.toFixed(0)} px from its dot`);
             // Tuat's dot lay under Cairo's label (c007). Cairo's label has no dot-free place on a phone, so its last resort covers the cheapest dots: never a far one
             if (l.keep) { const over = m.dots.filter(d => d.id !== l.id && meets(l.r, d.r)).map(d => d.id); ok(!over.includes('tuat'), `${name}: Tuat's dot is under "${l.text}"`); ok(over.length <= 2, `${name}: "${l.text}" lies over the dots of ${over}`); }
           }
