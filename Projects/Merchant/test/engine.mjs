@@ -1340,19 +1340,27 @@ test('(MER-176) at most one road card is dealt for one trip in one season, slot 
   steps.drawCards(s, two);
   eq(new Set(carried(s).map(p => p.expedition)).size, carried(s).length, 'two trips: never two cards for one');
 });
-test('(MER-176) the book says where the party is and which paper it was: at the stop it stands at, or on the way to the stop it rides to', () => {
-  const c = longRoad(), s = roadAt(c, 2, { status: 'waiting' }), road = { title: 'A toll', name: 'A tollkeeper', role: 'Road' };
+// MER-189 (M4h play 2 problem 5): the row's place is read from the card the paper is (found by its title and sender), and named only when the party is at or riding to a stop that card names
+const paperCard = (c, road, stops) => { c.cards.push({ id: `paper-${road.title}`, group: 'orders', kind: 'world', from: { name: road.name, role: road.role }, title: road.title, body: 'b', when: { road: stops }, weight: 1, repeat: false, choices: [{ id: 'a', label: 'A', now: [] }], note: 'n', sources: [{ src: 'testport-fiction' }] }); return c; };
+test('(MER-176, MER-189) the book says where the party is and which paper it was: at the stop it stands at, or on the way to the stop it rides to, when the card is about that stop', () => {
+  const road = { title: 'A toll', name: 'A tollkeeper', role: 'Road' }, c = paperCard(longRoad(), road, ['hilltown', 'saltmarsh']), s = roadAt(c, 2, { status: 'waiting' });
   apply(s, c, { trip: { purse: 7 } }, { ...ctxOf(s), road });
   const first = s.expeditions[0].book.road.at(-1);
   eq([first.at, first.title, first.riding], ['hilltown', 'A toll', undefined], 'waiting at Hilltown');
   ok(/7 coins came into the purse \(A toll, at Hilltown\)/.test(first.text), first.text);
-  Object.assign(s.expeditions[0], { leg: 3, status: 'out', left: 0 });
+  Object.assign(s.expeditions[0], { leg: 2, status: 'out', left: 0 });
   apply(s, c, { trip: { purse: -2 } }, { ...ctxOf(s), road });
   const second = s.expeditions[0].book.road.at(-1);
-  eq([second.at, second.riding], ['harbour', true], 'riding the last leg the party is on its way to the stop it rides to');
+  eq([second.at, second.riding], ['saltmarsh', true], 'riding the leg from Hilltown to Saltmarsh, on its way to a stop the card names');
+  const lone = paperCard(longRoad(), { ...road, title: 'A toll at Saltmarsh' }, ['saltmarsh']), t = roadAt(lone, 0, { status: 'out', left: 0 });
+  apply(t, lone, { trip: { purse: 3 } }, { ...ctxOf(t), road: { ...road, title: 'A toll at Saltmarsh' } });
+  eq(t.expeditions[0].book.road.at(-1).text, '3 coins came into the purse (A toll at Saltmarsh, on the way to Saltmarsh)', 'the card is about Saltmarsh and the party rides to it');
+  const hill = { ...road, title: 'A toll at Hilltown' }, w = paperCard(longRoad(), hill, ['hilltown']), far = roadAt(w, 0, { status: 'out', left: 0 });
+  apply(far, w, { trip: { purse: 4 } }, { ...ctxOf(far), road: hill });
+  eq([far.expeditions[0].book.road.at(-1).at, far.expeditions[0].book.road.at(-1).text], [undefined, '4 coins came into the purse (A toll at Hilltown)'], 'the party is riding to Saltmarsh and the card is about Hilltown: no place, the title alone');
 });
 test('(MER-176) a sale is one entry that says what was sold, to whom and for how much', () => {
-  const c = longRoad(), s = roadAt(c, 2, { status: 'waiting' }), road = { title: 'By way of Hilltown', name: 'Nikos, a broker', role: 'Hilltown' };
+  const road = { title: 'By way of Hilltown', name: 'Nikos, a broker', role: 'Hilltown' }, c = paperCard(longRoad(), road, ['hilltown']), s = roadAt(c, 2, { status: 'waiting' });
   apply(s, c, { trip: { cargo: 'wool', by: -2 } }, { ...ctxOf(s), road });
   apply(s, c, { trip: { purse: 110 } }, { ...ctxOf(s), road });
   const rows = s.expeditions[0].book.road;
