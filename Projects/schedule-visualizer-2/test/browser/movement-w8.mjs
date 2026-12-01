@@ -507,8 +507,9 @@ async function openCard(page, mode) {
   await page.evaluate(() => {
     const movement = document.querySelector('.mov').movement;
     const busiest = movement.picture.busiest;
-    movement.canvas.scrollIntoView({ block: 'center' });
     movement.fit();
+    // after Fit, which with the controls open keeps the first line in view (SV2-173) and leaves the map below it on a phone
+    movement.canvas.scrollIntoView({ block: 'center' });
     movement.env.show(busiest.floorId, [busiest.cell]);
   });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -557,6 +558,7 @@ for (const size of SIZES) {
         const movement = document.querySelector('.mov').movement;
         const room = movement.state.project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room').map((space) => ({ floor, space }))).find((each) => each.space.number === wanted);
         movement.fit();
+        movement.canvas.scrollIntoView({ block: 'center' }); // Fit keeps the first line in view (SV2-173), the map may be below it
         movement.env.show(room.floor.id, room.space.cells);
         const cell = room.space.cells[Math.floor(room.space.cells.length / 2)];
         return { floorId: room.floor.id, cell, id: room.space.id };

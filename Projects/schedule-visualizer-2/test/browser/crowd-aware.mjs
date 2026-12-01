@@ -457,8 +457,9 @@ for (const size of SIZES) {
         assert.ok(target, 'some cell is less busy on the crowd-aware routes');
         await page.evaluate((at) => {
           const movement = document.querySelector('.mov').movement;
-          movement.canvas.scrollIntoView({ block: 'center' });
           movement.fit();
+          // after Fit, which with the controls open keeps the first line in view (SV2-173) and leaves the map below it on a phone
+          movement.canvas.scrollIntoView({ block: 'center' });
           movement.env.show(at.floorId, [at.cell]);
         }, target);
         await fitted(page);
