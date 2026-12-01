@@ -1788,6 +1788,73 @@ try {
       await page.close();
     }
   }
+
+  // MER-188 (M4h play 2, problem 1): pressing a group on the phone map scaled the dots, names and parties six times and left the picture where it was,
+  // so Cairo stood on the Red Sea and Damascus in Africa. It was so from MER-44 on (the layer and the roads had the zoom transform, the picture never did).
+  // For each of the five groups, at the phone's own width and then at the 1366 and 1920 frames (a zoomed map is kept when the window grows, as when a
+  // tablet turns), every stop's dot lies on its own point of the picture, zoomed or not (the point is read from map-cairo-geo.json, in the picture's
+  // pixels), within 2 px of the zoom factor; the roads and the layer lie exactly over the picture; and the view stays inside the wooden frame the picture
+  // carries (8 percent in at the sides, 14 and 90 percent down), where a view centred on Walata and Gao showed a strip of wood.
+  if (!ONLY.length || ONLY.includes('map-zoom')) {
+    const GEO = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'art', 'map-cairo-geo.json'), 'utf8')).stops;
+    const INNER = { l: 0.08, r: 0.92, t: 0.14, b: 0.90 }, SLACK = 0.004;
+    const measure188 = geo => {
+      const r = e => e.getBoundingClientRect(), img = r(document.querySelector('.map-img')), roads = r(document.querySelector('.map-roads')), layer = r(document.querySelector('.map-layer')), fr = r(document.querySelector('.map-frame'));
+      const k = Number(getComputedStyle(document.querySelector('.map-layer')).getPropertyValue('--k')) || 1;
+      const dots = [...document.querySelectorAll('.dot[data-stop]')].map(d => {
+        const q = r(d), g = geo.find(s => s.id === d.dataset.stop);
+        return { id: d.dataset.stop, dx: (q.left + q.width / 2) - (img.left + g.x / 1920 * img.width), dy: (q.top + q.height / 2) - (img.top + g.y / 1080 * img.height) };
+      });
+      const same = q => Math.max(Math.abs(q.left - img.left), Math.abs(q.top - img.top), Math.abs(q.width - img.width), Math.abs(q.height - img.height));
+      return { k, dots, roads: same(roads), layer: same(layer), cluster: document.querySelectorAll('.dot.cluster').length,
+        view: { l: (fr.left - img.left) / img.width, r: (fr.right - img.left) / img.width, t: (fr.top - img.top) / img.height, b: (fr.bottom - img.top) / img.height } };
+    };
+    // a puppeteer page reloads, and loses the zoom, when a viewport change flips isMobile; a page that is resized is opened as it stays
+    const resize = (page, f) => page.setViewport ? page.setViewport({ width: f.width, height: f.height, deviceScaleFactor: 2, isMobile: false, hasTouch: false }) : page.setViewportSize({ width: f.width, height: f.height });
+    const phone = FRAMES.find(f => f.name === 'phone-upright');
+    for (const frame of [phone, ...FRAMES.filter(f => ['laptop', 'board'].includes(f.name))]) {
+      // not zoomed: the same test, as the other half of the comparison, on a page that was opened at this frame
+      const own = await open(frame);
+      await load(own.page, '#map', { state: tripsOn([]) });
+      await own.page.waitForSelector('#screen-map[data-ready]');
+      await own.page.waitForFunction(() => document.querySelector('.stop-label'));
+      await own.page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+      const rest = await own.page.evaluate(measure188, GEO);
+      await own.page.close();
+      const { page } = await open({ ...phone, mobile: frame === phone });
+      await load(page, '#map', { state: tripsOn([]) });
+      await page.waitForSelector('#screen-map[data-ready]');
+      await page.waitForFunction(() => document.querySelector('.stop-label'));
+      const groups = await page.$$eval('.dot.cluster', ds => ds.map(d => d.dataset.cluster));
+      await test(`map-zoom @ ${frame.name}: the phone map shows five groups`, async () => { eq(groups.length, 5, groups.join(',')); });
+      for (const g of ['(whole map)', ...groups]) {
+        if (g !== '(whole map)') {
+          if (frame !== phone) await resize(page, phone);
+          await page.evaluate(() => document.querySelector('#map-unzoom')?.click());
+          await page.evaluate(() => new Promise(r => setTimeout(r, 150)));
+          const at = await page.$eval(`.dot.cluster[data-cluster="${g}"]`, d => { const q = d.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+          await page.mouse.click(at[0], at[1]);
+          await page.waitForSelector('#map-unzoom:not([hidden])');
+          if (frame !== phone) await resize(page, frame);
+          await page.evaluate(() => new Promise(r => setTimeout(r, 400)));
+        }
+        const got = g === '(whole map)' ? rest : await page.evaluate(measure188, GEO);
+        const tag = `map-zoom @ ${frame.name}: ${g}`;
+        await test(`${tag}: every stop's dot lies on its point of the picture, within 2 px of the zoom factor (${got.k.toFixed(2)})`, async () => {
+          ok(got.dots.length >= 3, `${got.dots.length} dots`);
+          ok(g === '(whole map)' ? got.k === 1 : got.k > 1.5, `zoom factor ${got.k.toFixed(2)}: the group is ${g === '(whole map)' ? 'not' : ''} zoomed`);
+          const bad = got.dots.filter(d => Math.hypot(d.dx, d.dy) > 2 * got.k).map(d => `${d.id} ${d.dx.toFixed(0)},${d.dy.toFixed(0)}`);
+          eq(bad, [], `px off the picture's point, with the zoom ${got.k.toFixed(2)}`);
+        });
+        await test(`${tag}: the roads and the layer lie over the picture`, async () => { ok(got.roads < 1.5 && got.layer < 1.5, `roads ${got.roads.toFixed(1)} px, layer ${got.layer.toFixed(1)} px off the picture`); });
+        if (g !== '(whole map)') await test(`${tag}: the view shows no part of the picture's wooden frame`, async () => {
+          const v = got.view;
+          ok(v.l >= INNER.l - SLACK && v.r <= INNER.r + SLACK && v.t >= INNER.t - SLACK && v.b <= INNER.b + SLACK, `view ${['l', 'r', 't', 'b'].map(c => `${c} ${(v[c] * 100).toFixed(1)}`).join(', ')} percent of the picture`);
+        });
+      }
+      await page.close();
+    }
+  }
 } finally {
   await browser.close();
   server.close();

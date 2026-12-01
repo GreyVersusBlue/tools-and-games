@@ -177,12 +177,19 @@ export function createMap(app, nav) {
       const xs = ps.map(p => p.x), ys = ps.map(p => p.y);
       const w = Math.max(...xs) - Math.min(...xs), hgt = Math.max(...ys) - Math.min(...ys);
       k = Math.min(6, 55 / Math.max(w, hgt * 16 / 9, 9));
-      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      // MER-188: the picture carries its own wooden frame, seen at a slant, whose inner edge lies about 8 percent in at the sides and 14 and 90 percent
+      // down. Niger's two stops stand at 10 percent across, and a view centred on them showed a strip of wood at its left. The view slides back inside
+      // that edge, every stop of the group still in it (a view too big to fit would sit in the middle; at k = 6 none is).
+      const half = 50 / k, inside = (c, lo, hi) => lo + half > hi - half ? (lo + hi) / 2 : Math.min(Math.max(c, lo + half), hi - half);
+      const cx = inside((Math.min(...xs) + Math.max(...xs)) / 2, 8, 92), cy = inside((Math.min(...ys) + Math.max(...ys)) / 2, 14, 90);
       tx = 50 - k * cx; ty = 50 - k * cy;
     }
     layer.style.setProperty('--k', String(k));
     layer.style.transform = zoom ? `translate(${tx}%, ${ty}%) scale(${k})` : 'none';
+    // MER-188: the picture, the roads and the layer move as one. The picture was left out (MER-44 to MER-181), so a zoomed group's dots, names and
+    // parties scaled away from the map they stand on. The frame clips all three.
     roads.style.transform = layer.style.transform;
+    img.style.transform = layer.style.transform;
     qs('#map-unzoom', el).hidden = !zoom;
 
     // roads: one line for each pair of stops a leg joins; dashed madder when closed this season
