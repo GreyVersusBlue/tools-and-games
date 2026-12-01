@@ -265,10 +265,17 @@ export const section = {
     ctx.setInspector(inspector.element);
     // Under 900 px the tabs are a row that scrolls sideways (schedule.css):
     // the tab chosen is brought into view, and so is each one the arrow keys
-    // move to (they focus it, which scrolls it in).
+    // move to (they focus it, which scrolls it in). Only the row is moved,
+    // sideways: this runs a frame after the draw, and a reader who has scrolled
+    // the page in that frame is not taken back up to the tabs (SV2-172).
     const showTab = () => {
       const chosen = strip.element.querySelector('.tabs__tab[aria-selected="true"]');
-      if (chosen && window.matchMedia(INSPECTOR_SHEET).matches) chosen.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const row = chosen && chosen.closest('.tabs__list');
+      if (!row || !window.matchMedia(INSPECTOR_SHEET).matches) return;
+      const tab = chosen.getBoundingClientRect();
+      const frame = row.getBoundingClientRect();
+      if (tab.left < frame.left) row.scrollLeft += tab.left - frame.left;
+      else if (tab.right > frame.right) row.scrollLeft += tab.right - frame.right;
     };
     requestAnimationFrame(showTab);
     // the tab and the inspector have just been drawn, for this width
@@ -321,8 +328,11 @@ export const section = {
       // A picker with its list open hands over the option the arrow keys
       // highlighted, or that none was (`picker:resume`): a room picker's by
       // its room (room-picker.js), any other picker's by its option's id
-      // (components/picker.js, a slot's Teacher, a teacher's Add a room).
-      const listed = field && active.getAttribute('role') === 'combobox' && active.getAttribute('aria-expanded') === 'true';
+      // (components/picker.js, a slot's Teacher, a teacher's Add a room). One
+      // with nothing to pick has no list open: the line beside it that says so
+      // (emptyNote) stands for it, and is handed over the same way.
+      const line = field && active.getAttribute('aria-controls') ? document.getElementById(active.getAttribute('aria-controls') + '-none') : null;
+      const listed = field && active.getAttribute('role') === 'combobox' && (active.getAttribute('aria-expanded') === 'true' || Boolean(line && !line.hidden));
       const lit = listed && active.getAttribute('aria-activedescendant') ? document.getElementById(active.getAttribute('aria-activedescendant')) : null;
       const resume = listed ? { room: lit ? lit.dataset.room : null, id: lit && lit.dataset.id !== undefined ? lit.dataset.id : null } : null;
       // the focus on a room picker's link to the building, which is in the

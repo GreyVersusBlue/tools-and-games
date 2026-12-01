@@ -14,17 +14,40 @@ export const SEVERITY_WORDS = {
 
 export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-// Run an action. A refusal is shown as the sentence the action gave, and the
-// answer is false. Fields do not use this: they show a refusal under
-// themselves.
-export function apply(env, action, payload) {
+// Run an action and say how it went, as { ok, changed, why }:
+//   ok       true when the project is as the action wants it, whether or not
+//            that changed anything: an edit to what is there already is no
+//            failure, and a caller may settle its draft or close its dialog
+//   changed  true when the project is another one now, so there is a step to
+//            undo and a toast may say what was done
+//   why      null, or why it is not ok: 'refused' (the action threw, and its
+//            sentence was shown here), 'read-only' (another tab is the editing
+//            one) or 'switching' (another project is being opened). In the
+//            last two the store hands the project back untouched and says
+//            what there is to say itself, so nothing is said here.
+export function applyOutcome(env, action, payload) {
+  const { store, storage } = env.ctx;
+  const before = store.project;
+  const state = storage && storage.state ? storage.state : {};
+  // the store's own order (storage/session.js), read before it refuses
+  const locked = state.switching ? 'switching' : state.readOnly ? 'read-only' : null;
   try {
-    env.ctx.store.apply(action, payload);
-    return true;
+    store.apply(action, payload);
   } catch (error) {
     env.ctx.toast({ kind: 'problem', text: error && error.message ? error.message : 'That could not be done. Try again.' });
-    return false;
+    return { ok: false, changed: false, why: 'refused' };
   }
+  if (locked !== null) return { ok: false, changed: false, why: locked };
+  return { ok: true, changed: store.project !== before, why: null };
+}
+
+// The same, as applyOutcome's `ok` alone: false when the action was refused or
+// this tab cannot edit, so a caller keeps its draft; true otherwise, also when
+// nothing had to change. A caller that says what it did, with an Undo, asks
+// applyOutcome for `changed`. Fields use neither: they show a refusal under
+// themselves.
+export function apply(env, action, payload) {
+  return applyOutcome(env, action, payload).ok;
 }
 
 // Put new children in an element. Unlike replaceChildren, a null is nothing

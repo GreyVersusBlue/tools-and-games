@@ -76,6 +76,11 @@
   font-weight: var(--w-medium);
 }
 
+.mov-top__lead {
+  /* the first line and the band under it are one block whose height the stage's room is measured from: its margins stay in it */
+  display: flow-root;
+}
+
 .mov-line__words {
   flex: 1 1 14rem;
   min-width: 0;
@@ -159,8 +164,89 @@
   display: none;
 }
 
-.mov-ctl__more--groups .picker {
+.mov-ctl__more--groups .picker,
+.mov-ctl__more--room .picker {
   width: 11rem;
+}
+
+.mov-ctl__more--teacher .picker {
+  width: 13rem;
+}
+
+/* Going to and Rooms of subject: under Who, hidden for a teacher (DESIGN 17.3). The hint has a line of its own under the two. */
+.mov-ctl--filters {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: start;
+  gap: var(--s-1) var(--s-4);
+}
+
+.mov-ctl--filters[hidden] {
+  display: none;
+}
+
+.mov-ctl--filters .mov-ctl__more {
+  margin-top: 0;
+}
+
+.mov-ctl__hint.mov-ctl__hint--filters {
+  /* a line of its own across both blocks on a phone, where there is no room beside them */
+  grid-column: 1 / -1;
+  max-width: none;
+  text-align: right;
+}
+
+/* with room across the hint is a third column, beside Rooms of subject, which it is about: it takes no row of its own (a row
+   of controls is as tall as a control, not a control and a line), and wraps to two lines in its own column. Only where the row has
+   the width: Who and the two filters with the hint are 1000 px across, and in a narrower window the filters would drop to a row of
+   their own (1280 by 800 lost 24 px of the map to it) */
+@media (min-width: 1400px) {
+  .mov-ctl--filters {
+    grid-template-columns: auto auto minmax(0, 9.5rem);
+    align-items: end;
+  }
+
+  /* With a room chosen the chip stands beside the picker, which gives up width for it, so the block is a chip wider by little
+     (SV2-167c: at 1440 by 900 the full-width picker beside a chip wrapped Day type up beside Going to and the stage went 82 px
+     down). Only where the row has the width: below 1400 px the block already wraps as it did and the map's size is as it was. */
+  .mov-ctl__more--room[data-chip="true"] .picker {
+    width: 6rem;
+  }
+
+  /* the chip has the room's name in full for "Room 204" and "Cafeteria" (SV2-167d); the picker keeps the width its "Any room" needs */
+  /* the room's name in full gives the chip 16 px, which Rooms of subject gives back: its select is as wide as its own text needs, not
+     as wide as the longest subject name of the school */
+  .mov-ctl--filters:has(.mov-ctl__more--room[data-chip="true"]) .mov-ctl__select {
+    width: 8rem;
+    min-width: 0;
+  }
+
+  .mov-ctl__more--room .chip {
+    max-width: 7rem;
+    min-width: 0;
+  }
+
+  .mov-ctl__more--room .chip bdi {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mov-ctl__hint.mov-ctl__hint--filters {
+    grid-column: auto;
+    align-self: center;
+    text-align: left;
+  }
+}
+
+.mov-ctl__hint {
+  margin: 0;
+  max-width: 14rem;
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+  color: var(--ink-2);
 }
 
 .mov-ctl__reason {
@@ -590,6 +676,28 @@
   display: none;
 }
 
+/* the card's two figures when a filter is set, and a room's one button (the card lets the pointer through, the button does not) */
+.mov-card__figures {
+  margin: var(--s-1) 0 0;
+}
+
+.mov-card__figures[hidden],
+.mov-card__load[hidden],
+.mov-card__into[hidden] {
+  display: none;
+}
+
+.mov-card__into {
+  margin-top: var(--s-2);
+  pointer-events: auto;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .mov-card__into {
+    min-height: 44px;
+  }
+}
+
 /* ---------- Zoom ---------- */
 
 /* lifted over the bar where the bar lies on the stage's foot (--mov-under,
@@ -670,6 +778,14 @@
 
 .mov-pb__play {
   min-width: 5rem;
+}
+
+/* a Play that is off (a teacher's day, nothing to play) reads as set aside, and keeps 4.5:1: the shared dashed button on the
+   card's colour, not grey words on the primary button's teal (SV2-157) */
+.mov-pb__play[aria-disabled="true"] {
+  background: var(--card);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
 }
 
 .mov-pb__step {
@@ -1015,6 +1131,9 @@
 }
 
 .mov-groups__table tbody th {
+  /* the row's rule runs under the name as well as the figures: a group's name cell carries "another way", "late" and the Usual
+     button over several lines, and the rule that only the figures' cells drew stopped short at the name (SV2-173 item 4) */
+  border-top: var(--border);
   color: var(--ink);
   font-size: inherit;
   font-weight: var(--w-medium);
@@ -1402,4 +1521,390 @@
   height: 0;
   overflow: hidden;
   visibility: hidden;
+}
+
+/* ---------- A short window: the controls close up ----------
+
+   With Going to, Rooms of subject and Routes the open controls are three rows and two hints. In a window under 900 px high
+   (1280 by 800, a laptop) the map first (W1: at least 45 % of the height, nothing scrolling) leaves them room only if the
+   first line's padding, the gaps between the rows, the lines inside them and the docked legend line are close. The padding
+   and the docked line are the same with the controls shown or folded (the stage's room is measured from them, and a fold
+   must not change it). A finger's sizes are not touched: a coarse pointer keeps its 44 px and its spacing. */
+@media (min-width: 641px) and (max-height: 899px) and (not (pointer: coarse)) {
+  .mov-top {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .mov-controls {
+    gap: 6px var(--s-5);
+    margin-top: 6px;
+  }
+
+  /* the gap between the lines of a control only: the column gaps beside Going to, Rooms of subject and Clear keep their
+     16 px (a row-gap, never the `gap` shorthand, which would close them up too) */
+  .mov-ctl {
+    row-gap: 2px;
+  }
+
+  .mov-ctl__hint,
+  .mov-routes__hint {
+    line-height: 1.15;
+  }
+
+  .mov-ctl__checks {
+    gap: 0;
+  }
+
+  /* two checks 22 px apart, each a target of 24 by 24 (WCAG 2.5.8): the first reaches 2 px up into the gap under "Show",
+     the last 2 px down into the controls' margin, and the negative margins give the layout back what the padding takes,
+     so the map's room is the same. The two never overlap. */
+  .mov-check {
+    min-height: 22px;
+    line-height: 1.2;
+  }
+
+  .mov-check:first-child {
+    padding-top: 2px;
+    margin-top: -2px;
+  }
+
+  .mov-check:last-child {
+    padding-bottom: 2px;
+    margin-bottom: -2px;
+  }
+
+  /* the docked legend line, a line of text, with no air above and below it */
+  .mov-legend-line {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
+
+/* The same from 900 to 1079 px high, for Movement only (SV2-167: the sample's controls in a laptop's or a 1440 by 900 window). The
+   scenario lab, whose stage is measured with its head as it was, keeps the 900 px of this rule (:where keeps each selector's weight, so the cascade is the first block's): with a scenario open the stage was 9 px
+   shorter than with none at 768 by 1024 (scenario-levers case 30; SV2-167c). */
+@media (min-width: 641px) and (min-height: 900px) and (max-height: 1079px) and (not (pointer: coarse)) {
+  :where(.mov:not(.scn)) .mov-top {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  :where(.mov:not(.scn)) .mov-controls {
+    gap: 6px var(--s-5);
+    margin-top: 6px;
+  }
+
+  /* the gap between the lines of a control only: the column gaps beside Going to, Rooms of subject and Clear keep their
+     16 px (a row-gap, never the `gap` shorthand, which would close them up too) */
+  :where(.mov:not(.scn)) .mov-ctl {
+    row-gap: 2px;
+  }
+
+  :where(.mov:not(.scn)) .mov-ctl__hint,
+  :where(.mov:not(.scn)) .mov-routes__hint {
+    line-height: 1.15;
+  }
+
+  :where(.mov:not(.scn)) .mov-ctl__checks {
+    gap: 0;
+  }
+
+  /* two checks 22 px apart, each a target of 24 by 24 (WCAG 2.5.8): the first reaches 2 px up into the gap under "Show",
+     the last 2 px down into the controls' margin, and the negative margins give the layout back what the padding takes,
+     so the map's room is the same. The two never overlap. */
+  :where(.mov:not(.scn)) .mov-check {
+    min-height: 22px;
+    line-height: 1.2;
+  }
+
+  :where(.mov:not(.scn)) .mov-check:first-child {
+    padding-top: 2px;
+    margin-top: -2px;
+  }
+
+  :where(.mov:not(.scn)) .mov-check:last-child {
+    padding-bottom: 2px;
+    margin-bottom: -2px;
+  }
+
+  /* the docked legend line, a line of text, with no air above and below it */
+  :where(.mov:not(.scn)) .mov-legend-line {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
+
+/* ---------- Crowd-aware routes (DESIGN 17.4, 17.7) ----------
+
+   Routes under Day type: two choices and one line. Under the first line, a
+   quiet band while the answer is awaited (never over the map), the failure
+   with Try again, and, with the answer, the one line that says what the lens
+   is for. The card's count, the legend's rows and the Usual column read in
+   the panels' own type. */
+/* Routes is one of the controls, under Day type, with the line that says what it is for as text beside the choice (DESIGN 17.4):
+   the choice under its name in one column and the line in the next, so the block is no taller than a control. On a phone the
+   line goes under the choice. */
+.mov-ctl--routes[hidden] {
+  display: none;
+}
+
+.mov-ctl--routes {
+  /* the line beside the choice, on the rest of the row Routes shares with Day type: two or three lines at 1280 (it was five), no taller
+     than a control, which the stage's room is measured from (a short window has the least to spare) */
+  grid-template-columns: auto minmax(12rem, 1fr);
+  grid-template-areas: "label hint" "choice hint";
+  align-items: start;
+  column-gap: var(--s-4);
+  flex: 1 1 34rem;
+  max-width: none;
+}
+
+.mov-ctl--routes > .mov-ctl__label {
+  grid-area: label;
+}
+
+.mov-ctl--routes > .seg {
+  grid-area: choice;
+}
+
+.mov-ctl--routes > .mov-routes__hint {
+  grid-area: hint;
+  align-self: center;
+}
+
+.mov-routes__hint {
+  max-width: none;
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+}
+
+/* a window 900 px high and 1600 wide, where Routes has the room for it: the line goes on the label's row, over the choice, and is
+   one line (DESIGN 17.4), the block the height of a control either way. Narrower, the line stands beside the choice so that Day type,
+   Bells and Routes share a row (SV2-167). */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .mov-ctl--routes {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "label hint" "choice choice";
+    align-items: end;
+    column-gap: var(--s-3);
+    flex: 1 1 24rem;
+    min-width: min(100%, 38rem);
+  }
+
+  .mov-ctl--routes > .mov-routes__hint {
+    align-self: end;
+  }
+}
+
+@media (max-width: 640px) {
+  .mov-ctl--routes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "label" "choice" "hint";
+    max-width: none;
+  }
+}
+
+.mov-line__try[hidden] {
+  display: none;
+}
+
+/* on a phone, and under a finger, the dot that joins the offer to the sentence goes: it was left at the end of the sentence's last row
+   with the link on the next, since the link is 44 px tall and wraps by itself (SV2-167) */
+@media (max-width: 640px), (pointer: coarse) {
+  .mov-line__dot {
+    display: none;
+  }
+}
+
+/* a picker's option in Movement: the name and what it adds (the floor, the grade, the subject) are apart on a mouse's list too */
+@media (not (pointer: coarse)) {
+  .mov-top .picker__option {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--s-3);
+  }
+}
+
+.mov-crowd {
+  margin: var(--s-2) 0 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+  color: var(--ink-2);
+}
+
+.mov-crowd[hidden] {
+  display: none;
+}
+
+.mov-crowd p {
+  margin: 0;
+  max-width: none;
+}
+
+.mov-crowd__note {
+  margin-top: var(--s-1);
+}
+
+.mov-crowd__note[hidden] {
+  display: none;
+}
+
+.mov-crowd[data-state="failed"] .mov-crowd__words {
+  color: var(--warning);
+  font-weight: var(--w-medium);
+}
+
+.mov-card__crowd {
+  margin: var(--s-1) 0 0;
+}
+
+.mov-card__crowd[hidden] {
+  display: none;
+}
+
+.mov-groups__another {
+  display: block;
+  font-weight: var(--w-medium);
+  white-space: normal;
+  color: var(--ink-2);
+}
+
+.mov-groups__usual {
+  display: inline-block;
+  margin-top: var(--s-1);
+  white-space: normal;
+}
+
+.mov-travel__table--usual .mov-travel__group td[data-cell="usual"][data-late="true"] {
+  color: var(--warning);
+  font-weight: var(--w-medium);
+}
+
+.mov-travel__table td[data-cell="usual"] {
+  white-space: normal;
+}
+
+/* the total on one line and the late words under it (not six lines of one word each) */
+.mov-travel__usual-total {
+  white-space: nowrap;
+}
+
+.mov-travel__usual-late {
+  display: block;
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+}
+
+/* On a phone the first line is three lines at most (DESIGN 17.6): it has the whole width, Change and Show me going under it, and the
+   clauses of the first line a phone can do without are left out: level 1 always (the sum's note, the groups late, the corridor
+   sentence's after-words), level 2 (the walking added) only when the line is still longer than three lines (controls.js). Summary,
+   Hotspots and Travel time say what is left out. */
+/* the short words stand in for a clause only where the line is fitted to a phone (above) */
+.mov-line__short {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .mov-line__words {
+    flex-basis: 100%;
+  }
+
+  .mov-line__long[data-level="1"] {
+    display: none;
+  }
+
+  .mov-line__words[data-fit="2"] .mov-line__long[data-level="2"],
+  .mov-line__words[data-fit="3"] .mov-line__long[data-level="2"],
+  .mov-line__words[data-fit="3"] .mov-line__long[data-level="3"],
+  .mov-line__words[data-fit="4"] .mov-line__long[data-level="2"],
+  .mov-line__words[data-fit="4"] .mov-line__long[data-level="3"],
+  .mov-line__words[data-fit="4"] .mov-line__long[data-level="4"] {
+    display: none;
+  }
+
+  /* a few words in the place of a clause that went (SV2-167c): shown from level 3 on */
+  .mov-line__words[data-fit="3"] .mov-line__short[data-level="3"],
+  .mov-line__words[data-fit="4"] .mov-line__short[data-level="3"] {
+    display: inline;
+  }
+}
+
+/* A phone 340 px wide or less has 296 px for the first line: at the size of the text a crowd-aware line that names a room is four lines
+   even with its second and third level clauses gone, so the line is set a size smaller there (SV2-167). */
+@media (max-width: 340px) {
+  .mov-line.intro__first {
+    font-size: var(--t-sm);
+    line-height: var(--lh-sm);
+  }
+}
+
+/* A teacher's walks (DESIGN 17.2): six columns in the inspector's width, so none is cut off and nothing scrolls for the sample
+   school (SV2-157). The columns share what there is and a word is never broken (SV2-167: "From", a room number and "yes" were each cut in two); the Period column, which has words to spare, takes the squeeze. */
+.mov-travel__table--teacher {
+  width: 100%;
+}
+
+.mov-travel__table--teacher thead th {
+  width: auto;
+  text-align: left;
+  white-space: normal;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: var(--t-xs);
+  padding-right: var(--s-3);
+}
+
+.mov-travel__table--teacher thead th.table__num {
+  text-align: right;
+}
+
+/* Six columns in the inspector's 295 px at 1440 by 900, none scrolled to (SV2-167d; SV2-167c's one-line cells made the region scroll and
+   hid Fits). The rule under each cell runs under the whole row. Period and Walking wrap between words ("Period 4 to" over "Period 5",
+   "1 min" over "6 s"), a room, a time and "Fits" are words of their own, so nothing is broken inside a word: no overflow-wrap here. */
+.mov-travel__table--teacher td,
+.mov-travel__table--teacher tbody th {
+  white-space: normal;
+  padding-top: var(--s-2);
+  padding-right: var(--s-1);
+  border-top: var(--border);
+  vertical-align: top;
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+}
+
+.mov-travel__table--teacher thead th {
+  padding-right: var(--s-1);
+}
+
+/* the columns' shares of 295 px: "Period 4 to" over "Period 5" and "36 s over" each on a line; a wider box gives each more */
+.mov-travel__table--teacher thead th:nth-child(1) { width: 25%; }
+.mov-travel__table--teacher thead th:nth-child(2) { width: 11%; }
+.mov-travel__table--teacher thead th:nth-child(3) { width: 10%; }
+.mov-travel__table--teacher thead th:nth-child(4) { width: 17%; }
+.mov-travel__table--teacher thead th:nth-child(5) { width: 16%; }
+.mov-travel__table--teacher thead th:nth-child(6) { width: 21%; }
+
+/* the Fits cell is a cell of the row, not a phrase run in with a name (the groups' table sets these classes inline) */
+.mov-travel__table--teacher td.mov-groups__late,
+.mov-travel__table--teacher td.mov-travel__fits {
+  display: table-cell;
+  margin-left: 0;
+}
+
+/* a number and its unit, "Period 4": one word to the wrap */
+.mov-travel__nb {
+  white-space: nowrap;
+}
+
+/* the cells whose words go together: a room's number and "Gym" */
+.mov-travel__table--teacher td:nth-child(2),
+.mov-travel__table--teacher td:nth-child(3) {
+  white-space: nowrap;
+}
+
+/* the teacher's chip has no remove button: its padding is the same each side */
+.mov-chip--plain {
+  padding-right: var(--s-2);
+  padding-block: var(--s-1);
 }

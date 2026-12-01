@@ -151,6 +151,15 @@
   z-index: 3;
 }
 
+/* A teacher's name in the Teachers rows is a link to that teacher's walks. It
+   keeps the row header's weight and colour, and says it is a link by the line
+   under it. */
+.grd-teacher-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .grd-grade th {
   position: sticky;
   left: 0;
@@ -376,12 +385,54 @@
   margin-top: 0;
 }
 
+/* the line a picker shows when nothing matches, where the list would be: not
+   a list itself (sheet.js), so it is placed and drawn here as one */
+.grd-nomatch {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: auto;
+  z-index: 30;
+  width: 18rem;
+  max-width: calc(100vw - var(--s-6));
+  margin-top: 0;
+  background: var(--card);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  animation: rise var(--dur-1) var(--ease);
+}
+
+.grd-bar__note {
+  display: block;
+  margin-top: var(--s-1);
+}
+
+.grd-bar__note[hidden] {
+  display: none;
+}
+
+/* What an edit did, or why it was not taken (DESIGN 17.7 item 1), stays at
+   the foot of the window while any of the grid is on screen: a table of a
+   hundred rows has its line far below the cell that was edited. With nothing
+   said the line is not there. */
 .grd-status {
-  min-height: 1.35em;
-  margin-top: var(--s-2);
+  position: sticky;
+  /* a message (the toast) is bottom left over the foot of the window while it
+     is up: the line lifts above it (index.js sets --grd-lift) */
+  bottom: var(--grd-lift, 0px);
+  z-index: 8;
+  margin: var(--s-2) 0 0;
+  padding: var(--s-2) var(--s-3);
+  background: var(--card);
+  border-top: var(--border);
+  box-shadow: 0 -2px 6px color-mix(in srgb, var(--ink) 10%, transparent);
   font-size: var(--t-sm);
   line-height: var(--lh-sm);
-  color: var(--ink-2);
+  color: var(--ink);
+}
+
+.grd-status:empty {
+  display: none;
 }
 
 @media (pointer: coarse) {
@@ -475,4 +526,165 @@
 
 .grd-cell.is-noclass {
   background-image: repeating-linear-gradient(135deg, transparent 0, transparent 4px, var(--grid) 4px, var(--grid) 5px);
+}
+
+/* SV2-155: the Teachers and Rooms rows are edited like the Groups rows. A day
+   type that follows another is greyed (what its slots show is the other's);
+   the header says so and offers Make its own copy. */
+.grd-cell--across.is-follower,
+.grd-head.is-follower {
+  background: var(--paper);
+  color: var(--ink-2);
+}
+
+.grd-cell--across.is-follower {
+  font-style: italic;
+}
+
+.grd-head--day.is-follower {
+  white-space: normal;
+  font-weight: var(--w-regular);
+}
+
+.grd-head--day.is-follower .btn {
+  margin-left: var(--s-1);
+}
+
+.grd-cell--across[data-editing] {
+  position: relative;
+  min-width: 11rem;
+  overflow: visible;
+}
+
+/* A teacher with several rooms says which one a class goes in. */
+.grd-in__field {
+  /* under the slot, out of the flow: a row with the field open stays a row's
+     height (the windowed table's pads are counted in rows of one height) */
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2);
+  background: var(--card);
+  border: 2px solid var(--accent);
+  border-top: 0;
+}
+
+.grd-in__label {
+  font-size: var(--t-xs);
+  font-weight: var(--w-semibold);
+  color: var(--ink-2);
+}
+
+.grd-in {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 1.75rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* What the schedule said about an edit it did not take, under the slot. */
+.grd-refusal {
+  position: absolute;
+  z-index: 5;
+  width: 18rem;
+  max-width: calc(100vw - var(--s-6));
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--s-2);
+  border: var(--border-width) solid var(--problem);
+  border-radius: var(--r-1);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+  white-space: normal;
+}
+
+.grd-refusal[hidden] {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .grd-in {
+    min-height: 2.75rem;
+  }
+
+  /* the name is a link: a finger gets the cell's whole height, not a line of text */
+  .grd-teacher-link {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+}
+
+/* The Teachers and Rooms rows have a table of 150 rows and 20 slots or more:
+   with fixed columns the browser lays it out from the columns, not from
+   everything in them (an edit has to be drawn in 150 ms, ARCHITECTURE 23.12).
+   A name is as wide as the Groups rows' Group, a period as wide as its words
+   wrap in. */
+.grd-sheet[data-role="teachers"] .grd-table,
+.grd-sheet[data-role="rooms"] .grd-table {
+  table-layout: fixed;
+  width: calc(9rem + var(--grd-periods, 16) * 7.5rem);
+}
+
+.grd-col--name {
+  width: 9rem;
+}
+
+.grd-col--period {
+  width: 7.5rem;
+}
+
+.grd-sheet[data-role="teachers"] .grd-cell--read,
+.grd-sheet[data-role="rooms"] .grd-cell--read {
+  min-width: 0;
+  max-width: none;
+}
+
+/* A free slot of the Teachers and Rooms rows shows its word ("Planning",
+   "Empty") in the muted ink, as the Groups rows' marked periods do. It is
+   plain text in the slot, not an element of its own: an element for each of
+   three thousand slots would double what the browser lays out at every edit. */
+.grd-cell--across.is-free:not([data-editing]) {
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+}
+
+/* (a word that fits its slot has nothing to cut: no ellipsis for the browser
+   to work out in each of a window's thousand slots) */
+.grd-table--windowed .grd-cell--across.is-free:not([data-editing]) {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* A table of more than 60 rows is drawn a screenful and a margin at a time
+   (sheet.js ROW_WINDOW), so its rows are one height: a name that does not fit
+   is cut at the slot's edge, and the whole of it is the slot's name for a
+   screen reader and when it is edited. The pad rows stand for the rows not
+   drawn, so the scroll bar is as long as the whole table. */
+.grd-table--windowed .grd-cell--across {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.grd-table--windowed .grd-cell--across[data-editing] {
+  overflow: visible;
+}
+
+.grd-pad td {
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }

@@ -69,10 +69,13 @@ export const GROUPS = {
     'engine/checks.test.mjs', // SV2-09
     'engine/checks-duties.test.mjs', // SV2-84
     'engine/routing.test.mjs', // SV2-05
+    'engine/routing-extra.test.mjs', // SV2-148
     'engine/directions.test.mjs', // SV2-05
     'engine/load.test.mjs', // SV2-15
     'engine/places.test.mjs', // SV2-15
     'engine/crowd.test.mjs', // SV2-15
+    'engine/crowd-routes.test.mjs', // SV2-149
+    'engine/teacher-trail.test.mjs', // SV2-151
     'engine/import-groups.test.mjs', // SV2-10
     'engine/exports.test.mjs', // SV2-10
     'engine/project-file.test.mjs', // SV2-10
@@ -94,6 +97,8 @@ export const GROUPS = {
     'engine/readers.test.mjs', // SV2-42
     'engine/prints-movement.test.mjs', // SV2-18
     'engine/grid-edits.test.mjs', // SV2-12
+    'engine/grid-across.test.mjs', // SV2-152
+    'ui/across-words.test.mjs', // SV2-155
     'engine/import-subjects.test.mjs', // SV2-13
     'engine/scenario.test.mjs', // SV2-60
     'engine/evacuation.test.mjs', // SV2-62
@@ -103,6 +108,7 @@ export const GROUPS = {
     'engine/scenario-actions.test.mjs', // SV2-61
     'engine/scenarios-kept.test.mjs', // SV2-113
     'engine/kept-lane.test.mjs', // SV2-121
+    'engine/crowd-lane.test.mjs', // SV2-150
     'engine/compare-buildings.test.mjs', // SV2-114
     'engine/project-label.test.mjs', // SV2-113
     'engine/merge-import.test.mjs', // SV2-119
@@ -128,6 +134,9 @@ export const GROUPS = {
     'ui/building-inspector.test.mjs', // SV2-07
     'ui/movement.test.mjs', // SV2-17
     'ui/movement-across.test.mjs', // SV2-79b
+    'ui/movement-filters.test.mjs', // SV2-151
+    'ui/movement-teacher.test.mjs', // SV2-153
+    'ui/crowd-view.test.mjs', // SV2-154
     'ui/walk-across.test.mjs', // SV2-79c
     'ui/playback.test.mjs', // SV2-44
     'ui/room-picker.test.mjs', // SV2-48
@@ -190,6 +199,7 @@ export const GROUPS = {
     'browser/step-free-movement.mjs', // SV2-102
     'browser/calendar-faults.mjs', // SV2-80c
     'browser/grid-pass.mjs', // SV2-40, SV2-46
+    'browser/grid-across.mjs', // SV2-155
     'browser/m2-pass.mjs', // SV2-38
     'browser/sample-whole.mjs', // SV2-87b
     'browser/import.mjs', // SV2-13
@@ -197,6 +207,7 @@ export const GROUPS = {
     'browser/merge-import.mjs', // SV2-120
     'browser/worker.mjs', // SV2-16
     'browser/lanes-kept.mjs', // SV2-121
+    'browser/crowd-lane.mjs', // SV2-150
     'browser/print.mjs', // SV2-14
     'browser/building-files.mjs', // SV2-32c
     'browser/staff-shell.mjs', // SV2-20
@@ -212,6 +223,10 @@ export const GROUPS = {
     'browser/m4-pass.mjs', // SV2-45
     'browser/movement.mjs', // SV2-17
     'browser/movement-bells.mjs', // SV2-79
+    'browser/movement-w8.mjs', // SV2-153
+    'browser/crowd-aware.mjs', // SV2-154
+    'browser/w8-ways-in.mjs', // SV2-156
+    'browser/movement-w8-fixes.mjs', // SV2-157
     'browser/hotspots.mjs', // SV2-18
     'browser/playback.mjs', // SV2-19
     'browser/m3-pass.mjs', // SV2-43
@@ -250,6 +265,7 @@ export const GROUPS = {
   timing: [
     'timing/routing.mjs', // SV2-05
     'timing/crowd.mjs', // SV2-15
+    'timing/crowd-routes.mjs', // SV2-149
     'timing/pipeline.mjs', // SV2-16
     'timing/movement.mjs', // SV2-39
     'timing/playback.mjs', // SV2-44
@@ -260,6 +276,7 @@ export const GROUPS = {
     'timing/compare-buildings.mjs', // SV2-123
     'timing/difference-card.mjs', // SV2-69c
     'timing/checks.mjs', // SV2-32i
+    'timing/grid.mjs', // SV2-152
     'timing/worker.mjs', // SV2-32i
     'timing/page.mjs', // SV2-32i: starts Chromium (Tools/board-check installed)
   ],
@@ -315,6 +332,10 @@ export const BROWSER_SECONDS = {
   'browser/release.mjs': 14,
   'browser/staff-calendar.mjs': 13,
   'browser/movement.mjs': 13,
+  'browser/movement-w8.mjs': 240, // 100 cases in one run, about 4 min on two slow cores (SV2-153)
+  'browser/w8-ways-in.mjs': 25, // SV2-156, three cases more in SV2-157
+  'browser/movement-w8-fixes.mjs': 15, // SV2-157
+  'browser/crowd-aware.mjs': 240, // 55 cases at 390 and 51 at 1280 in one run, three modes each (SV2-154)
   'browser/staff-views-a.mjs': 13,
   'browser/calendar-review.mjs': 13,
   'browser/snapshots.mjs': 25, // 25 s on Huginn (SV2-118b)
@@ -332,6 +353,7 @@ export const BROWSER_SECONDS = {
   'browser/features.mjs': 12,
   'browser/part-time.mjs': 12,
   'browser/grid-pass.mjs': 10,
+  'browser/grid-across.mjs': 14, // 14 s on Huginn (SV2-155)
   'browser/movement-bells.mjs': 10,
   'browser/draw-keyboard.mjs': 9,
   'browser/grid.mjs': 9,

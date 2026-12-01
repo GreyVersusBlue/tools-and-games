@@ -11,6 +11,7 @@
 //   draft.groups   Map of group id to { name, grade, headCount, colour }, any of them
 //   draft.added    [{ id, name, grade, headCount, colour }]
 //   draft.removed  Set of group ids
+//   draft.lost     [{ text, groupId, dayTypeId, period, from }], what the staged edits took away, a sentence each, and whether the room was the project's or one only the draft gave (from: 'project' | 'draft') (the bar says it; a step taken back or brought back takes it along)
 
 import { applyGridEdits, countGroupChanges, groupChangesText } from '../../../engine/actions.js';
 import { isOwnCopy } from '../../../engine/day-types.js';
@@ -20,7 +21,7 @@ const drafts = new Map();
 const watchers = new Set();
 
 function newDraft() {
-  return { slots: new Map(), groups: new Map(), added: [], removed: new Set(), version: 0, seen: null };
+  return { slots: new Map(), groups: new Map(), added: [], removed: new Set(), lost: [], version: 0, seen: null };
 }
 
 export function isEmptyDraft(draft) {
@@ -72,6 +73,7 @@ export function discard(projectId) {
   draft.groups.clear();
   draft.added = [];
   draft.removed.clear();
+  draft.lost = [];
   touch(projectId);
 }
 
@@ -132,7 +134,33 @@ export function reconcile(project, draft) {
     if (difference) draft.slots.set(key, difference);
     else draft.slots.delete(key);
   }
+  // What the edits lost is said while a staged edit still takes the room away,
+  // and not after: the slot's staged edit is gone (the schedule was changed to
+  // the same, the group or day type left, a later edit gave the room back), or
+  // the schedule itself has no room there now, or has another (a loss that
+  // went away must not come back when a slot is emptied again later).
+  // A room only the draft had given leaves no staged edit when it is taken
+  // away again (the slot is as the schedule has it), so that loss is said until
+  // the group has a room there, or the slot or the draft is gone (SV2-158d).
+  if (draft.lost && draft.lost.length > 0) {
+    const empty = isEmptyDraft(draft);
+    draft.lost = draft.lost.filter((each) => {
+      const staged = draft.slots.get(slotKeyOf(each.groupId, each.dayTypeId, each.period));
+      const group = groups.get(each.groupId);
+      const current = group && group.days[each.dayTypeId] ? group.days[each.dayTypeId][each.period] : null;
+      if (each.from === 'draft') {
+        const known = (group && !draft.removed.has(each.groupId)) || added.has(each.groupId);
+        if (empty || !known || !isOwnCopy(project, each.dayTypeId) || each.period >= project.settings.periods) return false;
+        const slot = { ...(current || emptySlot()), ...(staged || {}) };
+        return !hasRoom(slot);
+      }
+      if (!staged || staged.room !== null || (staged.roomText !== undefined && staged.roomText !== '')) return false;
+      return hasRoom(current);
+    });
+  }
 }
+
+const hasRoom = (slot) => Boolean(slot) && (slot.room !== null || slot.roomText !== '');
 
 // How many staged slot changes a project has waiting on one day type. The
 // Day tab says so before a delete or a change of kind takes the day type's
@@ -223,6 +251,26 @@ export function stageRemove(projectId, groupId) {
   }
 }
 
+// What an edit lost, said once, stays with the draft while the loss does:
+// a second edit, an Undo of a later one or a Redo of this one leaves it on
+// the bar (it travels in each step's snapshot, below). `project`, the schedule
+// as it is applied, says whose room it was: its own, or one only the draft gave
+// (reconcile drops the two differently).
+export function stageLost(projectId, entries, project) {
+  const draft = draftFor(projectId);
+  const kept = (draft.lost || []).filter((had) => !entries.some((each) => each.groupId === had.groupId && each.dayTypeId === had.dayTypeId && each.period === had.period));
+  draft.lost = kept.concat(entries.map((each) => {
+    const group = project.groups.find((other) => other.id === each.groupId);
+    const slot = group && group.days[each.dayTypeId] ? group.days[each.dayTypeId][each.period] : null;
+    return { ...each, from: hasRoom(slot) ? 'project' : 'draft' };
+  }));
+}
+
+export function lostOf(projectId) {
+  const draft = drafts.get(projectId);
+  return draft && draft.lost ? draft.lost.map((each) => ({ ...each })) : [];
+}
+
 export function stageKeep(projectId, groupId) {
   draftFor(projectId).removed.delete(groupId);
 }
@@ -231,30 +279,90 @@ export function stageKeep(projectId, groupId) {
 
 const STEPS = 100;
 
-// Keep the draft as it is now, so the next change to it can be taken back.
-export function remember(projectId) {
-  const draft = draftFor(projectId);
-  if (!draft.steps) draft.steps = [];
-  draft.steps.push({
+// The draft as it is now, to be put back to.
+function snapshot(draft) {
+  return {
     slots: new Map(Array.from(draft.slots, ([key, slot]) => [key, { ...slot }])),
     groups: new Map(Array.from(draft.groups, ([id, fields]) => [id, { ...fields }])),
     added: draft.added.map((group) => ({ ...group })),
     removed: new Set(draft.removed),
-  });
+    lost: (draft.lost || []).map((each) => ({ ...each })),
+  };
+}
+
+// Keep the draft as it is now, so the next change to it can be taken back. A
+// new change ends what was taken back: there is nothing to bring back after it.
+export function remember(projectId) {
+  const draft = draftFor(projectId);
+  if (!draft.steps) draft.steps = [];
+  draft.steps.push(snapshot(draft));
+  draft.undone = [];
   if (draft.steps.length > STEPS) draft.steps.shift();
 }
 
+// What the step just remembered did, in words, so Ctrl+Z and Ctrl+Shift+Z can
+// say what came back or was put back (DESIGN 17.7 item 1: say a loss first,
+// and the same sentence is what an undo names). Text only.
+export function saying(projectId, text) {
+  const draft = draftFor(projectId);
+  if (draft.steps && draft.steps.length > 0) draft.steps[draft.steps.length - 1].said = text;
+}
+
+// The words of the step the last takeBack or putBack moved ('' when it had none).
+export function lastSaid(projectId) {
+  return draftFor(projectId).lastSaid || '';
+}
+
+// What was taken back belongs to the project as it stood then. The store
+// hands out a new project object for every change it makes (an edit on
+// another tab, the shell's Undo or Redo), so a different object here means
+// the project changed outside the grid's staged steps since: bringing a
+// staged step back then would put it out of order with the shell's history,
+// so what was taken back is forgotten instead. `project` is optional only
+// for callers that never put back (the plain-Node tests).
+function undoneStillHolds(draft, project) {
+  if (draft.undoneOn !== project) {
+    draft.undone = [];
+    draft.undoneOn = project;
+  }
+}
+
 // Put the draft back as it was before the last change. False when there is
-// nothing to take back.
-export function takeBack(projectId) {
+// nothing to take back. What was taken back can be brought back (putBack)
+// while the project stays as it is.
+export function takeBack(projectId, project) {
   const draft = draftFor(projectId);
   const step = draft.steps && draft.steps.pop();
   if (!step) return false;
-  Object.assign(draft, step);
+  undoneStillHolds(draft, project);
+  const { said, ...rest } = step;
+  draft.undone.push({ ...snapshot(draft), said });
+  Object.assign(draft, rest);
+  draft.lastSaid = said || '';
+  touch(projectId);
+  return true;
+}
+
+// Bring back the change that was last taken back. False when nothing was
+// taken back since the draft last changed, or when the project has changed
+// since by anything outside the grid's staged steps (then nothing ever
+// comes back: the next Redo is the shell's).
+export function putBack(projectId, project) {
+  const draft = draftFor(projectId);
+  undoneStillHolds(draft, project);
+  const step = draft.undone.pop();
+  if (!step) return false;
+  if (!draft.steps) draft.steps = [];
+  const { said, ...rest } = step;
+  draft.steps.push({ ...snapshot(draft), said });
+  Object.assign(draft, rest);
+  draft.lastSaid = said || '';
   touch(projectId);
   return true;
 }
 
 export function forgetSteps(projectId) {
-  draftFor(projectId).steps = [];
+  const draft = draftFor(projectId);
+  draft.steps = [];
+  draft.undone = [];
 }

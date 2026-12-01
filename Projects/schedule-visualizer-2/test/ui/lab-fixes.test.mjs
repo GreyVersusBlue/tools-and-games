@@ -27,3 +27,47 @@ test('README\'s fix.mjs row says Try it lands on the scenario\'s name field, as 
   assert.ok(row.includes('#scenario-name'), 'it names the field the focus goes to');
   assert.ok(!/new chip/.test(row), 'and no longer says the new chip');
 });
+
+// SV2-160, SV2-160b: the schedule tabs' apply is false when the action was
+// refused or the tab cannot edit (a caller that clears a draft on success, as
+// the Grid's Apply does, keeps it), and true when there was nothing to change
+// (an editor put back to what is saved settles). applyOutcome says which.
+const applying = (state, run) => {
+  const toasts = [];
+  const store = { project: { id: 'p' } };
+  store.apply = () => run(store);
+  return { env: { ctx: { storage: state === null ? null : { state }, store, toast: (toast) => toasts.push(toast) } }, store, toasts };
+};
+
+test('apply is true for a change and for an edit that changes nothing; applyOutcome tells them apart', () => {
+  for (const state of [{ readOnly: false, switching: false }, null]) {
+    const edit = () => applying(state, (store) => { store.project = { id: 'p', changed: true }; });
+    const changing = edit();
+    assert.equal(common.apply(changing.env, () => {}, {}), true, 'a change is a success');
+    assert.deepEqual(common.applyOutcome(edit().env, () => {}, {}), { ok: true, changed: true, why: null });
+    const same = applying(state, (store) => store.project);
+    const before = same.store.project;
+    assert.equal(common.apply(same.env, () => {}, {}), true, 'nothing to change is no failure');
+    assert.deepEqual(common.applyOutcome(same.env, () => {}, {}), { ok: true, changed: false, why: null });
+    assert.equal(same.store.project, before);
+    assert.deepEqual([...changing.toasts, ...same.toasts], []);
+  }
+});
+
+test('apply is false in a tab that cannot edit, read-only or opening another project, and the project is untouched', () => {
+  for (const [state, why] of [[{ readOnly: true, switching: false }, 'read-only'], [{ readOnly: false, switching: true }, 'switching'], [{ readOnly: true, switching: true }, 'switching']]) {
+    const locked = applying(state, (store) => store.project);
+    const before = locked.store.project;
+    assert.equal(common.apply(locked.env, () => {}, {}), false, why);
+    assert.deepEqual(common.applyOutcome(locked.env, () => {}, {}), { ok: false, changed: false, why });
+    assert.equal(locked.store.project, before);
+    assert.deepEqual(locked.toasts, [], 'the store says it itself');
+  }
+});
+
+test('apply is false when the action is refused, and its sentence is shown', () => {
+  const refusing = applying({ readOnly: false, switching: false }, () => { throw new Error('No.'); });
+  assert.equal(common.apply(refusing.env, () => {}, {}), false);
+  assert.deepEqual(common.applyOutcome(refusing.env, () => {}, {}), { ok: false, changed: false, why: 'refused' });
+  assert.deepEqual(refusing.toasts.map((toast) => toast.text), ['No.', 'No.']);
+});

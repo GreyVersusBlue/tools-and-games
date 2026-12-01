@@ -50,6 +50,18 @@
 //          buildGraph's graph, model.js's picture, routeHealth's list, and
 //          whether all of it is from before a change whose answer failed
 //
+// Crowd-aware routes (ARCHITECTURE 23.5, 23.12; DESIGN 17.4, 17.7). While the
+// choice's `routes` is 'crowd' (and who is not a teacher) the view asks the
+// crowd lane (store.derived.crowd) for the day type and bells on screen, once
+// per project, day type and bells, and asks again on a null (a stale asking
+// never re-asks by itself). Until the answer comes the usual picture stands
+// under a quiet band; a failure says so with Try again and the radio stays on
+// Crowd-aware. With the answer, `state.results` is ./crowd-view.js's
+// crowdResultsView for every panel, the bar and the card, and nothing else
+// learns of the lens; route health and the findings are read from the usual
+// results. The section's `data-crowd` is 'off', 'working', 'ready' or 'failed'
+// (a test waits on it), and `data-pending` is not touched by it.
+//
 // The view on screen is at document.querySelector('.mov').movement, for the
 // tests and for the console.
 
@@ -68,11 +80,13 @@ import { MOVEMENT_STEP } from '../help/progress.js';
 import { slotHash, openAddress } from '../schedule/index.js';
 import { readMovement, writeMovement } from '../../storage/device.js';
 import { findBellSchedule } from '../../engine/bells.js';
-import { defaultChoice, settleChoice, addGroup, pictureOf, sentenceOf, routeHealth, cellCard, standingOf, failedSentence, createAsker } from './model.js';
+import { defaultChoice, settleChoice, addGroup, pictureOf, sentenceOf, routeHealth, cellCard, roomCard, standingOf, failedSentence, createAsker, teacherColourOf, NO_ENGINE } from './model.js';
+import { readMovementAddress, opened } from './address.js';
+import { crowdResultsView, lensOf, usualRouteOf, anotherWay } from './crowd-view.js';
 import { slotAt, placeOf, FIT_MARGIN } from '../surface/plan-layout.js';
-import { controls } from './controls.js';
+import { controls, CROWD_FAILED } from './controls.js';
 import { legend } from './legend.js';
-import { cellCardView } from './card.js';
+import { cellCardView, crowdWords as crowdCardWords } from './card.js';
 import { summaryPanel } from './summary.js';
 import { hotspotsPanel } from './hotspots.js';
 import { tablesPanel } from './tables.js';
@@ -110,9 +124,19 @@ const memory = { projectId: null, parked: null, bellsName: '', choice: null, tab
 
 // The controls are open from this width and folded under it, until the
 // reader chooses (DESIGN 5.3); under PHONE the floors' row folds with them.
-export const CONTROLS_OPEN_FROM = '(min-width: 900px)';
+// A window under 480 px high folds them too, whatever its width (SV2-167): open they leave the map no room above the bar, and the
+// first line and Change are what such a window opens with.
+export const CONTROLS_OPEN_FROM = '(min-width: 900px) and (min-height: 480px)';
 export const PHONE = '(max-width: 640px)';
 export const REFUSED_CHOICE = 'This browser did not keep that choice: it lasts until the page is closed.';
+
+// An address's choice laid over the one the view had (ARCHITECTURE 23.12). A teacher's address says a whole
+// day or one transition (none when it names none); a room's leaves a teacher's day for the groups it filters.
+export function withAddress(base, named) {
+  if (!named) return base;
+  if (named.who === 'teacher') return { ...base, ...named, transition: named.transition === undefined ? null : named.transition };
+  return { ...base, ...named, who: base.who === 'teacher' ? 'all' : base.who };
+}
 
 function first(project) {
   const one = periodWords(project.settings).one;
@@ -145,12 +169,16 @@ export const section = {
     // Present (P) and the keys of presentation mode, which ./present.js answers
     for (const key of PRESENT_KEYS) ctx.shortcuts.add({ id: key.id, group: key.group, does: key.does, shown: key.shown });
   },
-  mount(ctx) {
+  mount(ctx, rest) {
     const store = ctx.store;
     if (memory.projectId !== store.project.id) memory.parked = null;
-    const remembered = memory.projectId === store.project.id && memory.choice ? memory.choice : defaultChoice(store.project);
+    // an address that names a choice (a teacher's day, walks into a room: ./address.js) lays it over the choice the view had
+    const named = opened(store.project, rest, readMovementAddress(store.project, rest));
+    // Routes is Usual on every visit: a lens opened on purpose each time (ARCHITECTURE 23.2)
+    const had = memory.projectId === store.project.id && memory.choice ? { ...memory.choice, routes: 'usual' } : defaultChoice(store.project);
+    const remembered = withAddress(had, named);
     let choice = settleChoice(store.project, remembered);
-    noticeBells(remembered.bellsId);
+    noticeBells(remembered.bellsId, Boolean(named) && named.bellsId !== undefined);
     // the last answer, the project it was worked out for, and that project's graph
     // The graph of the building as it is: the store keeps one a building (ARCHITECTURE 16, SV2-16).
     const graphNow = () => store.derived.get('graph', ['building'], (project) => buildGraph(project));
@@ -159,6 +187,8 @@ export const section = {
     let gone = false;
     // the cell whose card shows: { floorId, cell, source }
     let point = null;
+    // the group whose usual route is drawn faint beside its crowd-aware one (Summary's row), or null
+    let usualFor = null;
     let bandColours = null;
     let bandKey = null;
     const lineColours = new Map();
@@ -179,14 +209,18 @@ export const section = {
         after: [key.line, bar.element],
         inside: [staleBand, key.element, card.element],
         head: top.element,
-        line: top.element.querySelector('.mov-line'),
+        line: top.element.querySelector('.mov-top__lead'),
         foot: bar.element,
         more: bar.element.querySelector('[data-part="more"]'),
         under: key.line,
       }),
     });
     const { view, canvas, layer, stage } = plan;
-    const card = cellCardView();
+    const card = cellCardView({ showInto: (roomId) => showWalksInto(roomId) });
+    // with crowd-aware routes the card adds how many groups cross here on each routes (DESIGN 17.4); card.js draws the rest
+    const crowdLine = h('p', { class: 'mov-card__crowd', hidden: true, data: { card: 'crowd' } });
+    card.element.insertBefore(crowdLine, card.extra);
+    const crowdWords = (info) => crowdCardWords(info, picture, state ? state.project.settings : null);
 
     const env = {
       ctx,
@@ -200,6 +234,14 @@ export const section = {
       paintMarks: () => plan.paintMarks(),
       layer,
       card,
+      // a group's row chosen in Summary: its usual route is drawn faint beside the crowd-aware one (DESIGN 17.7 item 6)
+      usual: () => usualFor,
+      showUsual(groupId) {
+        usualFor = usualFor === groupId ? null : groupId;
+        // the legend names it, Summary's button says it, the map draws it
+        refresh();
+        return usualFor;
+      },
       // who holds an elevator at the second playback shows: { now: [{ groupId,
       // car, label, at }], listeners }; playback writes it, the hotspot table reads it
       rides: { now: [], listeners: new Set() },
@@ -224,6 +266,8 @@ export const section = {
 
     const top = controls({
       folded: foldedByDefault(),
+      // the controls fold by themselves under 900 px wide or 480 px high: only there is the Try crowd-aware routes link offered
+      narrow: () => !wide.matches,
       fold(folded) {
         memory.controls = folded ? 'folded' : 'open';
         try {
@@ -233,12 +277,21 @@ export const section = {
           if (!memory.refused) ctx.toast({ kind: 'warning', text: REFUSED_CHOICE });
           memory.refused = true;
         }
+        // Opening the controls is the reader's move of the section: the map's scroll that clears the stage of the foot is held, so
+        // it does not take the first line and the controls out of view as the stage goes down (SV2-167c); folding them arms it again
+        if (folded) plan.armScroll();
+        else plan.holdScroll();
         placeFloors();
         // the map and its zoom buttons moved up or down with no change to the stage's size
         plan.dock();
+        if (!folded) bringControlsIn();
         ctx.announce(folded ? 'The controls are folded away.' : 'The controls are shown.');
       },
       change,
+      tryAgain() {
+        askCrowd(true);
+        refresh();
+      },
       add(groupId) {
         const answer = addGroup(choice, groupId);
         // the reason is on screen under the chips already: it is said, not put up again
@@ -247,14 +300,27 @@ export const section = {
       },
       remove: (groupId) => change({ groupIds: choice.groupIds.filter((id) => id !== groupId) }),
       clear() {
-        change({ who: 'groups', groupIds: [], transition: null });
+        // Clear empties the view: the filters and a teacher go with the groups (spec 7.1)
+        change({ who: 'groups', groupIds: [], transition: null, teacherId: null, toRoomId: null, subjectId: null });
         ctx.announce('Cleared: nothing is shown.');
       },
-      showMe() {
-        inspector.select('summary');
-        memory.tab = 'summary';
+      showMe(tab, period) {
+        // a teacher's walk that does not fit is shown in Travel time, a failed route in Summary; the walk's transition is chosen, so
+        // the map draws that walk, and the map moves to where it goes (Help: "Show me chooses the first of them, moves the map to its walk and opens Travel time")
+        if (Number.isInteger(period) && choice.who === 'teacher') {
+          if (choice.transition !== period) change({ transition: period });
+          const walk = picture && picture.teacher ? picture.teacher.walks.find((each) => each.period === period) : null;
+          const cells = walk && walk.route && walk.route.ok === true && Array.isArray(walk.route.cells) ? walk.route.cells : [];
+          if (cells.length > 0) plan.show(cells[0].floorId, cells.filter((at) => at.floorId === cells[0].floorId).map((at) => at.cell));
+        }
+        const to = tab === 'tables' ? 'tables' : 'summary';
+        // a sheet over the map on a phone: open it, so what is focused is there to be seen
+        ctx.openInspector();
+        inspector.select(to);
+        memory.tab = to;
         drawPanel();
-        panels.summary.focusHealth();
+        if (to === 'summary') panels.summary.focusHealth();
+        else panels.tables.focusTable();
       },
     });
     const key = legend({
@@ -312,8 +378,51 @@ export const section = {
       if (map.hidden) ctx.focusSurface();
       else top.element.querySelector('[data-action="change"]').focus();
     }
+    // The controls just opened are brought into view: the section is scrolled the least that puts them whole above the playback bar,
+    // with the first line and Change over them where they fit; where they are taller than the room above the bar they begin at their
+    // top, Who first (DESIGN 17.6; SV2-167c). Never past the controls' top, so Who is not lost.
+    function bringControlsIn() {
+      const root = plan.root;
+      if (gone || root.getClientRects().length === 0 || controlsBox.hidden) return;
+      const edge = root.getBoundingClientRect();
+      const foot = bar.element.getClientRects().length > 0 ? bar.element.getBoundingClientRect().top : edge.bottom;
+      const room = Math.min(edge.bottom, foot) - edge.top;
+      const box = controlsBox.getBoundingClientRect();
+      // taller than the room: they begin at their top; else only as far as the bar's top clears their foot, the line kept as far as it goes
+      const by = box.height > room ? box.top - edge.top : Math.min(Math.max(0, Math.ceil(box.bottom - edge.top - room)), box.top - edge.top);
+      if (Math.abs(by) < 1) return;
+      root.scrollTop = Math.max(0, Math.round(root.scrollTop + by));
+    }
+    // the window's default fold waits while the focus is in the controls or a picker's list is open and only its height crossed
+    // 480 px (a soft keyboard shrinks the layout mid-typing): it is applied when the focus leaves, and the focus never moves
+    // (SV2-167b). A width crossing 900 px folds at once and the focus goes to Change, as before (SV2-52 item 9)
+    let foldWaits = false;
+    const widthOnly = matchMedia('(min-width: 900px)');
+    let widthWas = widthOnly.matches;
+    const controlsBox = top.element.querySelector('.mov-controls');
+    const inUse = () => controlsBox.contains(document.activeElement) || controlsBox.querySelector('[role="listbox"]:not([hidden])') !== null;
+    function foldByWindow() {
+      const across = widthOnly.matches !== widthWas;
+      widthWas = widthOnly.matches;
+      if (memory.controls !== null) {
+        foldWaits = false;
+        return;
+      }
+      if (inUse() && !across) {
+        foldWaits = true;
+        return;
+      }
+      foldWaits = false;
+      top.setFolded(!wide.matches);
+      placeFloors();
+      dockLegend();
+    }
+    controlsBox.addEventListener('focusout', () => {
+      if (foldWaits) setTimeout(() => { if (foldWaits && !gone) foldByWindow(); }, 0);
+    });
     function onWidth() {
-      if (memory.controls === null) top.setFolded(!wide.matches);
+      foldByWindow();
+      top.widthChanged();
       placeFloors();
       dockLegend();
     }
@@ -341,7 +450,7 @@ export const section = {
     // A bell schedule that is deleted while it is chosen leaves the view on
     // the regular bells, and says so; if the delete is undone the choice is
     // put back, unless the reader has chosen other bells since.
-    function noticeBells(wanted) {
+    function noticeBells(wanted, named) {
       const project = store.project;
       const schedule = findBellSchedule(project, choice.bellsId);
       if (schedule) memory.bellsName = schedule.name;
@@ -350,7 +459,7 @@ export const section = {
           memory.parked = { bellsId: wanted, name: memory.bellsName || '' };
           ctx.announce((memory.parked.name === '' ? 'The bell schedule' : memory.parked.name + ' bells') + ' ' + (memory.parked.name === '' ? 'was' : 'were') + ' deleted, so the view now shows regular bells.');
         }
-      } else if (memory.parked && choice.bellsId === null && findBellSchedule(project, memory.parked.bellsId)) {
+      } else if (!named && memory.parked && choice.bellsId === null && findBellSchedule(project, memory.parked.bellsId)) {
         choice = { ...choice, bellsId: memory.parked.bellsId };
         memory.bellsName = findBellSchedule(project, choice.bellsId).name;
         memory.parked = null;
@@ -367,8 +476,18 @@ export const section = {
       choice = settleChoice(store.project, { ...choice, ...patch });
       const held = options && options.keepCard === true && !(patch && 'floors' in patch) ? tapped() : null;
       clearPoint();
+      askCrowd();
       refresh();
       reopen(held);
+    }
+
+    // the card's "Show walks into Room 204": the filter, nothing else changed
+    function showWalksInto(roomId) {
+      change({ toRoomId: roomId });
+      // the card (and the button that was pressed in it) goes with the choice: the focus goes to the map, which now shows the walks
+      plan.focus();
+      const room = store.project.building.floors.flatMap((floor) => floor.spaces).find((space) => space.id === roomId);
+      ctx.announce('Showing walks into ' + (room && typeof room.number === 'string' && room.number.trim() !== '' ? 'room ' + room.number : 'that room') + '.');
     }
 
     // A card the reader tapped open, and putting it back on its cell after
@@ -402,6 +521,79 @@ export const section = {
     });
     const ask = () => asker.ask();
 
+    // ---- the crowd lane: asked while the choice wants it, once for a project, day type and bells
+    // `retries` counts the askings a null answer made for `retryKey`; another key (a project, day type or bells it was not asked
+    // for) starts the count again, so one stale answer never uses up the next asking's tries
+    const lens = { key: null, project: null, state: 'off', run: null, message: '', retries: 0, retryKey: null };
+    const tokens = new WeakMap();
+    let tokenCount = 0;
+    const keyFor = (project) => {
+      if (!tokens.has(project)) tokens.set(project, (tokenCount += 1));
+      return tokens.get(project) + '|' + choice.dayTypeId + '|' + (choice.bellsId === null ? '' : choice.bellsId);
+    };
+    const wantsCrowd = () => choice.routes === 'crowd' && choice.who !== 'teacher';
+    function askCrowd(again) {
+      if (gone) return;
+      if (!wantsCrowd()) {
+        // put away: the next time it is asked for is a new asking, and what was said of the last is not kept
+        lens.key = null;
+        lens.state = 'off';
+        lens.run = null;
+        lens.project = null;
+        lens.retries = 0;
+        lens.retryKey = null;
+        return;
+      }
+      const project = store.project;
+      const key = keyFor(project);
+      if (again !== true && lens.key === key) return;
+      if (lens.retryKey !== key) {
+        lens.retryKey = key;
+        lens.retries = 0;
+      }
+      lens.key = key;
+      lens.project = project;
+      lens.state = 'working';
+      lens.run = null;
+      lens.message = '';
+      if (again === true) lens.retries = 0;
+      const wanted = { dayTypeId: choice.dayTypeId, bellsId: choice.bellsId };
+      let asked;
+      try {
+        asked = store.derived && typeof store.derived.crowd === 'function' ? store.derived.crowd(wanted) : Promise.reject(new Error(NO_ENGINE));
+      } catch (error) {
+        asked = Promise.reject(error);
+      }
+      asked.then((answer) => landed(key, answer), (error) => landed(key, { failed: error && error.message ? String(error.message) : String(error) }));
+    }
+    // An answer: an asking that has been replaced is dropped; a null (the counters moved before it ran) is asked again for the store as it is.
+    function landed(key, answer) {
+      if (gone || lens.key !== key) return;
+      if (answer === null) {
+        if (lens.retries < 3) {
+          lens.retries += 1;
+          lens.key = null;
+          askCrowd();
+          return;
+        }
+        // out of tries: the failure stays with this asking (its key kept), so drawing again never asks afresh
+        answer = { failed: 'The answer kept going out of date. Try again.' };
+      }
+      if (answer.failed !== undefined) {
+        lens.state = 'failed';
+        lens.message = String(answer.failed);
+        refresh();
+        ctx.announce(CROWD_FAILED + '.');
+        return;
+      }
+      lens.state = 'ready';
+      lens.run = answer.run;
+      lens.retries = 0;
+      refresh();
+      // said once, as the answer lands: the first line is the comparison
+      if (state && state.picture.routesMode === 'crowd') ctx.announce(sentenceOf(state.project, state.picture, state.health).parts.map((part) => part.text).join(''));
+    }
+
     // ---- everything but the canvas
     function refresh() {
       const project = store.project;
@@ -410,6 +602,9 @@ export const section = {
       noticeBells(wanted);
       memory.projectId = project.id;
       memory.choice = choice;
+      // the project can put the choice right itself (a day type or a bell schedule that is gone): the lens is asked for the
+      // choice as it is now, never left waiting on an answer for the one it had (a no-op when the key has not moved)
+      askCrowd();
       const f = figures(project);
       const nothing = f.groups === 0 || f.rooms === 0;
       map.hidden = nothing;
@@ -443,19 +638,30 @@ export const section = {
       const standing = standingOf(project, derived);
       const shown = standing.project;
       const graph = standing.results && derived.graph ? derived.graph : graphNow();
-      picture = pictureOf(shown, standing.results, graph, choice);
+      // crowd-aware routes: with the answer for the project the results are on screen, one view for every panel (./crowd-view.js);
+      // route health and the findings are the usual routes' own
+      const crowdOn = wantsCrowd() && standing.results !== null && !standing.failed;
+      const usable = crowdOn && lens.state === 'ready' && lens.run !== null && lens.project === shown && lens.key === keyFor(shown);
+      const results = usable ? crowdResultsView(standing.results, lens.run) : standing.results;
+      const crowd = { state: !crowdOn ? 'off' : usable ? 'ready' : lens.state === 'failed' ? 'failed' : 'working', message: lens.message };
+      picture = pictureOf(shown, results, graph, choice);
       const health = routeHealth(shown, standing.results);
       const sentence = standing.failed ? failedSentence(standing) : sentenceOf(shown, picture, health);
-      state = { project: shown, results: standing.results, graph, picture, health, stale: standing.stale };
+      if (usualFor !== null && !picture.changed.some((row) => row.groupId === usualFor)) usualFor = null;
+      element.dataset.crowd = crowd.state;
+      state = { project: shown, results, graph, picture, health, stale: standing.stale };
       if (standing.stale) element.dataset.stale = 'true';
       else delete element.dataset.stale;
       staleBand.hidden = !standing.stale;
       lineColours.clear();
       element.dataset.mode = picture.mode;
       element.dataset.groups = String(picture.groups.length);
-      top.update(project, picture, sentence);
+      top.update(project, picture, sentence, crowd);
       // the scale's toggle shows the setting as it is now, not as the picture on screen had it
-      key.update(shown, picture, { mode: project.settings.colourScale && project.settings.colourScale.mode === 'absolute' ? 'absolute' : 'relative' });
+      key.update(shown, picture, {
+        mode: project.settings.colourScale && project.settings.colourScale.mode === 'absolute' ? 'absolute' : 'relative',
+        usual: usualFor === null ? '' : (shown.groups.find((group) => group.id === usualFor) || { name: '' }).name,
+      });
       bar.update(state);
       drawPanel();
       // the floors laid out, the row of floors drawn, the map painted (plan-map.js)
@@ -468,7 +674,10 @@ export const section = {
     // is docked as one line under the map. The stage is measured as it is
     // without that line, so that docking does not itself decide the answer.
     const probe = createViewport();
-    function coversFloor() {
+    // `slack` makes the card that much taller in the judgement: a card docked stays docked unless it clears the floors with that to
+    // spare. The card is 5 px taller docked than free (its heading), and on a stage held where the line's 45 px decide it, a judgement
+    // with no slack docked it, undocked it and docked it again every frame (SV2-167: 844 by 390, floors' row folded)
+    function coversFloor(slack) {
       const world = plan.world;
       if (!world || view.width === 0) return false;
       // the stage undocked: what docking the line took from it, which is
@@ -498,7 +707,7 @@ export const section = {
       // moves with the scroll and must not decide whether it docks
       const lifted = parseFloat(stage.style.getPropertyValue('--mov-under')) || 0;
       const bottom = height - ((parseFloat(style.bottom) || 0) - lifted);
-      const box = { left: right - width, top: bottom - tall, right, bottom };
+      const box = { left: right - width, top: bottom - tall - (slack || 0), right, bottom };
       const size = probe.size;
       return world.slots.some((slot) => {
         const left = probe.x + slot.x * size;
@@ -508,7 +717,7 @@ export const section = {
     }
     function dockLegend() {
       if (gone || key.element.hidden) return;
-      key.setDocked(phone.matches || coversFloor());
+      key.setDocked(phone.matches || coversFloor(key.element.dataset.docked === 'true' ? 8 : 0));
     }
     // each time the floors are laid out, before a fitted map is fitted again
     plan.onLayout(dockLegend);
@@ -534,7 +743,10 @@ export const section = {
       let colour = lineColours.get(groupId);
       if (!colour) {
         const group = state.project.groups.find((each) => each.id === groupId);
-        colour = group && parse(group.colour) ? readable(group.colour, theme.corridor, 3) : theme.ink2;
+        // a teacher's walks are in the teacher's subject colour, else in ink
+        const teacher = !group && picture && picture.teacher && picture.teacher.teacher.id === groupId ? picture.teacher : null;
+        if (teacher) colour = teacher.colour && parse(teacher.colour) ? readable(teacher.colour, theme.corridor, 3) : theme.ink;
+        else colour = group && parse(group.colour) ? readable(group.colour, theme.corridor, 3) : theme.ink2;
         lineColours.set(groupId, colour);
       }
       return colour;
@@ -547,7 +759,7 @@ export const section = {
       if (!picture || !state) return;
       const theme = given.theme;
       themeColours(theme);
-      const alone = picture.groups.length === 1 ? lineColour(picture.groups[0].id, theme) : null;
+      const alone = picture.mode === 'teacher' ? lineColour(picture.teacher.teacher.id, theme) : picture.groups.length === 1 ? lineColour(picture.groups[0].id, theme) : null;
       const linkWidth = Math.max(2, Math.min(4, view.size * 0.14));
       for (const link of picture.links) {
         const a = given.point(link.a.floorId, link.a.cell);
@@ -561,6 +773,51 @@ export const section = {
           drawLink(g, link, a || b, null, { ...style, text: link.label + (other ? ' to ' + other.name : '') });
         }
       }
+    });
+
+    // ---- a group's usual route, faint and dashed beside the crowd-aware one it left (DESIGN 17.7 item 6): drawn for the
+    // walks on screen that took another way, from the usual routes' own result
+    plan.across.push((g, given) => {
+      if (usualFor === null || !picture || !state || picture.routesMode !== 'crowd') return;
+      const periods = anotherWay(lensOf(state.results), new Set([usualFor]), choice.transition).map((row) => row.period);
+      if (periods.length === 0) return;
+      const theme = given.theme;
+      themeColours(theme);
+      g.save();
+      g.setLineDash([3, 5]);
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      const width = Math.max(2, Math.min(4, view.size * 0.14));
+      // each period's way as one path, drawn twice: a casing in the paper's colour under the group's colour, so the dashes show on the
+      // red band of the busiest corridor as they do on a pale one (SV2-157)
+      const paths = [];
+      for (const period of periods) {
+        const found = usualRouteOf(state.results, usualFor, period);
+        if (!found || found.ok !== true || !Array.isArray(found.cells)) continue;
+        let last = null;
+        const path = new Path2D();
+        for (const step of found.cells) {
+          const at = given.point(step.floorId, step.cell);
+          // a step onto a floor that is not on the map, or onto another floor, starts the line again
+          if (!at || (last && last.floorId !== step.floorId)) {
+            last = at ? { floorId: step.floorId } : null;
+            if (at) path.moveTo(at.x, at.y);
+            continue;
+          }
+          if (last) path.lineTo(at.x, at.y);
+          else path.moveTo(at.x, at.y);
+          last = { floorId: step.floorId };
+        }
+        paths.push(path);
+      }
+      g.globalAlpha = 0.9;
+      g.lineWidth = width + 3;
+      g.strokeStyle = theme.paper;
+      for (const path of paths) g.stroke(path);
+      g.lineWidth = width;
+      g.strokeStyle = lineColour(usualFor, theme);
+      for (const path of paths) g.stroke(path);
+      g.restore();
     });
 
     // ---- the cell card
@@ -578,6 +835,19 @@ export const section = {
       const found = world ? slotAt(world, x, y) : null;
       const info = found && state ? cellCard(state.project, state.results, state.graph, picture, found.slot.floor.id, found.cell) : null;
       if (!info) {
+        // a tapped room offers the one button that shows walks into it (not for a teacher: no filter there)
+        const room = source === 'tap' && found && state && picture.mode !== 'teacher' ? roomCard(state.project, found.slot.floor.id, found.cell) : null;
+        if (room) {
+          point = { floorId: found.slot.floor.id, cell: found.cell, source, picture };
+          plan.hover(point.floorId, point.cell);
+          const at = view.toScreen(x, y);
+          card.showRoom(room, { x: at.x, y: at.y, size: view.size });
+          crowdLine.hidden = true;
+          card.element.dataset.floor = point.floorId;
+          card.element.dataset.cell = String(point.cell);
+          plan.paint();
+          return { found, info: null, room };
+        }
         clearPoint();
         return { found, info: null };
       }
@@ -586,6 +856,10 @@ export const section = {
       plan.hover(source === 'keyboard' ? null : point.floorId, point.cell);
       const at = view.toScreen(x, y);
       card.show(info, { x: at.x, y: at.y, size: view.size }, picture, state.project.settings);
+      crowdLine.textContent = crowdWords(info);
+      crowdLine.hidden = !info.crowd;
+      // the card is as tall as the line made it: beside its cell again
+      if (info.crowd) card.place();
       card.element.dataset.floor = point.floorId;
       card.element.dataset.cell = String(point.cell);
       plan.paint();
@@ -612,7 +886,7 @@ export const section = {
         pointAt(ev.x, ev.y, 'hover');
       } else if (ev.kind === 'keyboard') {
         const { found, info } = pointAt(ev.x, ev.y, 'keyboard');
-        if (info) ctx.announce(card.text(info, picture, state.project.settings));
+        if (info) ctx.announce(card.text(info, picture, state.project.settings) + (info.crowd ? ' ' + crowdWords(info) + '.' : ''));
         else ctx.announce(found ? found.slot.floor.name + ': not a corridor.' : 'Between floors.');
       } else if (ev.kind === 'escape') {
         if (!point) return false;
@@ -620,6 +894,9 @@ export const section = {
         return true;
       } else if (ev.kind === 'view') {
         clearPoint();
+        // with the controls open by the reader's choice Fit changes the zoom and the centring only: the map's hold on the section's
+        // scroll stays (plan-map's fit), so the first line stays in view if it was, and a reader scrolled to the map is not thrown up
+        // to the controls (SV2-173b)
       } else if (ev.kind === 'resize') {
         // a card under the pointer goes with the old size; one the reader tapped open is put back on its cell
         const held = tapped();
@@ -650,7 +927,10 @@ export const section = {
     }
     tick();
 
+    // coming back with the controls open as the reader left them: the first line and Change are where they were (SV2-173 item 1)
+    if (memory.controls === 'open' && !top.folded) plan.holdScroll();
     ask();
+    askCrowd();
     refresh();
 
     element.movement = {
@@ -667,6 +947,8 @@ export const section = {
       // the keyboard cursor (ui/surface/cursor.js): where it is, and moveTo(x, y, visible)
       cursor: plan.cursor,
       change,
+      // the Hotspots panel's element, in the page or not (the tests read its `hotspots` readings while another tab is on show)
+      hotspotsPanel: () => panels.hotspots.element,
       fit: () => plan.fit(),
       // Where on the canvas a group's lane runs through a cell, and how wide
       // the line is, in CSS pixels; null when the group does not walk there.
@@ -685,8 +967,24 @@ export const section = {
       element,
       // where the shell's "to the surface" goes: the map
       focus: () => plan.focus(),
+      // the same section at another address (`#movement/teacher/…`, `#movement/to/…`): the choice it names is made
+      // here, nothing is mounted again, and Back goes to where the link was followed from. An address of those two
+      // kinds that names nothing the project has (a teacher or a room that is gone) leaves the view as it is. Any other
+      // address of the section (`#movement`, `#movement/again`) is answered no, so the shell mounts the section again
+      // as it always did, and a presentation in progress is left and everything the section held is let go (SV2-31c).
+      route(next) {
+        if (!/^(teacher|to)\/[^/]/.test(String(next))) return false;
+        const named = opened(store.project, next, readMovementAddress(store.project, next));
+        if (named) {
+          // the choice an address makes is for the section as it stands, not for the mode's own picture of it
+          presenter.leave();
+          change(withAddress(choice, named));
+        }
+        return true;
+      },
       update() {
         ask();
+        askCrowd();
         refresh();
         tick();
       },
@@ -703,6 +1001,7 @@ export const section = {
         plan.unmount();
         wide.removeEventListener('change', onWidth);
         phone.removeEventListener('change', onWidth);
+        top.stop();
         panels.hotspots.unmount();
       },
     };

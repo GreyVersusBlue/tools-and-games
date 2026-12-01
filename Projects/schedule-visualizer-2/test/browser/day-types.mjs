@@ -216,6 +216,17 @@ test('Copy classes from… in a row’s menu copies another day type onto it for
   await shows(() => document.querySelector('#day-copy-dialog') === null && document.querySelector('.toast .toast__text') !== null);
   assert.equal(await toastText(), 'Copied B Day’s classes onto C Day for every group.');
   assert.equal(await page.evaluate(() => globalThis.sv2.store.undoLabel), 'Copy B Day to C Day for every group');
+  // again: nothing to copy, said as such, with no second step and no Undo (SV2-160b)
+  await closeToast();
+  const copied = await page.evaluate(() => globalThis.sv2.store.history.past.length);
+  await pickFromMenu('[data-key="daytype:' + dayC + ':menu"]', 'Copy classes from…');
+  await page.waitForSelector('#day-copy-dialog[open]');
+  await page.click('#day-copy-dialog input[value="' + DAY_B + '"]');
+  await page.click('#day-copy-dialog .btn--primary');
+  await shows(() => document.querySelector('#day-copy-dialog') === null && document.querySelector('.toast .toast__text') !== null);
+  assert.equal(await toastText(), 'C Day already has B Day’s classes for every group.');
+  assert.equal(await exists('.toast .toast__action'), false, 'nothing to undo');
+  assert.equal(await page.evaluate(() => globalThis.sv2.store.history.past.length), copied);
   // the group editor shows B Day's rooms on C Day (C Day's slot address
   // shows its column beside one of the others)
   await go(page, '#schedule/groups/' + GROUP + '/' + DAY_B + '/2');

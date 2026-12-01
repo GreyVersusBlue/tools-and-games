@@ -212,6 +212,56 @@ test('locks: a tab that cannot have the lock asks again every 5 s and edits once
   waiting.stop();
 });
 
+// A lock manager that does what the browser's does for { ifAvailable: true }: the lock is held until the promise the callback
+// returned settles, and a request while it is held gets null.
+function fakeLocks() {
+  const holders = new Set();
+  return {
+    holders,
+    request(name, options, callback) {
+      assert.deepEqual(options, { ifAvailable: true });
+      if (holders.has(name)) return Promise.resolve(callback(null));
+      holders.add(name);
+      return Promise.resolve(callback({ name })).finally(() => holders.delete(name));
+    },
+  };
+}
+
+// SV2-163. A tab that reloads lets go of the lock as its old page goes. If another tab's 5 s ask comes before the new page asks,
+// that tab has the lock and keeps it for as long as it lives; the reloaded tab waits for as long as that is, and takes the lock
+// within 5 s of that tab going. The rule is first to ask, so a wait that is longer than 5 s is no fault of the lock.
+test('locks: a tab that reloads can lose the lock to the tab that was waiting, stays read-only while that one lives, and has it within 5 s of that one going', async () => {
+  const world = fakeWorld();
+  const locks = fakeLocks();
+  const tab = (name, seen) => watchTabs({ locks, setInterval: world.setInterval, clearInterval: world.clearInterval, onChange: (owner) => seen.push(name + ':' + owner) });
+  const seen = [];
+  const quiet = async () => {
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  };
+  const desk = tab('desk', seen);
+  assert.equal(await desk.ready, true);
+  const phone = tab('phone', seen);
+  assert.equal(await phone.ready, false);
+  // the desk page is reloaded: the old page goes (its lock with it), and the phone's next ask comes before the new page's
+  desk.stop();
+  await quiet();
+  await world.advance(TAB_RETRY_MS);
+  assert.equal(phone.owner, true, 'the waiting tab has the lock at its next ask');
+  const reloaded = tab('desk again', seen);
+  assert.equal(await reloaded.ready, false, 'the reloaded page asks after that, and is read-only');
+  await world.advance(10 * 60 * 1000);
+  assert.equal(reloaded.owner, false, 'it stays read-only for ten minutes: the lock is the phone tab\'s while that lives');
+  // the phone tab goes: the reloaded one is the editing tab by its next ask, not before and not later
+  phone.stop();
+  await quiet();
+  await world.advance(TAB_RETRY_MS - 1);
+  assert.equal(reloaded.owner, false, 'its ask is every 5 s, not sooner');
+  await world.advance(1);
+  assert.equal(reloaded.owner, true, 'it has the lock within 5 s of the other tab going');
+  assert.deepEqual(seen, ['phone:true', 'desk again:true'], 'each was told once, when it became the editing tab');
+  reloaded.stop();
+});
+
 // ---------------------------------------------------------------- in the browser
 
 async function twoTabs(t, noLocks) {

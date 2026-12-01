@@ -479,7 +479,7 @@ test('the picker narrows as you type; a check is switched off and back on', asyn
   assert.deepEqual(await page.$$eval('#settings .chip', (all) => all.map((el) => el.dataset.check)), ['group-walk']);
   assert.equal(await page.$eval(input, (el) => el.value), '');
   await page.keyboard.type('zzz');
-  assert.equal(await text('#settings .picker__empty'), 'No check that is on matches.');
+  assert.equal(await text('#settings .picker__empty:not([hidden])'), 'No check that is on matches.');
   await page.keyboard.press('Escape');
   assert.equal(await page.$eval('#settings .picker__list', (el) => el.hidden), true);
   assert.equal(await sectionShown(), 'project');

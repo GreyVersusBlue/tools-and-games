@@ -196,7 +196,8 @@ test('an unknown room is marked as it is typed, kept as typed, and marked in the
   assert.equal(await has('.grd-input', 'is-unknown'), false, '"101" is one');
   await page.keyboard.type('-Annex');
   assert.equal(await has('.grd-input', 'is-unknown'), true);
-  assert.match(await text('.grd-list .picker__empty'), /No room matches\. It is kept as typed/);
+  assert.match(await text('.grd-nomatch'), /No room matches\. It is kept as typed/);
+  assert.match(await statusText(), /^No room matches\. It is kept as typed/, 'the line is said as it appears');
   await page.keyboard.press('Tab');
   await stagedIs(true);
   assert.equal(await shown(slot(A6, DAY_A, 2)), '101-Annex');
@@ -264,7 +265,7 @@ test('Ctrl+Z in the grid takes back the last staged change, not the last change 
   await page.keyboard.up('Control');
   await settled();
   assert.equal(await shown(key(B6, 'colour')), '#0072b2');
-  assert.equal(await statusText(), 'Took back the last change in the grid.');
+  assert.equal(await statusText(), 'Took back: ' + HOSTILE + '’s colour is now #0a0b0c', 'the line says what was taken back (SV2-158)');
   assert.equal(await exists('.toast'), false, 'the shell did not undo anything');
 });
 
@@ -470,17 +471,18 @@ test('the bulk actions are staged too: clear a day, Copy classes from… A Day t
   assert.equal(await shown(slot(A6, DAY_B, 7)), '303');
 });
 
-test('the same schedule is read by teacher and by room, and those tables are not for editing', async () => {
+test('the same schedule is read, and edited, by teacher and by room: the tables are grids on the sheet\u2019s cursor, one Tab stop each (SV2-155)', async () => {
   await click('.grd-toolbar input[value="teachers"]');
   await shows(() => document.querySelector('.grd').dataset.rows === 'teachers' && document.querySelector('.sch').dataset.pending !== 'true');
-  assert.equal(await exists('.grd-table[role="grid"]:not([hidden])') && await page.$eval('.grd-sheet', (el) => el.hidden), true, 'the sheet is put away');
+  assert.equal(await page.$eval('.grd-sheet[data-role="groups"]', (el) => el.hidden), true, 'the Groups sheet is put away');
+  assert.equal(await page.$eval('.grd-sheet[data-role="teachers"]', (el) => el.hidden), false);
   assert.equal(await count('.grd-table--read tbody tr'), 12);
-  assert.equal(await count('.grd-table--read input, .grd-table--read [tabindex]:not(.is-marked), .grd-table--read button'), 0);
+  assert.equal(await page.$eval('.grd-sheet[data-role="teachers"] .grd-table', (el) => el.getAttribute('role') + '|' + el.getAttribute('aria-label')), 'grid|Every teacher, one row each');
+  assert.equal(await count('.grd-sheet[data-role="teachers"] [tabindex="0"]'), 1, 'one Tab stop');
   const row = await page.$$eval('.grd-table--read tbody tr', (rows) => rows.map((tr) => Array.from(tr.children, (cell) => cell.textContent)).find((cells) => cells[0] === 'Mme. Dufrêne'));
   assert.equal(row.length, 17);
   assert.equal(row[7], '6A in 204', 'Period 7 on A Day');
   assert.ok(row.includes('Planning'), 'a free period says so to a screen reader');
-  assert.equal(await page.$eval('.grd-below .grd-scroll', (el) => el.tabIndex + '|' + el.getAttribute('role')), '0|region');
   assert.equal(await exists('.grd-toolbar [data-action="add-group"]'), false);
 
   await page.keyboard.press('ArrowRight');
@@ -493,7 +495,7 @@ test('the same schedule is read by teacher and by room, and those tables are not
   assert.equal(cafeteria[4], '6A, 6B, 6C◆ (note)', 'Period 4 on A Day');
   assert.equal(rooms.find((cells) => cells[0] === '203')[2], '6C, 7C● (problem)', 'the double-booking, read from the room');
   await click('.grd-toolbar input[value="groups"]');
-  await shows(() => document.querySelector('.grd').dataset.rows === 'groups' && !document.querySelector('.grd-sheet').hidden);
+  await shows(() => document.querySelector('.grd').dataset.rows === 'groups' && !document.querySelector('.grd-sheet[data-role="groups"]').hidden);
 });
 
 test('a click puts the cursor on a cell, Shift and a click selects to it, and a double click edits', async () => {
@@ -620,4 +622,178 @@ test('the grid’s print follows its Day type select: one day type chosen prints
   await page.select('.grd-day', 'all');
   await settled();
   assert.deepEqual(await sheets(), ['Groups: A Day', 'Groups: B Day']);
+});
+
+test('Escape takes the line away, a Redo says what was put back, and an Apply that is then undone does not leave "Applied" on the line (SV2-158)', async () => {
+  const cell = slot(A6, DAY_A, 2);
+  await focusCell(cell);
+  await page.keyboard.type('102');
+  await page.waitForSelector('.grd-input');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  await page.focus(cell);
+  await page.keyboard.down('Control');
+  await page.keyboard.press('z');
+  await page.keyboard.up('Control');
+  await stagedIs(false);
+  assert.equal(await statusText(), 'Took back: 6A’s room in A Day, Period 3 is now 102');
+  await page.focus(cell);
+  await page.keyboard.down('Control');
+  await page.keyboard.press('y');
+  await page.keyboard.up('Control');
+  await stagedIs(true);
+  assert.equal(await statusText(), 'Brought back: 6A’s room in A Day, Period 3 is now 102', 'a Redo says what was put back');
+  await page.focus(cell);
+  await page.keyboard.press('Escape');
+  assert.equal(await statusText(), '', 'Escape took the line away');
+  await click('.grd-bar [data-action="apply"]');
+  await stagedIs(false);
+  assert.match(await statusText(), /^Applied to the schedule: /);
+  await page.evaluate(() => globalThis.sv2.store.undo());
+  await shows(() => !document.querySelector('.grd-status').textContent.startsWith('Applied'));
+  assert.match(await statusText(), /^Took back the Apply \(/);
+});
+
+// ---------------------------------------------------------------- SV2-158b
+
+// A line is said of something that happened. A typed edit that brings no
+// sentence of its own, and a change of rows, leave no old line behind.
+test('a typed edit with no sentence of its own, and a change of rows, take an old line away; remove and Put back are said, and an Undo of them says them too (SV2-158b M3, M4)', async () => {
+  // an Apply leaves its line
+  const cell = slot(A6, DAY_A, 2);
+  await focusCell(cell);
+  await page.keyboard.type('102');
+  await page.waitForSelector('.grd-input');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  await click('.grd-bar [data-action="apply"]');
+  await stagedIs(false);
+  assert.match(await statusText(), /^Applied to the schedule: /);
+  // a typed edit to a group's own field: nothing is said of it, and the old line is not left standing as if it were
+  await focusCell(key(A6, 'headCount'));
+  await page.keyboard.type('25');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  assert.equal(await statusText(), '', 'the typed edit left no old line');
+  await discard();
+  // a change of rows
+  await focusCell(slot(A6, DAY_A, 2));
+  await page.keyboard.type('103');
+  await page.waitForSelector('.grd-input');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  await click('.grd-bar [data-action="apply"]');
+  await stagedIs(false);
+  assert.match(await statusText(), /^Applied to the schedule: /);
+  await page.evaluate(() => document.querySelector('.grd-toolbar input[value="teachers"]').click());
+  await shows(() => document.querySelector('.grd').dataset.rows === 'teachers' && document.querySelector('.sch').dataset.pending !== 'true');
+  assert.equal(await statusText(), '', 'the line said of the Groups rows is gone with them');
+  await page.evaluate(() => document.querySelector('.grd-toolbar input[value="groups"]').click());
+  await shows(() => document.querySelector('.grd').dataset.rows === 'groups' && document.querySelector('.sch').dataset.pending !== 'true');
+  await page.evaluate(() => document.querySelector('.toast__close')?.click());
+  await page.evaluate(() => { globalThis.sv2.store.undo(); globalThis.sv2.store.undo(); });
+  await settled();
+  // Add a group: an Undo says "Added New group", not the hint that came with it
+  const ctrl = async (letter) => {
+    await page.keyboard.down('Control');
+    await page.keyboard.press(letter);
+    await page.keyboard.up('Control');
+    await settled();
+  };
+  await focusCell(key(C6, 'name'));
+  await click('.grd-toolbar [data-action="add-group"]');
+  await shows(() => document.querySelector('.sch')?.dataset.pending !== 'true' && document.activeElement?.classList.contains('grd-input'));
+  assert.equal(await statusText(), 'Added New group. Type its name.');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.grd-input'));
+  await page.focus(key(C6, 'name'));
+  await ctrl('z');
+  await stagedIs(false);
+  assert.equal(await statusText(), 'Took back: Added New group');
+  await page.focus(key(C6, 'name'));
+  await ctrl('y');
+  await stagedIs(true);
+  assert.equal(await statusText(), 'Brought back: Added New group');
+  await discard();
+  // Remove and Put back say what they do, and so does an Undo of each
+  await click(key('gsample07c', 'do') + ' [data-action="remove"]');
+  await shows((selector) => document.querySelector(selector)?.classList.contains('is-removed'), '.grd-row[data-group="gsample07c"]');
+  assert.equal(await statusText(), '7C will be removed when the changes are applied.');
+  await click(key('gsample07c', 'do') + ' button');
+  await shows((selector) => !document.querySelector(selector)?.classList.contains('is-removed'), '.grd-row[data-group="gsample07c"]');
+  assert.equal(await statusText(), 'Put 7C back.');
+  await page.focus(key(C6, 'name'));
+  await ctrl('z');
+  assert.equal(await statusText(), 'Took back: Put 7C back.', 'an Undo of the Put back says it');
+  await ctrl('z');
+  await stagedIs(false);
+  assert.equal(await statusText(), 'Took back: 7C will be removed when the changes are applied.', 'and an Undo of the remove');
+  await page.focus(key(C6, 'name'));
+  await ctrl('y');
+  assert.equal(await statusText(), 'Brought back: 7C will be removed when the changes are applied.');
+  await discard();
+});
+
+test('a project change after an Apply that is not an Undo of it leaves a newer line alone (SV2-158b L1)', async () => {
+  const cell = slot(A6, DAY_A, 2);
+  await focusCell(cell);
+  await page.keyboard.type('102');
+  await page.waitForSelector('.grd-input');
+  await page.keyboard.press('Enter');
+  await stagedIs(true);
+  await click('.grd-bar [data-action="apply"]');
+  await stagedIs(false);
+  assert.match(await statusText(), /^Applied to the schedule: /);
+  // something newer is said (the Fields button on a narrow screen says what it shows)
+  await page.evaluate(() => document.querySelector('.grd-fields').click());
+  await shows(() => document.querySelector('.grd-status').textContent === 'Showing Grade, Head count and Colour.');
+  // the schedule changes again, by something other than an Undo of the Apply
+  await page.evaluate(async () => {
+    const actions = await import('./engine/actions.js');
+    globalThis.sv2.store.apply(actions.setRoomTeachers, { roomId: 'rsample102', teacherIds: ['tsample002', 'tsample001'] });
+  });
+  await settled();
+  assert.equal(await statusText(), 'Showing Grade, Head count and Colour.', 'the newer line is not blanked by a change that is not the Apply’s Undo');
+  await page.evaluate(() => document.querySelector('.grd-fields').click());
+  await settled();
+  await page.evaluate(() => { globalThis.sv2.store.undo(); globalThis.sv2.store.undo(); });
+  await settled();
+});
+
+test('Apply in a read-only tab keeps the draft and says the tab is read-only, not "Applied to the schedule" (SV2-160)', async () => {
+  const other = await openPlanner({ hash: '#schedule/grid', server, browser, keep: true });
+  try {
+    const second = other.page;
+    await second.waitForFunction(() => globalThis.sv2 && globalThis.sv2.storage.state.readOnly, { timeout: 15000 });
+    const settledThere = () => second.waitForFunction(() => document.querySelector('.sch')?.dataset.pending !== 'true', { timeout: 10000 });
+    const cell = slot(A6, DAY_A, 3);
+    await second.waitForSelector(cell);
+    await settledThere();
+    await second.focus(cell);
+    await second.keyboard.type('303');
+    await second.waitForSelector('.grd-input');
+    await second.keyboard.press('Enter');
+    await second.waitForFunction(() => document.querySelector('.sch')?.dataset.pending !== 'true' && document.querySelector('.grd').dataset.staged === 'true', { timeout: 10000 });
+    const before = await second.evaluate(() => globalThis.sv2.store.project);
+    await second.evaluate(() => document.querySelectorAll('.toast__close').forEach((el) => el.click()));
+    await second.click('.grd-bar [data-action="apply"]');
+    await second.waitForFunction(() => /^Nothing changed: this tab is read-only/.test(Array.from(document.querySelectorAll('.toast .toast__text')).pop()?.textContent || ''), { timeout: 10000 });
+    await settledThere();
+    assert.equal(await second.$eval('.grd', (el) => el.dataset.staged), 'true', 'the draft is kept');
+    assert.equal(await second.$eval(cell + ' .grd-cell__text', (el) => el.textContent), '303', 'the staged room is still in its cell');
+    assert.match(await second.$eval('.grd-bar__text', (el) => el.textContent), /^Not applied yet: /);
+    assert.doesNotMatch(await second.$eval('.grd-status', (el) => el.textContent), /Applied to the schedule/);
+    // the grid's own line says it, and says it again for a second Apply, when the store's message has been said just now (SV2-158d)
+    assert.equal(await second.$eval('.grd-status', (el) => el.textContent), 'Not applied: this tab is read-only.');
+    await second.focus(cell);
+    await second.keyboard.press('Escape');
+    assert.equal(await second.$eval('.grd-status', (el) => el.textContent), '');
+    await second.click('.grd-bar [data-action="apply"]');
+    await second.waitForFunction(() => document.querySelector('.grd-status').textContent === 'Not applied: this tab is read-only.', { timeout: 10000 });
+    const toasts = await second.$$eval('.toast .toast__text', (all) => all.map((el) => el.textContent));
+    assert.equal(toasts.some((line) => /^Applied to the schedule/.test(line)), false, 'no toast says it was applied');
+    assert.deepEqual(await second.evaluate(() => globalThis.sv2.store.project), before, 'the project is as it was');
+  } finally {
+    await other.close();
+  }
 });
