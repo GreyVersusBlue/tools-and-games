@@ -1616,7 +1616,7 @@ try {
       for (const t of document.querySelectorAll('.token')) {
         const pc = box(t.querySelector('.token-piece')), cap = t.querySelector('.token-label');
         solid.push(pc);
-        if (Number(t.dataset.count) > 1) solid.push(box(t.querySelector('.token-count')));   // a stack's number, where map.js put it (MER-181 moves it off any dot)
+        if (Number(t.dataset.count) > 1) { solid.push(box(t.querySelector('.token-count')), { left: pc.right - 16, right: pc.right + 10, top: pc.top - 10, bottom: pc.top + 16 }); }   // a stack's number, where map.js put it (on a phone it moves off any dot) and the room map.js keeps for it at the top right
         if (cap.offsetWidth) {
           const c = box(cap), cx = (pc.left + pc.right) / 2, cy = (pc.top + pc.bottom) / 2;
           solid.push(c);
