@@ -700,8 +700,10 @@ dialog.book .panel-actions { flex: none; }
     .sheet:is(:has(.account[open]), .kind-lost) .picture-slot { margin-bottom: var(--s2); }
     .sheet:is(:has(.account[open]), .kind-lost) > .account { grid-row: 5; min-height: 0; display: flex; flex-direction: column; }
     .account[open] > summary { flex: none; }
-    .account[open] > .account-more { flex: none; margin: 0; padding: var(--s1) 0 0; font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); }
-    .account-more[hidden] { display: none; }
+    /* MER-188: the line that says rows are below sits at the right end of the summary's own line, so it takes no height from the rows (a line of its own under the box cost a journey case its fourth row) */
+    .account[open] { position: relative; }
+    .account[open] > .account-more { position: absolute; top: 0; right: 0; height: var(--hit); display: flex; align-items: center; margin: 0; padding: 0; font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); pointer-events: none; }
+    .account[open] > .account-more[hidden] { display: none; }
     .account[open] > .account-rows { flex: 1 1 auto; min-height: 0;   /* MER-188: it was 12rem, 222 px at 1366, and the room was 202: the box stood 7 px past the paper's foot */
       overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
       /* the fade: paper-coloured covers that travel with the text and thin out at each end, over shadows that stay put (no script) */

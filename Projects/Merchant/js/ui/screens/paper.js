@@ -576,7 +576,7 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
         const foot = rowsBox.getBoundingClientRect().bottom;
         const n = [...table.rows].filter(r => r.getBoundingClientRect().bottom > foot + 2).length;
         more.hidden = n === 0;
-        more.textContent = n === 1 ? '1 more row below: scroll the account' : `${n} more rows below: scroll the account`;
+        more.textContent = n === 1 ? '1 more row below' : `${n} more rows below`;
       };
       details.addEventListener('toggle', () => { tell(); requestAnimationFrame(tell); });
       rowsBox.addEventListener('scroll', tell, { passive: true });
