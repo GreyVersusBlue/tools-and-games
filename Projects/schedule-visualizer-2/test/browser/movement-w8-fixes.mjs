@@ -1678,3 +1678,212 @@ describe('the crowd-aware line with Going to a room and one transition is three 
     });
   }
 });
+
+// ---- SV2-173: what the last looks left (every case fails on 8fd81749)
+
+// the first line and Change whole inside the window (on a phone the first line is in the head above the section's own box)
+async function lineInView(page) {
+  return page.evaluate(() => {
+    const box = (selector) => {
+      const rect = document.querySelector(selector).getBoundingClientRect();
+      return { top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
+    };
+    const line = box('#movement-line');
+    const change = box('[data-action="change"]');
+    const edge = { top: 0, bottom: innerHeight };
+    const inside = (rect) => rect.top >= edge.top - 1 && rect.bottom <= edge.bottom + 1;
+    return { ok: inside(line) && inside(change), line, change, edge };
+  });
+}
+
+// the window made another height, waited on the page's own record of the window it compared (rearm's data-window) and the map's rest
+async function windowTo(page, size, height) {
+  await page.setViewport({ width: size.width, height, deviceScaleFactor: 1, hasTouch: size.phone === true, isMobile: size.phone === true });
+  await page.waitForFunction((wanted) => document.querySelector('.mov')?.dataset.window === wanted, { timeout: 15000 }, size.width + 'x' + height);
+  await mapAtRest(page);
+}
+
+describe('the controls opened by Change keep the first line and Change in view (SV2-173 item 1)', () => {
+  for (const size of [{ name: '1366 by 460', width: 1366, height: 460, phone: false }, { name: '390 by 844', width: 390, height: 844, phone: true }]) {
+    test(size.name + ': Change, the window 140 px taller and back, Fit, and leaving and returning', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        const said = async (step) => {
+          await mapAtRest(page);
+          const seen = await lineInView(page);
+          assert.ok(seen.ok, step + ': the first line and Change are in view: ' + JSON.stringify(seen));
+        };
+        await openControls(page);
+        await said('after Change');
+        await windowTo(page, size, size.height + 140);
+        await said('the window 140 px taller');
+        await windowTo(page, size, size.height);
+        await said('the window back');
+        // the click is made in the page: a pointer's own scroll to the button is the reader's, not the map's
+        await page.evaluate(() => document.querySelector('[data-action="fit"]').click());
+        await said('after Fit');
+        await page.evaluate(() => {
+          globalThis.__was = document.querySelector('.mov');
+          location.hash = '#schedule';
+        });
+        await page.waitForFunction(() => !document.querySelector('.mov') || document.querySelector('.mov') !== globalThis.__was, { timeout: 15000 });
+        await page.evaluate(() => {
+          location.hash = '#movement';
+        });
+        await page.waitForFunction(() => document.querySelector('.mov') && document.querySelector('.mov') !== globalThis.__was, { timeout: 15000 });
+        await settled(page);
+        await said('back from another tab');
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
+
+// the section's scroll, and how much of the stage is in view above the playback bar (SV2-173b)
+async function scrollAndStage(page) {
+  return page.evaluate(() => {
+    const stage = document.querySelector('[data-fit]').getBoundingClientRect();
+    const bar = document.querySelector('.mov-bar');
+    const foot = bar && bar.getClientRects().length > 0 ? bar.getBoundingClientRect().top : innerHeight;
+    const button = document.querySelector('[data-action="fit"]').getBoundingClientRect();
+    const inView = Math.max(0, Math.min(stage.bottom, foot, innerHeight) - Math.max(stage.top, 0));
+    return { scrollTop: Math.round(document.querySelector('.mov').scrollTop), stageInView: Math.round(inView), buttonInView: button.top >= 0 && button.bottom <= foot, foot: Math.round(foot) };
+  });
+}
+
+describe('Fit with the controls open by Change changes the zoom and the centring only (SV2-173b)', () => {
+  for (const size of [{ name: '1366 by 460', width: 1366, height: 460, phone: false }, { name: '390 by 844', width: 390, height: 844, phone: true }]) {
+    test(size.name + ': the reader scrolled to the map by the wheel presses Fit and the section does not move', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        await openControls(page);
+        await mapAtRest(page);
+        await page.mouse.move(size.width / 2, Math.round(size.height / 2)); // over the section's own box
+        let seen = await scrollAndStage(page);
+        for (let step = 0; step < 30 && !(seen.buttonInView && seen.stageInView >= 60); step += 1) {
+          await page.mouse.wheel({ deltaY: 60 });
+          await page.waitForFunction((was) => Math.round(document.querySelector('.mov').scrollTop) !== was, { timeout: 5000 }, seen.scrollTop);
+          await mapAtRest(page);
+          seen = await scrollAndStage(page);
+        }
+        assert.ok(seen.buttonInView && seen.stageInView >= 60 && seen.scrollTop > 0, 'the reader scrolled to the map with Fit in reach: ' + JSON.stringify(seen));
+        await page.click('[data-action="fit"]');
+        await mapAtRest(page);
+        const now = await scrollAndStage(page);
+        assert.ok(Math.abs(now.scrollTop - seen.scrollTop) <= 1, 'the section stays where the reader had it: ' + JSON.stringify({ before: seen, after: now }));
+        assert.ok(now.stageInView >= seen.stageInView - 1 && now.stageInView > 0, 'the map stays in view: ' + JSON.stringify({ before: seen, after: now }));
+      } finally {
+        await session.close();
+      }
+    });
+
+    test(size.name + ': the reader not scrolled presses Fit and the first line and Change stay in view where they were', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        await openControls(page);
+        await mapAtRest(page);
+        const seen = await scrollAndStage(page);
+        assert.ok((await lineInView(page)).ok, 'the first line and Change are in view before Fit');
+        await page.evaluate(() => document.querySelector('[data-action="fit"]').click());
+        await mapAtRest(page);
+        const now = await scrollAndStage(page);
+        assert.ok(Math.abs(now.scrollTop - seen.scrollTop) <= 1, 'the section did not move: ' + JSON.stringify({ before: seen, after: now }));
+        const line = await lineInView(page);
+        assert.ok(line.ok, 'the first line and Change are in view after Fit: ' + JSON.stringify(line));
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
+
+describe('Going to: text typed and not chosen does not stay as if it were a filter (SV2-173 item 2)', () => {
+  let session;
+  let page;
+  before(async () => {
+    session = await open(DESKTOP);
+    page = session.page;
+    await openControls(page);
+  });
+  after(async () => {
+    if (session) await session.close();
+  });
+  const typed = () => page.$eval('[data-control="going-to"]', (el) => el.value);
+
+  test('Escape clears the text, and no room is set', async () => {
+    await page.click('[data-control="going-to"]');
+    await page.keyboard.type('20');
+    assert.equal(await typed(), '20');
+    await page.keyboard.press('Escape');
+    assert.equal(await typed(), '');
+    assert.equal((await choice(page)).toRoomId, null);
+  });
+
+  test('Tab clears the text too, and the focus goes on', async () => {
+    await page.click('[data-control="going-to"]');
+    await page.keyboard.type('20');
+    await page.keyboard.press('Tab');
+    assert.equal(await typed(), '');
+    assert.equal((await choice(page)).toRoomId, null);
+  });
+
+  test('with a room chosen the chip stays and the typed text goes', async () => {
+    await change(page, { toRoomId: 'rsample204' });
+    await page.waitForSelector('[data-control="room-chip"] .chip');
+    await page.click('[data-control="going-to"]');
+    await page.keyboard.type('30');
+    await page.keyboard.press('Escape');
+    assert.equal(await typed(), '');
+    assert.equal(await page.$$eval('[data-control="room-chip"] .chip', (chips) => chips.length), 1);
+    await change(page, { toRoomId: null });
+  });
+});
+
+describe('a room of the subject asked for reads as a plain sentence (SV2-173 item 3)', () => {
+  test('Room 204 and World Languages: "Room 204 (a World Languages room)", not "if it is"', async () => {
+    const session = await open(DESKTOP);
+    try {
+      const { page } = session;
+      const found = await page.evaluate(() => {
+        const project = document.querySelector('.mov').movement.state.project;
+        const room = project.building.floors.flatMap((floor) => floor.spaces).find((space) => space.kind === 'room' && space.number === '204');
+        const subject = project.subjects.find((each) => each.id === room.subjectId);
+        return { roomId: room.id, subjectId: subject.id, name: subject.name };
+      });
+      assert.equal(found.name, 'World Languages');
+      await change(page, { toRoomId: found.roomId, subjectId: found.subjectId });
+      const said = await line(page);
+      assert.match(said, /Room 204 \(a World Languages room\)/);
+      assert.doesNotMatch(said, /if it is/);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe('the crowd-aware Summary draws a rule under every group, "another way" included (SV2-173 item 4)', () => {
+  test('a group name cell has the rule its figures have, on every row', async () => {
+    const session = await open(DESKTOP, 'halls');
+    try {
+      const { page } = session;
+      await change(page, { routes: 'crowd' });
+      await crowd(page, 'ready');
+      await inspectorTab(page, 'summary');
+      await page.waitForSelector('#inspector .mov-groups__table tr[data-another]');
+      const rows = await page.$$eval('#inspector .mov-groups__table tbody tr', (list) => list.map((tr) => ({
+        another: tr.dataset.another === 'true',
+        rules: [...tr.children].map((cell) => getComputedStyle(cell).borderTopWidth),
+      })));
+      assert.ok(rows.some((row) => row.another), 'the case needs a group on another way');
+      for (const row of rows) {
+        assert.ok(row.rules.every((width) => width === row.rules[0] && width !== '0px'), 'every cell of the row has the same rule: ' + JSON.stringify(row));
+      }
+    } finally {
+      await session.close();
+    }
+  });
+});

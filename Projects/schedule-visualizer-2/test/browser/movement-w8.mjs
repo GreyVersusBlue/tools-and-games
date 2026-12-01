@@ -556,6 +556,7 @@ for (const size of SIZES) {
       const inside = (number) => page.evaluate((wanted) => {
         const movement = document.querySelector('.mov').movement;
         const room = movement.state.project.building.floors.flatMap((floor) => floor.spaces.filter((space) => space.kind === 'room').map((space) => ({ floor, space }))).find((each) => each.space.number === wanted);
+        movement.canvas.scrollIntoView({ block: 'center' }); // Fit leaves the section's scroll where it is with the controls open (SV2-173b)
         movement.fit();
         movement.env.show(room.floor.id, room.space.cells);
         const cell = room.space.cells[Math.floor(room.space.cells.length / 2)];

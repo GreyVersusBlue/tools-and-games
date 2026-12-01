@@ -11,11 +11,32 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { openPlanner } from './harness.mjs';
-import { startEmpty, point, click, drag, state, wholeFloor, clearToast, floorIs, drawByPointer, PLAN } from './draw-pointer.mjs';
+import { openPlanner, still } from './harness.mjs';
+import * as pointer from './draw-pointer.mjs';
+
+const { startEmpty, point: pointAt, state, wholeFloor, clearToast, floorIs, drawByPointer, PLAN } = pointer;
 
 let session;
 let page;
+
+// Every press is computed with the plan at rest. The connect banner is docked:
+// when it shows or goes, the plan's top moves at once and the view pans by the
+// same amount from a ResizeObserver a frame later, so a point read in between
+// is where the cell was, not where it is (the click then lands on another cell
+// and every case after it fails). Connect mode comes and goes in half of this
+// file's cases (SV2-170).
+const point = async (p, ...rest) => {
+  await still(p);
+  return pointAt(p, ...rest);
+};
+const click = async (p, x, y, options) => {
+  await still(p);
+  return pointer.click(p, x, y, options);
+};
+const drag = async (p, from, to, options) => {
+  await still(p);
+  return pointer.drag(p, from, to, options);
+};
 
 const text = (selector) => page.$eval(selector, (el) => el.textContent);
 const entries = async () => (await state(page)).entries;
@@ -199,6 +220,30 @@ test('connect mode outlives a change of floor, refuses a cell that is not stairs
   assert.equal((await state(page)).said, 'Cancelled. No stairs were connected.');
   assert.equal((await building()).connections.length, 0);
   assert.equal(await entries(), before);
+});
+
+test('the plan pans a frame after the connect banner shows or goes, so a press is computed only at rest', async () => {
+  await menuOn(PLAN.stairs[0], PLAN.stairs[1]);
+  const read = () => page.evaluate(() => document.querySelector('.bld').editor.view.save().y);
+  // one task: the menu's choice shows the banner, and the view is read before
+  // the frame in which the ResizeObserver chain pans it
+  const lag = await page.evaluate(() => new Promise((resolve) => {
+    const editor = document.querySelector('.bld').editor;
+    const item = Array.from(document.querySelectorAll('.menu [role="menuitem"]')).find((each) => each.textContent.trim() === 'Connect these stairs…');
+    item.click();
+    const straight = editor.view.save().y;
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve({ straight, after: editor.view.save().y, banner: document.querySelector('#connect-banner').offsetHeight })));
+  }));
+  assert.ok(lag.banner > 0, 'the banner did not show');
+  assert.equal(lag.straight - lag.after, lag.banner, 'the view did not pan by the banner\'s height a frame later: a read straight after the banner shows is stale, and still() is what waits for it');
+  await still(page);
+  assert.equal(await read(), lag.after);
+  const at = await point(page, 21, 10);
+  const cell = await page.evaluate(() => { const editor = document.querySelector('.bld').editor; return editor.view.toScreen(21.5, 10.5).y; });
+  assert.ok(Math.abs(at.y - (cell + (await page.$eval('#plan', (el) => el.getBoundingClientRect().top)))) < 0.01, 'the point is not where the cell is');
+  await page.keyboard.press('Escape');
+  assert.equal(await bannerShown(), false);
+  await still(page);
 });
 
 test('a click on the other stairs, on another floor, connects them as A, in one undo step, and the letter is at both ends', async () => {

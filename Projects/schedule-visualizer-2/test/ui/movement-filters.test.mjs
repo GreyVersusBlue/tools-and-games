@@ -284,9 +284,16 @@ test('destinationWords: a room named by a word is given as typed, and one with n
 });
 
 test('destinationWords: both together, and ids that are gone are said so and never skipped', () => {
-  const { project, science } = plan();
-  assert.equal(textOf(destinationWords(project, { toRoomId: roomId('1E'), subjectId: science.id })), 'into Room 1E, if it is a Sci <i>& "Tech"</i> room');
+  const { project, science, art } = plan();
+  // SV2-173 (3): a room that is of the subject asked for is said so plainly, not hedged ("if it is" is for a room that may not be)
+  assert.equal(findRoom(project, roomId('1E')).subjectId, science.id, 'the plan has 1E as a science room');
+  assert.equal(textOf(destinationWords(project, { toRoomId: roomId('1E'), subjectId: science.id })), 'into Room 1E (a Sci <i>& "Tech"</i> room)');
+  findRoom(project, roomId('1A')).subjectId = art.id;
+  assert.equal(textOf(destinationWords(project, { toRoomId: roomId('1A'), subjectId: science.id })), 'into Room 1A, if it is a Sci <i>& "Tech"</i> room', 'a room of another subject keeps "if it is"');
+  assert.doesNotMatch(textOf(destinationWords(project, { toRoomId: roomId('1E'), subjectId: science.id })), /if it is/);
   assert.equal(textOf(destinationWords(project, { toRoomId: roomId('1E'), subjectId: '' })), 'into Room 1E, if it is a room with no subject');
+  findRoom(project, roomId('1E')).subjectId = '';
+  assert.equal(textOf(destinationWords(project, { toRoomId: roomId('1E'), subjectId: '' })), 'into Room 1E (a room with no subject)');
   assert.equal(textOf(destinationWords(project, { toRoomId: 'rgone000000' })), 'into a room that is no longer in the building');
   assert.equal(textOf(destinationWords(project, { subjectId: 'sgone00000' })), 'into rooms of a subject that is no longer listed');
 });

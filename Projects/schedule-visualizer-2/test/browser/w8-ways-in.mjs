@@ -322,6 +322,7 @@ describe('how a restore after Back ends (SV2-157b)', () => {
       await session.close();
     }
   });
+
 });
 
 for (const { size, mode } of CASES) {
@@ -604,3 +605,41 @@ for (const { size, mode } of CASES) {
     });
   });
 }
+
+describe('the schedule’s row of tabs', () => {
+  test('a tab chosen from outside is shown in its row on the next frame without taking back a page the reader scrolled in between (SV2-172 3)', async () => {
+    const session = await open('#schedule/teachers', { width: 390, height: 844, phone: true }, walkers());
+    try {
+      const { page } = session;
+      await scheduleSettled(page);
+      // the frame that shows the tab is held, so the reader can scroll before it comes
+      await page.evaluate(() => {
+        const frames = requestAnimationFrame.bind(window);
+        globalThis.heldTab = [];
+        window.requestAnimationFrame = (run) => (run.name === 'showTab' ? globalThis.heldTab.push(run) : frames(run));
+        location.hash = '#schedule/import';
+      });
+      await page.waitForFunction(() => globalThis.heldTab.length > 0 && document.querySelector('.sch .tabs__tab[aria-selected="true"]')?.textContent.includes('Import'), { timeout: 30000 });
+      await scheduleSettled(page);
+      const was = await page.evaluate(() => {
+        const surface = document.querySelector('.surface');
+        surface.scrollTop = Math.min(600, surface.scrollHeight - surface.clientHeight);
+        return surface.scrollTop;
+      });
+      assert.ok(was > 100, 'the page scrolls, so the case can tell (' + was + ')');
+      const gap = await page.evaluate(() => document.querySelector('.surface').getBoundingClientRect().top - document.querySelector('.sch > .tabs > .tabs__list').getBoundingClientRect().bottom);
+      assert.ok(gap > 0, 'the tabs are scrolled out of the page’s window, so the case can tell (' + gap + ')');
+      await page.evaluate(() => { for (const run of globalThis.heldTab.splice(0)) run(); });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.$eval('.surface', (el) => el.scrollTop), was, 'the page is where the reader left it');
+      const shown = await page.evaluate(() => {
+        const row = document.querySelector('.sch > .tabs > .tabs__list').getBoundingClientRect();
+        const tab = document.querySelector('.sch .tabs__tab[aria-selected="true"]').getBoundingClientRect();
+        return tab.left >= row.left - 1 && tab.right <= row.right + 1;
+      });
+      assert.equal(shown, true, 'the tab is still brought into its row');
+    } finally {
+      await session.close();
+    }
+  });
+});

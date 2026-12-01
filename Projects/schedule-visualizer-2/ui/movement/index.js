@@ -894,6 +894,9 @@ export const section = {
         return true;
       } else if (ev.kind === 'view') {
         clearPoint();
+        // with the controls open by the reader's choice Fit changes the zoom and the centring only: the map's hold on the section's
+        // scroll stays (plan-map's fit), so the first line stays in view if it was, and a reader scrolled to the map is not thrown up
+        // to the controls (SV2-173b)
       } else if (ev.kind === 'resize') {
         // a card under the pointer goes with the old size; one the reader tapped open is put back on its cell
         const held = tapped();
@@ -924,6 +927,8 @@ export const section = {
     }
     tick();
 
+    // coming back with the controls open as the reader left them: the first line and Change are where they were (SV2-173 item 1)
+    if (memory.controls === 'open' && !top.folded) plan.holdScroll();
     ask();
     askCrowd();
     refresh();
