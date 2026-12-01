@@ -554,8 +554,19 @@ export function sheet(options) {
       watched = true;
       watchWhy(scroll, table);
     }
+    // (the focus was in the field or the In field: the field drawn in its place has it, below)
+    const hadFocus = editor && !editor.committed ? (document.activeElement === editor.input ? 'input' : editor.into && document.activeElement === editor.into ? 'into' : null) : null;
+    // The scroll of every box the sheet is in, as the person left it. A field put back is drawn with its whole list until the
+    // page carries the typed words over to it (ui/schedule/index.js), and the list it had hung under the sheet: the page is
+    // shorter or longer in between, and a layout then, with the page scrolled to its end, has the browser scroll it up to the
+    // end it has and leave it there (SV2-172). The room given under the sheet is kept through the drawing too, and what the
+    // browser scrolled meanwhile is given back below.
+    const left = [];
+    if (reopen) for (let up = scroll; up; up = up.parentElement) if (up.scrollTop > 0) left.push([up, up.scrollTop]);
+    const room = reopen ? element.style.marginBottom : '';
     drawing = true;
     closeEditor();
+    if (room !== '') element.style.marginBottom = room;
     model = next;
     if (across) {
       // the same rows and columns as the drawing before: only the slots that
@@ -621,7 +632,17 @@ export function sheet(options) {
       clearLater();
     }
     const again = place(reopen);
-    if (again) openEditor(again.r, again.c, { focus: false });
+    if (again) {
+      openEditor(again.r, again.c, { focus: false });
+      // A field put back by a drawing nobody asked for (an Undo, a change made elsewhere) takes the focus back where it is: the
+      // page's own hand-over would focus it with a scroll, and a person who has scrolled away from it would be taken back
+      // up to it (SV2-172).
+      if (hadFocus && editor && (hadFocus === 'input' || editor.into)) (hadFocus === 'input' ? editor.input : editor.into).focus({ preventScroll: true });
+      // (what the browser scrolled while the field was away is given back; a page that has really become shorter keeps the end it has)
+      for (const [box, top] of left) if (box.scrollTop < top) box.scrollTop = top;
+    } else if (room !== '' && !(options.pressing && options.pressing())) {
+      element.style.marginBottom = '';
+    }
     drawing = false;
   }
 

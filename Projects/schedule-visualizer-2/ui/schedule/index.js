@@ -265,10 +265,17 @@ export const section = {
     ctx.setInspector(inspector.element);
     // Under 900 px the tabs are a row that scrolls sideways (schedule.css):
     // the tab chosen is brought into view, and so is each one the arrow keys
-    // move to (they focus it, which scrolls it in).
+    // move to (they focus it, which scrolls it in). Only the row is moved,
+    // sideways: this runs a frame after the draw, and a reader who has scrolled
+    // the page in that frame is not taken back up to the tabs (SV2-172).
     const showTab = () => {
       const chosen = strip.element.querySelector('.tabs__tab[aria-selected="true"]');
-      if (chosen && window.matchMedia(INSPECTOR_SHEET).matches) chosen.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const row = chosen && chosen.closest('.tabs__list');
+      if (!row || !window.matchMedia(INSPECTOR_SHEET).matches) return;
+      const tab = chosen.getBoundingClientRect();
+      const frame = row.getBoundingClientRect();
+      if (tab.left < frame.left) row.scrollLeft += tab.left - frame.left;
+      else if (tab.right > frame.right) row.scrollLeft += tab.right - frame.right;
     };
     requestAnimationFrame(showTab);
     // the tab and the inspector have just been drawn, for this width
