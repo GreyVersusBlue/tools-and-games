@@ -118,7 +118,7 @@ export function articleFor(word) {
 }
 
 // "into Room 204", "into Science rooms", "into rooms with no subject"; both
-// together "into Room 204, if it is a Science room". Empty when no filter is
+// together "into Room 204, if it is a Science room", or "into Room 204 (a Science room)" when it is one. Empty when no filter is
 // set. An id the project no longer has is said so, never skipped.
 export function destinationWords(project, choice) {
   const toRoomId = roomFilter(choice);
@@ -129,14 +129,18 @@ export function destinationWords(project, choice) {
     const room = findRoom(project, toRoomId);
     parts.push(...(room ? roomParts(room) : [{ text: 'a room that is no longer in the building' }]));
     if (subjectId === null) return parts;
-    parts.push({ text: ', if it is ' });
+    // a room that is of the subject asked for is said so plainly, "Room 204 (a World Languages room)", not hedged with "if it is";
+    // the parenthesis keeps the words whole wherever a sentence goes on after them ("... has no class on A Day")
+    const is = room && (typeof room.subjectId === 'string' ? room.subjectId : '') === subjectId;
+    parts.push({ text: is ? ' (' : ', if it is ' });
     if (subjectId === '') {
       parts.push({ text: 'a room with no subject' });
-      return parts;
+    } else {
+      const subject = findById(subjectsOf(project), subjectId);
+      parts.push(subject ? { text: articleFor(subject.name) + ' ' } : { text: 'a room of a subject that is no longer listed' });
+      if (subject) parts.push({ text: subject.name, name: true }, { text: ' room' });
     }
-    const subject = findById(subjectsOf(project), subjectId);
-    parts.push(subject ? { text: articleFor(subject.name) + ' ' } : { text: 'a room of a subject that is no longer listed' });
-    if (subject) parts.push({ text: subject.name, name: true }, { text: ' room' });
+    if (is) parts.push({ text: ')' });
     return parts;
   }
   if (subjectId === '') {
