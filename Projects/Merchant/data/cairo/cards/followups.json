@@ -1566,7 +1566,7 @@
         ]
       }
     ],
-    "note": "In a lawsuit of 1097, a merchant listed the costs of sending goods over the sea. Repacking at Aydhab cost a quarter dinar, freight to Dahlak six and a quarter, and customs six.",
+    "note": "In a lawsuit of 1097, a merchant listed the costs of sending goods over the sea. Repacking at Aydhab cost a quarter dinar, freight to Dahlak six and a quarter, and customs six. These are costs of the 1090s.",
     "unlocks": [
       "term-customs",
       "term-dinar",
@@ -1673,7 +1673,7 @@
         ]
       }
     ],
-    "note": "In every Malabar land except Calicut, goods from a wrecked ship belonged to the king. At Calicut the owners kept them, and Ibn Battuta wrote that this is why the town grew rich.",
+    "note": "In every Malabar land except Calicut, goods from a wrecked ship belonged to the king. At Calicut the owners kept them, and Ibn Battuta wrote that this is why the town is busy and thriving.",
     "unlocks": [
       "term-dinar",
       "place-calicut",
@@ -1910,14 +1910,14 @@
       "seal": null
     },
     "title": "The lower rate runs out",
-    "body": "The lower rate for Florentines is running out. The king's officer will take the word of the Bardi company's man as proof of who is Florentine.",
+    "body": "The lower rate for Florentines will soon run out. The Bardi company's man is asking the king to renew it.",
     "weight": 0,
     "repeat": false,
     "choices": [
       {
         "id": "vouch",
-        "label": "Ask the Bardi company's man to vouch",
-        "hint": "It costs 2 dinars now. He owes you a favour in return.",
+        "label": "Add your gift to the Bardi company's request",
+        "hint": "It costs 2 dinars now. The company's man owes you a favour in return.",
         "requires": {
           "money": {
             "gte": 2
@@ -1993,7 +1993,7 @@
         ]
       }
     ],
-    "note": "The lower rate was renewed in 1325 and 1326, and made lasting in 1327. After that, the Bardi company's man could vouch that a trader was Florentine.",
+    "note": "The lower rate was renewed in 1325 and 1326. On 3 August 1327 it was made lasting. After that, the Bardi company's man could vouch that a trader was Florentine.",
     "unlocks": [
       "term-dinar",
       "place-famagusta"
@@ -2011,7 +2011,7 @@
     "kind": "trade",
     "from": {
       "name": "An Italian writer",
-      "role": "Aleppo",
+      "role": "Ayas",
       "seal": null
     },
     "title": "The king of Armenia grants a favour",

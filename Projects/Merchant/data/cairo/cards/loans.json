@@ -366,7 +366,7 @@
       "seal": null
     },
     "title": "A share paid on paper",
-    "body": "A trading house at Quseir offers you a share of its trade. It will pay you on paper, a written promise to pay later, not in coin. Many houses do this, and it is slow.",
+    "body": "A trading house at Quseir offers you a share of its trade. It will pay you on paper, a written promise to pay later, not in coin.",
     "when": {
       "road": [
         "quseir"
@@ -458,7 +458,7 @@
     "sources": [
       {
         "src": "bauden-2009b",
-        "at": "p. 168"
+        "at": "pp. 168 to 169"
       }
     ]
   },
@@ -672,7 +672,7 @@
     "sources": [
       {
         "src": "sastri-1939",
-        "at": "p. 168 (Wassaf, in Elliot and Dowson, The History of India as Told by Its Own Historians, vol. 3, p. 33)"
+        "at": "p. 166, note 16 (Wassaf, in Elliot and Dowson, The History of India as Told by Its Own Historians, vol. 3, p. 33)"
       }
     ]
   },
@@ -786,7 +786,7 @@
         ]
       }
     ],
-    "note": "In 1324 Mansa Musa ran out of gold and borrowed from Cairo merchants on his word. They told al-Umari that they made 700 dinars of profit for every 300 lent, and that Musa paid them.",
+    "note": "Mansa Musa ran out of gold on his pilgrimage. Back in Cairo he borrowed from merchants on his guarantee. Ibn Amir Hajib told al-Umari they made 700 dinars of profit on 300 lent. Musa paid them later.",
     "unlocks": [
       "term-pilgrimage",
       "term-dinar",
@@ -946,7 +946,7 @@
         ]
       }
     ],
-    "note": "Gold and silver sold in Egypt were often paid for late. Treaties in 1238, 1254, 1290, 1302 and 1345 ordered buyers to pay at once.",
+    "note": "Gold and silver sold in Egypt were sometimes paid for late. Treaties of 1238 and 1254 told the mint to pay at once. Treaties of 1290, 1302 and 1345 told private buyers to pay without delay.",
     "unlocks": [
       "term-dinar",
       "good-gold",
@@ -1083,10 +1083,20 @@
       "seal": null
     },
     "title": "A debt on every pack animal",
-    "body": "A man of Tabriz has won a claim of 4,000 bezants against the Venetians there. Until it is paid, each Venetian owes him 4 bezants a load.",
+    "body": "A man of Tabriz has won a claim of 4,000 bezants against the Venetians there. Until it is paid, each Venetian owes him 4 bezants on every load. A Venetian partner asks your house to share the cost.",
     "when": {
-      "road": [
-        "tabriz"
+      "all": [
+        {
+          "year": [
+            1328,
+            1335
+          ]
+        },
+        {
+          "road": [
+            "tabriz"
+          ]
+        }
       ]
     },
     "weight": 3,
@@ -1121,7 +1131,7 @@
       {
         "id": "refuse",
         "label": "Refuse",
-        "hint": "It costs nothing now and 4 dinars in two seasons, the animal tax. Partners think you stubborn.",
+        "hint": "It costs nothing now and 4 dinars in two seasons, the share your Venetian partner then asks of you. Partners respect a house that will not be pushed.",
         "requires": {
           "money": {
             "gte": 4
@@ -1175,7 +1185,7 @@
         ]
       }
     ],
-    "note": "About 1328 to 1336 a man of Tabriz won 4,000 bezants from the Venetians there. Until it was paid, each Venetian owed him 4 bezants on every pack animal.",
+    "note": "In the years after 1328, a man of Tabriz won 4,000 bezants from the Venetians there. Until it was paid, each Venetian owed him 4 bezants on every pack animal, coming and going. The exact year is not known.",
     "unlocks": [
       "term-load",
       "term-dinar",
@@ -1197,8 +1207,8 @@
       "role": "Venice",
       "seal": null
     },
-    "title": "The galleys are coming",
-    "body": "Luca says the doge asked the pope for leave to send ships to Egypt. He hopes for an answer any season now. He asks you to hold your goods for those ships, which would pay well.",
+    "title": "A hope of galleys",
+    "body": "Luca says the doge asked the pope in 1327 for leave to send ships to Egypt. He does not know if it was granted. He asks you to hold your goods in case those ships come, which would pay well.",
     "when": {
       "all": [
         {

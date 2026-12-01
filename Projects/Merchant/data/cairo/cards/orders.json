@@ -1588,7 +1588,7 @@
         ]
       }
     ],
-    "note": "Quseir was the port nearest Qus, but ships sailing from it fought fierce north winds. Al-Qalqashandi, who wrote this about 1400, says some merchants chose it anyway.",
+    "note": "Quseir was the port nearest Qus, but ships sailing from it fought fierce north winds. Al-Qalqashandi, who finished his book in 1412, says some merchants chose it anyway.",
     "unlocks": [
       "term-dinar",
       "place-quseir",
@@ -1598,7 +1598,7 @@
     "sources": [
       {
         "src": "peacock-2008",
-        "at": "p. 32 (the preference for Quseir is al-Qalqashandi, about 1400)"
+        "at": "p. 33 (the preference for Quseir is al-Qalqashandi, who finished his book in 1412)"
       }
     ]
   },
@@ -2051,7 +2051,7 @@
         ]
       }
     ],
-    "note": "In 1352 Ibn Battuta wrote that salt cost eight to ten mithqals a load at Walata, and twenty to thirty in Mali. This is later evidence, after the game's years.",
+    "note": "Ibn Battuta visited Taghaza in 1352. He wrote that a load of salt sold at Walata for eight to ten mithqals. In Mali it sold for twenty to thirty, sometimes forty. This is after the game's years.",
     "unlocks": [
       "term-load",
       "term-dinar",
@@ -2388,7 +2388,7 @@
         ]
       }
     ],
-    "note": "At Alexandria pepper was packed in a big load called a sporta, five cantars in all. Pegolotti reckoned it cost seven gold bezants to ship one to Venice in the armed galleys.",
+    "note": "At Alexandria pepper was packed in a big load called a sporta, five cantars in all. Pegolotti reckoned it cost seven gold bezants to ship one to Venice in the armed galleys. Venice sent no galleys to Alexandria from 1323 to 1344.",
     "unlocks": [
       "term-load",
       "term-dinar",
@@ -2652,7 +2652,7 @@
       "seal": null
     },
     "title": "Red dye from an insect",
-    "body": "A dyer asks you for a crimson dye that comes from an insect gathered on the plains near Tabriz. He will pay well for it.",
+    "body": "A dyer asks you for a crimson dye from an insect. It is gathered on the plains south of Marand, near Tabriz. He will pay well for it.",
     "when": {
       "all": [
         {
@@ -2892,7 +2892,7 @@
       "seal": null
     },
     "title": "The Rialto wants spice",
-    "body": "Anselmo trades at the Rialto, the market of Venice. The northern road to the East is shut, and war in Persia has closed the middle road. The road by Egypt is the one left, so buyers want spice. He asks what you will sell.",
+    "body": "Anselmo trades at the Rialto, the market of Venice. The northern road to the East is shut, and trouble in Persia has closed the middle road. The road by Egypt is the one left, so buyers want spice. He asks what you will sell.",
     "when": {
       "all": [
         {
@@ -2992,7 +2992,7 @@
         ]
       }
     ],
-    "note": "In 1343 a quarrel with the lord of Tana shut the northern road to the East. War in Persia closed the middle road. Only the road by Egypt was left. The rise in price is the game's guess.",
+    "note": "In 1343 a quarrel with the lord of Tana shut the northern road to the East. Troubles in Persia closed the middle road. Only the road by Egypt was left. The rise in price is the game's guess.",
     "unlocks": [
       "place-venice",
       "person-venetians",

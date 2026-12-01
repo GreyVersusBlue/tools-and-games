@@ -516,7 +516,7 @@
       "seal": null
     },
     "title": "Boats on the river",
-    "body": "A letter comes from Dilshad, who buys goods for houses in Samarkand. He writes that the river is full of boats in spring. He can book a place on one for your next goods.",
+    "body": "A letter comes from Dilshad, who buys goods for houses in Samarkand. He writes that the river carries many boats in spring. He can book a place on one for your next goods.",
     "when": {
       "all": [
         {
@@ -1152,8 +1152,8 @@
       "role": "Venice",
       "seal": null
     },
-    "title": "No galleys this year",
-    "body": "A letter from Venice says the pope has told Venetians not to trade with the sultan's lands. No Venetian galley will sail for Alexandria this year or the next.",
+    "title": "No galleys will sail",
+    "body": "A letter from Venice says Venice has banned its people from trade with the sultan's lands, under pressure from the pope. No Venetian galley will sail for Alexandria while the ban lasts.",
     "when": {
       "all": [
         {
@@ -1174,7 +1174,7 @@
       {
         "id": "cyprus",
         "label": "Buy pepper to send round the ban",
-        "hint": "It costs 240 dinars now for 2 lots of pepper. Greek merchants of Cyprus will carry it where Venetians may not go, and foreign houses think well of you.",
+        "hint": "It costs 240 dinars now for 2 lots of pepper. Merchants of Cyprus will carry it where Venetians may not go, and foreign houses think well of you.",
         "requires": {
           "money": {
             "gte": 240
@@ -1392,7 +1392,7 @@
     "sources": [
       {
         "src": "lapidus-1967",
-        "at": "p. 19"
+        "at": "p. 20 in the 1984 student edition; the card's p. 19 is unchecked against the 1967 printing"
       }
     ]
   },
@@ -1498,7 +1498,7 @@
         ]
       }
     ],
-    "note": "One historian writes that after the Mongols took Baghdad, much Indian spice went north from Tabriz to Little Armenia. It passed by Aleppo and Antioch, from the 1260s on.",
+    "note": "One historian writes that after the Mongols took Baghdad, much Indian spice went north from Tabriz to Little Armenia. It bypassed Aleppo and Antioch, from the 1260s on.",
     "unlocks": [
       "term-caravan",
       "term-dinar",
@@ -1509,6 +1509,10 @@
       {
         "src": "abu-lughod-1989",
         "at": "p. 196 (a passage she quotes from Ashtor)"
+      },
+      {
+        "src": "yule-1914",
+        "at": "pp. 159 to 164 (Pegolotti's road from Ayas to Tabriz)"
       }
     ]
   },
@@ -1634,6 +1638,10 @@
       {
         "src": "wing-2007",
         "at": "pp. 81 to 82"
+      },
+      {
+        "src": "yule-1914",
+        "at": "p. 160, footnote (Abu Said, the last effective sovereign of the Mongol dynasty in Persia)"
       }
     ]
   },
@@ -1869,7 +1877,7 @@
         ]
       }
     ],
-    "note": "On 18 January 1323 Venice forbade its people to trade with Egypt and the sultan's lands. Officials were still quoted the ban in 1360 and 1374. Heyd gives no prices, so the prices here are the game's guess.",
+    "note": "On 18 January 1323 Venice forbade its people to trade with Egypt and the sultan's lands. Officials were still quoted the ban in 1360 and 1374. Heyd gives no prices, so the prices here are the game's guess. Nothing says whether a seller from Cairo could sell at Venice in the ban.",
     "unlocks": [
       "place-venice",
       "person-venetians",
@@ -1898,7 +1906,7 @@
       "seal": null
     },
     "title": "Stuck on the shore",
-    "body": "A wind has turned your boat from Jeddah and driven it to a bare roadstead. There is no town, only a hut and a little water. Bujah herders come to meet you with camels. They will carry your goods by land.",
+    "body": "A wind has turned your boat from Jeddah and driven it to a bare roadstead. There is no town, only a hut and a little water. Bujah men come to meet you with camels. They will carry your goods by land.",
     "when": {
       "all": [
         {

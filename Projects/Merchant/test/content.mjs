@@ -743,4 +743,61 @@ test('lint: a trip effect is an axis of its own for the dominated-choice rule', 
   ok(!dominates(choiceVector({ now: [] }), choiceVector({ now: [{ trip: { purse: 5 } }] })), 'doing nothing does not beat a gift to the trip');
 });
 
+// ---- MER-187: a card that a follow-up deals can still be dealt in the season it comes due
+// `fits` reads only the year and season leaves of a `when` (the rest are not about the calendar and count as met).
+const fits = (when, idx, cal) => {
+  if (!when) return true;
+  if (Array.isArray(when.all)) return when.all.every(c => fits(c, idx, cal));
+  if (Array.isArray(when.any)) return when.any.some(c => fits(c, idx, cal));
+  if (when.season) return when.season.includes(seasonName(idx));
+  if (when.year) return year(cal, idx) >= when.year[0] && year(cal, idx) <= when.year[1];
+  return true;
+};
+/** Every follow-up (a `later` entry with a card, or a card effect inside its `do`) whose target's `when` is not met in the season
+    it comes due, for some season the dealing card or letter can itself be dealt in. Lists "source/choice -> target (season)". */
+function followUpsExcluded(c) {
+  const cal = c.calendar, byId = new Map(c.cards.map(x => [x.id, x])), out = [];
+  const last = Math.max(...playedSeasons(cal, 'full'));
+  for (const src of [...c.cards, ...c.letters]) for (const ch of src.choices ?? []) for (const l of ch.later ?? []) {
+    const targets = [l.card, ...(l.do ?? []).map(e => e && e.card)].filter(Boolean);
+    for (const id of targets) {
+      const target = byId.get(id);
+      if (!target || !target.when) continue;
+      for (let s = 0; s <= last; s++) {
+        if (!fits(src.when, s, cal) || s + l.in > last) continue;
+        if (!fits(target.when, s + l.in, cal)) { out.push(`${src.id}/${ch.id} -> ${id} (dealt in ${seasonName(s)} ${year(cal, s)}, due ${seasonName(s + l.in)} ${year(cal, s + l.in)})`); break; }
+      }
+    }
+  }
+  return out;
+}
+test('MER-187: no follow-up card is excluded by its own `when` in the season it comes due', () => {
+  eq(followUpsExcluded(cairo), [], 'the shipped cards');
+  // the Florentine petition (summer 1324, 5 seasons) deals the renewal in autumn 1325: a `when` that opens it later is caught
+  const late = structuredClone(cairo);
+  late.cards.find(x => x.id === 'famagusta-grace-renewed').when = { year: [1327, 1347] };
+  const bad = followUpsExcluded(late);
+  ok(bad.length === 1 && /famagusta-florentine-petition\/join -> famagusta-grace-renewed \(dealt in summer 1324, due autumn 1325\)/.test(bad[0]), bad.join('; '));
+  // a `when` that holds in the due season passes, and the old two-season trigger was inside it too
+  const fine = structuredClone(cairo);
+  fine.cards.find(x => x.id === 'famagusta-grace-renewed').when = { year: [1324, 1326] };
+  eq(followUpsExcluded(fine), []);
+  // a season leaf is read the same way
+  const season = structuredClone(cairo);
+  season.cards.find(x => x.id === 'famagusta-grace-renewed').when = { season: ['spring'] };
+  eq(followUpsExcluded(season).length, 1, 'autumn is not spring');
+});
+test('MER-187: the Florentine petition deals the renewal while the first grant, which ran two years from May 1324, is still running out', () => {
+  const petition = cardOf(cairo, 'famagusta-florentine-petition');
+  const join = petition.choices.find(x => x.id === 'join');
+  eq(join.later.find(l => l.card === 'famagusta-grace-renewed').in, 5, 'five seasons: summer 1324 to autumn 1325');
+  eq(join.later.find(l => !l.card).in, 2, 'the court standing still comes in two');
+  ok(5 <= 7 - 1, 'and it falls inside the first act (seasons 0 to 7)');
+});
+test('MER-187: no card names the right of bandar as dandar (Gibb prints bandar)', () => {
+  const text = JSON.stringify([cairo.cards, cairo.letters]);
+  ok(!/dandar/i.test(text.replace(/"dandar-refused"|calicut-dandar/g, '')), 'a "dandar" is left in a card (the card id and the flag name are save keys and stay)');
+  ok(/bandar/.test(cardOf(cairo, 'calicut-dandar').note));
+});
+
 await done();

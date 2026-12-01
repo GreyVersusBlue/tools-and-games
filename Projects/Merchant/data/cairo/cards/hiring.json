@@ -690,7 +690,7 @@
         ]
       }
     ],
-    "note": "In a lawsuit of 1097, a merchant hired two camels for about 800 pounds of goods from Qus to Aydhab. He paid five dinars, and a third more when the goods arrived safely.",
+    "note": "In a lawsuit of 1097, a merchant hired two camels for about 800 pounds of goods from Qus to Aydhab. He paid five dinars, and a third more when the goods arrived safely. Prices in the 1300s are not known.",
     "unlocks": [
       "term-dinar",
       "place-qus",
@@ -834,7 +834,7 @@
       "seal": null
     },
     "title": "Fourteen days without water",
-    "body": "Yunus is a guide at Tuat. He says the road to Walata has fourteen days with no water. Only camels used to thirst can cross it. He offers to lead your caravan.",
+    "body": "Yunus is a guide who knows the Sahara. He says the road to Walata has fourteen days with no water after the last town. Only camels used to thirst can cross it. He offers to lead your caravan.",
     "when": {
       "road": [
         "walata"
@@ -915,7 +915,7 @@
         ]
       }
     ],
-    "note": "Al-Umari wrote, from older accounts, that beyond Tabalbalet, the last town, lay fourteen days of desert with no water before Walata. Only camels used to thirst could cross.",
+    "note": "Al-Umari wrote that between the desert town of Tabalbalet and Walata lay fourteen days with no water. Only camels used to thirst could cross.",
     "unlocks": [
       "term-caravan",
       "term-dinar",
@@ -1281,7 +1281,7 @@
       "seal": null
     },
     "title": "Silver into gold, if it pays",
-    "body": "A Venetian house sends silver to Famagusta. It wants it turned into gold for its galleys, but only if the profit is 8 in 100 or more. It asks you to take the post.",
+    "body": "A Venetian house sends silver to Famagusta. It wants gold bought to ship home on the state galleys, but only if profit is 8 in 100 or more. It asks you to take the post.",
     "when": {
       "road": [
         "famagusta"
@@ -1451,7 +1451,7 @@
       },
       {
         "id": "servants",
-        "label": "Send two servants who speak the local tongue",
+        "label": "Hire two helpers who speak the local tongue",
         "hint": "It costs 6 dinars now. They know the road, and foreign houses hear of it.",
         "requires": {
           "money": {
@@ -1476,7 +1476,7 @@
         ]
       }
     ],
-    "note": "Pegolotti told merchants bound for China to hire a good interpreter at Tana. A company of sixty, he said, was as safe as at home.",
+    "note": "Pegolotti told merchants bound for China to hire a good interpreter at Tana. On the least safe road, from Tana to Sara, a company of sixty was as safe as at home.",
     "unlocks": [
       "term-dinar"
     ],
@@ -1496,8 +1496,8 @@
       "role": "Jeddah",
       "seal": null
     },
-    "title": "No ship and no company",
-    "body": "Yahya says no ship is sailing with a good company just now. A traveller of old waited about forty days at Jeddah for one. He asks if your party will wait or take the first ship offered.",
+    "title": "No company for the voyage",
+    "body": "Yahya says your party can find no good companion for the voyage just now. A traveller of old waited about forty days at Jeddah for one. He asks if your party will wait or take the first ship offered.",
     "when": {
       "all": [
         {
@@ -1589,7 +1589,7 @@
         ]
       }
     ],
-    "note": "After a pilgrimage, Ibn Battuta went to Jeddah meaning to sail to Yemen and India. He found no companion for the voyage and stayed about forty days. Gibb and Ibn Battuta give different years for it.",
+    "note": "After a pilgrimage, Ibn Battuta went to Jeddah meaning to sail to Yemen and India. He could not find a companion for the voyage and stayed about forty days. Gibb argues for 1330, and his own count gives 1332.",
     "unlocks": [
       "place-jeddah",
       "term-pilgrimage",
