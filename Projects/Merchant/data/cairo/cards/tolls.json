@@ -347,7 +347,7 @@
       "seal": null
     },
     "title": "Small tolls on the Nile",
-    "body": "Nuh takes goods up the Nile from Cairo to Qus. At each town on the way a small toll is paid, a fee to pass. He asks you to pay each toll as the boat goes, so it is never held up.",
+    "body": "Nuh takes goods up the Nile from Cairo to Qus. At towns on the way, such as Akhmim, a small toll is paid, a fee to pass. He asks you to pay each toll as the boat goes, so it is never held up.",
     "when": {
       "road": [
         "qus"
@@ -430,7 +430,7 @@
         ]
       }
     ],
-    "note": "In a lawsuit of 1097, a merchant said he paid small dues in the towns on the Nile. At Akhmim and Qus each was one eighth of a dinar, 227 years before 1324.",
+    "note": "A trader told a court in 1098 that dues at Akhmim and at Qus were each one eighth of a dinar. That was 226 years before 1324.",
     "unlocks": [
       "term-toll",
       "term-dinar",
@@ -454,7 +454,7 @@
       "seal": null
     },
     "title": "A list of customs",
-    "body": "Isaac sends a list from Aydhab. Customs are taxes on goods that enter a port, and the list shows what each good pays. Frankincense pays a third of a dinar. He asks how you want the fees paid.",
+    "body": "Isaac sends notes from Aydhab. Customs are taxes on goods that enter a port, and the notes show what he paid on five goods. On his frankincense he paid a third of a dinar. He asks how you want the fees paid.",
     "when": {
       "road": [
         "aydhab"
@@ -547,7 +547,7 @@
         ]
       }
     ],
-    "note": "In a list written about 1152, a merchant noted the fees on five goods carried from Aden to Aydhab. Frankincense paid a third of a dinar in customs there.",
+    "note": "In notes written about 1152, a merchant listed what he paid on five goods carried from Aden to Aydhab. On his frankincense he paid a third of a dinar in customs there.",
     "unlocks": [
       "term-customs",
       "term-dinar",
@@ -773,7 +773,7 @@
         ]
       }
     ],
-    "note": "On the Malabar coast every ship passing a town had to anchor and give the ruler a present, the right of dandar. A ship that did not was chased, brought in by force, and taxed double.",
+    "note": "On the Malabar coast every ship passing a town had to anchor and give the ruler a present. Ibn Battuta called this the right of bandar. A ship that did not was chased, brought in by force, and taxed double.",
     "unlocks": [
       "term-toll",
       "term-dinar",
@@ -796,7 +796,7 @@
       "seal": null
     },
     "title": "Pepper in public warehouses",
-    "body": "Zaid writes from Calicut. The town keeps its pepper in public warehouses and sells it by the bahar, a large weight. The customs are two parts in every ten. He asks if you will ship now.",
+    "body": "Zaid writes from Calicut. The town keeps its pepper in public warehouses and weighs it by the bahar, a large weight. The customs are two parts in every ten. He asks if you will ship now.",
     "when": {
       "road": [
         "calicut"
@@ -877,7 +877,7 @@
         ]
       }
     ],
-    "note": "A Chinese traveller, Wang Ta-yuan, wrote in 1330 that Calicut stored pepper in public warehouses and sold it by the bahar. He said the customs were two parts in every ten.",
+    "note": "A Chinese traveller, Wang Ta-yuan, sailed the Indian seas between 1330 and 1349. He wrote that Calicut kept its pepper in public warehouses, and that the customs were two tenths.",
     "unlocks": [
       "term-customs",
       "term-dinar",
@@ -901,7 +901,7 @@
       "seal": null
     },
     "title": "The king taxes copper",
-    "body": "A copper dealer says the king of Mali taxes the raw copper brought in from the mine at Takedda. The tax is heavy. He asks if your house will pay it and take a share of the copper.",
+    "body": "A copper dealer says the king of Mali taxes the raw copper brought in from the mine at Takedda. It earns the king more than any other tax. He asks if your house will pay it and take a share of the copper.",
     "when": {
       "road": [
         "gao"
@@ -1000,7 +1000,7 @@
         ]
       }
     ],
-    "note": "In 1324 Mansa Musa reportedly told a scholar in Cairo that raw copper from Takedda earned him more tax than anything else. Al-Umari wrote it down.",
+    "note": "Mansa Musa reportedly told a jurist, Isa al-Zawawi, that raw copper from Takedda earned him more tax than anything else. Al-Umari wrote it down.",
     "unlocks": [
       "term-dinar",
       "good-copper",
@@ -1113,7 +1113,7 @@
         ]
       }
     ],
-    "note": "About 1310 a Venetian wrote that the sultan's mint charged 6 and two thirds in 100 to coin gold. It charged 4 and a half for silver, and 3 and a half for favoured merchants.",
+    "note": "Between about 1306 and 1321 the Venetian Marino Sanudo wrote down what the sultan's mint charged. It took 6 and two thirds in 100 to coin gold, and 4 and a half for silver. Some favoured merchants paid 3 and a half.",
     "unlocks": [
       "term-dinar",
       "place-alexandria"
@@ -1121,7 +1121,7 @@
     "sources": [
       {
         "src": "jacoby-2018",
-        "at": "pp. 129 and 131"
+        "at": "pp. 130 to 131"
       }
     ]
   },
@@ -1134,8 +1134,8 @@
       "role": "Alexandria",
       "seal": null
     },
-    "title": "A lower duty on silver",
-    "body": "The sultan's clerk says the tax on gold and silver, coming in or going out, is now 2 in 100. It was higher before. He asks if you will bring in silver.",
+    "title": "A lower duty for Venetians",
+    "body": "The sultan's clerk says Venetian merchants now pay 2 in 100 on gold and silver, coming in or going out. It was higher before. A Venetian friend offers to bring in your silver under his name.",
     "when": {
       "all": [
         {
@@ -1156,8 +1156,8 @@
     "choices": [
       {
         "id": "large",
-        "label": "Bring in a load of silver",
-        "hint": "It costs 10 dinars now. The saving shows later, and foreign houses hear of it.",
+        "label": "Send a load of silver under his name",
+        "hint": "It costs 10 dinars now, his fee for the favour. Foreign houses hear of it.",
         "requires": {
           "money": {
             "gte": 10
@@ -1182,7 +1182,7 @@
       },
       {
         "id": "small",
-        "label": "Bring in a small trial load",
+        "label": "Send a small trial load under his name",
         "hint": "It costs 3 dinars now. It is a small risk, and partners like it.",
         "requires": {
           "money": {
@@ -1229,7 +1229,7 @@
         ]
       }
     ],
-    "note": "The treaty of 1345 set the tax on gold and silver, coming in or going out, at 2 in 100. Before that, gold coming in paid 4 in 100, and silver 3 and a half.",
+    "note": "In 1345 a treaty between Egypt and Venice set the tax on Venetian gold and silver at 2 in 100. This held coming in or going out. Before that, gold coming in paid 4 in 100, and silver 3 and a half.",
     "unlocks": [
       "term-load",
       "term-dinar",
@@ -1488,7 +1488,7 @@
       "seal": null
     },
     "title": "The duty at Tunis",
-    "body": "Piero ships goods to Tunis. He says Christians there pay 10 in every 100 on all they bring in. He asks how you want your goods shipped.",
+    "body": "Piero ships goods to Tunis. He says Christians there pay 10 in every 100 on the goods they bring in. He asks how you want your goods shipped.",
     "when": {
       "road": [
         "tunis"
@@ -1576,7 +1576,7 @@
         ]
       }
     ],
-    "note": "At Tunis Christians paid 10 in 100 on everything they brought in. Venetians paid 10, and Florentines 10 and a half, with about 1 more for clerks.",
+    "note": "At Tunis Christians paid 10 in 100 on goods they brought in, and 5 in 100 on gold and silver. Venetians paid 10, and Florentines 10 and a half, with about 1 more for clerks.",
     "unlocks": [
       "term-dinar",
       "place-tunis"
@@ -1932,7 +1932,7 @@
         ]
       }
     ],
-    "note": "On the road from Ayas to Tabriz a merchant paid a small toll at nearly every stage. Mongol horsemen took about 50 aspers a load on top.",
+    "note": "Pegolotti's handbook lists a small toll at nearly every stage on the road from Ayas to Tabriz. It reckons that Mongol horsemen would take about 50 aspers a load on top. The road is as it was before 1335.",
     "unlocks": [
       "term-toll",
       "term-load",
@@ -2176,7 +2176,7 @@
         ]
       }
     ],
-    "note": "Pegolotti wrote that 20 pesi of bar silver and 19 pesi of new Venice grossi make a bezant at Alexandria. So coin is worth about 5 in 100 more. He wrote before the ban. The sum is the game's.",
+    "note": "Pegolotti finished his handbook about 1340. He wrote that 20 pesi of bar silver and 19 pesi of new Venice grossi make a bezant at Alexandria. So coin is worth about 5 in 100 more. The sum is the game's.",
     "unlocks": [
       "place-venice",
       "term-dinar"
