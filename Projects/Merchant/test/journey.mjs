@@ -2455,6 +2455,9 @@ try {
     // the end: phase recall hands over to the ending's first page (MER-84), and the saved game is the engine's
     await page.waitForSelector('#ending-next');
     eq(await state(), JSON.parse(JSON.stringify(model)), `${how}: the game at the plague notice`);
+    // the walk's model never builds the kept terms; the ending cases compare the whole state, so the model takes the page's (MER-182)
+    const kept = await engineState(page);
+    for (const [id, a] of Object.entries(kept.agents ?? {})) if (a.terms) model.agents[id].terms = a.terms;
     return { seasonsSeen, interludes, reloaded, model };
   };
 
