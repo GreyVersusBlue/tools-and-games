@@ -367,6 +367,9 @@ html.large-text .title-what { display: none; }
 .token-line { display: flex; align-items: center; gap: .25rem; }
 .map-unzoom { position: absolute; left: var(--s3); top: var(--s3); z-index: 2; }
 .map-unzoom[hidden] { display: none; }
+/* MER-190: map.js moves it to the corner of the stage where it covers no dot of the group it shows (data-corner is absent while the top left is free) */
+.map-unzoom[data-corner="tr"], .map-unzoom[data-corner="br"] { left: auto; right: var(--s3); }
+.map-unzoom[data-corner="bl"], .map-unzoom[data-corner="br"] { top: auto; bottom: var(--s3); }
 /* MER-124: the set-out toast is a note in the board's flow, above its buttons, at every frame: nothing on the picture is under it. It was
    fixed over the picture, and on a phone it covered the top third of the map and its labels (play c017). */
 /* MER-132 (play c010): it comes first in the board and sticks to its top. Under the buttons it lay beneath the sticky bar at the foot as soon as

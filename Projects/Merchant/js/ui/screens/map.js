@@ -163,6 +163,35 @@ export function createMap(app, nav) {
     if (c) { const m = members(c)[0]; if (!clusterOf(selected) || clusterOf(selected) !== c) select(m.id, { keepFocus: true }); }
   }
 
+  /** Where the button that shows the whole map stands (MER-190): a corner of the stage, in the order top left, top right, foot left, foot right, the first where it
+      covers no dot and no piece (a dot with a hand's breadth round it); failing all four, the one that covers least. It is data-corner for the css. */
+  function placeUnzoom() {
+    if (unzoom.hidden) { unzoom.removeAttribute('data-corner'); return; }
+    unzoom.removeAttribute('data-corner');
+    const sr = stage.getBoundingClientRect(), fr = frame.getBoundingClientRect();
+    const clip = { left: Math.max(fr.left, sr.left), right: Math.min(fr.right, sr.right), top: Math.max(fr.top, sr.top), bottom: Math.min(fr.bottom, sr.bottom) };
+    const w = unzoom.offsetWidth, hgt = unzoom.offsetHeight, m = parseFloat(getComputedStyle(unzoom).left) || 16;
+    const obstacles = [...qsa('.dot', layer).map(n => ({ r: n.getBoundingClientRect(), pad: 4 })), ...qsa('.token-piece', layer).map(n => ({ r: n.getBoundingClientRect(), pad: 2 }))]
+      .filter(o => o.r.right > clip.left && o.r.left < clip.right && o.r.bottom > clip.top && o.r.top < clip.bottom);
+    let best = null;
+    for (const c of ['tl', 'tr', 'bl', 'br']) {
+      const left = c[1] === 'l' ? sr.left + m : sr.right - m - w, top = c[0] === 't' ? sr.top + m : sr.bottom - m - hgt, b = { left, right: left + w, top, bottom: top + hgt };
+      const covered = obstacles.filter(o => b.left < o.r.right + o.pad && o.r.left - o.pad < b.right && b.top < o.r.bottom + o.pad && o.r.top - o.pad < b.bottom).length;
+      if (!best || covered < best.covered) best = { c, covered };
+      if (!covered) break;
+    }
+    if (best.c !== 'tl') unzoom.dataset.corner = best.c;
+  }
+
+  /** The map's own edge in percent of the picture: the geo file's grid corners (lat 48 to 5, lon -10 to 80), drawn in by the width of the frame's inner wall
+      (MER-190; in 1920 px: 24 at the left, 8 at the right, 10 at the top, 8 at the foot, measured on the picture). `left(y)` and `right(y)` lean with the picture. */
+  function mapEdge() {
+    const g = geo.grid.xy, last = g.length - 1, tl = g[0][0], tr = g[0][g[0].length - 1], bl = g[last][0], br = g[last][g[last].length - 1];
+    const along = (a, b, y) => a[0] + (b[0] - a[0]) * ((y * 10.8 - a[1]) / (b[1] - a[1]));
+    return { top: Math.max(tl[1], tr[1]) / 10.8 + 10 / 10.8, bottom: Math.min(bl[1], br[1]) / 10.8 - 8 / 10.8,
+      left: y => (along(tl, bl, y) + 24) / 19.2, right: y => (along(tr, br, y) - 8) / 19.2 };
+  }
+
   /** Where tokens, dots and labels go and how big the inset is. */
   function drawMap() {
     if (!geo) return;
@@ -177,11 +206,18 @@ export function createMap(app, nav) {
       const xs = ps.map(p => p.x), ys = ps.map(p => p.y);
       const w = Math.max(...xs) - Math.min(...xs), hgt = Math.max(...ys) - Math.min(...ys);
       k = Math.min(6, 55 / Math.max(w, hgt * 16 / 9, 9));
-      // MER-188: the picture carries its own wooden frame, seen at a slant, whose inner edge lies about 8 percent in at the sides and 14 and 90 percent
-      // down. Niger's two stops stand at 10 percent across, and a view centred on them showed a strip of wood at its left. The view slides back inside
-      // that edge, every stop of the group still in it (a view too big to fit would sit in the middle; at k = 6 none is).
-      const half = 50 / k, inside = (c, lo, hi) => lo + half > hi - half ? (lo + hi) / 2 : Math.min(Math.max(c, lo + half), hi - half);
-      const cx = inside((Math.min(...xs) + Math.max(...xs)) / 2, 8, 92), cy = inside((Math.min(...ys) + Math.max(...ys)) / 2, 14, 90);
+      // MER-188: the picture carries its own wooden frame, seen at a slant. MER-190: the view stays inside the map's own edge, the quadrilateral of the geo
+      // file's four grid corners drawn in a little (the frame's inner wall is a dark band 20 px wide at the left of the 1920 px picture, and less at the other
+      // sides), not inside a level box: the sides lean, 8 percent in at the top left of the picture and 5 at its foot, so a view centred on Walata and Gao
+      // showed a sliver of the wall at its top left (7 px on a phone). A view too big to fit sits in the middle (at k = 6 none is).
+      // At the wide frames the picture is shown --crop times larger than the pane and the pane clips it, so the stage shows only the middle of the frame: it is that part
+      // that has to lie inside the edge, and the view is centred so that it does (a zoom made on a phone and grown, as a tablet turns, would otherwise slide Walata out of it)
+      const edge = mapEdge(), seenX = frame.clientWidth && stage.clientWidth < frame.clientWidth ? stage.clientWidth / frame.clientWidth : 1;
+      const seenY = frame.clientHeight && stage.clientHeight < frame.clientHeight ? stage.clientHeight / frame.clientHeight : 1;
+      const inside = (c, lo, hi, half) => lo + half > hi - half ? (lo + hi) / 2 : Math.min(Math.max(c, lo + half), hi - half);
+      const halfX = 50 / k * seenX, halfY = 50 / k * seenY;
+      const cy = inside((Math.min(...ys) + Math.max(...ys)) / 2, edge.top, edge.bottom, halfY);
+      const cx = inside((Math.min(...xs) + Math.max(...xs)) / 2, edge.left(cy - halfY), edge.right(cy - halfY), halfX);   // both sides lean outward going down, so the view's top is where they are nearest
       tx = 50 - k * cx; ty = 50 - k * cy;
     }
     layer.style.setProperty('--k', String(k));
@@ -320,7 +356,6 @@ export function createMap(app, nav) {
     // must be whole in what shows
     const sr = stage.getBoundingClientRect();
     const clip = { left: Math.max(fr.left, sr.left), right: Math.min(fr.right, sr.right), top: Math.max(fr.top, sr.top), bottom: Math.min(fr.bottom, sr.bottom) };
-    const walls = [board, unzoom].filter(b => b && !b.hidden).map(b => b.getBoundingClientRect()).filter(r => r.width && r.height);
     const centre = d => { const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
     const tokens = qsa('.token', layer);
     const k = Number(layer.style.getPropertyValue('--k')) || 1;
@@ -332,8 +367,14 @@ export function createMap(app, nav) {
       if (!t.dataset.start || !a || !b) continue;
       const dx = (b.x - a.x) / 100 * frame.clientWidth * k, dy = (b.y - a.y) / 100 * frame.clientHeight * k, len = Math.hypot(dx, dy) || 1;
       const d = Math.min(qs('.token-piece', t).offsetWidth / 2 + 6, len * 0.35);
-      t.style.setProperty('--ox', `${Math.round(dx / len * d * k)}px`); t.style.setProperty('--oy', `${Math.round(dy / len * d * k)}px`);
+      // MER-190: `d` is already in screen px, and .token is drawn at 1/k inside a layer drawn at k, so a px of its own is a screen px and the offset takes no k
+      // (it was multiplied by k: six times too far along its road at the phone's top zoom, 132 px from its dot where the whole map has 22, play 3 problem 1)
+      t.style.setProperty('--ox', `${Math.round(dx / len * d)}px`); t.style.setProperty('--oy', `${Math.round(dy / len * d)}px`);
     }
+    // MER-190 (play 3 problem 5): "Show the whole map" lay over dots in the top left corner (Cairo's in Upper Egypt, Qus's and Quseir's in the Red Sea). It takes the
+    // first corner of the stage, top left, top right, foot left, foot right, where it covers no dot and no piece; the labels are placed round it as a wall
+    placeUnzoom();
+    const walls = [board, unzoom].filter(b => b && !b.hidden).map(b => b.getBoundingClientRect()).filter(r => r.width && r.height);
     for (const t of tokens) {   // measured from the caption's own css place, below its piece
       delete t.dataset.side; qs('.token-leader', t).hidden = true;
       const c = qs('.token-label', t); c.style.removeProperty('left'); c.style.removeProperty('top'); c.style.removeProperty('transform');
@@ -424,14 +465,15 @@ export function createMap(app, nav) {
         if (!clearlyFound) squeezed.push(i);
       }
       t.dataset.side = won.name;
-      // the token is drawn at 1/k of the layer's scale, so a screen distance is k times as many of its own px
-      cap.style.left = `${(won.r.left - cx) * k}px`; cap.style.top = `${(won.r.top - cy) * k}px`; cap.style.transform = 'none';
+      // MER-190: the token is drawn at 1/k inside the layer's k, so a px of its own is a screen px; a caption's place and its leader's length take no k
+      // (they were multiplied by it, and a zoomed group grown to a wide frame, where captions show, put each one 300 to 600 px from its piece)
+      cap.style.left = `${won.r.left - cx}px`; cap.style.top = `${won.r.top - cy}px`; cap.style.transform = 'none';
       taken.push({ ...won.r, piece: false });
       // a caption set apart from its piece is tied to it by a line from the piece's centre to the nearest point of the caption
       const lead = qs('.token-leader', t);
       if (won.name.includes('+')) {
         const px = Math.max(won.r.left, Math.min(cx, won.r.right)), py = Math.max(won.r.top, Math.min(cy, won.r.bottom));
-        lead.style.width = `${Math.hypot(px - cx, py - cy) * k}px`; lead.style.transform = `rotate(${Math.atan2(py - cy, px - cx)}rad)`; lead.hidden = false;
+        lead.style.width = `${Math.hypot(px - cx, py - cy)}px`; lead.style.transform = `rotate(${Math.atan2(py - cy, px - cx)}rad)`; lead.hidden = false;
       } else lead.hidden = true;
     });
     // ---- 2. labels, then captions. The house's, the selected stop's and the stops a party stands on choose first; a caption has a dozen

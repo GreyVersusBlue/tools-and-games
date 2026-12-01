@@ -1881,7 +1881,9 @@ try {
       });
       const same = q => Math.max(Math.abs(q.left - img.left), Math.abs(q.top - img.top), Math.abs(q.width - img.width), Math.abs(q.height - img.height));
       return { k, dots, roads: same(roads), layer: same(layer), cluster: document.querySelectorAll('.dot.cluster').length,
-        view: { l: (fr.left - img.left) / img.width, r: (fr.right - img.left) / img.width, t: (fr.top - img.top) / img.height, b: (fr.bottom - img.top) / img.height } };
+        // MER-190: the part of the frame the stage shows (at the wide frames the stage clips the frame, css --crop), which is what the player sees of the picture
+        view: (() => { const st = r(document.querySelector('.map-stage')), l = Math.max(fr.left, st.left), rt = Math.min(fr.right, st.right), t = Math.max(fr.top, st.top), b = Math.min(fr.bottom, st.bottom);
+          return { l: (l - img.left) / img.width, r: (rt - img.left) / img.width, t: (t - img.top) / img.height, b: (b - img.top) / img.height }; })() };
     };
     // a puppeteer page reloads, and loses the zoom, when a viewport change flips isMobile; a page that is resized is opened as it stays
     const resize = (page, f) => page.setViewport ? page.setViewport({ width: f.width, height: f.height, deviceScaleFactor: 2, isMobile: false, hasTouch: false }) : page.setViewportSize({ width: f.width, height: f.height });
@@ -1927,6 +1929,168 @@ try {
         });
       }
       await page.close();
+    }
+  }
+
+  // MER-190 (M4h play 3, new problems 1 and 5, and the Niger sliver): in a zoomed group a party that stood on a stop was drawn six times too far along its
+  // road (132 px from its dot, not 22: the offset was multiplied by the zoom factor, and so were a caption's place and its leader), so it lay by another
+  // stop's dot or out of the view, and "Show the whole map" lay over dots. For each of the five groups, with one party, two parties and three parties
+  // (two of them one stack) standing at the group's stops, and with one part-way along a road, at the phone's own width and then grown to the 1366 and 1920
+  // frames, and for the same states not zoomed at 1366 and 1920: (a) the piece of a party at a stop lies by its own dot (that dot is the nearest of all
+  // the stops' dots), on the road it will take, a piece's half-width and a gap from it (a third of the road at most), and in the view when its dot is;
+  // (b) a party part-way along a leg lies on the line of its road at the fraction of the leg it has done; (c) a stack's number lies by its piece, and a
+  // caption (a frame that shows them) within CAPTION_AWAY of its piece, tied by a leader no longer than that; (d) the button that shows the whole map
+  // covers no dot in the view and no piece; (e) the view lies inside the map's own edge, the slanted quadrilateral the geo file's grid corners give
+  // (the wood of the picture's frame shows nowhere, at the top of the view as at the sides).
+  if (!ONLY.length || ONLY.includes('map-zoom-parties')) {
+    const GEOF = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'art', 'map-cairo-geo.json'), 'utf8'));
+    const gx = GEOF.grid.xy, lastRow = gx.length - 1, C = { tl: gx[0][0], tr: gx[0][gx[0].length - 1], bl: gx[lastRow][0], br: gx[lastRow][gx[lastRow].length - 1] };
+    const agentOf = id => content.agents.find(a => a.id === id);
+    const startOf = (stop, agent) => {   // a party that has not left `stop`: on the first road that leaves it
+      for (const r of content.routes) for (let i = 0; i < r.legs.length; i++) if (r.legs[i].from === stop) return [agent, r.id, i, legSeasons(agentOf(agent), r.legs[i]), { stop }];
+      throw new Error(`layout.mjs: no road leaves ${stop}`);
+    };
+    const midway = agent => {          // a party half way along the first two-season leg (aleppo to tabriz, on the road to Tabriz)
+      const r = content.routes.find(q => q.id === 'cairo-tabriz'), i = r.legs.findIndex(l => l.seasons === 2), total = legSeasons(agentOf(agent), r.legs[i]);
+      return [agent, r.id, i, total - 1, { mid: { from: r.legs[i].from, to: r.legs[i].to, frac: Math.round((1 - (total - 1) / total) * 20) / 20 } }];
+    };
+    const SCEN = g => {
+      const [a, b] = content.stops.filter(s => s.cluster === g).map(s => s.id);
+      return { one: [startOf(a, 'yusuf')], two: [startOf(a, 'yusuf'), startOf(b, 'ali')], three: [startOf(a, 'yusuf'), startOf(a, 'ali'), startOf(b, 'samir')], mid: [midway('yusuf')] };
+    };
+    const measure190 = () => {
+      const rc = e => { const q = e.getBoundingClientRect(); return { left: q.left, top: q.top, right: q.right, bottom: q.bottom, width: q.width, height: q.height }; };   // a plain object: a DOMRect does not cross to Node
+      const mid = q => ({ x: (q.left + q.right) / 2, y: (q.top + q.bottom) / 2 });
+      const fr = rc(document.querySelector('.map-frame')), st = rc(document.querySelector('.map-stage')), img = rc(document.querySelector('.map-img'));
+      const clip = { left: Math.max(fr.left, st.left), right: Math.min(fr.right, st.right), top: Math.max(fr.top, st.top), bottom: Math.min(fr.bottom, st.bottom) };
+      const dots = {}; for (const d of document.querySelectorAll('.dot[data-stop]')) dots[d.dataset.stop] = { ...mid(rc(d)), r: rc(d) };
+      const un = document.querySelector('#map-unzoom'), btn = un && !un.hidden ? rc(un) : null;
+      const gap = (a, b) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
+      const toks = [...document.querySelectorAll('.token')].map(t => {
+        const piece = rc(t.querySelector('.token-piece')), cap = t.querySelector('.token-label'), lead = t.querySelector('.token-leader'), count = t.querySelector('.token-count');
+        return { from: t.dataset.from, to: t.dataset.to, start: !!t.dataset.start, n: Number(t.dataset.count), c: mid(piece), size: piece.width, piece,
+          capGap: cap && cap.offsetWidth ? gap(rc(cap), piece) : null, lead: lead && !lead.hidden ? lead.offsetWidth : null, badge: count ? Math.hypot(mid(rc(count)).x - mid(piece).x, mid(rc(count)).y - mid(piece).y) : null };
+      });
+      return { k: Number(getComputedStyle(document.querySelector('.map-layer')).getPropertyValue('--k')) || 1, clip, dots, btn, toks, img: { left: img.left, top: img.top, width: img.width, height: img.height } };
+    };
+    const within = (p, c) => p.x >= c.left && p.x <= c.right && p.y >= c.top && p.y <= c.bottom;
+    const check = (got, scen, { zoomed }) => {
+      const near = (p, except) => Object.entries(got.dots).filter(([id]) => id !== except).map(([id, d]) => ({ id, d: Math.hypot(d.x - p.x, d.y - p.y) })).sort((a, b) => a.d - b.d)[0];
+      return {
+        pieces: () => {
+          const bad = [], starts = got.toks.filter(q => q.start), byToken = new Map();
+          for (const spec of scen) {
+            const info = spec[4];
+            if (info.mid) {
+              const t = got.toks.find(q => q.from === info.mid.from && q.to === info.mid.to && !q.start);
+              if (!t) { bad.push(`no piece on ${info.mid.from} to ${info.mid.to}`); continue; }
+              const a = got.dots[info.mid.from], b = got.dots[info.mid.to], want = { x: a.x + (b.x - a.x) * info.mid.frac, y: a.y + (b.y - a.y) * info.mid.frac };
+              const off = Math.hypot(t.c.x - want.x, t.c.y - want.y);
+              if (off > 3) bad.push(`the piece on ${info.mid.from} to ${info.mid.to} is ${off.toFixed(0)} px off its road at ${info.mid.frac}`);
+              continue;
+            }
+            const own = got.dots[info.stop], t = starts.find(q => q.from === info.stop) ?? starts.slice().sort((a, b) => Math.hypot(a.c.x - own.x, a.c.y - own.y) - Math.hypot(b.c.x - own.x, b.c.y - own.y))[0];   // (a stack of two stops is named for the first)
+            if (!t) { bad.push(`no piece at ${info.stop}`); continue; }
+            if (!byToken.has(t)) byToken.set(t, new Set());
+            byToken.get(t).add(info.stop);
+          }
+          // a piece stands where its party's stop is, a half-width and a gap along its road, at most a third of the road (parties at two stops a piece's width apart are one
+          // stack, MER-145, which stands at the middle of their stops)
+          for (const [t, stops] of byToken) {
+            const list = [...stops].map(id => got.dots[id]), base = { x: list.reduce((n, d) => n + d.x, 0) / list.length, y: list.reduce((n, d) => n + d.y, 0) / list.length };
+            const from = got.dots[t.from], to = got.dots[t.to], len = Math.hypot(to.x - from.x, to.y - from.y), want = Math.min(t.size / 2 + 6, len * 0.35);
+            const spot = { x: base.x + (to.x - from.x) / len * want, y: base.y + (to.y - from.y) / len * want }, off = Math.hypot(t.c.x - spot.x, t.c.y - spot.y);
+            const label = [...stops].join(' and ');
+            if (off > 3) bad.push(`${label}: the piece is ${off.toFixed(0)} px from where it should stand, ${Math.hypot(t.c.x - base.x, t.c.y - base.y).toFixed(0)} px from its stop's dot, not ${want.toFixed(0)} (zoom ${got.k.toFixed(2)})`);
+            if (stops.size === 1) { const n = near(t.c, [...stops][0]), d = Math.hypot(t.c.x - base.x, t.c.y - base.y); if (n.d < d - 1) bad.push(`${label}: the piece is ${d.toFixed(0)} px from its dot and ${n.d.toFixed(0)} from ${n.id}'s`); }
+            else if (list.some(d => Math.hypot(t.c.x - d.x, t.c.y - d.y) > 2 * t.size)) bad.push(`${label}: the stack is more than two pieces' width from a stop of its parties`);
+            if (list.every(d => within(d, got.clip)) && !within(t.c, got.clip)) bad.push(`${label}: its dot is in the view and its piece (${t.c.x.toFixed(0)}, ${t.c.y.toFixed(0)}) is not`);
+          }
+          return bad;
+        },
+        tied: () => {
+          const bad = [];
+          for (const t of got.toks) {
+            if (t.n > 1 && (t.badge === null || t.badge > 64)) bad.push(`a stack of ${t.n} at ${t.from}: its number is ${t.badge?.toFixed(0)} px from the piece's centre`);
+            if (t.capGap !== null && t.capGap > 92) bad.push(`the caption at ${t.from} lies ${t.capGap.toFixed(0)} px from its piece (90 at most)`);
+            if (t.lead !== null && t.lead > 92 + t.size) bad.push(`the leader at ${t.from} is ${t.lead.toFixed(0)} px long (a caption lies at most 90 px out)`);
+          }
+          return bad;
+        },
+        button: () => {
+          if (!zoomed) return [];
+          if (!got.btn) return ['(the button that shows the whole map is not shown)'];
+          const b = got.btn, over = r => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+          return [...Object.entries(got.dots).filter(([, d]) => within(d, got.clip) && over(d.r)).map(([id]) => `${id}'s dot`), ...got.toks.filter(t => over(t.piece)).map(t => `the piece at ${t.from}`)];
+        },
+      };
+    };
+    const quad = view => {   // the view's corners and the middles of its sides, against the map's edge: left and right slant with the picture, top and bottom are level
+      const L = y => C.tl[0] + (C.bl[0] - C.tl[0]) * ((y - C.tl[1]) / (C.bl[1] - C.tl[1])), R = y => C.tr[0] + (C.br[0] - C.tr[0]) * ((y - C.tr[1]) / (C.br[1] - C.tr[1]));
+      // the grid corners are the picture's outer edge of the map; its frame's inner wall is a dark band inside them, 20 px wide (of 1920) at the left (read from the pixels:
+      // at y = 642 the wood ends at x = 137 and the lit map begins at 158), 6 at the top, 2 at the right and 1 at the foot
+      const IN = { l: 20, t: 6, r: 2, b: 1 };
+      const top = Math.max(C.tl[1], C.tr[1]) + IN.t, bottom = Math.min(C.bl[1], C.br[1]) - IN.b, bad = [];
+      for (const [x, y] of [[view.l, view.t], [view.r, view.t], [view.l, view.b], [view.r, view.b], [(view.l + view.r) / 2, view.t], [(view.l + view.r) / 2, view.b], [view.l, (view.t + view.b) / 2], [view.r, (view.t + view.b) / 2]]) {
+        const px = x * 1920, py = y * 1080;
+        if (py < top - 1 || py > bottom + 1 || px < L(py) + IN.l - 1 || px > R(py) - IN.r + 1) bad.push(`(${px.toFixed(0)}, ${py.toFixed(0)}) of the picture's 1920 by 1080 is on the wood: the map spans x ${(L(py) + IN.l).toFixed(0)} to ${(R(py) - IN.r).toFixed(0)}, y ${top.toFixed(0)} to ${bottom.toFixed(0)}`);
+      }
+      return bad;
+    };
+    const resize190 = (page, f) => page.setViewport ? page.setViewport({ width: f.width, height: f.height, deviceScaleFactor: 2, isMobile: false, hasTouch: false }) : page.setViewportSize({ width: f.width, height: f.height });
+    const phone = FRAMES.find(f => f.name === 'phone-upright'), WIDE = FRAMES.filter(f => ['laptop', 'board'].includes(f.name));
+    const GROUPS = ['delta', 'upper-egypt', 'redsea', 'levant', 'niger'];
+    const NUMBERS = !!process.env.MERCHANT_LAYOUT_NUMBERS;
+    // the same states not zoomed, at the two wide frames: the distance a piece stands from its dot is the figure the zoomed pages are held to
+    // (one party each: two parties at stops a piece's width apart are one stack that stands between them, MER-145, so there is no single place to hold it to)
+    for (const frame of WIDE) {
+      const { page } = await open(frame);
+      for (const g of GROUPS) for (const [name, scen] of Object.entries(SCEN(g))) {
+        if (name === 'two' || name === 'three' || (g !== 'delta' && name === 'mid')) continue;
+        await load(page, '#map', { state: tripsOn(scen.map(s => s.slice(0, 4))) });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+        const got = await page.evaluate(measure190), c = check(got, scen, { zoomed: false });
+        if (NUMBERS) console.log(`NUMBERS map-zoom-parties @ ${frame.name} whole ${g} ${name}: ${got.toks.map(t => `${t.from}${t.start ? '' : '>' + t.to} x${t.n} d=${Math.hypot(t.c.x - got.dots[t.from].x, t.c.y - got.dots[t.from].y).toFixed(0)}`).join(', ')}`);
+        await test(`map-zoom-parties @ ${frame.name}: the whole map, ${g}, ${name}: each piece by its own dot, on its road`, async () => { const bad = c.pieces(); ok(!bad.length, bad.join('; ')); });
+      }
+      await page.close();
+    }
+    // zoomed: on a phone (touch), and on a page opened at the phone's width and then grown (a puppeteer page reloads, and loses its zoom, when a
+    // viewport change flips isMobile, so the grown page is opened without it)
+    for (const g of GROUPS) for (const [name, scen] of Object.entries(SCEN(g))) {
+      for (const pass of ['phone', 'grown']) {
+        const { page } = await open({ ...phone, mobile: pass === 'phone' });
+        await load(page, '#map', { state: tripsOn(scen.map(s => s.slice(0, 4))) });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
+        const at = await page.$eval(`.dot.cluster[data-cluster="${g}"]`, d => { const q = d.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+        await page.mouse.click(at[0], at[1]);
+        await page.waitForSelector('#map-unzoom:not([hidden])');
+        for (const frame of pass === 'phone' ? [phone] : WIDE) {
+          if (frame !== phone) await resize190(page, frame);
+          await page.evaluate(() => new Promise(r => setTimeout(r, 500)));
+          if (name === 'three' && frame !== WIDE[1]) await page.screenshot({ path: path.join(SHOTS, `map-zoom-parties-${g}-${name}-${frame.name}.png`) });
+          const got = await page.evaluate(measure190), c = check(got, scen, { zoomed: true }), tag = `map-zoom-parties @ ${frame.name}: ${g}, ${name}`;
+          if (NUMBERS) console.log(`NUMBERS ${tag} (zoom ${got.k.toFixed(2)}): ${got.toks.map(t => `${t.from}${t.start ? '' : '>' + t.to} x${t.n} d=${Math.hypot(t.c.x - got.dots[t.from].x, t.c.y - got.dots[t.from].y).toFixed(0)}${t.capGap === null ? '' : ' cap ' + t.capGap.toFixed(0)}${t.lead === null ? '' : ' lead ' + t.lead.toFixed(0)}${t.badge === null ? '' : ' badge ' + t.badge.toFixed(0)}`).join(', ')}`);
+          if (NUMBERS && name === 'one') console.log(`NUMBERS ${tag} button ${got.btn ? [got.btn.left, got.btn.top, got.btn.right, got.btn.bottom].map(Math.round) : 'none'} clip ${[got.clip.left, got.clip.top, got.clip.right, got.clip.bottom].map(Math.round)} dots ${Object.entries(got.dots).filter(([, d]) => within(d, got.clip)).map(([id, d]) => `${id}@${Math.round(d.x)},${Math.round(d.y)}`).join(' ')}`);
+          await test(`${tag}: each piece by its own dot, on its road, in the view with its dot (zoom ${got.k.toFixed(2)})`, async () => { ok(got.k > 1.5, `zoom factor ${got.k}`); const bad = c.pieces(); ok(!bad.length, bad.join('; ')); });
+          if (name === 'three') await test(`${tag}: a stack's number, a caption and a leader lie by their piece`, async () => { const bad = c.tied(); ok(!bad.length, bad.join('; ')); });
+          if (name === 'one' || name === 'three') await test(`${tag}: "Show the whole map" covers no dot in the view and no piece`, async () => { const bad = c.button(); ok(!bad.length, `it lies over ${bad.join(', ')}`); });
+          if (name === 'one') await test(`${tag}: the view lies inside the map's own edge`, async () => {
+            const q = got.clip, I = got.img;
+            const view = { l: (q.left - I.left) / I.width, r: (q.right - I.left) / I.width, t: (q.top - I.top) / I.height, b: (q.bottom - I.top) / I.height };
+            if (NUMBERS) console.log(`NUMBERS ${tag}: view l ${(view.l * 100).toFixed(1)} r ${(view.r * 100).toFixed(1)} t ${(view.t * 100).toFixed(1)} b ${(view.b * 100).toFixed(1)} percent of the picture`);
+            const bad = quad(view);
+            ok(!bad.length, bad.slice(0, 2).join('; '));
+            const out = content.stops.filter(x => x.cluster === g).filter(x => !within(got.dots[x.id], got.clip)).map(x => x.id);
+            ok(!out.length, `the stops of the group ${out.join(', ')} lie outside the view`);
+          });
+        }
+        await page.close();
+      }
     }
   }
 } finally {
