@@ -1193,7 +1193,9 @@ try {
                 const a = l.getBoundingClientRect(), b = d.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
                 return [l.textContent, Math.hypot(Math.max(a.left - cx, 0, cx - a.right), Math.max(a.top - cy, 0, cy - a.bottom))];
               });
-              return { cairo: visible.some(l => /Cairo/.test(l.textContent)), far: away.filter(([, d]) => d > 36.5).map(([t, d]) => `${t} ${Math.round(d)} px`) };   // MER-147: 36 px (Hormuz's stood 45 from its dot, c007)
+              // MER-181: a name set further out on a phone is tied to its dot by a line (.stop-leader, drawn just before the dot)
+              const tied = [...document.querySelectorAll('.stop-leader')].filter(q => !q.hidden && q.checkVisibility()).map(q => q.nextElementSibling.dataset.stop ?? q.nextElementSibling.dataset.cluster);
+              return { cairo: visible.some(l => /Cairo/.test(l.textContent)), far: away.filter(([, d], i) => d > 36.5 && !tied.includes(visible[i].dataset.stop ?? visible[i].dataset.cluster)).map(([t, d]) => `${t} ${Math.round(d)} px`) };   // MER-147: 36 px (Hormuz's stood 45 from its dot, c007)
             });
             ok(got.cairo, "no label says Cairo (on the house's own stop, or on the group that holds it)");
             eq(got.far, [], 'a label stands more than 36 px from its dot');
@@ -1594,6 +1596,168 @@ try {
             if (d > 60) far.push(`${id} ${Math.round(d)} px`);
           }
           eq(far, [], 'a label lies far from the place it had');
+        });
+      }
+      await page.close();
+    }
+  }
+
+  // MER-181 (M4h play, problem 8): MER-170 measured one party on five legs at two frames. The play had more out at once and a party standing on
+  // a stop; labels still moved (1920: Cairo, Famagusta, Constantinople, Alexandria, Qus, Tuat; 1366: "Cairo" beside Famagusta's dot). This
+  // lays every leg of every road with one party out, and a set of crowds, at the three frames the play took, and fails on any label that left a
+  // place nothing was on.
+  if (!ONLY.length || ONLY.includes('map-labels-trips')) {
+    const measure181 = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const labels = {}, dots = {}, solid = [], leads = [], seen = {};
+      for (const l of document.querySelectorAll('.stop-label')) { seen[l.dataset.stop ?? l.dataset.cluster] = { hidden: l.hidden || !l.checkVisibility(), text: l.textContent }; if (!l.hidden && l.checkVisibility()) labels[l.dataset.stop ?? l.dataset.cluster] = box(l); }
+      for (const d of document.querySelectorAll('.dot')) dots[d.dataset.stop ?? d.dataset.cluster] = box(d);
+      const walls = [...document.querySelectorAll('#board, #map-unzoom')].filter(b => !b.hidden && b.checkVisibility()).map(box);
+      for (const t of document.querySelectorAll('.token')) {
+        const pc = box(t.querySelector('.token-piece')), cap = t.querySelector('.token-label');
+        solid.push(pc);
+        if (Number(t.dataset.count) > 1) { solid.push(box(t.querySelector('.token-count')), { left: pc.right - 16, right: pc.right + 10, top: pc.top - 10, bottom: pc.top + 16 }); }   // a stack's number, where map.js put it (on a phone it moves off any dot) and the room map.js keeps for it at the top right
+        if (cap.offsetWidth) {
+          const c = box(cap), cx = (pc.left + pc.right) / 2, cy = (pc.top + pc.bottom) / 2;
+          solid.push(c);
+          if (!t.querySelector('.token-leader').hidden) {
+            const px = Math.max(c.left, Math.min(cx, c.right)), py = Math.max(c.top, Math.min(cy, c.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 6));
+            for (let j = 0; j <= n; j++) { const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n; leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
+          }
+        }
+      }
+      // MER-181: a stop's line back to its dot (phone) is as much on a place as a caption's leader is
+      for (const l of document.querySelectorAll('.stop-leader')) {
+        if (l.hidden || !l.checkVisibility()) continue;
+        const d = box(l.nextElementSibling), x0 = (d.left + d.right) / 2, y0 = (d.top + d.bottom) / 2, m = new DOMMatrix(getComputedStyle(l).transform), ang = Math.atan2(m.b, m.a), len = l.offsetWidth;
+        for (let j = 0; j <= Math.max(1, Math.ceil(len / 6)); j++) { const x = x0 + Math.cos(ang) * Math.min(len, j * 6), y = y0 + Math.sin(ang) * Math.min(len, j * 6); leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
+      }
+      return { labels, dots, solid, leads, walls, seen };
+    };
+    const g3 = 3, close = (a, b) => a.left < b.right + g3 && b.left < a.right + g3 && a.top < b.bottom + g3 && b.top < a.bottom + g3;
+    // crowds that moved a label on a clear place at 1920 on merchant 28100a06 (found by laying every leg of every road alone and 24 crowds by a
+    // fixed walk: seven crowds failed, Tuat's label in six and Hormuz's in two), and three single parties for the plain case
+    const L = (...x) => x.map(([a, r, l, n]) => [a, r, l, n ?? 1]);
+    const cases = [
+      L(['yusuf', 'cairo-quseir', 0], ['ali', 'cairo-quseir', 0]),
+      L(['yusuf', 'cairo-aydhab', 0], ['ali', 'cairo-hormuz-by-land', 0], ['samir', 'cairo-damascus', 0]),
+      L(['yusuf', 'cairo-aden', 0], ['ali', 'cairo-tunis', 0], ['samir', 'cairo-quseir', 0], ['mariam', 'cairo-hormuz-by-land', 0]),
+      L(['yusuf', 'cairo-aden', 0], ['ali', 'cairo-hormuz', 4, 1], ['samir', 'cairo-samarkand', 0]),
+      L(['yusuf', 'cairo-samarkand', 0], ['ali', 'cairo-tunis', 0]),
+      L(['yusuf', 'cairo-tuat', 0], ['ali', 'cairo-hormuz-by-land', 0], ['samir', 'cairo-constantinople', 0], ['mariam', 'cairo-venice', 2]),
+      L(['yusuf', 'cairo-calicut', 0], ['ali', 'cairo-damascus', 0], ['samir', 'cairo-hormuz', 8], ['mariam', 'cairo-damascus', 0]),
+      L(['yusuf', 'cairo-famagusta', 1]), L(['yusuf', 'cairo-tuat', 1]), L(['yusuf', 'cairo-qus', 0]),
+    ];
+    for (const frame of FRAMES.filter(f => ['board', 'laptop', 'phone-upright'].includes(f.name))) {
+      const { page } = await open(frame);
+      const read = async state => {
+        await load(page, '#map', { state });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+        return page.evaluate(measure181);
+      };
+      const rest = await read(tripsOn([]));
+      const bad = [];
+      for (const list of cases) {
+        const got = await read(tripsOn(list));
+        const moved = [];
+        for (const [id, a] of Object.entries(rest.labels)) {
+          const b = got.labels[id];
+          if (b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.top - b.top) < 0.6) continue;
+          const covered = got.solid.some(q => close(a, q)) || got.leads.some(q => close(a, q)) || got.walls.some(q => close(a, q))
+            || Object.entries(got.dots).some(([o, d]) => o !== id && close(a, d)) || Object.entries(got.labels).some(([o, d]) => o !== id && close(a, d));
+          if (!covered) moved.push(`${id}${b ? '' : ' (hidden)'}`);
+        }
+        if (moved.length) bad.push(`${list.map(x => x.slice(1).join(' ')).join(' | ')}: ${moved.join(', ')}`);
+      }
+      await test(`map-labels-trips @ ${frame.name}: a label whose place has nothing on it has not moved (${cases.length} states)`, async () => { eq(bad, []); });
+      await page.close();
+    }
+  }
+
+  // MER-181 (M4h play problem 9, phone upright): "Hormuz" lay on Tabriz's dot, "Famagusta" on the Delta's, "Cairo, Nile Delta" read as Iraq's, Tabriz lost its
+  // name once two trips were out, and a red 2 covered a stop. The map is 390 px wide and carries fifteen names, so on a phone a name that is not beside its
+  // own dot is tied to it by a line. Each state is measured the way a player reads it: every stop's name is shown, no name lies on another stop's dot or on
+  // another name, a name either has its own dot nearest or a line to it that crosses no dot or name (a piece is drawn over a line), a stack's number covers no dot or name, and
+  // each token has a name for a screen reader (its caption is not drawn on a phone).
+  if (!ONLY.length || ONLY.includes('map-phone-names')) {
+    const measurePhone = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const name = l => (l.dataset.stop ?? l.dataset.cluster);
+      const labels = [...document.querySelectorAll('.stop-label')].map(l => ({ id: name(l), shown: !l.hidden && l.checkVisibility(), r: box(l), own: box(document.querySelector(`.dot[data-${l.dataset.stop ? 'stop' : 'cluster'}="${name(l)}"]`)) }));
+      const dots = [...document.querySelectorAll('.dot')].map(d => ({ id: d.dataset.stop ?? d.dataset.cluster, r: box(d) }));
+      const pieces = [...document.querySelectorAll('.token-piece')].map(box);
+      const numbers = [...document.querySelectorAll('.token-count')].map(box);
+      const leaders = [...document.querySelectorAll('.stop-leader')].filter(l => !l.hidden && l.checkVisibility()).map(l => {
+        const d = l.nextElementSibling, dr = box(d), x = (dr.left + dr.right) / 2, y = (dr.top + dr.bottom) / 2;
+        return { id: d.dataset.stop ?? d.dataset.cluster, x, y };
+      });
+      const tokens = [...document.querySelectorAll('.token')].map(t => ({ role: t.getAttribute('role'), name: t.getAttribute('aria-label') ?? '' }));
+      return { labels, dots, pieces, numbers, leaders, tokens, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    };
+    const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const awayFrom = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    const L = (...x) => x.map(([a, r, l, n]) => [a, r, l, n ?? 1]);
+    const PHONE = {
+      rest: [],
+      'two trips, Tabriz and Hormuz legs': L(['yusuf', 'cairo-tabriz', 2], ['ali', 'cairo-hormuz-by-land', 3]),
+      'two parties set out from Cairo': L(['yusuf', 'cairo-damascus', 0], ['ali', 'cairo-quseir', 0]),
+      'a stack on Qus': L(['yusuf', 'cairo-quseir', 1], ['ali', 'cairo-aydhab', 1], ['samir', 'cairo-jeddah', 1]),
+      'six parties on six stops': L(['yusuf', 'cairo-damascus', 1], ['ali', 'cairo-aleppo', 2], ['samir', 'cairo-famagusta', 2], ['mariam', 'cairo-aydhab', 1], ['yusuf', 'cairo-quseir', 2], ['ali', 'cairo-alexandria', 1]),
+      'Tabriz with two out': L(['yusuf', 'cairo-tabriz', 3], ['ali', 'cairo-tabriz', 4]),
+      'Damascus and Aleppo with two out': L(['yusuf', 'cairo-aleppo', 0], ['ali', 'cairo-aleppo', 1]),
+      'Hormuz, Aden and Calicut': L(['yusuf', 'cairo-calicut', 4], ['ali', 'cairo-hormuz', 4], ['samir', 'cairo-aden', 3]),
+    };
+    for (const frame of FRAMES.filter(f => f.name === 'phone-upright')) {
+      const { page } = await open(frame);
+      for (const [what, list] of Object.entries(PHONE)) {
+        const tag = `map-phone-names @ ${frame.name}: ${what}`;
+        await load(page, '#map', { state: tripsOn(list) });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 400)));
+        const got = await page.evaluate(measurePhone);
+        const shown = got.labels.filter(l => l.shown);
+        await test(`${tag}: every stop is named on the picture`, async () => { eq(got.labels.filter(l => !l.shown).map(l => l.id), [], 'a name is hidden'); });
+        await test(`${tag}: no name lies on another stop's dot or on another name`, async () => {
+          const bad = [];
+          for (const l of shown) {
+            for (const d of got.dots) if (d.id !== l.id && over(l.r, d.r)) bad.push(`${l.id} on the dot of ${d.id}`);
+            for (const o of shown) if (o.id < l.id && over(l.r, o.r)) bad.push(`${l.id} on the name ${o.id}`);
+          }
+          eq(bad, []);
+        });
+        await test(`${tag}: a name reads as its own stop's (its dot is nearest, or a line leads to it and crosses no dot or name)`, async () => {
+          const bad = [];
+          for (const l of shown) {
+            const cx = (l.own.left + l.own.right) / 2, cy = (l.own.top + l.own.bottom) / 2, mine = awayFrom(l.r, cx, cy);
+            const nearer = got.dots.filter(d => d.id !== l.id && awayFrom(l.r, (d.r.left + d.r.right) / 2, (d.r.top + d.r.bottom) / 2) <= mine + 1);
+            if (!nearer.length && mine <= 36.5) continue;
+            const line = got.leaders.find(q => q.id === l.id);
+            if (!line) { bad.push(`${l.id}: nearer to ${nearer.map(d => d.id).join(', ') || 'nothing, but ' + Math.round(mine) + ' px off'}, with no line`); continue; }
+            const px = Math.max(l.r.left, Math.min(cx, l.r.right)), py = Math.max(l.r.top, Math.min(cy, l.r.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 3));
+            for (let j = 0; j <= n; j++) {
+              const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n;
+              if (Math.hypot(x - cx, y - cy) < 9) continue;
+              for (const d of got.dots) if (d.id !== l.id && x > d.r.left && x < d.r.right && y > d.r.top && y < d.r.bottom) { bad.push(`${l.id}: its line crosses the dot of ${d.id}`); break; }
+              for (const o of shown) if (o.id !== l.id && x > o.r.left && x < o.r.right && y > o.r.top && y < o.r.bottom) { bad.push(`${l.id}: its line crosses the name ${o.id}`); break; }
+            }
+          }
+          eq([...new Set(bad)], []);
+        });
+        await test(`${tag}: a stack's number covers no dot and no name`, async () => {
+          const bad = [];
+          for (const b of got.numbers) {
+            for (const d of got.dots) if (over(b, d.r)) bad.push(`a number on the dot of ${d.id}`);
+            for (const l of shown) if (over(b, l.r)) bad.push(`a number on the name ${l.id}`);
+          }
+          eq(bad, []);
+        });
+        await test(`${tag}: each token has a name, no sideways scroll`, async () => {
+          eq(got.tokens.filter(t => t.role !== 'img' || !/home about/.test(t.name)).length, 0, 'a token with no name');
+          eq(got.tokens.length > 0, list.length > 0);
+          eq(got.sideways <= 0, true, 'the page scrolls sideways');
         });
       }
       await page.close();
