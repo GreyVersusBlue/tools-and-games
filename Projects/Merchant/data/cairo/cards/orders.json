@@ -2188,7 +2188,7 @@
       "seal": null
     },
     "title": "Copper in rods",
-    "body": "A dealer at Takadda offers copper rods for your goods. The rods are a span and a half long, and a thick rod is worth more than a thin one. He asks if you will take rods or gold.",
+    "body": "A dealer at Takedda offers copper rods for your goods. The rods are a span and a half long, and a thick rod is worth more than a thin one. He asks if you will take rods or gold.",
     "when": {
       "road": [
         "gao"
@@ -2280,7 +2280,7 @@
         ]
       }
     ],
-    "note": "In 1353, after the game's years, Ibn Battuta wrote that Takadda's copper was made into rods a span and a half long. Four hundred thick or six or seven hundred thin rods were worth one gold mithqal, and thin ones bought meat and firewood.",
+    "note": "In 1353, after the game's years, Ibn Battuta wrote that Takedda's copper was made into rods a span and a half long. Four hundred thick or six or seven hundred thin rods were worth one gold mithqal, and thin ones bought meat and firewood.",
     "unlocks": [
       "term-dinar",
       "good-copper",
@@ -3021,7 +3021,7 @@
       "all": [
         {
           "year": [
-            1335,
+            1328,
             1347
           ]
         },

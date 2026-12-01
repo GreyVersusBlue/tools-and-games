@@ -1159,7 +1159,7 @@ test('far road cards: the Venice and Jeddah cards respect their years: Venice by
   for (const c of venice) { const [a, b] = years(c); ok(a >= 1324 && (b <= 1336 || a >= 1345), `${c.id} is dated ${a} to ${b}: the ban is acts 1 and 2, the reopening act 3`); }
   const jeddah = cairoContent.cards.filter(c => roadLeaves(c.when).includes('jeddah'));
   ok(jeddah.length >= 5, `${jeddah.length} Jeddah road cards`);
-  for (const c of jeddah) { const [a] = years(c); ok(a >= 1335, `${c.id} is dated from ${a}: none in act one (1324 to 1325)`); }
+  for (const c of jeddah) { const [a] = years(c); ok(a > 1325, `${c.id} is dated from ${a}: none in act one (1324 to 1325)`); }
   ok(by('jeddah-dry-year'), 'the dry year stays');
 });
 test('far road cards: no choice on a far road gives goods away for nothing: a trip effect that takes loads says so in its hint', () => {
