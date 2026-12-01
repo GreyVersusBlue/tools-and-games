@@ -556,6 +556,79 @@ async function mer163() {
     await test(`MER-163 (b024) ${label}: nothing offsite, no console error`, async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
     await page.close();
   }
+
+  // MER-182 (M4h play problem 15): what the player agreed with a partner on an open sheet (a qirad, the partners' stake) stays with that agent when the
+  // sheet is cancelled, reopened, opened for another stop or the page is reloaded. On 28100a06 every sheet opened on "Your own money" with the wage
+  // (Samir 7, Mariam 8) because the draft lived only in the page; the terms are now kept on the agent's record (engine/agents.js `terms`).
+  {
+    const base = afterTrip();
+    base.agents.samir.hired = true; base.agents.mariam.hired = true;
+    const stops = ['alexandria', 'damascus', 'qus', 'aleppo'].filter(id => opens(base, id)).slice(0, 2);
+    ok(stops.length === 2, `setup: two roads are open this season: ${stops}`);
+    const { page, consoleErrors } = await open(FRAMES[0]);
+    await loadSave(page, base, '#map');
+    const openSheet = async (stop, agent) => {
+      await page.click(`#stop-${stop}, .dot[data-stop="${stop}"]`);
+      await page.click('#btn-outfit');
+      await page.waitForFunction(() => document.getElementById('panel-outfit')?.open);
+      await pressChange(page, '#change-who'); await page.waitForSelector(`#agent-${agent}`);
+      await page.click(`#agent-${agent}`);
+      await page.$eval('#outfit-lead, #outfit-why', () => 0).catch(() => 0);
+      if (await page.$('#change-contract')) await pressChange(page, '#change-contract');
+      await page.waitForSelector('#contract-qirad');
+    };
+    const seen = () => page.evaluate(() => ({ qirad: document.getElementById('contract-qirad').getAttribute('aria-checked'), own: document.getElementById('contract-own').getAttribute('aria-checked'),
+      partners: document.getElementById('step-partners')?.getAttribute('aria-valuenow') ?? null }));
+    for (const agent of ['samir', 'mariam']) {
+      let agreed = null;
+      await test(`MER-182 ${agent}: a qirad and a changed stake, agreed on an open sheet, are the agent's when the sheet is cancelled`, async () => {
+        await openSheet(stops[0], agent);
+        eq((await seen()).own, 'true', 'a sheet with nothing agreed opens on the house\'s own money');
+        await page.click('#contract-qirad');
+        await page.waitForSelector('#step-partners');
+        const before = Number((await seen()).partners);
+        await page.$eval('#step-partners-plus', e => e.scrollIntoView({ block: 'center' })); await page.click('#step-partners-plus');
+        agreed = Number((await seen()).partners);
+        ok(agreed > before, `setup: the stake moved from ${before} to ${agreed}`);
+        await closeSheet(page);
+        eq((await engineState(page)).agents[agent].terms, { contract: 'qirad', partners: agreed }, 'the terms are on the agent\'s record');
+      });
+      for (const [what, again] of [['reopened for the same road', () => openSheet(stops[0], agent)], ['opened for another road', () => openSheet(stops[1], agent)]]) {
+        await test(`MER-182 ${agent}: the sheet ${what} opens on the qirad and the stake that was agreed`, async () => {
+          await again();
+          eq(await seen(), { qirad: 'true', own: 'false', partners: String(agreed) });
+          await closeSheet(page);
+        });
+      }
+      await test(`MER-182 ${agent}: the agreement is saved, so a page reload keeps it`, async () => {
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await openSheet(stops[0], agent);
+        eq(await seen(), { qirad: 'true', own: 'false', partners: String(agreed) });
+        await closeSheet(page);
+      });
+    }
+    await test('MER-182: the player can take the agreement back: pressing the house\'s own money keeps that instead', async () => {
+      await openSheet(stops[0], 'samir');
+      await page.click('#contract-own');
+      await closeSheet(page);
+      eq((await engineState(page)).agents.samir.terms, { contract: 'own' });
+      await openSheet(stops[1], 'samir');
+      eq((await seen()).own, 'true');
+      await closeSheet(page);
+      eq((await engineState(page)).agents.mariam.terms.contract, 'qirad', 'the other agent\'s agreement is untouched');
+    });
+    await test('MER-182: a save written with terms loads in the page as it was and a save without them loads too', async () => {
+      const without = structuredClone(base); delete without.agents.samir.terms;
+      await loadSave(page, without, '#map');
+      eq((await engineState(page)).agents.samir.terms ?? null, null);
+      await openSheet(stops[0], 'samir');
+      eq((await seen()).own, 'true');
+      await closeSheet(page);
+    });
+    await test('MER-182: nothing offsite, no console error', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+    await page.close();
+  }
 }
 
 // the whole suite runs them last; with the shortcut set they run alone, before anything else
@@ -2284,7 +2357,9 @@ try {
     await reduceMotion(page);
     await start(page, how === 'pointer' ? 'pointer' : 'keys');
     let model = eng.newGame(nodeContent, { seed: SEED, length: 'acts', house: 'spice' });
-    const state = () => engineState(page);
+    // MER-182: a card that agrees a contract has the page keep it on the agent (`terms`, engine/agents.js); this walk never builds those
+    // terms in Node, and the cancelled-sheet cases in mer163 check them, so the comparison leaves them out
+    const state = async () => { const s = await engineState(page); for (const a of Object.values(s.agents ?? {})) delete a.terms; return s; };
     // the engine's side of a season: the first choice that is open to the player, the first
     // expedition sent on the engine's own plan, every other paper set aside, then End the season
     const nodeSeason = s => {
@@ -2380,6 +2455,9 @@ try {
     // the end: phase recall hands over to the ending's first page (MER-84), and the saved game is the engine's
     await page.waitForSelector('#ending-next');
     eq(await state(), JSON.parse(JSON.stringify(model)), `${how}: the game at the plague notice`);
+    // the walk's model never builds the kept terms; the ending cases compare the whole state, so the model takes the page's (MER-182)
+    const kept = await engineState(page);
+    for (const [id, a] of Object.entries(kept.agents ?? {})) if (a.terms) model.agents[id].terms = a.terms;
     return { seasonsSeen, interludes, reloaded, model };
   };
 
