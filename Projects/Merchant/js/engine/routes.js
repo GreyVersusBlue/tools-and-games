@@ -358,6 +358,7 @@ function lostPaper(s, content, x, loss, leg, { at = null, gone = null, wage = 0,
   const tollMoney = book.tollsMoney ?? 0;
   if (tollMoney) lines.push({ label: 'Tolls', text: `${coins(content, tollMoney)} paid on the road`, detail: true });
   if (Object.keys(book.paidInGoods ?? {}).length) lines.push({ label: 'Paid in goods', text: `${cargoText(content, book.paidInGoods)} given to the toll-keepers${book.tollChange ? `, with ${coins(content, book.tollChange)} given back as change` : ''}`, detail: true });
+  lines.push(...roadRows(content, book));   // MER-189: what a card sold, gave or paid on the road, between what was sent and what was lost
   const aboard = gone.total ? `${lost}${Object.keys(loss.cargo).length ? `, about ${coins(content, gone.total)} in all at ${home}'s price` : ''}` : lost;
   lines.push({ label: 'Lost', text: aboard, amount: -gone.house });
   if (loss.whole) lines.push({ label: 'Came back', text: 'nothing of the trip', detail: true });
@@ -373,8 +374,8 @@ function lostPaper(s, content, x, loss, leg, { at = null, gone = null, wage = 0,
   const worth = gone.total, says = lossLine(content, x, loss, worth, costs, wage);
   const total = -(gone.house + wage);
   if (loss.whole) {
-    const whole = -(x.staked.house + wage);
-    lines.push({ label: 'Over the whole trip', text: `the house put in ${coins(content, x.staked.house)}${wage ? ` and paid ${coins(content, wage)} in wages` : ''}, so against that the trip cost it ${coins(content, -whole)}`, detail: true });
+    const whole = -(x.staked.house + wage), gap = gone.house - x.staked.house;   // MER-189: the two figures differ by what was aboard at home's price against what was put in; the paper says so
+    lines.push({ label: 'Over the whole trip', text: `the house put in ${coins(content, x.staked.house)}${wage ? ` and paid ${coins(content, wage)} in wages` : ''}, so against that the trip cost it ${coins(content, -whole)}.${gap ? ` The In dinars line below is ${coins(content, Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}. It counts what was aboard at ${home}'s price, not what the house put in.` : ''}`, detail: true });
   }
   lines.push({ label: 'In dinars', text: says ?? 'Nothing of value was aboard.', amount: total });
   // an order the loss overtook says what became of it, in one sentence (MER-88)
@@ -2046,6 +2047,19 @@ export function partnersRow(content, share, stake) {
   return share === stake ? `${coins(content, share)}: all of what they put in, and no profit` : `${coins(content, share)}: the ${num(stake)} they put in and ${num(share - stake)} of the profit`;
 }
 
+/** What road cards changed on a trip (MER-168a): one row a change, in the order they came, on the return paper and (MER-189) on the loss paper too, so that a
+    trip that sold or gave up goods by a card still adds up to what it was sent with. The money is inside the row that follows, so these are detail rows. */
+function roadRows(content, book) {
+  const rows = [];
+  for (const e of book.road ?? []) {
+    const where = e.at ? ` at ${stopName(content, e.at)}` : '';
+    if (e.text) rows.push({ label: 'On the road', text: e.text, amount: e.purse, detail: true });   // MER-176: effects.js books the words with the place and the paper
+    else if (e.purse !== undefined) rows.push({ label: 'On the road', text: e.purse > 0 ? `${coins(content, e.purse)} came into the purse${where}` : `${coins(content, -e.purse)} left the purse${where}`, amount: e.purse, detail: true });
+    else rows.push({ label: 'On the road', text: e.by > 0 ? `${qty(content, e.good, e.by)} added to the cargo${where}` : `${qty(content, e.good, -e.by)} taken from the cargo${where}`, detail: true });
+  }
+  return rows;
+}
+
 function returnPaper(s, content, r) {
   const { x, route } = r;
   const agent = agentOf(content, x.agent), dest = stopName(content, x.book.turned ?? route.to), homeName = stopName(content, homeOf(content));
@@ -2064,13 +2078,7 @@ function returnPaper(s, content, r) {
   if (tollMoney) rows.push({ label: 'Tolls', text: `${coins(content, tollMoney)} paid on the road${book.tolls > tollMoney ? `, of ${coins(content, book.tolls)} in tolls` : ''}`, amount: -tollMoney, detail: true });
   // a toll the purse could not cover was paid in goods, and the keeper gave change: the load that left the cargo is a row, not a gap (MER-139, play problem 6)
   if (Object.keys(book.paidInGoods ?? {}).length) rows.push({ label: 'Paid in goods', text: `${cargoText(content, book.paidInGoods)} given to the toll-keepers${book.tollChange ? `, with ${coins(content, book.tollChange)} given back as change` : ''}`, amount: book.tollChange ?? 0, detail: true });
-  // what a road card changed on the trip (MER-168a): one row a change, in the order they came; the money is inside the Back home row, so these are detail
-  for (const e of book.road ?? []) {
-    const where = e.at ? ` at ${stopName(content, e.at)}` : '';
-    if (e.text) rows.push({ label: 'On the road', text: e.text, amount: e.purse, detail: true });   // MER-176: effects.js books the words with the place and the paper
-    else if (e.purse !== undefined) rows.push({ label: 'On the road', text: e.purse > 0 ? `${coins(content, e.purse)} came into the purse${where}` : `${coins(content, -e.purse)} left the purse${where}`, amount: e.purse, detail: true });
-    else rows.push({ label: 'On the road', text: e.by > 0 ? `${qty(content, e.good, e.by)} added to the cargo${where}` : `${qty(content, e.good, -e.by)} taken from the cargo${where}`, detail: true });
-  }
+  rows.push(...roadRows(content, book));
   if (upkeepMoney) rows.push({ label: 'Waiting', text: `${words(x.waiting)} ${plural(x.waiting, 'season', 'seasons')} at a stop, kept at ${coins(content, UPKEEP)} a season`, amount: -upkeepMoney, detail: true });
   if (book.lost && Object.keys(book.lost).length) rows.push({ label: 'Lost', text: cargoText(content, book.lost) });
   const back = [];

@@ -14,6 +14,7 @@
 import { seasonIndex } from './calendar.js';
 import { find, addPaper, REP_GROUPS } from './state.js';
 import { leftHow, legSeasons } from './agents.js';
+import { roadLists } from './conditions.js';
 
 const ARGS = {
   money: [], stock: ['by'], rep: ['by'], trust: ['by'], memory: ['kind'],
@@ -113,9 +114,18 @@ export function partyPlace(state, content, x) {
   return standing ? { at: leg.from, riding: false } : { at: leg.to, riding: true };
 }
 
+/** The stops a road card's own `road` leaves name (MER-189, M4h play 2 problem 5), found by the card's paper: its title and who it is from. Empty when the paper
+    is not one card of the content or two cards look alike, so a row then says no place rather than a wrong one. */
+function cardStops(content, road) {
+  const cards = road?.title ? (content.cards ?? []).filter(c => c.title === road.title && (c.from?.name ?? null) === road.name && (c.from?.role ?? null) === road.role) : [];
+  return cards.length === 1 ? new Set(roadLists(cards[0].when).flat()) : new Set();
+}
+
 function roadLog(state, content, x, entry, road) {
   if (!x.book) return;
-  const list = (x.book.road ??= []), place = partyPlace(state, content, x), title = road?.title ?? null;
+  // a place is named only when the party stands at, or is riding to, a stop the card itself is about; a card may be dealt while its place is still far ahead (that rule is M4i's)
+  const here = partyPlace(state, content, x), place = here && cardStops(content, road).has(here.at) ? here : null;
+  const list = (x.book.road ??= []), title = road?.title ?? null;
   const e = { ...entry, ...(place ? { at: place.at, ...(place.riding ? { riding: true } : {}) } : {}), ...(title ? { title } : {}) };
   const last = list.at(-1), same = last && (last.title ?? null) === (title ?? null) && last.at === e.at && !last.paired;
   if (same && title && ((e.purse > 0 && last.good && last.by < 0 && last.purse === undefined) || (e.by < 0 && last.purse > 0 && !last.good))) {

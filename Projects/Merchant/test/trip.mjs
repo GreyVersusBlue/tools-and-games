@@ -20,6 +20,7 @@ import { writeSeason } from '../js/engine/market.js';
 import * as W from '../js/engine/worth.js';
 
 const T = await loadContent('testport', { fs });
+const CAIRO = await loadContent('cairo', { fs });
 const variant = (c, edit) => { const x = structuredClone(c); edit(x); return x; };
 const calm = variant(T, x => {
   for (const r of x.routes) for (const l of r.legs) l.risk = 0;
@@ -726,13 +727,103 @@ await test('(MER-168a) the return paper says what a road card changed on the tri
   s = playTo(endSeason(answer(s, c), c), c, q => q.desk.some(p => p.kind === 'return'));
   const paper = s.desk.find(p => p.kind === 'return'), rows = paper.data.account, mine = rows.filter(r => r.label === 'On the road');
   eq(mine.length, 2, 'one row for the purse, one for the cargo');
-  eq(mine[0].text, '5 coins left the purse (A toll on the road, at Harbour)', 'MER-176: the row says what it was and where the party stood, as the letters place it');
-  eq(mine[1].text, '2 loads of wool taken from the cargo (A toll on the road, at Harbour)', 'a loss to a tollkeeper is not a sale: its own row');
+  // MER-189 (M4h play 2 problem 5): the card is about Hilltown and the party is still at Harbour, so the row says the card's title and no place
+  eq(mine[0].text, '5 coins left the purse (A toll on the road)', 'the row says what it was and which paper; the party is not at the stop the card is about');
+  eq(mine[1].text, '2 loads of wool taken from the cargo (A toll on the road)', 'a loss to a tollkeeper is not a sale: its own row');
   ok(mine.every(r => r.detail), 'detail rows: their money is inside the rows that sum');
   eq(sums(paper.data).reduce((a, r) => a + r.amount, 0), paper.data.houseNet, 'the rows with no detail still come to the house\'s net');
   eq(paper.data.purse + rows.filter(r => r.detail && Number.isFinite(r.amount)).reduce((a, r) => a + r.amount, 0), paper.data.moneyBack, 'the purse sent, with the rows inside it, leaves what came back');
   eq(paper.data.account.filter(r => r.label === 'Sent out').length, 1);
 });
+// ---- MER-189 (M4h play 2 problem 6): 'Yusuf asks to go further' is dealt only while the agent is on the way out with goods to sell
+test('MER-189 problem 6: the `outbound` trip state holds on the way out with loads aboard, and not on the way home or with an empty cargo', () => {
+  const s = outfit(game(), calm, WOOL);
+  const x = s.expeditions[0];
+  ok(tripOf(s, calm, 'mira', 'outbound'), 'out on the first leg with ten loads');
+  eq(tripOf(s, calm, 'mira', 'outbound').to, 'hilltown');
+  x.leg = 1;
+  eq(tripOf(s, calm, 'mira', 'outbound'), null, 'on the leg home: nothing to go further to');
+  x.leg = 0; x.cargo = {};
+  eq(tripOf(s, calm, 'mira', 'outbound'), null, 'nothing left to sell');
+  x.cargo = { wool: 3 }; x.status = 'home';
+  eq(tripOf(s, calm, 'mira', 'outbound'), null, 'home is not out');
+  ok(validateContent(withCards(tripCard('t-out', 'outbound'))), 'a card may name the state');
+  eq(tripLeaf(CAIRO.cards.find(c => c.id === 'contract-limits').when).is, 'outbound', 'the Cairo card is the one that asks to go further');
+});
+
+test('MER-189 problem 6: a card that asks to go further can be dealt while the party is on its way out with goods, and in no season of the way home', () => {
+  const c = withCards(tripCard('t-further', 'outbound', { weight: 100000, repeat: true }));
+  const card = c.cards.find(k => k.id === 't-further');
+  let s = outfit(game(c), c, { ...WOOL, sell: [] });
+  const seen = { out: 0, home: 0 };
+  for (let i = 0; i < 10 && s.expeditions.length && s.phase !== 'recall'; i++) {
+    const x = s.expeditions[0], goods = Object.values(x.cargo).reduce((a, b) => a + b, 0), can = holds(card.when, s, c);
+    eq(can, x.leg === 0 && goods > 0, `season ${i}: leg ${x.leg}, ${goods} loads`);
+    seen[x.leg === 0 ? 'out' : 'home']++;
+    s = step(s, c);
+  }
+  ok(seen.out > 0 && seen.home > 0, `both the way out and the way home were played: ${JSON.stringify(seen)}`);
+});
+
+// ---- MER-189 (M4h play 2 problems 3 and 5): a loss paper has a row for every road card that changed the trip; a row names a place only when the card is about it
+const saleCard = (id, when, choice) => ({ id, group: id, kind: 'world', from: { name: 'A buyer', role: 'Road' }, title: `Paper ${id}`, body: 'A buyer meets the party.', when, weight: 1000, repeat: false,
+  choices: [{ id: 'do', label: 'Do it', now: choice }, { id: 'none', label: 'Say nothing', now: [] }], note: 'An invented card for testing.', sources: [{ src: 'testport-fiction' }] });
+/** Plays WOOL with this card to its first whole-loss paper (the card is dealt on the first leg, the road takes everything on the last). */
+function lostWith(card, over = {}) {
+  const c = variant(withCards(card), x => { x.routes.find(r => r.id === WOOL.route).legs.forEach((l, i) => { l.risk = [0, 0.95][i] ?? 0.95; }); x.city.jump = { wholeLoss: 1, survivesWhole: 1 }; x.city.contracts = { qirad: { agentShare: [1, 3] } }; });
+  for (let seed = 1; seed <= 40; seed++) {
+    let s = outfit(game(c, { seed }), c, { ...WOOL, purse: 40, cargo: { wool: 8 }, ...over });
+    for (let i = 0; i < 12 && s.phase !== 'recall' && !s.desk.some(p => p.kind === 'lost'); i++) s = step(s, c);
+    const paper = s.desk.find(p => p.kind === 'lost');
+    if (paper && paper.data.whole && s.log.length) return { c, s, d: paper.data, x: null };
+  }
+  return null;
+}
+const roadRowsOf = d => d.lines.filter(l => l.label === 'On the road');
+
+test('MER-189 case A4: 8 loads sent, 3 sold by a card for 150: the loss paper has the row, with the buyer and the price, between Sent out and Lost', () => {
+  const r = lostWith(saleCard('sell-three', { road: ['hilltown'] }, [{ trip: { cargo: 'wool', by: -3 } }, { trip: { purse: 150 } }]));
+  ok(r, 'a whole loss with the card answered');
+  const rows = roadRowsOf(r.d);
+  eq(rows.length, 1, 'one row for the sale: ' + JSON.stringify(r.d.lines));
+  ok(/3 loads of wool sold to A buyer of Road|3 loads of wool sold to A buyer/.test(rows[0].text) && /150/.test(rows[0].text), rows[0].text);
+  const labels = r.d.lines.map(l => l.label);
+  ok(labels.indexOf('Sent out') < labels.indexOf('On the road') && labels.indexOf('On the road') < labels.indexOf('Lost'), labels.join(', '));
+  ok(rows.every(l => l.detail), 'a detail row: the sum rows are unchanged');
+  eq(sumRows(r.d).reduce((a, l) => a + l.amount, 0), inDinars(r.d), 'the account still adds up');
+  // the paper's two totals: 'In dinars' counts what was aboard at home's price, 'Over the whole trip' what the house put in and paid; when they differ the paper says by how much
+  const over = r.d.lines.find(l => l.label === 'Over the whole trip').text, put = +over.match(/put in (\d+)/)[1], wage = +(over.match(/paid (\d+) coins in wages/)?.[1] ?? 0), cost = +over.match(/cost it (\d+)/)[1];
+  eq(cost, put + wage, 'what the trip cost is what was put in and the wages');
+  const diff = Math.abs(inDinars(r.d)) - cost;
+  ok(diff !== 0, 'the case is one where the two figures differ');
+  ok(over.includes(`The In dinars line below is ${Math.abs(diff)} coins ${diff > 0 ? 'more' : 'less'}.`), over);
+});
+
+test('MER-189 case C2: 4 loads sent, 1 taken by the customs: the loss paper says so', () => {
+  const r = lostWith(saleCard('customs-one', { road: ['hilltown'] }, [{ trip: { cargo: 'wool', by: -1 } }]), { cargo: { wool: 4 } });
+  ok(r, 'a whole loss with the card answered');
+  const rows = roadRowsOf(r.d);
+  eq(rows.length, 1, JSON.stringify(r.d.lines));
+  ok(/1 load of wool taken from the cargo/.test(rows[0].text), rows[0].text);
+});
+
+test('MER-189 problem 5: a road row names the place only when the party is at, or riding to, a stop the card is about', () => {
+  const about = stop => { const r = lostWith(saleCard(`gift-${stop}`, { road: [stop] }, [{ trip: { cargo: 'wool', by: -1 } }])); return roadRowsOf(r.d)[0].text; };
+  const t = about('hilltown');
+  ok(!/Cairo|Alexandria|Harbour/.test(t), t);
+  eq(t, '1 load of wool taken from the cargo (Paper gift-hilltown)', 'the party was still at Harbour, so the title stands alone');
+  // the stop a card is about and the party's stop: riding to Hilltown reads "on the way to"
+  const c = withCards(saleCard('toll-hill', { road: ['hilltown'] }, [{ trip: { purse: -5 } }]));
+  const x = { id: 'x1', agent: 'mira', route: 'harbour-hilltown', leg: 0, left: 1, status: 'out', book: { cargo: { wool: 5 }, road: [] }, cargo: { wool: 5 }, purse: 20 };
+  const s = { expeditions: [x], desk: [], log: [] };
+  apply(s, c, { trip: { purse: -5 } }, { expedition: 'x1', road: { title: 'Paper toll-hill', name: 'A buyer', role: 'Road' } });
+  eq(x.book.road[0].text, '5 coins left the purse (Paper toll-hill, on the way to Hilltown)', 'riding to a stop the card names');
+  apply(s, c, { trip: { purse: -5 } }, { expedition: 'x1', road: { title: 'Paper toll-hill', name: 'A buyer', role: 'Elsewhere' } });
+  eq(x.book.road[1].text, '5 coins left the purse (Paper toll-hill)', 'a paper no card matches names no place');
+  apply(s, c, { trip: { purse: -5 } }, { expedition: 'x1' });
+  eq(x.book.road[2].text, '5 coins left the purse', 'no paper, no place');
+});
+
 // ---- MER-177: the loss paper's account adds up, the blame is fair
 // THE IDENTITY: the rows of a lost paper with an `amount` and no `detail` (Lost, the wage where one is paid now) come to its last row, "In dinars", which is
 // the ledger's move for the house in the closing the loss fell in (the 'loss' worth line of the risk step, wage included). Named after the three states of M4h play problem 3.
