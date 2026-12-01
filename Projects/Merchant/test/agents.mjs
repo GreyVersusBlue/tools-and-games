@@ -7,7 +7,7 @@ import { test, eq, ok, throws, done } from './lib.mjs';
 import { loadContent } from '../js/data.js';
 import * as R from '../js/engine/routes.js';
 import { decide, WAIT, ON } from '../js/engine/letters.js';
-import { SCALE, scaleWords, stepOf, leftHow, UNFAIR, BLAMED } from '../js/engine/agents.js';
+import { SCALE, scaleWords, stepOf, leftHow, UNFAIR, BLAMED, agreedTerms, agree, opening } from '../js/engine/agents.js';
 import { apply } from '../js/engine/effects.js';
 import { newGame, openSeason, endSeason, choose, paperChoices, outfit, suggestPlan, checkPlan, view } from '../js/engine/index.js';
 import { holds } from '../js/engine/conditions.js';
@@ -455,5 +455,86 @@ test('MER-114 a card that hires a second agent is on the desk by season 4 in at 
   const all = Object.values(tally).reduce((n, x) => n + x.offered, 0);
   ok(share(all, 200) >= 80, `${all} of 200 games, ${share(all, 200)} percent`);
 });
+
+// ---- MER-182: the terms the player agreed with an agent stay with the agent (play problem 15)
+{
+  const cairo = await loadContent('cairo', { fs });
+  const samir = cairo.agents.find(a => a.id === 'samir'), mariam = cairo.agents.find(a => a.id === 'mariam');
+  const base = () => { const s = newGame(cairo, { seed: 1324, length: 'acts', house: 'spice' }); s.agents.samir.hired = true; s.agents.mariam.hired = true; return s; };
+  const noQirad = () => { const c = structuredClone(cairo); delete c.city.contracts.qirad; return c; };
+
+  test('MER-182 a fresh agent has agreed nothing, and a record from before this unit reads as none', () => {
+    const s = base();
+    eq(agreedTerms(s, cairo, samir), null);
+    ok(!('terms' in s.agents.samir), 'a new game writes no terms');
+    eq(agreedTerms(s, cairo, undefined), null);
+  });
+  test('MER-182 a qirad with a stake, agreed, is read back for that agent and for no other', () => {
+    const s = agree(base(), 'samir', { contract: 'qirad', partners: 140 });
+    eq(agreedTerms(s, cairo, samir), { contract: 'qirad', partners: 140 });
+    eq(agreedTerms(s, cairo, mariam), null);
+  });
+  test('MER-182 agree returns a copy and leaves the state it was given as it was', () => {
+    const s = base(), before = JSON.stringify(s);
+    const t = agree(s, 'samir', { contract: 'own' });
+    eq(JSON.stringify(s), before);
+    eq(t.agents.samir.terms, { contract: 'own' });
+  });
+  test('MER-182 terms that are not a whole agreement are refused, and a damaged record reads as none', () => {
+    const s = base();
+    eq(agree(s, 'samir', { contract: 'gift' }), s);
+    eq(agree(s, 'samir', { contract: 'qirad' }), s);
+    eq(agree(s, 'samir', { contract: 'qirad', partners: -5 }), s);
+    eq(agree(s, 'nobody', { contract: 'own' }), s);
+    for (const bad of [{ contract: 'qirad', partners: 'lots' }, { contract: 'qirad', partners: 1.5 }, { contract: 'x' }, 7, 'qirad']) {
+      const d = base(); d.agents.samir.terms = bad;
+      eq(agreedTerms(d, cairo, samir), null, JSON.stringify(bad));
+    }
+  });
+  test('MER-182 the agreement ends when the agent leaves, is not hired, or has lost faith', () => {
+    const s = agree(base(), 'samir', { contract: 'qirad', partners: 90 });
+    const gone = structuredClone(s); gone.agents.samir.where = 'gone'; eq(agreedTerms(gone, cairo, samir), null);
+    const out = structuredClone(s); out.agents.samir.hired = false; eq(agreedTerms(out, cairo, samir), null);
+    const lost = structuredClone(s); lost.agents.samir.trust = -2; eq(agreedTerms(lost, cairo, samir), null);
+    eq(agreedTerms(s, cairo, samir)?.partners, 90);
+  });
+  test('MER-182 an agreed wage ends when the agent will not go for a wage again; a qirad ends where the city offers none', () => {
+    const own = agree(base(), 'mariam', { contract: 'own' });
+    eq(agreedTerms(own, cairo, mariam), { contract: 'own' });
+    own.agents.mariam.memory.push({ at: 0, kind: UNFAIR }, { at: 1, kind: UNFAIR });
+    eq(agreedTerms(own, cairo, mariam), null, 'two unfair memories: a wage is refused');
+    const q = agree(own, 'mariam', { contract: 'qirad', partners: 60 });
+    eq(agreedTerms(q, cairo, mariam), { contract: 'qirad', partners: 60 }, 'the qirad she asks for stands');
+    eq(agreedTerms(q, noQirad(), mariam), null, 'no qirad in the city');
+  });
+  test('MER-182 an opening drops terms the rules have ended and keeps the ones that stand', () => {
+    let s = agree(agree(base(), 'samir', { contract: 'qirad', partners: 90 }), 'mariam', { contract: 'own' });
+    s.agents.samir.trust = -2;
+    opening(s, cairo);
+    ok(!('terms' in s.agents.samir), 'Samir left at the opening with his terms');
+    eq(s.agents.mariam.terms, { contract: 'own' });
+    s.agents.mariam.hired = false;
+    opening(s, cairo);
+    ok(!('terms' in s.agents.mariam));
+  });
+  test('MER-182 a save with terms in it is repaired with them, one without is repaired without, and a damaged one is read as none', async () => {
+    const { repair } = await import('../js/save.js');
+    const s = agree(base(), 'samir', { contract: 'qirad', partners: 90 });
+    eq(repair(s, cairo).agents.samir.terms, { contract: 'qirad', partners: 90 });
+    const old = base();
+    ok(!('terms' in repair(old, cairo).agents.samir));
+    const dmg = structuredClone(s); dmg.agents.samir.terms = { contract: 'qirad', partners: 'many' };
+    eq(agreedTerms(repair(dmg, cairo), cairo, samir), null);
+  });
+  test('MER-182 a game played with terms kept on an agent plays the same as one without them', () => {
+    const run = withTerms => {
+      let s = newGame(cairo, { seed: 7, length: 'acts', house: 'spice' });
+      if (withTerms) s = agree(s, Object.keys(s.agents).find(id => s.agents[id].hired), { contract: 'own' });
+      for (let i = 0; i < 6; i++) { if (s.phase === 'interlude') s = openSeason(s, cairo); s = endSeason(answer(s, cairo), cairo); }
+      const o = JSON.parse(JSON.stringify(s)); for (const a of Object.values(o.agents)) delete a.terms; return o;
+    };
+    eq(run(true), run(false));
+  });
+}
 
 await done();
