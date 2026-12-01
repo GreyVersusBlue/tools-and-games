@@ -713,7 +713,7 @@
       "seal": null
     },
     "title": "Food for seventy nights",
-    "body": "Idris plans a road from Takadda to Tuat. No grain is found between the two towns. Only meat, curdled milk and butter can be bought, and they are bought with cloth. He asks how much food to carry.",
+    "body": "Idris plans a road from Takedda to Tuat. No grain is found between the two towns. Only meat, curdled milk and butter can be bought, and they are bought with cloth. He asks how much food to carry.",
     "when": {
       "all": [
         {
@@ -811,7 +811,7 @@
         ]
       }
     ],
-    "note": "In 1353 Ibn Battuta bought food for seventy nights on the road from Takadda to Tuat, where no grain is found. This is later evidence, after the game's years.",
+    "note": "In 1353 Ibn Battuta bought food for seventy nights on the road from Takedda to Tuat, where no grain is found. This is later evidence, after the game's years.",
     "unlocks": [
       "term-dinar",
       "place-tuat",
@@ -1502,7 +1502,7 @@
       "all": [
         {
           "year": [
-            1335,
+            1328,
             1347
           ]
         },
