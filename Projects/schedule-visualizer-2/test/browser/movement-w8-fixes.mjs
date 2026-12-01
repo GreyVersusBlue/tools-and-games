@@ -1678,3 +1678,152 @@ describe('the crowd-aware line with Going to a room and one transition is three 
     });
   }
 });
+
+// ---- SV2-173: what the last looks left (every case fails on 8fd81749)
+
+// the first line and Change whole inside the window (on a phone the first line is in the head above the section's own box)
+async function lineInView(page) {
+  return page.evaluate(() => {
+    const box = (selector) => {
+      const rect = document.querySelector(selector).getBoundingClientRect();
+      return { top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
+    };
+    const line = box('#movement-line');
+    const change = box('[data-action="change"]');
+    const edge = { top: 0, bottom: innerHeight };
+    const inside = (rect) => rect.top >= edge.top - 1 && rect.bottom <= edge.bottom + 1;
+    return { ok: inside(line) && inside(change), line, change, edge };
+  });
+}
+
+// the window made another height, waited on the page's own record of the window it compared (rearm's data-window) and the map's rest
+async function windowTo(page, size, height) {
+  await page.setViewport({ width: size.width, height, deviceScaleFactor: 1, hasTouch: size.phone === true, isMobile: size.phone === true });
+  await page.waitForFunction((wanted) => document.querySelector('.mov')?.dataset.window === wanted, { timeout: 15000 }, size.width + 'x' + height);
+  await mapAtRest(page);
+}
+
+describe('the controls opened by Change keep the first line and Change in view (SV2-173 item 1)', () => {
+  for (const size of [{ name: '1366 by 460', width: 1366, height: 460, phone: false }, { name: '390 by 844', width: 390, height: 844, phone: true }]) {
+    test(size.name + ': Change, the window 140 px taller and back, Fit, and leaving and returning', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        const said = async (step) => {
+          await mapAtRest(page);
+          const seen = await lineInView(page);
+          assert.ok(seen.ok, step + ': the first line and Change are in view: ' + JSON.stringify(seen));
+        };
+        await openControls(page);
+        await said('after Change');
+        await windowTo(page, size, size.height + 140);
+        await said('the window 140 px taller');
+        await windowTo(page, size, size.height);
+        await said('the window back');
+        // the click is made in the page: a pointer's own scroll to the button is the reader's, not the map's
+        await page.evaluate(() => document.querySelector('[data-action="fit"]').click());
+        await said('after Fit');
+        await page.evaluate(() => {
+          globalThis.__was = document.querySelector('.mov');
+          location.hash = '#schedule';
+        });
+        await page.waitForFunction(() => !document.querySelector('.mov') || document.querySelector('.mov') !== globalThis.__was, { timeout: 15000 });
+        await page.evaluate(() => {
+          location.hash = '#movement';
+        });
+        await page.waitForFunction(() => document.querySelector('.mov') && document.querySelector('.mov') !== globalThis.__was, { timeout: 15000 });
+        await settled(page);
+        await said('back from another tab');
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
+
+describe('Going to: text typed and not chosen does not stay as if it were a filter (SV2-173 item 2)', () => {
+  let session;
+  let page;
+  before(async () => {
+    session = await open(DESKTOP);
+    page = session.page;
+    await openControls(page);
+  });
+  after(async () => {
+    if (session) await session.close();
+  });
+  const typed = () => page.$eval('[data-control="going-to"]', (el) => el.value);
+
+  test('Escape clears the text, and no room is set', async () => {
+    await page.click('[data-control="going-to"]');
+    await page.keyboard.type('20');
+    assert.equal(await typed(), '20');
+    await page.keyboard.press('Escape');
+    assert.equal(await typed(), '');
+    assert.equal((await choice(page)).toRoomId, null);
+  });
+
+  test('Tab clears the text too, and the focus goes on', async () => {
+    await page.click('[data-control="going-to"]');
+    await page.keyboard.type('20');
+    await page.keyboard.press('Tab');
+    assert.equal(await typed(), '');
+    assert.equal((await choice(page)).toRoomId, null);
+  });
+
+  test('with a room chosen the chip stays and the typed text goes', async () => {
+    await change(page, { toRoomId: 'rsample204' });
+    await page.waitForSelector('[data-control="room-chip"] .chip');
+    await page.click('[data-control="going-to"]');
+    await page.keyboard.type('30');
+    await page.keyboard.press('Escape');
+    assert.equal(await typed(), '');
+    assert.equal(await page.$$eval('[data-control="room-chip"] .chip', (chips) => chips.length), 1);
+    await change(page, { toRoomId: null });
+  });
+});
+
+describe('a room of the subject asked for reads as a plain sentence (SV2-173 item 3)', () => {
+  test('Room 204 and World Languages: "Room 204 (a World Languages room)", not "if it is"', async () => {
+    const session = await open(DESKTOP);
+    try {
+      const { page } = session;
+      const found = await page.evaluate(() => {
+        const project = document.querySelector('.mov').movement.state.project;
+        const room = project.building.floors.flatMap((floor) => floor.spaces).find((space) => space.kind === 'room' && space.number === '204');
+        const subject = project.subjects.find((each) => each.id === room.subjectId);
+        return { roomId: room.id, subjectId: subject.id, name: subject.name };
+      });
+      assert.equal(found.name, 'World Languages');
+      await change(page, { toRoomId: found.roomId, subjectId: found.subjectId });
+      const said = await line(page);
+      assert.match(said, /Room 204 \(a World Languages room\)/);
+      assert.doesNotMatch(said, /if it is/);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe('the crowd-aware Summary draws a rule under every group, "another way" included (SV2-173 item 4)', () => {
+  test('a group name cell has the rule its figures have, on every row', async () => {
+    const session = await open(DESKTOP, 'halls');
+    try {
+      const { page } = session;
+      await change(page, { routes: 'crowd' });
+      await crowd(page, 'ready');
+      await inspectorTab(page, 'summary');
+      await page.waitForSelector('#inspector .mov-groups__table tr[data-another]');
+      const rows = await page.$$eval('#inspector .mov-groups__table tbody tr', (list) => list.map((tr) => ({
+        another: tr.dataset.another === 'true',
+        rules: [...tr.children].map((cell) => getComputedStyle(cell).borderTopWidth),
+      })));
+      assert.ok(rows.some((row) => row.another), 'the case needs a group on another way');
+      for (const row of rows) {
+        assert.ok(row.rules.every((width) => width === row.rules[0] && width !== '0px'), 'every cell of the row has the same rule: ' + JSON.stringify(row));
+      }
+    } finally {
+      await session.close();
+    }
+  });
+});
