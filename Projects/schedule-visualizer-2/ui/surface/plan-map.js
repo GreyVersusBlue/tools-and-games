@@ -98,9 +98,10 @@
 //   map.dock()              measure again where a message may lie (the
 //                           section's head moved with no change of size)
 //   map.holdScroll()       the section stays where the reader put it: the stage is not
-//                           scrolled clear of the foot again until Fit is pressed or
-//                           armScroll (Movement's Change opening the controls, SV2-167c);
-//                           a window of another size does not end it (SV2-173)
+//                           scrolled clear of the foot again until armScroll (Movement's
+//                           Change opening the controls, SV2-167c); a window of another
+//                           size does not end it (SV2-173), nor does Fit, which then
+//                           moves the zoom and the centring only (SV2-173b)
 //   map.armScroll()        the foot-clearing scroll is armed again, from where the section is
 //   map.setLabelScale(k)    every label drawn k times its size, caps
 //                           included (1 by default; presentation mode's
@@ -477,7 +478,9 @@ export function createPlanMap(asked) {
     // scroll of the reader's before it does not turn it off at once (SV2-72f2)
     // Even with a text field focused (SV2-72j): a tap on Fit moves no focus
     // on iOS, and the reader who pressed it asked for the scroll.
-    if (!quiet) {
+    // Not where the section's scroll is held (holdScroll: Movement's controls opened by Change): Fit then changes the zoom and the
+    // centring only and the section stays where the reader had it (SV2-173b)
+    if (!quiet && !held) {
       keepClear = true;
       ownScroll = parts && parts.root ? Math.round(parts.root.scrollTop) : null;
       asideTyping(clearFoot);
@@ -1003,9 +1006,9 @@ export function createPlanMap(asked) {
 
   // The reader's own move of the section, made by a control of the page (Movement's Change opened the controls and brought them into
   // view, SV2-167c): the foot-clearing scroll that opening started would take the first line and the controls out of view again. It
-  // is held until Fit (fit) or a window of another size (rearm) arms it again.
-  // The hold lasts through a window of another size (rearm) as well; armScroll, and Fit (which arms by itself), end it for the map's
-  // own scroll, and a section that holds the line in view itself says holdScroll again after Fit (Movement, SV2-173).
+  // is held until armScroll.
+  // The hold lasts through a window of another size (rearm) and through Fit, which then changes the zoom and the centring only
+  // (SV2-173, SV2-173b); armScroll ends it.
   let held = false;
   function holdScroll() {
     keepClear = false;

@@ -1741,6 +1741,66 @@ describe('the controls opened by Change keep the first line and Change in view (
   }
 });
 
+// the section's scroll, and how much of the stage is in view above the playback bar (SV2-173b)
+async function scrollAndStage(page) {
+  return page.evaluate(() => {
+    const stage = document.querySelector('[data-fit]').getBoundingClientRect();
+    const bar = document.querySelector('.mov-bar');
+    const foot = bar && bar.getClientRects().length > 0 ? bar.getBoundingClientRect().top : innerHeight;
+    const button = document.querySelector('[data-action="fit"]').getBoundingClientRect();
+    const inView = Math.max(0, Math.min(stage.bottom, foot, innerHeight) - Math.max(stage.top, 0));
+    return { scrollTop: Math.round(document.querySelector('.mov').scrollTop), stageInView: Math.round(inView), buttonInView: button.top >= 0 && button.bottom <= foot, foot: Math.round(foot) };
+  });
+}
+
+describe('Fit with the controls open by Change changes the zoom and the centring only (SV2-173b)', () => {
+  for (const size of [{ name: '1366 by 460', width: 1366, height: 460, phone: false }, { name: '390 by 844', width: 390, height: 844, phone: true }]) {
+    test(size.name + ': the reader scrolled to the map by the wheel presses Fit and the section does not move', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        await openControls(page);
+        await mapAtRest(page);
+        await page.mouse.move(size.width / 2, Math.round(size.height / 2)); // over the section's own box
+        let seen = await scrollAndStage(page);
+        for (let step = 0; step < 30 && !(seen.buttonInView && seen.stageInView >= 60); step += 1) {
+          await page.mouse.wheel({ deltaY: 60 });
+          await page.waitForFunction((was) => Math.round(document.querySelector('.mov').scrollTop) !== was, { timeout: 5000 }, seen.scrollTop);
+          await mapAtRest(page);
+          seen = await scrollAndStage(page);
+        }
+        assert.ok(seen.buttonInView && seen.stageInView >= 60 && seen.scrollTop > 0, 'the reader scrolled to the map with Fit in reach: ' + JSON.stringify(seen));
+        await page.click('[data-action="fit"]');
+        await mapAtRest(page);
+        const now = await scrollAndStage(page);
+        assert.ok(Math.abs(now.scrollTop - seen.scrollTop) <= 1, 'the section stays where the reader had it: ' + JSON.stringify({ before: seen, after: now }));
+        assert.ok(now.stageInView >= seen.stageInView - 1 && now.stageInView > 0, 'the map stays in view: ' + JSON.stringify({ before: seen, after: now }));
+      } finally {
+        await session.close();
+      }
+    });
+
+    test(size.name + ': the reader not scrolled presses Fit and the first line and Change stay in view where they were', async () => {
+      const session = await openShipped(size);
+      try {
+        const { page } = session;
+        await openControls(page);
+        await mapAtRest(page);
+        const seen = await scrollAndStage(page);
+        assert.ok((await lineInView(page)).ok, 'the first line and Change are in view before Fit');
+        await page.evaluate(() => document.querySelector('[data-action="fit"]').click());
+        await mapAtRest(page);
+        const now = await scrollAndStage(page);
+        assert.ok(Math.abs(now.scrollTop - seen.scrollTop) <= 1, 'the section did not move: ' + JSON.stringify({ before: seen, after: now }));
+        const line = await lineInView(page);
+        assert.ok(line.ok, 'the first line and Change are in view after Fit: ' + JSON.stringify(line));
+      } finally {
+        await session.close();
+      }
+    });
+  }
+});
+
 describe('Going to: text typed and not chosen does not stay as if it were a filter (SV2-173 item 2)', () => {
   let session;
   let page;
