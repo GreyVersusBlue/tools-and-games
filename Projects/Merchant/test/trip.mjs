@@ -726,8 +726,8 @@ await test('(MER-168a) the return paper says what a road card changed on the tri
   s = playTo(endSeason(answer(s, c), c), c, q => q.desk.some(p => p.kind === 'return'));
   const paper = s.desk.find(p => p.kind === 'return'), rows = paper.data.account, mine = rows.filter(r => r.label === 'On the road');
   eq(mine.length, 2, 'one row for the purse, one for the cargo');
-  ok(/5 .*left the purse at Hilltown|left the purse at/.test(mine[0].text) && mine[0].text.includes('5'), mine[0].text);
-  ok(/2 loads? of wool taken from the cargo/.test(mine[1].text) || /wool.*taken from the cargo/.test(mine[1].text), mine[1].text);
+  eq(mine[0].text, '5 coins left the purse (A toll on the road, at Harbour)', 'MER-176: the row says what it was and where the party stood, as the letters place it');
+  eq(mine[1].text, '2 loads of wool taken from the cargo (A toll on the road, at Harbour)', 'a loss to a tollkeeper is not a sale: its own row');
   ok(mine.every(r => r.detail), 'detail rows: their money is inside the rows that sum');
   eq(sums(paper.data).reduce((a, r) => a + r.amount, 0), paper.data.houseNet, 'the rows with no detail still come to the house\'s net');
   eq(paper.data.purse + rows.filter(r => r.detail && Number.isFinite(r.amount)).reduce((a, r) => a + r.amount, 0), paper.data.moneyBack, 'the purse sent, with the rows inside it, leaves what came back');
