@@ -4,7 +4,7 @@
 // here decides what is allowed. The draft lives in memory: closing the sheet or reloading drops it.
 import { h, qs, qsa } from '../dom.js';
 import * as engine from '../../engine/index.js';
-import { refusesOwn } from '../../engine/agents.js';
+import { refusesOwn, agreedTerms, agree } from '../../engine/agents.js';
 import { expectedPrice } from '../../engine/market.js';
 import { newsTooOld } from '../../engine/routes.js';
 import { num, dinars, seal } from './paper.js';
@@ -140,6 +140,24 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     draft.contract = p.contract === 'qirad' && content.city.contracts?.qirad?.agentShare ? 'qirad' : 'own';
     draft.partners = p.partners ?? 0; draft.partnersSet = draft.contract === 'qirad';
   }
+  /** The terms the player settled with this agent before (kept on the agent, engine/agents.js), put into the draft over the engine's
+      proposal. The one-press sheet offers no contract, so it never reads them. */
+  function applyAgreed() {
+    const a = (content.agents ?? []).find(x => x.id === draft.agent), t = !first && a ? agreedTerms(app.state, content, a) : null;
+    if (!t) return;
+    draft.contract = t.contract;
+    draft.partners = t.partners ?? 0; draft.partnersSet = t.contract === 'qirad';
+  }
+  /** Keeps what the player has settled on the agent, so a cancelled sheet does not lose it. Only a press of the contract or of the
+      partners' stake calls it, and only when it changes what is kept. */
+  function remember() {
+    const a = agent();
+    if (first || !a || !['own', 'qirad'].includes(draft.contract)) return;
+    const now = draft.contract === 'qirad' ? { contract: 'qirad', partners: Math.max(0, Math.round(draft.partners)) } : { contract: 'own' };
+    const was = app.state.agents[a.id]?.terms;
+    if (was && was.contract === now.contract && was.partners === now.partners) return;
+    app.act(st => agree(st, a.id, now));
+  }
   // The first expedition of a game stays the one-press sheet on the plain suggestion (DESIGN 4.8): the house has no news of any far
   // price yet, so a proposal would be a guess at base prices (the estimate would say a loss), and it would send the linen the first
   // season's neighbour card is about. From the second expedition the sheet opens on the engine's proposal for the road picked.
@@ -156,10 +174,15 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
   // a card's `outfit` effect names the agent and the contract (the desk leaves them on app.outfitWith, once, for this stop)
   const asked = app.outfitWith?.stop === stopId ? app.outfitWith : null;
   app.outfitWith = null;
+  applyAgreed();
+  let byCard = false;   // a card agreed the contract: kept once the first render has settled the partners' stake
   if (asked) {
     if (freeAgents(app).some(a => a.id === asked.agent) && asked.agent !== draft.agent) { draft.agent = asked.agent; if (propose(asked.agent)) take(proposed.plan); }
     // the one-press sheet offers no contract choice; it is always the house's own
-    if (!first && ['own', 'qirad'].includes(asked.contract)) draft.contract = asked.contract;
+    if (!first && ['own', 'qirad'].includes(asked.contract)) {
+      // a card that agrees a contract is the player agreeing it: it is the agent's from now on, and a qirad opens on half of what goes out
+      draft.contract = asked.contract; draft.partnersSet = false; byCard = true;
+    }
   }
   // every sheet opens as the short summary, one line a section with a Change link (DESIGN 4.8, MER-99)
   const expanded = k => open.has(k);
@@ -235,13 +258,13 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
         const on = ag.id === draft.agent, trust = app.view().trust[ag.id];
         return h('button', { class: 'agent', type: 'button', role: 'radio', id: `agent-${ag.id}`, dataset: { key: `agent-${ag.id}` }, 'aria-checked': on ? 'true' : 'false',
           tabindex: on || (!draft.agent && ag === free[0]) ? '0' : '-1',
-          onclick: () => { draft.agent = ag.id; if (propose(ag.id)) take(proposed.plan); render(`agent-${ag.id}`); },
+          onclick: () => { draft.agent = ag.id; if (propose(ag.id)) take(proposed.plan); applyAgreed(); render(`agent-${ag.id}`); },
           onkeydown: e => {
             const i = free.indexOf(ag), d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
             if (d === undefined) return;
             e.preventDefault();
             const to = free[(i + d + free.length) % free.length];
-            draft.agent = to.id; if (propose(to.id)) take(proposed.plan); render(`agent-${to.id}`);
+            draft.agent = to.id; if (propose(to.id)) take(proposed.plan); applyAgreed(); render(`agent-${to.id}`);
           } },
         seal(app, ag.seal),
         h('span', { class: 'agent-text' }, h('strong', null, ag.name), h('span', { class: 'traits' }, traitWords(app, ag)),
@@ -411,10 +434,10 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
     const ids = ['own', ...(share ? ['qirad'] : []), ...(prepayOffered() ? ['prepay'] : [])];
     const choice = (id, label, text) => h('button', { class: 'contract', type: 'button', role: 'radio', id: `contract-${id}`, dataset: { key: `contract-${id}` },
       'aria-checked': draft.contract === id ? 'true' : 'false', tabindex: draft.contract === id ? '0' : '-1',
-      onclick: () => { draft.contract = id; render(`contract-${id}`); },
+      onclick: () => { draft.contract = id; render(`contract-${id}`); remember(); },
       onkeydown: e => {
         const fwd = ['ArrowDown', 'ArrowRight'].includes(e.key), back = ['ArrowUp', 'ArrowLeft'].includes(e.key);
-        if ((fwd || back) && ids.length > 1) { e.preventDefault(); const to = ids[(ids.indexOf(id) + (fwd ? 1 : ids.length - 1)) % ids.length]; draft.contract = to; render(`contract-${to}`); }
+        if ((fwd || back) && ids.length > 1) { e.preventDefault(); const to = ids[(ids.indexOf(id) + (fwd ? 1 : ids.length - 1)) % ids.length]; draft.contract = to; render(`contract-${to}`); remember(); }
       } },
     h('strong', null, label), h('span', null, text));
     const own = choice('own', 'Your own money', 'The house keeps all the profit and carries all the loss.');
@@ -439,9 +462,9 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
       body.push(h('div', { class: 'good partners' },
         h('div', { class: 'good-text' }, h('strong', null, 'What the partners put in'), h('span', null, `Out of the ${dinars(out)} that goes in money and bought goods.`)),
         stepper({ key: 'partners', label: 'What the partners put in', value: Math.min(draft.partners, out), min: 0, max: out, step: 50, fine: 10, big: 250, text: dinars(Math.min(draft.partners, out)),
-          onChange: v2 => { draft.partners = v2; draft.partnersSet = true; render('step-partners'); } }),
+          onChange: v2 => { draft.partners = v2; draft.partnersSet = true; render('step-partners'); remember(); } }),
         typedBox({ key: 'partners', label: 'What the partners put in, typed in dinars', value: Math.min(draft.partners, out), say: app.say,
-          onChange: v2 => { draft.partners = Math.min(v2, out); draft.partnersSet = true; render('typed-partners'); } })));
+          onChange: v2 => { draft.partners = Math.min(v2, out); draft.partnersSet = true; render('typed-partners'); remember(); } })));
     }
     return section('contract', '4. The contract', ...body);
   }
@@ -508,5 +531,6 @@ export function createOutfit(app, { stopId, onSent, onCancel, onDesk }) {
   }
 
   render(null);
+  if (byCard) remember();
   return { dialog, render, destroy() { dialog.remove(); } };
 }
