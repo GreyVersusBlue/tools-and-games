@@ -338,7 +338,8 @@ export function createMap(app, nav) {
     // (the badge of a stack is its own obstacle, one a label may never cover: its number has to read)
     pieces.forEach((r, i) => {
       taken.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, piece: true });
-      if (Number(tokens[i].dataset.count) > 1) {
+      if (Number(tokens[i].dataset.count) > 1 && !small()) taken.push({ left: r.right - 16, right: r.right + 10, top: r.top - 10, bottom: r.top + 16, piece: false, badge: true });
+      else if (Number(tokens[i].dataset.count) > 1) {
         // MER-181 (play problem 9): a stack's number sits where it covers no stop's dot: round its piece, from the top right (its own place) by twelve
         // directions at three distances, the first that is inside the picture and over no dot; a red 2 never hides a stop
         const nb = qs('.token-count', tokens[i]), bw = nb.offsetWidth, bh = nb.offsetHeight, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -550,14 +551,14 @@ export function createMap(app, nav) {
     const pin = (pt, r, g = 0) => pt.x > r.left - g && pt.x < r.right + g && pt.y > r.top - g && pt.y < r.bottom + g;
     /** every place a label may take, with what it costs; `withPieces`: whether the pieces and numbers count (not for the places at rest) */
     const candidates = (m, withPieces) => {
-      const list = [], seen = new Set(), reachMax = m.p.rank === 0 ? FAR : FAR - 10;
+      const list = [], seen = new Set(), reachMax = m.p.rank === 0 ? FAR * 1.6 : FAR - 10;
       const add = t => {
         const left = m.at.x + t.dx + t.ax * m.w, top = m.at.y + t.dy + t.ay * m.h, r = { left, top, right: left + m.w, bottom: top + m.h };
         const key = `${Math.round(left)},${Math.round(top)}`;
         if (seen.has(key)) return;
         seen.add(key);
         if (!inside(r, clip) || walls.some(w => hits(r, w))) return;
-        const covered = dots.filter(o => o.el !== m.p.dot && hits(r, o.r)).length;
+        const hitDots = dots.filter(o => o.el !== m.p.dot && hits(r, o.r)), covered = hitDots.length;
         if (covered && (m.p.rank !== 0 || !m.coverOk)) return;   // the house's name is never hidden: with no clear place at all it takes one that covers a dot
         const reach = away(r, m.at);
         if (reach > reachMax) return;
@@ -569,7 +570,7 @@ export function createMap(app, nav) {
           if (pts.some(pt => centres.some(o => o.d.el !== m.p.dot && pin(pt, o.d.r, 1)))) return;
           line = { from: m.at, to, pts, across: withPieces ? solid.filter(q => pts.some(pt => pin(pt, q))).length : 0 };
         }
-        let cost = reach * 0.5 + (line ? 200 + reach + line.across * 1000 : 0) + covered * 20000 - (t === m.p.side ? 5 : 0);
+        let cost = reach * 0.5 + (line ? 200 + reach + line.across * 1000 : 0) + covered * 20000 + hitDots.reduce((n, o) => n + Math.hypot((o.r.left + o.r.right) / 2 - m.at.x, (o.r.top + o.r.bottom) / 2 - m.at.y) * 100, 0) - (t === m.p.side ? 5 : 0);
         if (withPieces) {
           for (const q of solid) if (hits(r, mid(q))) cost += 1000; else if (hits(r, q)) cost += 60;
           for (const q of numbers) if (hits(r, q)) { if (m.p.rank !== 0) return; cost += 5000; }   // only the house's name may lie on a stack's number, and only with nowhere else
@@ -641,7 +642,12 @@ export function createMap(app, nav) {
       // keepers first, as they were; if the rest cannot all be placed round them, the keepers choose again too (the nearest place to their own)
       const kept = keep.map(m => ({ ...m.rest, m }));
       for (const m of keep) mapOf.set(m, m.rest);
-      if (!solve(move, kept, true, true, false)) solve(marks, [], true, true, true);
+      // if the rest cannot be placed round them, the keepers nearest the movers choose again too (anchored, so each takes the place nearest its own), a wider ring each time
+      let done = solve(move, kept, true, true, false);
+      for (const ring of done ? [] : [70, 140, Infinity]) {
+        const again = keep.filter(m => move.some(q => Math.hypot(q.at.x - m.at.x, q.at.y - m.at.y) <= ring)), still = keep.filter(m => !again.includes(m));
+        if (solve([...move, ...again], still.map(m => ({ ...m.rest, m })), true, true, ring === Infinity)) break;
+      }
     }
     for (const m of marks) {
       const c = mapOf.get(m), el = m.p.label, lead = m.p.lead;

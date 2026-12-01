@@ -1193,7 +1193,9 @@ try {
                 const a = l.getBoundingClientRect(), b = d.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
                 return [l.textContent, Math.hypot(Math.max(a.left - cx, 0, cx - a.right), Math.max(a.top - cy, 0, cy - a.bottom))];
               });
-              return { cairo: visible.some(l => /Cairo/.test(l.textContent)), far: away.filter(([, d]) => d > 36.5).map(([t, d]) => `${t} ${Math.round(d)} px`) };   // MER-147: 36 px (Hormuz's stood 45 from its dot, c007)
+              // MER-181: a name set further out on a phone is tied to its dot by a line (.stop-leader, drawn just before the dot)
+              const tied = [...document.querySelectorAll('.stop-leader')].filter(q => !q.hidden && q.checkVisibility()).map(q => q.nextElementSibling.dataset.stop ?? q.nextElementSibling.dataset.cluster);
+              return { cairo: visible.some(l => /Cairo/.test(l.textContent)), far: away.filter(([, d], i) => d > 36.5 && !tied.includes(visible[i].dataset.stop ?? visible[i].dataset.cluster)).map(([t, d]) => `${t} ${Math.round(d)} px`) };   // MER-147: 36 px (Hormuz's stood 45 from its dot, c007)
             });
             ok(got.cairo, "no label says Cairo (on the house's own stop, or on the group that holds it)");
             eq(got.far, [], 'a label stands more than 36 px from its dot');
@@ -1614,7 +1616,7 @@ try {
       for (const t of document.querySelectorAll('.token')) {
         const pc = box(t.querySelector('.token-piece')), cap = t.querySelector('.token-label');
         solid.push(pc);
-        if (Number(t.dataset.count) > 1) solid.push({ left: pc.right - 16, right: pc.right + 10, top: pc.top - 10, bottom: pc.top + 16 });
+        if (Number(t.dataset.count) > 1) solid.push(box(t.querySelector('.token-count')));   // a stack's number, where map.js put it (MER-181 moves it off any dot)
         if (cap.offsetWidth) {
           const c = box(cap), cx = (pc.left + pc.right) / 2, cy = (pc.top + pc.bottom) / 2;
           solid.push(c);
@@ -1623,6 +1625,12 @@ try {
             for (let j = 0; j <= n; j++) { const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n; leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
           }
         }
+      }
+      // MER-181: a stop's line back to its dot (phone) is as much on a place as a caption's leader is
+      for (const l of document.querySelectorAll('.stop-leader')) {
+        if (l.hidden || !l.checkVisibility()) continue;
+        const d = box(l.nextElementSibling), x0 = (d.left + d.right) / 2, y0 = (d.top + d.bottom) / 2, m = new DOMMatrix(getComputedStyle(l).transform), ang = Math.atan2(m.b, m.a), len = l.offsetWidth;
+        for (let j = 0; j <= Math.max(1, Math.ceil(len / 6)); j++) { const x = x0 + Math.cos(ang) * Math.min(len, j * 6), y = y0 + Math.sin(ang) * Math.min(len, j * 6); leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
       }
       return { labels, dots, solid, leads, walls, seen };
     };
