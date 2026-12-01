@@ -588,8 +588,18 @@
     "title": "A go-between for pepper",
     "body": "A Venetian friend may not trade with Egypt, because the pope has forbidden it. He asks you to find a Greek merchant of Cyprus to carry his pepper.",
     "when": {
-      "road": [
-        "famagusta"
+      "all": [
+        {
+          "year": [
+            1324,
+            1344
+          ]
+        },
+        {
+          "road": [
+            "famagusta"
+          ]
+        }
       ]
     },
     "weight": 3,
@@ -677,7 +687,7 @@
         ]
       }
     ],
-    "note": "Greeks in Cyprus felt the pope's ban on trade with Egypt did not bind them, so they acted as agents for Venetians. This is told of the years after 1291.",
+    "note": "Greeks and other Eastern Christians in Cyprus did not think the pope's ban bound them. They acted as middlemen between Venice and Egypt. This is told of the years after 1291.",
     "unlocks": [
       "term-dinar",
       "place-famagusta",
@@ -792,7 +802,7 @@
         ]
       }
     ],
-    "note": "Pegolotti says oil sent to Tunis should come in new barrels. Old ones might have held wine, fat or pork, and then the court could refuse the oil and fine the merchant.",
+    "note": "Pegolotti says oil sent to Tunis should come in new barrels. Old ones might have held wine, fat or pork bones, and then the court could refuse the oil and fine the merchant.",
     "unlocks": [
       "term-dinar",
       "place-tunis"
