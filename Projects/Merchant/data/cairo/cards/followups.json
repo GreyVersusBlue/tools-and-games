@@ -1566,7 +1566,7 @@
         ]
       }
     ],
-    "note": "In a lawsuit of 1097, a merchant listed the costs of sending goods over the sea. Repacking at Aydhab cost a quarter dinar, freight to Dahlak six and a quarter, and customs six.",
+    "note": "In a lawsuit of 1097, a merchant listed the costs of sending goods over the sea. Repacking at Aydhab cost a quarter dinar, freight to Dahlak six and a quarter, and customs six. These are costs of the 1090s.",
     "unlocks": [
       "term-customs",
       "term-dinar",
@@ -2011,7 +2011,7 @@
     "kind": "trade",
     "from": {
       "name": "An Italian writer",
-      "role": "Aleppo",
+      "role": "Ayas",
       "seal": null
     },
     "title": "The king of Armenia grants a favour",

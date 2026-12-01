@@ -1392,7 +1392,7 @@
     "sources": [
       {
         "src": "lapidus-1967",
-        "at": "p. 19"
+        "at": "p. 20 in the 1984 student edition; the card's p. 19 is unchecked against the 1967 printing"
       }
     ]
   },
@@ -1638,6 +1638,10 @@
       {
         "src": "wing-2007",
         "at": "pp. 81 to 82"
+      },
+      {
+        "src": "yule-1914",
+        "at": "p. 160, footnote (Abu Said, the last effective sovereign of the Mongol dynasty in Persia)"
       }
     ]
   },
@@ -1873,7 +1877,7 @@
         ]
       }
     ],
-    "note": "On 18 January 1323 Venice forbade its people to trade with Egypt and the sultan's lands. Officials were still quoted the ban in 1360 and 1374. Heyd gives no prices, so the prices here are the game's guess.",
+    "note": "On 18 January 1323 Venice forbade its people to trade with Egypt and the sultan's lands. Officials were still quoted the ban in 1360 and 1374. Heyd gives no prices, so the prices here are the game's guess. Nothing says whether a seller from Cairo could sell at Venice in the ban.",
     "unlocks": [
       "place-venice",
       "person-venetians",
