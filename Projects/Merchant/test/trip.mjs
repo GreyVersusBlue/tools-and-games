@@ -20,6 +20,7 @@ import { writeSeason } from '../js/engine/market.js';
 import * as W from '../js/engine/worth.js';
 
 const T = await loadContent('testport', { fs });
+const CAIRO = await loadContent('cairo', { fs });
 const variant = (c, edit) => { const x = structuredClone(c); edit(x); return x; };
 const calm = variant(T, x => {
   for (const r of x.routes) for (const l of r.legs) l.risk = 0;
@@ -734,6 +735,36 @@ await test('(MER-168a) the return paper says what a road card changed on the tri
   eq(paper.data.purse + rows.filter(r => r.detail && Number.isFinite(r.amount)).reduce((a, r) => a + r.amount, 0), paper.data.moneyBack, 'the purse sent, with the rows inside it, leaves what came back');
   eq(paper.data.account.filter(r => r.label === 'Sent out').length, 1);
 });
+// ---- MER-189 (M4h play 2 problem 6): 'Yusuf asks to go further' is dealt only while the agent is on the way out with goods to sell
+test('MER-189 problem 6: the `outbound` trip state holds on the way out with loads aboard, and not on the way home or with an empty cargo', () => {
+  const s = outfit(game(), calm, WOOL);
+  const x = s.expeditions[0];
+  ok(tripOf(s, calm, 'mira', 'outbound'), 'out on the first leg with ten loads');
+  eq(tripOf(s, calm, 'mira', 'outbound').to, 'hilltown');
+  x.leg = 1;
+  eq(tripOf(s, calm, 'mira', 'outbound'), null, 'on the leg home: nothing to go further to');
+  x.leg = 0; x.cargo = {};
+  eq(tripOf(s, calm, 'mira', 'outbound'), null, 'nothing left to sell');
+  x.cargo = { wool: 3 }; x.status = 'home';
+  eq(tripOf(s, calm, 'mira', 'outbound'), null, 'home is not out');
+  ok(validateContent(withCards(tripCard('t-out', 'outbound'))), 'a card may name the state');
+  eq(tripLeaf(CAIRO.cards.find(c => c.id === 'contract-limits').when).is, 'outbound', 'the Cairo card is the one that asks to go further');
+});
+
+test('MER-189 problem 6: a card that asks to go further can be dealt while the party is on its way out with goods, and in no season of the way home', () => {
+  const c = withCards(tripCard('t-further', 'outbound', { weight: 100000, repeat: true }));
+  const card = c.cards.find(k => k.id === 't-further');
+  let s = outfit(game(c), c, { ...WOOL, sell: [] });
+  const seen = { out: 0, home: 0 };
+  for (let i = 0; i < 10 && s.expeditions.length && s.phase !== 'recall'; i++) {
+    const x = s.expeditions[0], goods = Object.values(x.cargo).reduce((a, b) => a + b, 0), can = holds(card.when, s, c);
+    eq(can, x.leg === 0 && goods > 0, `season ${i}: leg ${x.leg}, ${goods} loads`);
+    seen[x.leg === 0 ? 'out' : 'home']++;
+    s = step(s, c);
+  }
+  ok(seen.out > 0 && seen.home > 0, `both the way out and the way home were played: ${JSON.stringify(seen)}`);
+});
+
 // ---- MER-189 (M4h play 2 problems 3 and 5): a loss paper has a row for every road card that changed the trip; a row names a place only when the card is about it
 const saleCard = (id, when, choice) => ({ id, group: id, kind: 'world', from: { name: 'A buyer', role: 'Road' }, title: `Paper ${id}`, body: 'A buyer meets the party.', when, weight: 1000, repeat: false,
   choices: [{ id: 'do', label: 'Do it', now: choice }, { id: 'none', label: 'Say nothing', now: [] }], note: 'An invented card for testing.', sources: [{ src: 'testport-fiction' }] });

@@ -280,7 +280,7 @@
     "when": {
       "trip": {
         "agent": "yusuf",
-        "is": "out"
+        "is": "outbound"
       }
     },
     "weight": 3,

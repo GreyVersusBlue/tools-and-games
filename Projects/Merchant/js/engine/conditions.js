@@ -9,7 +9,7 @@
 import { seasonIndex, seasonName, year, actOf, SEASONS } from './calendar.js';
 import { REP_GROUPS } from './state.js';
 import { legSeasons, refusesAny } from './agents.js';
-import { destinations } from './routes.js';
+import { destinations, outEnd } from './routes.js';
 
 const LEAVES = {
   season: [], year: [], act: [], length: [], notebook: [], out: [], money: [],
@@ -106,7 +106,7 @@ export function isFar(content, x) {
 // The `trip` leaf (ARCHITECTURE 4.12): `{ trip: { agent, is } }` holds when that agent has a trip in the
 // state `is` names. A card that tells of a trip carries it, and its words are filled from the trip.
 
-export const TRIP_STATES = ['home', 'out', 'ready'];
+export const TRIP_STATES = ['home', 'out', 'ready', 'outbound'];   // MER-189: 'outbound' is an `out` trip still on its way out with goods to sell
 const agentOf = (content, id) => (content.agents ?? []).find(a => a.id === id);
 const stopName = (content, id) => (content.stops ?? []).find(x => x.id === id)?.name ?? id;
 const goodName = (content, id) => ((content.goods ?? []).find(g => g.id === id)?.name ?? id).toLowerCase();
@@ -123,6 +123,8 @@ export { trip as tripFacts, mainGood as mainGoodOf };   // routes.js builds a re
 
 /** The trip `agent` has in state `is`, or null. `home`: a return paper for the agent is on the desk
     (the opening brought them home this season). `out`: an expedition of theirs is on the road.
+    `outbound` (MER-189): an `out` trip on a leg of the way out, with loads still in the cargo: the only time an agent can be let go further, for
+    he has nothing to sell on the way home and cannot go on past the end of a road he has turned back from.
     `ready`: hired, at home, on no expedition, and the nearest stop the house holds something to sell to
     gives the plan. { agent, expedition, route, to, good, seasons, from } */
 export function tripOf(state, content, agent, is) {
@@ -143,6 +145,12 @@ export function tripOf(state, content, agent, is) {
     const route = x && routeOf(content, x.route);
     if (!route) return null;
     return trip(content, agent, route, x.book?.turned ?? route.to, mainGood(x.book?.cargo ?? x.cargo), idx - x.sent, x.id);
+  }
+  if (is === 'outbound') {
+    const x = state.expeditions.find(e => e.agent === agent && e.status !== 'home');
+    const route = x && routeOf(content, x.route);
+    if (!route || x.leg > outEnd(route) || !Object.values(x.cargo ?? {}).some(n => n > 0)) return null;
+    return tripOf(state, content, agent, 'out');
   }
   if (is === 'ready') {
     const rec = state.agents[agent];
