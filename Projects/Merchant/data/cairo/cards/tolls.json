@@ -357,17 +357,36 @@
     "repeat": false,
     "choices": [
       {
-        "id": "each",
-        "label": "Pay each toll as the boat goes",
-        "hint": "It costs 4 dinars now. Nuh says your house is easy to work with.",
-        "requires": {
-          "money": {
-            "gte": 4
-          }
-        },
+        "id": "rival",
+        "label": "Use a rival's boat",
+        "hint": "It costs nothing now. Nuh is hurt, and he remembers it.",
         "now": [
           {
-            "money": -4
+            "flag": "nuh-passed-over",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "each",
+        "label": "Pay each toll as the boat goes",
+        "hint": "It costs 4 dinars out of the trip's purse. Nuh says your house is easy to work with.",
+        "now": [
+          {
+            "trip": {
+              "purse": -4
+            }
           }
         ],
         "later": [
@@ -402,28 +421,6 @@
             "do": [
               {
                 "money": -2
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "rival",
-        "label": "Use a rival's boat",
-        "hint": "It costs nothing now. Nuh is hurt, and he remembers it.",
-        "now": [
-          {
-            "flag": "nuh-passed-over",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": -1
               }
             ]
           }
@@ -1037,15 +1034,12 @@
       {
         "id": "mint",
         "label": "Take the silver to the mint",
-        "hint": "It costs 5 dinars now, the mint fee on the bars. Foreign merchants see that you pay what is owed.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "hint": "It costs 5 dinars out of the trip's purse, the mint fee on the bars. Foreign merchants see that you pay what is owed.",
         "now": [
           {
-            "money": -5
+            "trip": {
+              "purse": -5
+            }
           }
         ],
         "later": [
@@ -1415,15 +1409,12 @@
       {
         "id": "pisan",
         "label": "Declare Pisan",
-        "hint": "It costs 4 dinars now, 2 in 100 each way. Partners think it fair.",
-        "requires": {
-          "money": {
-            "gte": 4
-          }
-        },
+        "hint": "It costs 4 dinars out of the trip's purse, 2 in 100 each way. Partners think it fair.",
         "now": [
           {
-            "money": -4
+            "trip": {
+              "purse": -4
+            }
           }
         ],
         "later": [
@@ -1500,15 +1491,12 @@
       {
         "id": "standard",
         "label": "Pay the standard duty",
-        "hint": "It costs 8 dinars now. The goods are accepted, and the court thinks well of you.",
-        "requires": {
-          "money": {
-            "gte": 8
-          }
-        },
+        "hint": "It costs 8 dinars out of the trip's purse. The goods are accepted, and the court thinks well of you.",
         "now": [
           {
-            "money": -8
+            "trip": {
+              "purse": -8
+            }
           }
         ],
         "later": [
@@ -1681,15 +1669,12 @@
       {
         "id": "wait",
         "label": "Wait at an inn for a courier",
-        "hint": "It costs 2 dinars now. The wait is long, and your people grow tired.",
-        "requires": {
-          "money": {
-            "gte": 2
-          }
-        },
+        "hint": "It costs 2 dinars out of the trip's purse. The wait is long, and your people grow tired.",
         "now": [
           {
-            "money": -2
+            "trip": {
+              "purse": -2
+            }
           }
         ],
         "later": [
@@ -1743,15 +1728,12 @@
       {
         "id": "tribute",
         "label": "Pay them",
-        "hint": "It costs 5 dinars now. Your goods pass safe, and foreign houses hear of it.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "hint": "It costs 5 dinars out of the trip's purse. Your goods pass safe, and foreign houses hear of it.",
         "now": [
           {
-            "money": -5
+            "trip": {
+              "purse": -5
+            }
           }
         ],
         "later": [

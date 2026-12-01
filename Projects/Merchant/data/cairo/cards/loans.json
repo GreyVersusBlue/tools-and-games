@@ -981,15 +981,12 @@
       {
         "id": "weigh",
         "label": "Weigh them on scales",
-        "hint": "It costs 1 dinar now, for the slow count. The coins are fair, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 1
-          }
-        },
+        "hint": "It costs 1 dinar out of the trip's purse, for the slow count. The coins are fair, and partners hear of it.",
         "now": [
           {
-            "money": -1
+            "trip": {
+              "purse": -1
+            }
           }
         ],
         "later": [

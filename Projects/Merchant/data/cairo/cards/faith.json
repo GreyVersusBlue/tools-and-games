@@ -513,15 +513,12 @@
       {
         "id": "greek",
         "label": "Deal with the Greeks of the old city",
-        "hint": "It costs 4 dinars now. It is cheaper, and partners like it.",
-        "requires": {
-          "money": {
-            "gte": 4
-          }
-        },
+        "hint": "It costs 4 dinars out of the trip's purse. It is cheaper, and partners like it.",
         "now": [
           {
-            "money": -4
+            "trip": {
+              "purse": -4
+            }
           }
         ],
         "later": [
@@ -606,32 +603,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "find",
-        "label": "Find the go-between",
-        "hint": "It costs 3 dinars now, a fee for the go-between. The Venetians remember.",
-        "requires": {
-          "money": {
-            "gte": 3
-          }
-        },
-        "now": [
-          {
-            "money": -3
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "refuse",
         "label": "Refuse",
         "hint": "It costs nothing. The Venetian buys through a rival.",
@@ -648,6 +619,29 @@
               {
                 "rep": "partners",
                 "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "find",
+        "label": "Find the go-between",
+        "hint": "It costs 3 dinars out of the trip's purse, a fee for the go-between. The Venetians remember.",
+        "now": [
+          {
+            "trip": {
+              "purse": -3
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
               }
             ]
           }
@@ -722,15 +716,12 @@
       {
         "id": "new",
         "label": "Pay for new barrels",
-        "hint": "It costs 3 dinars now. The oil is accepted, and foreign houses hear of it.",
-        "requires": {
-          "money": {
-            "gte": 3
-          }
-        },
+        "hint": "It costs 3 dinars out of the trip's purse. The oil is accepted, and foreign houses hear of it.",
         "now": [
           {
-            "money": -3
+            "trip": {
+              "purse": -3
+            }
           }
         ],
         "later": [
@@ -851,15 +842,12 @@
       {
         "id": "with",
         "label": "Send the goods with the pilgrims",
-        "hint": "It costs 2 dinars now. There are few tolls, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 2
-          }
-        },
+        "hint": "It costs 2 dinars out of the trip's purse. There are few tolls, and partners hear of it.",
         "now": [
           {
-            "money": -2
+            "trip": {
+              "purse": -2
+            }
           }
         ],
         "later": [
