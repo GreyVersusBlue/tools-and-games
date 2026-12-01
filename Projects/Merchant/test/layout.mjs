@@ -241,6 +241,8 @@ const plain = s => JSON.parse(JSON.stringify(s));
     rp.data.ask = { title: sub(lossEntry.title), body: sub(lossEntry.body) };
     rp.data.choices = lossEntry.choices.map(c => ({ ...structuredClone(c), label: sub(c.label), ...(c.hint !== undefined ? { hint: sub(c.hint) } : {}) }));
     rp.data.entry = lossEntry.id;
+    // MER-188 (M4h play 2, problem 2): a row whose words fill their column ("The partners' share70 dinars"); a short row left a gap by luck
+    rp.data.account.splice(Math.max(1, rp.data.account.length - 2), 0, { label: 'The partners\' share', text: '70 of the 73 they put in, with their part of the profit, paid back to the partners in full this season, as the qirad says', amount: 70 });
     states.retLoss.desk = [rp, ...states.retLoss.desk.filter(p => p.id !== rp.id)];
   }
   states.accounts = { ...base, desk: [{ id: 'p80-1', state: 'open', kind: 'accounts', ref: 'accounts', items: [
@@ -777,6 +779,78 @@ try {
             ok(got.seen >= Math.min(4, got.rows), `${got.seen} of ${got.rows} account rows are whole in view (account box ${got.boxBox})`);
             ok(got.apart, `the choices lie over the account: its box is ${got.boxBox} and theirs ${got.choicesBox}`);
             ok(got.sticky !== 'sticky', 'the choices are sticky over the account, as MER-163 left them');
+          });
+        }
+        // MER-188 (M4h play 2, problems 2 and 4): the account's columns touched ("copper-400 dinars", "them+386 dinars", "share70 dinars"), and its row
+        // box could stand past the paper's foot with the total out of reach and only a faint shadow to say there was more. At the three frames a teacher plays
+        // on, with the account open on each paper that has one: (a) between the text of one cell and the text of the next there is at least 1rem, and an
+        // amount stands on its own line beside the words, never under them; (b) the row box ends no lower than the paper (and the paper no lower than the
+        // screen), the last row, the total, comes whole into the box when the box is scrolled to its end, and while there are rows below the box says so
+        // (a row is cut by its foot, or a line under it says how many are below); MERCHANT_LAYOUT_NUMBERS=1 prints what was measured.
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          const got = await page.evaluate(() => {
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const text = cell => { const r = document.createRange(); r.selectNodeContents(cell); const rs = [...r.getClientRects()].filter(q => q.width > 0.5 && q.height > 0.5); return rs.length ? { left: Math.min(...rs.map(q => q.left)), right: Math.max(...rs.map(q => q.right)), top: Math.min(...rs.map(q => q.top)), bottom: Math.max(...rs.map(q => q.bottom)), lines: new Set(rs.map(q => Math.round(q.top))).size } : null; };
+            const pairs = [];
+            for (const tr of document.querySelectorAll('.account[open] .accounts-table tr')) {
+              const cells = [...tr.children].map(c => ({ c, t: text(c) })).filter(x => x.t);
+              for (let i = 1; i < cells.length; i++) {
+                const a = cells[i - 1].t, b = cells[i].t;
+                pairs.push({ row: tr.textContent.replace(/\s+/g, ' ').trim().slice(0, 60), gap: b.left - a.right, amount: cells[i].c.classList.contains('amount'), under: cells[i].c.classList.contains('amount') && (b.top > a.bottom - 2 || b.lines > 1) });
+              }
+            }
+            const box = document.querySelector('.account[open] .account-rows'), sheet = document.querySelector('.sheet'), rows = [...document.querySelectorAll('.account[open] .accounts-table tr')];
+            const b = box.getBoundingClientRect(), s = sheet.getBoundingClientRect(), last = rows[rows.length - 1];
+            const sign = () => {   // is a row cut by the foot of the box, or is there a line saying rows are below
+              const cut = rows.some(r => { const q = r.getBoundingClientRect(); return q.top < b.bottom - 3 && q.bottom > b.bottom + 3; });
+              const said = [...document.querySelectorAll('.account[open] .account-more')].some(e => e.checkVisibility() && /below|more/i.test(e.textContent));
+              return { cut, said };
+            };
+            const first = sign(), over = box.scrollHeight - box.clientHeight, before = { top: Math.round(b.top), bottom: Math.round(b.bottom), sheetBottom: Math.round(s.bottom), screen: innerHeight, rows: rows.length, over: Math.round(over) };
+            box.scrollTop = box.scrollHeight;
+            const q = last.getBoundingClientRect(), b2 = box.getBoundingClientRect();
+            return { pairs, rem, first, before, lastIn: q.top >= b2.top - 0.5 && q.bottom <= b2.bottom + 0.5, lastBox: [Math.round(q.top), Math.round(q.bottom), Math.round(b2.top), Math.round(b2.bottom)], pastFoot: b.bottom > s.bottom + 0.5 || s.bottom > innerHeight + 0.5 };
+          });
+          if (process.env.MERCHANT_LAYOUT_NUMBERS) console.log(`NUMBERS ${tag}: min gap ${Math.min(...got.pairs.map(p => p.gap)).toFixed(1)} px of ${got.rem}, ${got.pairs.filter(p => p.under).length} amounts under, box ${JSON.stringify(got.before)}, last row ${got.lastBox} (in box ${got.lastIn}), sign ${JSON.stringify(got.first)}`);
+          await test(`${tag}: account cells are at least 1rem apart and an amount never lies under its words`, async () => {
+            ok(got.pairs.length > 0, 'no account cell pairs were measured');
+            const bad = got.pairs.filter(p => p.gap < got.rem - 0.5).map(p => `${p.gap.toFixed(1)} px in "${p.row}"`);
+            ok(!bad.length, `${bad.length} cell pairs closer than ${got.rem} px: ${bad.slice(0, 4).join('; ')}`);
+            const under = got.pairs.filter(p => p.under).map(p => p.row);
+            ok(!under.length, `an amount wraps under its words in: ${under.slice(0, 3).join('; ')}`);
+          });
+          await test(`${tag}: the row box ends inside the paper, its last row comes whole into it, and a cut box says there are rows below`, async () => {
+            ok(!got.pastFoot, `the row box ends at ${got.before.bottom}, the paper at ${got.before.sheetBottom}, the screen at ${got.before.screen}`);
+            ok(got.lastIn, `the last row (${got.lastBox.slice(0, 2)}) is not whole in the box (${got.lastBox.slice(2)}) at the end of its scroll`);
+            ok(got.before.over <= 1 || got.first.cut || got.first.said, `${got.before.over} px of rows are below the box and nothing says so: ${JSON.stringify(got.first)}`);
+          });
+        }
+        // MER-188 (problem 23): the line that opens the account says "Hide the account" while it is open and "Show the account" when shut, and its focus ring
+        // (drawn inward) lies inside the line's own box, which ends above the rows
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: the account line says what pressing it does, and its focus ring is not cut`, async () => {
+            const say = async want => { await page.waitForFunction(w => document.querySelector('.account summary').textContent.trim() === w, { timeout: 2000 }, want).catch(() => {}); return page.$eval('.account summary', e => e.textContent.trim()); };
+            eq(await say('Hide the account'), 'Hide the account', 'open');
+            await page.keyboard.press('Shift');   // a key, so that a script's focus() is a keyboard focus and :focus-visible matches
+            const ring = await page.evaluate(() => {
+              const s = document.querySelector('.account summary'); s.focus();
+              const c = getComputedStyle(s), q = s.getBoundingClientRect(), rows = document.querySelector('.account-rows').getBoundingClientRect();
+              return { grow: c.boxShadow.split(/,(?![^(]*\))/).filter(l => !/inset/.test(l) && l.trim() !== 'none').length, over: q.bottom - rows.top, same: document.activeElement === s };
+            });
+            ok(ring.same, 'the line did not take focus');
+            ok(ring.grow === 0, `${ring.grow} layers of the focus ring are drawn outside the line's box, where the rows can cover them`);
+            ok(ring.over <= 0.5, `the line's box lies ${ring.over}px over the rows`);
+            await page.click('.account summary'); eq(await say('Show the account'), 'Show the account', 'shut');
+            await page.click('.account summary'); eq(await say('Hide the account'), 'Hide the account', 'open again');
+          });
+        }
+        // MER-188 (problem 4): on the closed loss paper at 1366 choice 3 was cut by the paper's foot; every choice is whole in view at the laptops and the board
+        if (['desk-loss', 'desk-loss-open'].includes(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: every choice of the loss paper is whole in view`, async () => {
+            const n = await page.evaluate(() => document.querySelectorAll('.sheet .choices .choice').length);
+            ok(n >= 2, `${n} choices on the paper`);
+            if (process.env.MERCHANT_LAYOUT_NUMBERS) console.log(`NUMBERS ${tag}: ${n} choices`);
+            for (let i = 1; i <= n; i++) { const bad = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); ok(!bad, `choice ${i}: ${bad}`); }
           });
         }
         if (screen.name === 'desk-return') {
