@@ -3932,7 +3932,7 @@ try {
       const after = await page.$eval('.sheet', e => [...e.children].map(c => c.className).join(' '));
       // MER-180: the question and its choices are one box, .paper-foot, after the account
       ok(after.indexOf('account') < after.indexOf('paper-foot'), after);
-      eq(await page.$eval('.sheet > .paper-foot', e => [...e.children].map(c => c.className.split(' ')[0])), ['ask', 'choices'], 'the foot holds the question, then the choices');
+      eq(await page.$eval('.sheet > .paper-foot', e => [...e.children].map(c => c.className.split(' ')[0]).filter(c => c !== 'foot-more')), ['ask', 'choices'], 'the foot holds the question, then the choices (and, hidden until the foot cannot show them all, the line that says there are more, MER-190)');
     });
     // MER-122 (play a062, b070): from the second return on the desk used to open the account and scroll the stack down to the bonus choice, so the
     // focused headline sat above the top of the sheet (y=-292). The earlier return the desk counts is the same entry logged twice.
@@ -3984,7 +3984,17 @@ try {
     });
 
     const lost = lossSave();
+    // MER-190: a cause with no picture of its own (the river, robbers) has no picture slot, not an empty box; the sea's and the desert's have theirs
+    await test('a loss whose cause has no picture has no picture slot, and one that has a picture keeps it before the title', async () => {
+      await load(lost);
+      eq(await page.$('.picture-slot'), null, 'no picture named: no slot');
+      const withPic = JSON.parse(JSON.stringify(lost)); withPic.desk[0].data.picture = 'storm-sea'; withPic.desk[0].data.eventWords = 'A storm at sea';
+      await load(withPic);
+      eq(await page.$eval('.picture-slot', e => e.dataset.picture), 'storm-sea');
+      eq(await page.$eval('.picture-slot figcaption', e => e.textContent), 'A storm at sea');
+    });
     await test('a loss is a full sheet: its picture slot before the title, the account, and the choice', async () => {
+      const lost = JSON.parse(JSON.stringify(lossSave())); lost.desk[0].data.picture = 'storm-sea'; lost.desk[0].data.eventWords = 'A storm at sea';
       await load(lost);
       eq(await page.$eval('.sheet', e => e.dataset.kind), 'lost');
       const order = await page.$eval('.sheet', e => [...e.children].map(c => c.className.split(' ')[0]));
