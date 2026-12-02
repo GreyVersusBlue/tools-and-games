@@ -241,6 +241,8 @@ const plain = s => JSON.parse(JSON.stringify(s));
     rp.data.ask = { title: sub(lossEntry.title), body: sub(lossEntry.body) };
     rp.data.choices = lossEntry.choices.map(c => ({ ...structuredClone(c), label: sub(c.label), ...(c.hint !== undefined ? { hint: sub(c.hint) } : {}) }));
     rp.data.entry = lossEntry.id;
+    // MER-188 (M4h play 2, problem 2): a row whose words fill their column ("The partners' share70 dinars"); a short row left a gap by luck
+    rp.data.account.splice(Math.max(1, rp.data.account.length - 2), 0, { label: 'The partners\' share', text: '70 of the 73 they put in, with their part of the profit, paid back to the partners in full this season, as the qirad says', amount: 70 });
     states.retLoss.desk = [rp, ...states.retLoss.desk.filter(p => p.id !== rp.id)];
   }
   states.accounts = { ...base, desk: [{ id: 'p80-1', state: 'open', kind: 'accounts', ref: 'accounts', items: [
@@ -777,6 +779,78 @@ try {
             ok(got.seen >= Math.min(4, got.rows), `${got.seen} of ${got.rows} account rows are whole in view (account box ${got.boxBox})`);
             ok(got.apart, `the choices lie over the account: its box is ${got.boxBox} and theirs ${got.choicesBox}`);
             ok(got.sticky !== 'sticky', 'the choices are sticky over the account, as MER-163 left them');
+          });
+        }
+        // MER-188 (M4h play 2, problems 2 and 4): the account's columns touched ("copper-400 dinars", "them+386 dinars", "share70 dinars"), and its row
+        // box could stand past the paper's foot with the total out of reach and only a faint shadow to say there was more. At the three frames a teacher plays
+        // on, with the account open on each paper that has one: (a) between the text of one cell and the text of the next there is at least 1rem, and an
+        // amount stands on its own line beside the words, never under them; (b) the row box ends no lower than the paper (and the paper no lower than the
+        // screen), the last row, the total, comes whole into the box when the box is scrolled to its end, and while there are rows below the box says so
+        // (a row is cut by its foot, or a line under it says how many are below); MERCHANT_LAYOUT_NUMBERS=1 prints what was measured.
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          const got = await page.evaluate(() => {
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const text = cell => { const r = document.createRange(); r.selectNodeContents(cell); const rs = [...r.getClientRects()].filter(q => q.width > 0.5 && q.height > 0.5); return rs.length ? { left: Math.min(...rs.map(q => q.left)), right: Math.max(...rs.map(q => q.right)), top: Math.min(...rs.map(q => q.top)), bottom: Math.max(...rs.map(q => q.bottom)), lines: new Set(rs.map(q => Math.round(q.top))).size } : null; };
+            const pairs = [];
+            for (const tr of document.querySelectorAll('.account[open] .accounts-table tr')) {
+              const cells = [...tr.children].map(c => ({ c, t: text(c) })).filter(x => x.t);
+              for (let i = 1; i < cells.length; i++) {
+                const a = cells[i - 1].t, b = cells[i].t;
+                pairs.push({ row: tr.textContent.replace(/\s+/g, ' ').trim().slice(0, 60), gap: b.left - a.right, amount: cells[i].c.classList.contains('amount'), under: cells[i].c.classList.contains('amount') && (b.top > a.bottom - 2 || b.lines > 1) });
+              }
+            }
+            const box = document.querySelector('.account[open] .account-rows'), sheet = document.querySelector('.sheet'), rows = [...document.querySelectorAll('.account[open] .accounts-table tr')];
+            const b = box.getBoundingClientRect(), s = sheet.getBoundingClientRect(), last = rows[rows.length - 1];
+            const sign = () => {   // is a row cut by the foot of the box, or is there a line saying rows are below
+              const cut = rows.some(r => { const q = r.getBoundingClientRect(); return q.top < b.bottom - 3 && q.bottom > b.bottom + 3; });
+              const said = [...document.querySelectorAll('.account[open] .account-more')].some(e => e.checkVisibility() && /below|more/i.test(e.textContent));
+              return { cut, said };
+            };
+            const first = sign(), over = box.scrollHeight - box.clientHeight, before = { top: Math.round(b.top), bottom: Math.round(b.bottom), sheetBottom: Math.round(s.bottom), screen: innerHeight, rows: rows.length, over: Math.round(over) };
+            box.scrollTop = box.scrollHeight;
+            const q = last.getBoundingClientRect(), b2 = box.getBoundingClientRect();
+            return { pairs, rem, first, before, lastIn: q.top >= b2.top - 0.5 && q.bottom <= b2.bottom + 0.5, lastBox: [Math.round(q.top), Math.round(q.bottom), Math.round(b2.top), Math.round(b2.bottom)], pastFoot: b.bottom > s.bottom + 0.5 || s.bottom > innerHeight + 0.5 };
+          });
+          if (process.env.MERCHANT_LAYOUT_NUMBERS) console.log(`NUMBERS ${tag}: min gap ${Math.min(...got.pairs.map(p => p.gap)).toFixed(1)} px of ${got.rem}, ${got.pairs.filter(p => p.under).length} amounts under, box ${JSON.stringify(got.before)}, last row ${got.lastBox} (in box ${got.lastIn}), sign ${JSON.stringify(got.first)}`);
+          await test(`${tag}: account cells are at least 1rem apart and an amount never lies under its words`, async () => {
+            ok(got.pairs.length > 0, 'no account cell pairs were measured');
+            const bad = got.pairs.filter(p => p.gap < got.rem - 0.5).map(p => `${p.gap.toFixed(1)} px in "${p.row}"`);
+            ok(!bad.length, `${bad.length} cell pairs closer than ${got.rem} px: ${bad.slice(0, 4).join('; ')}`);
+            const under = got.pairs.filter(p => p.under).map(p => p.row);
+            ok(!under.length, `an amount wraps under its words in: ${under.slice(0, 3).join('; ')}`);
+          });
+          await test(`${tag}: the row box ends inside the paper, its last row comes whole into it, and a cut box says there are rows below`, async () => {
+            ok(!got.pastFoot, `the row box ends at ${got.before.bottom}, the paper at ${got.before.sheetBottom}, the screen at ${got.before.screen}`);
+            ok(got.lastIn, `the last row (${got.lastBox.slice(0, 2)}) is not whole in the box (${got.lastBox.slice(2)}) at the end of its scroll`);
+            ok(got.before.over <= 1 || got.first.cut || got.first.said, `${got.before.over} px of rows are below the box and nothing says so: ${JSON.stringify(got.first)}`);
+          });
+        }
+        // MER-188 (problem 23): the line that opens the account says "Hide the account" while it is open and "Show the account" when shut, and its focus ring
+        // (drawn inward) lies inside the line's own box, which ends above the rows
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: the account line says what pressing it does, and its focus ring is not cut`, async () => {
+            const say = async want => { await page.waitForFunction(w => document.querySelector('.account summary').textContent.trim() === w, { timeout: 2000 }, want).catch(() => {}); return page.$eval('.account summary', e => e.textContent.trim()); };
+            eq(await say('Hide the account'), 'Hide the account', 'open');
+            await page.keyboard.press('Shift');   // a key, so that a script's focus() is a keyboard focus and :focus-visible matches
+            const ring = await page.evaluate(() => {
+              const s = document.querySelector('.account summary'); s.focus();
+              const c = getComputedStyle(s), q = s.getBoundingClientRect(), rows = document.querySelector('.account-rows').getBoundingClientRect();
+              return { grow: c.boxShadow.split(/,(?![^(]*\))/).filter(l => !/inset/.test(l) && l.trim() !== 'none').length, over: q.bottom - rows.top, same: document.activeElement === s };
+            });
+            ok(ring.same, 'the line did not take focus');
+            ok(ring.grow === 0, `${ring.grow} layers of the focus ring are drawn outside the line's box, where the rows can cover them`);
+            ok(ring.over <= 0.5, `the line's box lies ${ring.over}px over the rows`);
+            await page.click('.account summary'); eq(await say('Show the account'), 'Show the account', 'shut');
+            await page.click('.account summary'); eq(await say('Hide the account'), 'Hide the account', 'open again');
+          });
+        }
+        // MER-188 (problem 4): on the closed loss paper at 1366 choice 3 was cut by the paper's foot; every choice is whole in view at the laptops and the board
+        if (['desk-loss', 'desk-loss-open'].includes(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: every choice of the loss paper is whole in view`, async () => {
+            const n = await page.evaluate(() => document.querySelectorAll('.sheet .choices .choice').length);
+            ok(n >= 2, `${n} choices on the paper`);
+            if (process.env.MERCHANT_LAYOUT_NUMBERS) console.log(`NUMBERS ${tag}: ${n} choices`);
+            for (let i = 1; i <= n; i++) { const bad = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); ok(!bad, `choice ${i}: ${bad}`); }
           });
         }
         if (screen.name === 'desk-return') {
@@ -1783,6 +1857,73 @@ try {
           eq(got.tokens.filter(t => t.role !== 'img' || !/home about/.test(t.name)).length, 0, 'a token with no name');
           eq(got.tokens.length > 0, list.length > 0);
           eq(got.sideways <= 0, true, 'the page scrolls sideways');
+        });
+      }
+      await page.close();
+    }
+  }
+
+  // MER-188 (M4h play 2, problem 1): pressing a group on the phone map scaled the dots, names and parties six times and left the picture where it was,
+  // so Cairo stood on the Red Sea and Damascus in Africa. It was so from MER-44 on (the layer and the roads had the zoom transform, the picture never did).
+  // For each of the five groups, at the phone's own width and then at the 1366 and 1920 frames (a zoomed map is kept when the window grows, as when a
+  // tablet turns), every stop's dot lies on its own point of the picture, zoomed or not (the point is read from map-cairo-geo.json, in the picture's
+  // pixels), within 2 px of the zoom factor; the roads and the layer lie exactly over the picture; and the view stays inside the wooden frame the picture
+  // carries (8 percent in at the sides, 14 and 90 percent down), where a view centred on Walata and Gao showed a strip of wood.
+  if (!ONLY.length || ONLY.includes('map-zoom')) {
+    const GEO = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'art', 'map-cairo-geo.json'), 'utf8')).stops;
+    const INNER = { l: 0.08, r: 0.92, t: 0.14, b: 0.90 }, SLACK = 0.004;
+    const measure188 = geo => {
+      const r = e => e.getBoundingClientRect(), img = r(document.querySelector('.map-img')), roads = r(document.querySelector('.map-roads')), layer = r(document.querySelector('.map-layer')), fr = r(document.querySelector('.map-frame'));
+      const k = Number(getComputedStyle(document.querySelector('.map-layer')).getPropertyValue('--k')) || 1;
+      const dots = [...document.querySelectorAll('.dot[data-stop]')].map(d => {
+        const q = r(d), g = geo.find(s => s.id === d.dataset.stop);
+        return { id: d.dataset.stop, dx: (q.left + q.width / 2) - (img.left + g.x / 1920 * img.width), dy: (q.top + q.height / 2) - (img.top + g.y / 1080 * img.height) };
+      });
+      const same = q => Math.max(Math.abs(q.left - img.left), Math.abs(q.top - img.top), Math.abs(q.width - img.width), Math.abs(q.height - img.height));
+      return { k, dots, roads: same(roads), layer: same(layer), cluster: document.querySelectorAll('.dot.cluster').length,
+        view: { l: (fr.left - img.left) / img.width, r: (fr.right - img.left) / img.width, t: (fr.top - img.top) / img.height, b: (fr.bottom - img.top) / img.height } };
+    };
+    // a puppeteer page reloads, and loses the zoom, when a viewport change flips isMobile; a page that is resized is opened as it stays
+    const resize = (page, f) => page.setViewport ? page.setViewport({ width: f.width, height: f.height, deviceScaleFactor: 2, isMobile: false, hasTouch: false }) : page.setViewportSize({ width: f.width, height: f.height });
+    const phone = FRAMES.find(f => f.name === 'phone-upright');
+    for (const frame of [phone, ...FRAMES.filter(f => ['laptop', 'board'].includes(f.name))]) {
+      // not zoomed: the same test, as the other half of the comparison, on a page that was opened at this frame
+      const own = await open(frame);
+      await load(own.page, '#map', { state: tripsOn([]) });
+      await own.page.waitForSelector('#screen-map[data-ready]');
+      await own.page.waitForFunction(() => document.querySelector('.stop-label'));
+      await own.page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+      const rest = await own.page.evaluate(measure188, GEO);
+      await own.page.close();
+      const { page } = await open({ ...phone, mobile: frame === phone });
+      await load(page, '#map', { state: tripsOn([]) });
+      await page.waitForSelector('#screen-map[data-ready]');
+      await page.waitForFunction(() => document.querySelector('.stop-label'));
+      const groups = await page.$$eval('.dot.cluster', ds => ds.map(d => d.dataset.cluster));
+      await test(`map-zoom @ ${frame.name}: the phone map shows five groups`, async () => { eq(groups.length, 5, groups.join(',')); });
+      for (const g of ['(whole map)', ...groups]) {
+        if (g !== '(whole map)') {
+          if (frame !== phone) await resize(page, phone);
+          await page.evaluate(() => document.querySelector('#map-unzoom')?.click());
+          await page.evaluate(() => new Promise(r => setTimeout(r, 150)));
+          const at = await page.$eval(`.dot.cluster[data-cluster="${g}"]`, d => { const q = d.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+          await page.mouse.click(at[0], at[1]);
+          await page.waitForSelector('#map-unzoom:not([hidden])');
+          if (frame !== phone) await resize(page, frame);
+          await page.evaluate(() => new Promise(r => setTimeout(r, 400)));
+        }
+        const got = g === '(whole map)' ? rest : await page.evaluate(measure188, GEO);
+        const tag = `map-zoom @ ${frame.name}: ${g}`;
+        await test(`${tag}: every stop's dot lies on its point of the picture, within 2 px of the zoom factor (${got.k.toFixed(2)})`, async () => {
+          ok(got.dots.length >= 3, `${got.dots.length} dots`);
+          ok(g === '(whole map)' ? got.k === 1 : got.k > 1.5, `zoom factor ${got.k.toFixed(2)}: the group is ${g === '(whole map)' ? 'not' : ''} zoomed`);
+          const bad = got.dots.filter(d => Math.hypot(d.dx, d.dy) > 2 * got.k).map(d => `${d.id} ${d.dx.toFixed(0)},${d.dy.toFixed(0)}`);
+          eq(bad, [], `px off the picture's point, with the zoom ${got.k.toFixed(2)}`);
+        });
+        await test(`${tag}: the roads and the layer lie over the picture`, async () => { ok(got.roads < 1.5 && got.layer < 1.5, `roads ${got.roads.toFixed(1)} px, layer ${got.layer.toFixed(1)} px off the picture`); });
+        if (g !== '(whole map)') await test(`${tag}: the view shows no part of the picture's wooden frame`, async () => {
+          const v = got.view;
+          ok(v.l >= INNER.l - SLACK && v.r <= INNER.r + SLACK && v.t >= INNER.t - SLACK && v.b <= INNER.b + SLACK, `view ${['l', 'r', 't', 'b'].map(c => `${c} ${(v[c] * 100).toFixed(1)}`).join(', ')} percent of the picture`);
         });
       }
       await page.close();

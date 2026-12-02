@@ -566,7 +566,22 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
       // Profit row to the dinar (MER-119); the road's detail rows say what happened, and their money is inside the next sum
       const table = h('table', { class: 'accounts-table' }, h('tbody', null, rows.map(r => paper.kind === 'return' || rows.some(q => Number.isFinite(q.amount)) ? sumRow(r) : row(r.label, r.text))));
       // a loss paper's account is as long as a return's now that it adds up (MER-177: sent out, what the trip did, lost, the wage, the figure), so it folds the same way and the paper's question stays in view (MER-122)
-      body.push(h('details', { class: 'account' }, h('summary', null, 'Show the account'), h('div', { class: 'account-rows' }, table)));
+      // MER-188 (problems 4 and 23): the summary says what pressing it will do, and an open account with rows below its box says how many
+      const summary = h('summary', null, 'Show the account'), rowsBox = h('div', { class: 'account-rows' }, table);
+      const more = h('p', { class: 'account-more', hidden: true });
+      const details = h('details', { class: 'account' }, summary, rowsBox, more);
+      const tell = () => {
+        summary.textContent = details.open ? 'Hide the account' : 'Show the account';
+        if (!details.open) { more.hidden = true; return; }
+        const foot = rowsBox.getBoundingClientRect().bottom;
+        const n = [...table.rows].filter(r => r.getBoundingClientRect().bottom > foot + 2).length;
+        more.hidden = n === 0;
+        more.textContent = n === 1 ? '1 more row below' : `${n} more rows below`;
+      };
+      details.addEventListener('toggle', () => { tell(); requestAnimationFrame(tell); });
+      rowsBox.addEventListener('scroll', tell, { passive: true });
+      if (typeof ResizeObserver === 'function') new ResizeObserver(tell).observe(rowsBox);
+      body.push(details);
     }
     // DESIGN 2.1 rules 3 and 4: the paper ends by asking, when returns.json has an entry for the trip
     const choices = choicesOf(app, paper);
