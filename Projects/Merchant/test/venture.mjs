@@ -13,6 +13,8 @@ import * as M from '../js/engine/market.js';
 import { seasonIndex, playedSeasons } from '../js/engine/calendar.js';
 import { newGame, openSeason, endSeason, choose, paperChoices, outfit, checkPlan, proposePlan, estimate, bestTrades, mostLoads, view, destinations, suggestPlan, sellHomeQuote } from '../js/engine/index.js';
 import { holds } from '../js/engine/conditions.js';
+// MER-192: a paper's houseNet now includes the money the trip's letters moved (a toll paid, a sale sent home), which no sheet can foresee, so every comparison of an
+// estimate with what a trip made reads `houseNet - letterNet`, the trip's own result. No tolerance moved.
 
 const T0 = await loadContent('testport', { fs });
 const C = await loadContent('cairo', { fs });
@@ -103,7 +105,7 @@ test('MER-112b (5) proposePlan: the bring-back good is chosen by what the loads 
   const { paper } = toReturn(outfit(s, c, plan), c);
   // 6 until MER-148, 12 now: a toll the purse cannot pay is paid in a load credited at the first load's price at home while the loads that go are the last of the run, and
   // the estimate carries that to the dinar only on the plans it prices as it sends them
-  ok(Math.abs(paper.data.houseNet - e.net) <= Math.abs(e.net) * 0.05 + 12, `estimated ${e.net}, made ${paper.data.houseNet}`);
+  ok(Math.abs((paper.data.houseNet - (paper.data.letterNet ?? 0)) - e.net) <= Math.abs(e.net) * 0.05 + 12, `estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
 });
 
 test('proposePlan: where the stop buys nothing the house can send, the trip goes as money, about half of it, to buy the good to bring back', () => {
@@ -233,8 +235,8 @@ test('estimate: it follows a calm trip to the dinar or close to it (prices that 
     const e = estimate(s, c, plan);
     s = outfit(s, c, plan);
     const { paper } = toReturn(s, c);
-    const diff = Math.abs(paper.data.houseNet - e.net);
-    ok(diff <= 6, `${name}: estimated ${e.net}, made ${paper.data.houseNet}`);
+    const diff = Math.abs((paper.data.houseNet - (paper.data.letterNet ?? 0)) - e.net);
+    ok(diff <= 6, `${name}: estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
     eq(paper.data.hoped, e.net, `${name}: the paper carries what was hoped at sending`);
     eq(-(paper.data.account.find(r => r.label === 'Waiting')?.amount ?? 0), e.upkeep, `${name}: the waiting the estimate counted is the waiting the paper shows`);
   }
@@ -300,7 +302,7 @@ test('why, old news: the far price was not the price the news gave, named with t
   const s = know(game(c), c, 'hilltown', 'wool', 40, 2);   // the news says 40; the stop pays 30
   const { paper } = toReturn(outfit(s, c, WOOL), c);
   eq(paper.data.why, 'Hilltown paid 30 for wool when Mira arrived, not the 40 the news, two seasons old when Mira set out, led us to expect.');
-  ok(paper.data.hoped > paper.data.houseNet);
+  ok(paper.data.hoped > (paper.data.houseNet - (paper.data.letterNet ?? 0)));
 });
 
 test('why, old news, the other way: better than the news said', () => {
@@ -394,7 +396,7 @@ test('MER-115 (2) estimate: the bring-back good is valued at the price home will
     eq(e.pricesHome.silk, home, `${road}: the estimate valued silk at ${e.pricesHome.silk}, home paid ${home}`);
     const n = paper.data.goodsBack.silk ?? 0;
     eq(paper.data.cargoValue, n ? sellHomeQuote(w, c, 'silk', n).got - (w.stock.silk > n ? sellHomeQuote(w, c, 'silk', w.stock.silk - n).got : 0) : 0, `${road}: the paper values the goods at what Sell would pay for them at that price (MER-148)`);
-    ok(Math.abs(e.net - paper.data.houseNet) <= 12, `${road}: estimated ${e.net}, made ${paper.data.houseNet}`);
+    ok(Math.abs(e.net - (paper.data.houseNet - (paper.data.letterNet ?? 0))) <= 12, `${road}: estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
   }
 });
 
@@ -422,7 +424,7 @@ test('(MER-149, 3) a toll paid in goods before the far end is in the sheet: the 
   ok(e.pricesSell.wool > 0 && e.impact.wool >= 0, 'the loads that are left are sold at Hilltown');
   const { paper } = toReturn(outfit(s, c, plan), c);
   ok(paper.data.account.some(r => r.label === 'Paid in goods'), 'the trip paid the toll in wool');
-  ok(Math.abs(paper.data.houseNet - e.net) <= 2, `estimated ${e.net}, made ${paper.data.houseNet}`);
+  ok(Math.abs((paper.data.houseNet - (paper.data.letterNet ?? 0)) - e.net) <= 2, `estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
   eq(paper.data.why, 'The trip went about as hoped.');
 });
 
@@ -673,7 +675,7 @@ test('MER-112b (4) every proposal is expected to make about what the trip makes:
       const { paper, lossy: lost } = sendRide(u, agent, plan);
       if (!paper || lost) { lossy++; continue; }
       compared++; seenRoads.add(road); seenAgents.add(agent);
-      const made = paper.data.houseNet, where = `${seed}/${n}/${firstRoad}/${agent}/${road}`;
+      const made = (paper.data.houseNet - (paper.data.letterNet ?? 0)), where = `${seed}/${n}/${firstRoad}/${agent}/${road}`;
       if (Math.abs(made) > 2 || Math.abs(e.net) > 2) eq(Math.sign(made), Math.sign(e.net), `${where}: estimated ${e.net}, made ${made}`);   // a trip that makes about nothing has no sign to agree on (MER-148: estimated 1, made 0; the one-dinar rounding of a cut taken load by load)
       ok(Math.abs(made - e.net) <= e.stake * 0.03, `${where}: estimated ${e.net}, made ${made}, stake ${e.stake}`);
     }
@@ -698,7 +700,7 @@ test('MER-112b (4) every proposal is expected to make about what the trip makes:
   test('MER-175 (1) a warehouse of ten goods sent whole to Damascus: the sheet\'s estimate is the played trip on a calm road, to the dinar, and the trip sells every load', () => {
     const c = calm(0), s = house(c), e = estimate(s, c, wholeLoad), paper = played(s, c, wholeLoad);
     ok(e.net > 0 && e.stake > 1000, `a plan of the whole warehouse: ${e.net} on ${e.stake}`);
-    ok(Math.abs(paper.data.houseNet - e.net) <= Math.max(20, Math.abs(e.net) * 0.25), `estimated ${e.net}, made ${paper.data.houseNet}`);
+    ok(Math.abs((paper.data.houseNet - (paper.data.letterNet ?? 0)) - e.net) <= Math.max(20, Math.abs(e.net) * 0.25), `estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
     eq(Object.keys(paper.data.goodsBack ?? {}).length, 0, 'nothing came home unsold');
     eq(paper.data.account.filter(a => a.label === 'Sold').map(a => a.text.match(/^\d+/)[0] * 1).reduce((n, k) => n + k, 0), Object.values(WAREHOUSE).reduce((n, k) => n + k, 0), 'every load was sold at Damascus');
     // the estimate prices each good where the loads move the price, which is where the load is deep: linen and sugar, not the single loads
@@ -737,7 +739,7 @@ function longRoadStates(road, { seeds, ns, marks }) {
     for (let i = 0; i < 30 && !paper && w.phase !== 'recall' && w.phase !== 'ended'; i++) { w = step(w, c); paper = w.desk.find(p => p.kind === 'return' && !seen.has(p.id)); }
     if (!paper) continue;
     if (/^The road took/.test(paper.data.why ?? '')) { lossy++; continue; }
-    rows.push({ at: `${seed}/${n}/${f}/${agent}`, est: e.net, made: paper.data.houseNet, stake: e.stake, held: (paper.data.trip?.orders ?? []).some(o => o.did === 'wait' && o.changed) });   // held: a letter answered 'wait' made the party hold at a stop, which no estimate can foresee (MER-130)
+    rows.push({ at: `${seed}/${n}/${f}/${agent}`, est: e.net, made: (paper.data.houseNet - (paper.data.letterNet ?? 0)), stake: e.stake, held: (paper.data.trip?.orders ?? []).some(o => o.did === 'wait' && o.changed) });   // held: a letter answered 'wait' made the party hold at a stop, which no estimate can foresee (MER-130)
   }
   return { rows, lossy };
 }
@@ -843,7 +845,7 @@ test('MER-130 estimate on Samarkand: a purse just above the four-load line befor
     const seen = new Set(s.desk.map(p => p.id));
     let w = outfit(structuredClone(s), c, plan), paper;
     for (let i = 0; i < 30 && !paper && w.phase !== 'recall' && w.phase !== 'ended'; i++) { w = step(w, c); paper = w.desk.find(p => p.kind === 'return' && !seen.has(p.id)); }
-    return { counted, net: estimate(s, c, plan).net, made: paper.data.houseNet };
+    return { counted, net: estimate(s, c, plan).net, made: (paper.data.houseNet - (paper.data.letterNet ?? 0)) };
   };
   for (const purse of [981, 985, 988]) {
     const { counted, net, made } = run(purse);
@@ -1053,7 +1055,7 @@ test('MER-112 (1) estimate, play 2 trip 3: 18 loads of porcelain bought at Damas
   const cost = q * flat + e.impact.porcelain;
   ok(Math.abs(cost - bought) <= bought * 0.05, `estimated ${cost}, the trade charged ${bought}`);
   ok(bought / q > flat * 1.15, `${bought} for ${q} is ${(bought / q).toFixed(1)} a load, well over the 78 the news gave`);
-  ok(Math.abs(paper.data.houseNet - e.net) <= Math.abs(e.net) * 0.05 + 6, `estimated ${e.net}, made ${paper.data.houseNet}`);
+  ok(Math.abs((paper.data.houseNet - (paper.data.letterNet ?? 0)) - e.net) <= Math.abs(e.net) * 0.05 + 6, `estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
 });
 
 test('MER-112 (1) estimate: news written with the house\'s own mark on the price is taken off it and the mark the party will find put back, so the buying there is priced from that mark by market.js', () => {
@@ -1062,7 +1064,7 @@ test('MER-112 (1) estimate: news written with the house\'s own mark on the price
   const { e, paper, bought, loads } = porcelainTrip(0.3, 1);
   const q = e.back.porcelain;
   ok(new RegExp(`^${q} loads of porcelain`).test(loads), `the trade bought ${loads}, the estimate ${q}`);
-  ok(Math.abs(e.net - paper.data.houseNet) <= 6, `estimated ${e.net}, made ${paper.data.houseNet}`);
+  ok(Math.abs(e.net - (paper.data.houseNet - (paper.data.letterNet ?? 0))) <= 6, `estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
   ok(Math.abs(q * 66 + e.impact.porcelain - bought) <= bought * 0.05, `${q * 66 + e.impact.porcelain} against ${bought}`);
   eq(paper.data.why, 'The trip went about as hoped.', 'and the paper has no gap to explain');
 });
@@ -1079,7 +1081,7 @@ test('MER-112 (1) estimate: the house\'s own selling at the far end, with the ne
   const paper = toReturn(outfit(s, c, plan), c).paper;
   const got = paper.data.account.find(r => r.label === 'Sold').amount;
   ok(Math.abs(20 * 54 - e.impact.linen - got) <= got * 0.05, `estimated ${20 * 54 - e.impact.linen} (the first load at 54: 60 less the mark of 0.1), the trade fetched ${got}`);
-  ok(Math.abs(e.net - paper.data.houseNet) <= 6, `estimated ${e.net}, made ${paper.data.houseNet}`);
+  ok(Math.abs(e.net - (paper.data.houseNet - (paper.data.letterNet ?? 0))) <= 6, `estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
 });
 
 // ---- MER-112b: a repeat trip, from a first trip played out
@@ -1106,8 +1108,8 @@ test('MER-112b (2) estimate, a repeat trip after the house sold 25 linen at Dama
   const { e, paper, s, c } = afterFirstTrip(first, second, 3);
   eq(s.known.damascus.linen, { p: 35, at: 2 }, 'the house knows 35 for linen at Damascus, written the season of the first trade');
   eq(M.truePrice(s, c, 'damascus', 'linen'), 43, 'the stop pays 43 now, the mark halved');
-  ok(Math.abs(e.net - paper.data.houseNet) <= Math.abs(paper.data.houseNet) * 0.1, `estimated ${e.net}, made ${paper.data.houseNet}`);
-  ok(paper.data.houseNet < 0, 'the trip loses (linen bought at home for 20 loads costs more than it sells for): the sign is right too');
+  ok(Math.abs(e.net - (paper.data.houseNet - (paper.data.letterNet ?? 0))) <= Math.abs((paper.data.houseNet - (paper.data.letterNet ?? 0))) * 0.1, `estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
+  ok((paper.data.houseNet - (paper.data.letterNet ?? 0)) < 0, 'the trip loses (linen bought at home for 20 loads costs more than it sells for): the sign is right too');
   eq(paper.data.why, 'The trip went about as hoped.', 'and the paper does not blame the mark the estimate knew of');
 });
 
@@ -1117,7 +1119,7 @@ test('MER-112b (2) estimate, a negative mark: the house bought porcelain at Dama
   const second = s => { loads = s.stock.porcelain; return { agent: 'yusuf', route: 'cairo-damascus', cargo: { porcelain: s.stock.porcelain }, purse: 0, contract: 'own', sell: ['porcelain'], buy: [] }; };
   const { e, paper, s } = afterFirstTrip(first, second, 4);
   ok(loads >= 10 && s.market.damascus.porcelain.glut < 0, `${loads} loads came home and the mark at Damascus is ${s.market.damascus.porcelain.glut}`);
-  ok(Math.abs(e.net - paper.data.houseNet) <= Math.abs(paper.data.houseNet) * 0.1 + 6, `estimated ${e.net}, made ${paper.data.houseNet}`);
+  ok(Math.abs(e.net - (paper.data.houseNet - (paper.data.letterNet ?? 0))) <= Math.abs((paper.data.houseNet - (paper.data.letterNet ?? 0))) * 0.1 + 6, `estimated ${e.net}, made ${(paper.data.houseNet - (paper.data.letterNet ?? 0))}`);
 });
 
 test('MER-98 (6) why, the house\'s own buying: named with the loads and the price before and after when it is the largest cause', () => {
