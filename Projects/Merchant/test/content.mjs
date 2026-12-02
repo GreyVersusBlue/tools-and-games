@@ -838,4 +838,21 @@ test('MER-185: 16 more road cards change the trip: the choice that does says wha
   eq(bad, [], 'a converted card breaks a rule');
 });
 
+test('MER-197 (M4h play 2 problem 18): a standing hint says who thinks better or less of the house, and says it the way its effect goes', () => {
+  const bad = [];
+  for (const entry of [...cairo.cards, ...(cairo.letters ?? [])]) for (const ch of entry.choices ?? []) {
+    const hint = ch.hint ?? '', at = `${entry.id}/${ch.id}`;
+    // "agents lose 1 standing" read as if the house lost it: the words name the group's opinion instead
+    if (/\b(gains?|loses?) \d+ standing/i.test(hint)) bad.push(`${at}: says standing as a number: ${hint}`);
+    const better = /\bthinks? better\b/i.test(hint), less = /\bthinks? less\b/i.test(hint);
+    if (!better && !less) continue;
+    const reps = [...(ch.now ?? []), ...(ch.later ?? []).flatMap(l => l.do ?? [])].filter(e => e.rep && typeof e.by === 'number');
+    if (better && !reps.some(e => e.by > 0)) bad.push(`${at}: says "better" and no standing goes up: ${hint}`);
+    if (less && !reps.some(e => e.by < 0)) bad.push(`${at}: says "less" and no standing goes down: ${hint}`);
+  }
+  eq(bad, [], 'a standing hint reads the wrong way round');
+  const hide = cardOf(cairo, 'jeddah-silver-in-flour').choices.find(c => c.id === 'hide');
+  ok(/your agents think less of the house/.test(hide.hint), hide.hint);
+});
+
 await done();
