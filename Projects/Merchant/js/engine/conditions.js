@@ -18,7 +18,7 @@ const LEAVES = {
   rep: ['gte', 'lte'],
   agent: ['hired', 'where'],
   leg: [], at: [], trait: [],
-  trip: [], road: [],
+  trip: [], road: ['way'],
 };
 
 const routeOf = (content, id) => (content.routes ?? []).find(r => r.id === id);
@@ -41,6 +41,18 @@ export function placeOf(content, x) {
 // goes to one of those stops, on the way out or on the way back. A stop the route only passes through counts
 // (a stop on the way to a farther one); the home city never does, so a trip is not "on the road home".
 // An expedition that has come home (status `home`) is not on any road.
+// MER-195: a `way` beside it ({ road: [...], way: 'out' | 'home' }) narrows it to a trip on its way out (`x.leg <= outEnd(route)`, the test
+// the rest of the engine uses) or on its way home. With no `way` it reads either way. It is a sibling key, as `gte` is to `stock`, because a
+// card's road is one leaf and `roadLists`, `roadLeaves` and the bots read `road` as the list of stop ids.
+export const WAYS = ['out', 'home'];
+
+/** Whether trip `x` is on `way` ('out' or 'home'); no `way` is either. */
+export function onWay(content, x, way) {
+  if (way === undefined) return true;
+  if (!WAYS.includes(way)) throw new Error(`condition road: way needs one of ${WAYS.join(', ')}, got ${JSON.stringify(way)}`);
+  const route = routeOf(content, x?.route);
+  return !!route && (x.leg <= outEnd(route)) === (way === 'out');
+}
 
 /** The stop ids a route goes to: every leg's `to` and `from`, except the home city. */
 export function roadStops(content, routeId) {
@@ -91,7 +103,7 @@ function holdsStops(when, state, content, x, stopsOf) {
     if (!c || typeof c !== 'object') return c;
     if (Array.isArray(c.all)) return { all: c.all.map(swap) };
     if (Array.isArray(c.any)) return { any: c.any.map(swap) };
-    if (Array.isArray(c.road)) return c.road.some(id => stops.has(id)) ? { all: [] } : { any: [] };
+    if (Array.isArray(c.road)) return x && onWay(content, x, c.way) && c.road.some(id => stops.has(id)) ? { all: [] } : { any: [] };
     return c;
   };
   return holds(swap(when), state, content);
@@ -248,7 +260,7 @@ function typed(cond, head) {
     case 'year': if (!Array.isArray(v) || v.length !== 2 || !v.every(isNum)) bad(head, 'a [from, to] pair of numbers', v); break;
     case 'act': if (!Number.isInteger(v)) bad(head, 'a whole number', v); break;
     case 'length': case 'notebook': case 'stock': case 'flag': case 'rep': case 'agent': case 'at': case 'trait': if (!isStr(v)) bad(head, 'a name', v); break;
-    case 'road': if (!Array.isArray(v) || !v.length || !v.every(isStr)) bad(head, 'a list of stop ids', v); break;
+    case 'road': if (!Array.isArray(v) || !v.length || !v.every(isStr)) bad(head, 'a list of stop ids', v); if (cond.way !== undefined && !WAYS.includes(cond.way)) bad('road way', `one of ${WAYS.join(', ')}`, cond.way); break;
     case 'trip': if (!v || typeof v !== 'object' || Array.isArray(v)) bad(head, '{ agent, is }', v); only(v, ['agent', 'is'], 'trip'); if (!isStr(v.agent)) bad('trip agent', 'an agent id', v.agent); if (!TRIP_STATES.includes(v.is)) bad('trip is', `one of ${TRIP_STATES.join(', ')}`, v.is); break;
     case 'leg': if (!v || typeof v !== 'object' || Array.isArray(v)) bad(head, '{ by: vessel }', v); only(v, ['by'], 'leg'); if (!isStr(v.by)) bad('leg by', 'a vessel name', v.by); break;
   }
@@ -298,7 +310,7 @@ export function holds(cond, state, content, x) {
     }
     case 'leg': { const p = placeOf(content, x); return !!p && !p.standing && p.by === v.by; }
     case 'at': { const p = placeOf(content, x); return !!p && p.standing && p.stop === v; }
-    case 'road': return state.expeditions.some(e => e.status !== 'home' && v.some(s => roadStops(content, e.route).has(s)));
+    case 'road': return state.expeditions.some(e => e.status !== 'home' && onWay(content, e, cond.way) && v.some(s => roadStops(content, e.route).has(s)));
     case 'trip': return !!tripOf(state, content, v.agent, v.is);
     case 'trait': return ((content.agents ?? []).find(a => a.id === x.agent)?.traits ?? []).includes(v);
     case 'agent': {

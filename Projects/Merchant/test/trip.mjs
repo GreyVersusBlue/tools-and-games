@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { test, eq, ok, throws, done } from './lib.mjs';
 import { loadContent } from '../js/data.js';
 import { validateContent } from '../js/engine/content.js';
-import { holds, tripOf, tripLeaf, thereStops } from '../js/engine/conditions.js';
+import { holds, tripOf, tripLeaf, thereStops, holdsThere } from '../js/engine/conditions.js';
 import { apply } from '../js/engine/effects.js';
 import { lintContent, tripFailures } from '../tools/lint-content.mjs';
 import { destinations, risk, accountItem, repSentence, estimate, askOf } from '../js/engine/routes.js';
@@ -960,6 +960,32 @@ test("MER-191 problem 16, the tolls on the Nile: not dealt once Ali has passed Q
   const id = 'qus-nile-tolls';
   eq([2, 3, 4].map(leg => dealtOn(id, leg)), [0, 0, 0], 'Ali is beyond Qus on Aydhab, Jeddah and Aden legs');
   eq([0, 1].map(leg => dealtOn(id, leg)), [6, 6], 'the leg that ends at Qus, and the one that leaves it');
+});
+
+// ---- MER-195 (M4i): a road card can say which way; `way: 'out'` is read as x.leg <= outEnd(route), no `way` is either way
+test("MER-195: the tolls on the Nile are for the way out; on legs 6 and 7 (home through Qus) Ali is dealt none, and on legs 0 and 1 he can be", () => {
+  const id = 'qus-nile-tolls';
+  eq([6, 7].map(leg => dealtOn(id, leg)), [0, 0], 'Aydhab to Qus and Qus to Cairo are the way home, where no toll is asked of the boat going up');
+  eq([0, 1].map(leg => dealtOn(id, leg)), [6, 6], 'the way out is unchanged');
+});
+test('MER-195: a road leaf with `way` reads the trip it is asked of; with none it reads both ways, and a bad way throws', () => {
+  const x = leg => ({ route: 'cairo-aden', leg, status: 'out', agent: 'ali', left: 1 });
+  const s = newGame(CAIRO, { seed: 1, length: 'full', house: 'cloth' });
+  const read = (when, leg) => holdsThere(when, s, CAIRO, x(leg));
+  for (const leg of [0, 1, 6, 7]) ok(read({ road: ['qus'] }, leg), `no way: leg ${leg}`);
+  eq([0, 1, 6, 7].map(leg => read({ road: ['qus'], way: 'out' }, leg)), [true, true, false, false], 'out');
+  eq([0, 1, 6, 7].map(leg => read({ road: ['qus'], way: 'home' }, leg)), [false, false, true, true], 'home');
+  eq([3, 4].map(leg => read({ road: ['aden'], way: 'out' }, leg)), [true, false], 'the far leg is the last of the way out: leg 3 ends at Aden, leg 4 leaves it');
+  eq(holdsThere({ all: [{ season: ['spring', 'summer', 'autumn', 'winter'] }, { road: ['qus'], way: 'home' }] }, s, CAIRO, x(7)), true, 'inside all');
+  throws(() => read({ road: ['qus'], way: 'back' }, 0), /way/);
+  throws(() => holds({ stock: 'wool', gte: 1, way: 'out' }, s, CAIRO), /unknown key "way"/);
+});
+test("MER-195: the global road leaf (no trip) with a way holds only for a trip on that way", () => {
+  const s = newGame(CAIRO, { seed: 1, length: 'full', house: 'cloth' });
+  s.expeditions = [{ id: 'e1', route: 'cairo-aden', leg: 6, status: 'out', agent: 'ali', left: 1, cargo: {} }];
+  eq([undefined, 'out', 'home'].map(way => holds({ road: ['qus'], ...(way && { way }) }, s, CAIRO)), [true, false, true]);
+  s.expeditions[0].leg = 1;
+  eq([undefined, 'out', 'home'].map(way => holds({ road: ['qus'], ...(way && { way }) }, s, CAIRO)), [true, true, false]);
 });
 test("MER-191 problem 16, Rizq's job for Yusuf: a card for a ready agent is closed once the player has sent him out, and the choice is refused", () => {
   const c = only(['yusuf-carries-cloth']);
