@@ -1032,29 +1032,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "mint",
-        "label": "Take the silver to the mint",
-        "hint": "It costs 5 dinars out of the trip's purse, the mint fee on the bars. Foreign merchants see that you pay what is owed.",
-        "now": [
-          {
-            "trip": {
-              "purse": -5
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "favour",
         "label": "Ask a court friend for the lower fee",
         "hint": "It costs 2 dinars now, a gift to the friend. The court thinks well of you.",
@@ -1100,6 +1077,29 @@
             "do": [
               {
                 "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mint",
+        "label": "Take the silver to the mint",
+        "hint": "It costs 5 dinars out of the trip's purse, the mint fee on the bars. Foreign merchants see that you pay what is owed.",
+        "now": [
+          {
+            "trip": {
+              "purse": -5
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
                 "by": 1
               }
             ]
@@ -1407,29 +1407,6 @@
         ]
       },
       {
-        "id": "pisan",
-        "label": "Declare Pisan",
-        "hint": "It costs 4 dinars out of the trip's purse, 2 in 100 each way. Partners think it fair.",
-        "now": [
-          {
-            "trip": {
-              "purse": -4
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "florentine",
         "label": "Declare Florentine",
         "hint": "It costs 6 dinars now, the dearest rate. The court notes your honesty.",
@@ -1449,6 +1426,29 @@
             "do": [
               {
                 "rep": "court",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "pisan",
+        "label": "Declare Pisan",
+        "hint": "It costs 4 dinars out of the trip's purse, 2 in 100 each way. Partners think it fair.",
+        "now": [
+          {
+            "trip": {
+              "purse": -4
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
                 "by": 1
               }
             ]
@@ -1488,29 +1488,6 @@
     "weight": 3,
     "repeat": false,
     "choices": [
-      {
-        "id": "standard",
-        "label": "Pay the standard duty",
-        "hint": "It costs 8 dinars out of the trip's purse. The goods are accepted, and the court thinks well of you.",
-        "now": [
-          {
-            "trip": {
-              "purse": -8
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "court",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
       {
         "id": "venetian",
         "label": "Ship under a Venetian partner",
@@ -1558,6 +1535,29 @@
               {
                 "rep": "partners",
                 "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "standard",
+        "label": "Pay the standard duty",
+        "hint": "It costs 8 dinars out of the trip's purse. The goods are accepted, and the court thinks well of you.",
+        "now": [
+          {
+            "trip": {
+              "purse": -8
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "court",
+                "by": 1
               }
             ]
           }
@@ -1726,29 +1726,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "tribute",
-        "label": "Pay them",
-        "hint": "It costs 5 dinars out of the trip's purse. Your goods pass safe, and foreign houses hear of it.",
-        "now": [
-          {
-            "trip": {
-              "purse": -5
-            }
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "guards",
         "label": "Hire your own guards",
         "hint": "It costs 9 dinars now. You owe nobody, and partners like that.",
@@ -1798,6 +1775,29 @@
               },
               {
                 "rep": "agents",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tribute",
+        "label": "Pay them",
+        "hint": "It costs 5 dinars out of the trip's purse. Your goods pass safe, and foreign houses hear of it.",
+        "now": [
+          {
+            "trip": {
+              "purse": -5
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
                 "by": 1
               }
             ]
