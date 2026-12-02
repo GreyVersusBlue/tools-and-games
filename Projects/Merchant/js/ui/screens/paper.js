@@ -492,6 +492,7 @@ function causeLine(i, content) {
 function pictureSlot(app, paper) {
   const named = paper?.data?.picture ? app.art.get(paper.data.picture) : null;
   const asset = named ?? app.art.get('lost');
+  if (!asset) return null;   // MER-190: a cause with no picture has no slot, not an empty box
   const words = named && paper?.data?.eventWords ? paper.data.eventWords : null;
   return h('figure', { class: 'picture-slot', dataset: { slot: 'lost', ...(named ? { picture: paper.data.picture } : {}) } },
     h('div', { class: 'picture-frame', 'aria-hidden': 'true' }, asset ? h('img', { src: `assets/art/${asset.file}`, alt: '', decoding: 'async' }) : null),
@@ -557,7 +558,7 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
   const titleId = `paper-${paper.id}-title`;
   const d = paper.data ?? {};
   const body = [];
-  let asking = false;
+  let asking = false, footSign = null;
   if (paper.kind === 'return' || paper.kind === 'lost') {
     if (d.route && paper.kind === 'return') body.push(h('p', { class: 'route' }, d.route));
     const rows = paper.kind === 'return' ? (d.account ?? []) : (d.lines ?? []);
@@ -575,6 +576,7 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
         if (!details.open) { more.hidden = true; return; }
         const foot = rowsBox.getBoundingClientRect().bottom;
         const n = [...table.rows].filter(r => r.getBoundingClientRect().bottom > foot + 2).length;
+        details.style.setProperty('--gutter', `${rowsBox.offsetWidth - rowsBox.clientWidth}px`);   // MER-190: the line ends at the amounts' right edge, not at the scrollbar's
         more.hidden = n === 0;
         more.textContent = n === 1 ? '1 more row below' : `${n} more rows below`;
       };
@@ -590,10 +592,12 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
       const asked = askTitle(content, paper);
       const askId = `paper-${paper.id}-ask`;
       // MER-180: the question and its choices are one box, so that a wide frame with the account unfolded can lay it beside the account (it is display: contents elsewhere)
-      body.push(h('div', { class: 'paper-foot' }, h('div', { class: 'ask', id: askId },
+      const footMore = h('p', { class: 'foot-more', hidden: true }, 'More choices below');
+      body.push(h('div', { class: 'paper-foot', dataset: { foot: '1' } }, h('div', { class: 'ask', id: askId },
         asked ? h('h3', { class: 'ask-title' }, asked) : null,
         d.ask?.body ? h('p', { class: 'sheet-body' }, d.ask.body) : null),
-      choiceList(choices, { titleId: asked ? askId : titleId, paper, onChoose, locked })));
+      choiceList(choices, { titleId: asked ? askId : titleId, paper, onChoose, locked }), footMore));
+      footSign = footMore;
     }
   } else if (paper.kind === 'news') {
     if (paper.line) body.push(h('p', { class: 'sheet-body' }, paper.line));
@@ -628,6 +632,19 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
   // MER-122: the desk scrolls a raised paper's stack down to its first choice (revealChoice), and on a short frame that leaves the headline
   // above the top (play a062, b070: y=-292). A record opens on its headline, whatever else is cut: this runs after the desk's own pass and
   // again when the sheet's rise ends, which is the desk's second pass.
+  // MER-190: where the frame is too short for every choice the foot scrolls (its own box, or the stack's), and a line under the last visible choice says there are more
+  const watched = new Set();
+  const tellFoot = () => {
+    if (!footSign) return;
+    if (!sheet.isConnected) { for (const a of watched) a.removeEventListener('scroll', tellFoot); watched.clear(); removeEventListener('resize', tellFoot); return; }
+    let sc = footSign.parentElement; while (sc && sc !== document.body && !(/auto|scroll/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight + 1)) sc = sc.parentElement;
+    const last = sheet.querySelector('.choices .choice:last-of-type'), box = sc?.getBoundingClientRect();
+    footSign.hidden = !(sc && sc !== document.body && last && sc.scrollHeight > sc.clientHeight + 1 && last.getBoundingClientRect().bottom > box.bottom + 1);
+    for (let a = footSign.parentElement; a && a !== document.body; a = a.parentElement) if (!watched.has(a) && /auto|scroll/.test(getComputedStyle(a).overflowY)) { watched.add(a); a.addEventListener('scroll', tellFoot, { passive: true }); }
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(tellFoot).observe(sheet);
+  addEventListener('resize', tellFoot);
+  requestAnimationFrame(() => requestAnimationFrame(tellFoot));
   const headline = () => keepHeadline(sheet);
   queueMicrotask(() => {
     if (!sheet.isConnected) return;

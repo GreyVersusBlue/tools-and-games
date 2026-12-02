@@ -208,6 +208,7 @@ html.large-text .title-what { display: none; }
 .picture-slot { margin: 0 0 var(--s3); width: 100%; }
 .picture-frame { aspect-ratio: 16 / 5; max-height: clamp(4rem, 13vh, 11rem); width: 100%; background: var(--paper-shade); border-radius: var(--radius); overflow: hidden; }
 .picture-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.foot-more { display: none; }
 .picture-words { margin: var(--s1) 0 0; font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); }
 /* The page between the acts is long and its one button is last: the button stays at the foot of the visible
    paper while the page scrolls under it (MER-87, finding 7), on a paper-coloured bar so no line shows through. */
@@ -693,19 +694,29 @@ dialog.book .panel-actions { flex: none; }
        account beside the question: left the sender, headline and account (its rows scroll in a box of their own, never fewer than four in view), right
        the question and its choices, in flow, never over the rows. At 1366 x 768 no single column holds all of it; two do. */
     /* MER-188 (problem 4): the closed loss paper is laid the same way: at 1366 x 768 its choice 3 stood below the foot (656 to 736 of 682) when the question came under the headline */
-    .stack:has(:is(.account[open], .kind-lost)) { left: 50%; width: min(64rem, calc(100% - 2 * var(--s3))); transform: translateX(-50%); top: 3.8rem; }
-    .sheet-box:has(:is(.account[open], .kind-lost)) { align-items: stretch; }
-    .sheet:is(:has(.account[open]), .kind-lost) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 22rem); grid-template-rows: auto auto auto auto minmax(0, 1fr); column-gap: var(--s4);
+    .stack:has(:is(.account[open], .kind-lost, .kind-return)) { left: 50%; width: min(64rem, calc(100% - 2 * var(--s3))); transform: translateX(-50%); top: 3.8rem; }
+    .sheet-box:has(:is(.account[open], .kind-lost, .kind-return)) { align-items: stretch; }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 22rem); grid-template-rows: auto auto auto auto minmax(0, 1fr); column-gap: var(--s4);
       align-content: start; max-width: none; height: 100%; min-height: 0; }
-    .sheet:is(:has(.account[open]), .kind-lost) > * { grid-column: 1; min-width: 0; }
-    .sheet:is(:has(.account[open]), .kind-lost) > .paper-foot { display: block; grid-column: 2; grid-row: 1 / -1; align-self: start; max-height: 100%; overflow-y: auto; }
-    .sheet:is(:has(.account[open]), .kind-lost) .picture-frame { aspect-ratio: auto; height: 3.5rem; max-height: none; }   /* the loss paper's picture is a band while the rows are open */
-    .sheet:is(:has(.account[open]), .kind-lost) .picture-slot { margin-bottom: var(--s2); }
-    .sheet:is(:has(.account[open]), .kind-lost) > .account { grid-row: 5; min-height: 0; display: flex; flex-direction: column; }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) > * { grid-column: 1; min-width: 0; }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) > .paper-foot { display: block; grid-column: 2; grid-row: 1 / -1; align-self: start; max-height: 100%; overflow-y: auto; }
+    /* MER-190 (play 3 problem 3): the shut loss paper shows its picture at 12rem or more (22 percent of the screen's height up to 20rem), the paper no taller than its content,
+       so there is no band for a picture and no blank paper under it; with the account open the rows need the room and the picture steps aside */
+    .sheet.kind-lost .picture-frame { aspect-ratio: auto; height: clamp(12rem, 22vh, 20rem); max-height: none; }
+    .sheet-box:has(:is(.kind-lost, .kind-return)):not(:has(.account[open])) { align-items: flex-start; }   /* (a :has inside a :has is not valid css) */
+    .sheet:is(.kind-lost, .kind-return):not(:has(.account[open])) { height: auto; max-height: 100%; grid-template-rows: auto auto auto auto auto; }
+    .sheet.kind-lost:has(.account[open]) .picture-slot { display: none; }
+    .picture-slot[data-picture="storm-sea"] img { object-position: 50% 38%; }   /* the wreck lies between 26 and 49 percent down the picture */
+    .picture-slot[data-picture="sandstorm"] img { object-position: 80% 64%; }   /* the halted caravan lies at the right, 62 to 73 percent down */
+    /* the choices' foot says so when it cannot show them all (paper.js shows .foot-more only then) */
+    .foot-more { display: block; position: sticky; bottom: 0; margin: 0; padding: var(--s1) 0; text-align: center; font-family: var(--font-chrome); font-size: var(--step--1); background: linear-gradient(rgba(0, 0, 0, 0), var(--paper) 40%); color: var(--ink-soft); pointer-events: none; }
+    .foot-more[hidden] { display: none; }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) .picture-slot { margin-bottom: var(--s2); }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) > .account { grid-row: 5; min-height: 0; display: flex; flex-direction: column; }
     .account[open] > summary { flex: none; }
     /* MER-188: the line that says rows are below sits at the right end of the summary's own line, so it takes no height from the rows (a line of its own under the box cost a journey case its fourth row) */
     .account[open] { position: relative; }
-    .account[open] > .account-more { position: absolute; top: 0; right: 0; height: var(--hit); display: flex; align-items: center; margin: 0; padding: 0; font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); pointer-events: none; }
+    .account[open] > .account-more { position: absolute; top: 0; right: var(--gutter, 0px); height: var(--hit); display: flex; align-items: center; margin: 0; padding: 0; font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); pointer-events: none; }
     .account[open] > .account-more[hidden] { display: none; }
     .account[open] > .account-rows { flex: 1 1 auto; min-height: 0;   /* MER-188: it was 12rem, 222 px at 1366, and the room was 202: the box stood 7 px past the paper's foot */
       overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;

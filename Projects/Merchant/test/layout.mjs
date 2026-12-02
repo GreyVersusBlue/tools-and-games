@@ -85,7 +85,8 @@ const LAST_FRAMES = new Set(['board', 'laptop']);
 // MER-122: on a return paper the headline wins where the two cannot both fit. With four papers stacked above it a 1366x768 or 1280x800
 // frame has room for the headline or for the choices, not both (the desk used to scroll the headline away, play a062 and b070), so a return's
 // choices are asserted whole in view at the board frame only; at the laptops the headline test below holds and the choices are one scroll or Tab away.
-const HEADLINE_WINS = new Set(['desk-return']);
+// MER-190 (play 3 problem 6): a shut return is laid in two columns like a loss paper now, so its choices are in view at the laptops too and nothing is exempt
+const HEADLINE_WINS = new Set();
 // MERCHANT_LAYOUT_ONLY=desk-loss,desk-return runs just those screens (a development shortcut; the suite must run whole to count)
 // MER-180: the papers with their account unfolded (a return, a return that lost money, a return with several choices, the loss paper)
 const ACCOUNT_OPEN = new Set(['desk-return-open', 'desk-return2-open', 'desk-return-lost-open', 'desk-loss-open']);
@@ -232,6 +233,44 @@ const plain = s => JSON.parse(JSON.stringify(s));
     choices: entry.choices.map(c => ({ ...structuredClone(c), label: fill(c.label), ...(c.hint !== undefined ? { hint: fill(c.hint) } : {}) })) } }] };
   states.lossStorm = structuredClone(states.loss);   // MER-145 (MER-146's data.picture and data.eventWords): the same paper with a storm's picture and the words under it
   states.lossStorm.desk[0].data.picture = 'storm-sea'; states.lossStorm.desk[0].data.eventWords = 'A storm at sea';
+  // MER-190 (M4h play 3, new problems 2, 3 and 4): one loss paper of each kind the play met, the choices and the question from returns.json as routes.js fills them, the
+  // account as long as the play's longest (twelve rows) or as a part loss writes it: a survivor (the storm's picture), a dead agent (the sandstorm's), robbers (a part loss, no
+  // picture of its own), a part loss at sea (the storm's) and a survivor on the river (no picture)
+  const rowsWhole = [
+    { label: 'Sent out', text: '8 loads of sugar and 4 of copper, 40 dinars to spend: 718 dinars of the house\'s money in all', detail: true },
+    { label: 'Sold first', text: '3 loads of sugar in Damascus, for 150 dinars', detail: true },
+    { label: 'Bought', text: '2 loads of linen in Alexandria, for 74 dinars', detail: true },
+    { label: 'Tolls', text: '14 dinars paid on the road', detail: true },
+    { label: 'Paid in goods', text: '1 load of linen given to the toll-keepers, with 38 dinars given back as change', detail: true },
+    { label: 'On the road', text: '1 load of linen taken from the cargo (A gift for the customs masters)', detail: true },
+    { label: 'Lost', text: 'The ship and what it carried, about 1,022 dinars in all at Cairo\'s price', amount: -1022 },
+    { label: 'Came back', text: 'nothing of the trip', detail: true },
+    { label: 'Wage', text: 'paid for two seasons at 16 dinars a season', amount: -32 },
+    { label: 'The house', text: '718 dinars of its money', detail: true },
+    { label: 'Over the whole trip', text: 'the house put in 718 dinars and paid 32 in wages, so against that the trip cost it 750 dinars. The In dinars line below is 304 dinars more, what was aboard at Cairo\'s price against what was put in.', detail: true },
+    { label: 'In dinars', text: 'The house loses 1,054 dinars, what was lost at Cairo\'s price and the wage. It had hoped to make 338 dinars.', amount: -1054 }];
+  const rowsPart = [
+    { label: 'Sent out', text: '6 loads of pepper and 2 of silk, 40 dinars to spend: 540 dinars of the house\'s money in all', detail: true },
+    { label: 'On the road', text: '1 load of pepper taken from the cargo (A list of customs)', detail: true },
+    { label: 'Lost', text: '2 loads of silk and 2 of pepper, about 310 dinars in all at Cairo\'s price', amount: -310 },
+    { label: 'Goes on', text: '3 loads of pepper and 40 dinars', detail: true },
+    { label: 'Ali\'s wage', text: 'paid when the trip is home, on its return paper', detail: true },
+    { label: 'In dinars', text: 'The house loses 310 dinars, what was lost at Cairo\'s price. It had hoped to make 120 dinars.', amount: -310 }];
+  const lossKind = (entryId, { name, to, headline, whole, picture = null, words, rows }) => {
+    const e = content.returns.find(x => x.id === entryId), fillIn = x => x?.replaceAll('{agent}', name).replaceAll('{to}', to);
+    return { ...base, desk: [{ id: `p190-${entryId}`, state: 'open', kind: 'lost', ref: 'lost', agent: 'ali', expedition: r.expedition, data: {
+      headline, route: 'cairo-damascus', whole, survived: entryId.endsWith('saved') || !entryId.endsWith('gone'), lines: rows, costs: [], trip: {}, entry: e.id, picture, eventWords: words,
+      ask: { title: fillIn(e.title), body: fillIn(e.body) },
+      choices: e.choices.map(c => ({ ...structuredClone(c), label: fillIn(c.label), ...(c.hint !== undefined ? { hint: fillIn(c.hint) } : {}) })) } }] };
+  };
+  states.lossKinds = {
+    survivor: lossKind('loss-sea-saved', { name: 'Yusuf', to: 'Alexandria', whole: true, picture: 'storm-sea', words: 'A storm at sea', rows: rowsWhole, headline: 'Yusuf\'s galley was lost on the way from Constantinople to Alexandria. Yusuf survived and is home.' }),
+    dead: lossKind('loss-desert-gone', { name: 'Ali', to: 'Qus', whole: true, picture: 'sandstorm', words: 'A sandstorm on the road', rows: rowsWhole, headline: 'Ali\'s caravan was lost on the way from Aydhab to Qus. Ali did not come back.' }),
+    robbers: lossKind('loss-robbers', { name: 'Ali', to: 'Qus', whole: false, words: 'Robbers on the road', rows: rowsPart, headline: 'Part of Ali\'s cargo was lost on the caravan from Aydhab to Qus. Ali goes on.' }),
+    part: lossKind('loss-survivor', { name: 'Samir', to: 'Famagusta', whole: false, picture: 'storm-sea', words: 'A storm at sea', rows: rowsPart, headline: 'Part of Samir\'s cargo was lost on the galley from Alexandria to Famagusta. Samir goes on.' }),
+    nopicture: lossKind('loss-river-saved', { name: 'Samir', to: 'Alexandria', whole: true, words: 'High water on the river', rows: rowsWhole, headline: 'Samir\'s boat was lost on the way from Cairo to Alexandria. Samir survived and is home.' }),
+    deadRiver: lossKind('loss-river-gone', { name: 'Yusuf', to: 'Alexandria', whole: true, words: 'High water on the river', rows: rowsWhole, headline: 'Yusuf\'s boat was lost on the way from Cairo to Alexandria. Yusuf did not come back.' }),
+  };
   // MER-163 (M4g play A a106): a return that lost money, with its account unfolded, at the board. The return's own account rows are kept and a loss entry's
   // question put on it, as the engine's `pickEntry` would for a trip that lost (return-loss-price, as the play met it).
   {
@@ -365,18 +404,18 @@ const SCREENS = [
       await p.waitForSelector('.account[open] .accounts-table');
     } },
   { name: 'desk-loss',
-    go: async (p, f) => { await load(p, '#desk', { state: states.loss, large: f.large }); await p.waitForSelector('#screen-desk .picture-slot'); } },
+    go: async (p, f) => { await load(p, '#desk', { state: states.loss, large: f.large }); await p.waitForSelector('#screen-desk .sheet-title'); } },
   // MER-180: the loss paper with "Show the account" pressed
   { name: 'desk-loss-open',
     go: async (p, f) => {
       await load(p, '#desk', { state: states.loss, large: f.large });
-      await p.waitForSelector('#screen-desk .picture-slot');
+      await p.waitForSelector('#screen-desk .sheet-title');
       await p.$eval('.account summary', e => e.scrollIntoView({ block: 'center' }));
       await p.click('.account summary');
       await p.waitForSelector('.account[open] .accounts-table');
     } },
   { name: 'desk-loss-storm',
-    go: async (p, f) => { await load(p, '#desk', { state: states.lossStorm, large: f.large }); await p.waitForSelector('#screen-desk .picture-slot'); } },
+    go: async (p, f) => { await load(p, '#desk', { state: states.lossStorm, large: f.large }); await p.waitForSelector('#screen-desk .sheet-title'); } },
   { name: 'desk-accounts',
     go: async (p, f) => { await load(p, '#desk', { state: states.accounts, large: f.large }); await p.waitForSelector('#screen-desk .account-group'); } },
   { name: 'outfit', modal: 'dialog[open]',
@@ -823,6 +862,19 @@ try {
             ok(!got.pastFoot, `the row box ends at ${got.before.bottom}, the paper at ${got.before.sheetBottom}, the screen at ${got.before.screen}`);
             ok(got.lastIn, `the last row (${got.lastBox.slice(0, 2)}) is not whole in the box (${got.lastBox.slice(2)}) at the end of its scroll`);
             ok(got.before.over <= 1 || got.first.cut || got.first.said, `${got.before.over} px of rows are below the box and nothing says so: ${JSON.stringify(got.first)}`);
+          });
+        }
+        // MER-190 (M4h play 3, problem 8): the line that says rows are below ended at the scrollbar's gutter, 15 px right of the amounts (the row box keeps a stable gutter)
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: the line that says rows are below ends at the amounts' right edge`, async () => {
+            const got = await page.evaluate(() => {
+              const more = document.querySelector('.account[open] .account-more'), table = document.querySelector('.account[open] .accounts-table'), box = document.querySelector('.account[open] .account-rows');
+              if (!more || !more.checkVisibility()) return { shown: false };
+              const r = document.createRange(); r.selectNodeContents(more);
+              return { shown: true, text: Math.max(...[...r.getClientRects()].map(q => q.right)), amounts: table.getBoundingClientRect().right, gutter: box.offsetWidth - box.clientWidth };
+            });
+            if (!got.shown) return;   // (the loss-papers case below has rows enough to be cut at every frame)
+            ok(Math.abs(got.text - got.amounts) <= 1, `the line ends at ${got.text.toFixed(1)}, the amounts at ${got.amounts.toFixed(1)} (the box's scrollbar gutter is ${got.gutter} px)`);
           });
         }
         // MER-188 (problem 23): the line that opens the account says "Hide the account" while it is open and "Show the account" when shut, and its focus ring
@@ -1457,10 +1509,10 @@ try {
         // ---- MER-145
         if (screen.name === 'desk-loss-storm' || screen.name === 'desk-loss') {
           await test(`${tag}: the lost paper shows the picture the engine names, with its words under it, and the fixed still when it names none`, async () => {
-            const got = await page.evaluate(() => { const f = document.querySelector('.picture-slot'); return { named: f.dataset.picture ?? null, src: f.querySelector('img')?.getAttribute('src') ?? null, words: f.querySelector('figcaption')?.textContent ?? null, hidden: f.querySelector('.picture-frame')?.getAttribute('aria-hidden') }; });
+            const got = await page.evaluate(() => { const f = document.querySelector('.picture-slot'); if (!f) return { none: true }; return { named: f.dataset.picture ?? null, src: f.querySelector('img')?.getAttribute('src') ?? null, words: f.querySelector('figcaption')?.textContent ?? null, hidden: f.querySelector('.picture-frame')?.getAttribute('aria-hidden') }; });
             if (screen.name === 'desk-loss-storm') {
               eq(got.named, 'storm-sea'); ok(/storm-sea\.webp$/.test(got.src ?? ''), `the picture is ${got.src}`); eq(got.words, 'A storm at sea');
-            } else { eq(got.named, null, 'a paper with no picture named keeps the fixed still'); eq(got.words, null); }
+            } else { eq(got.none, true, 'a paper whose cause has no picture has no picture slot (MER-190: it was an empty box)'); return; }
             eq(got.hidden, 'true', 'the picture is not read aloud');
           });
         }
@@ -2087,6 +2139,125 @@ try {
             ok(!bad.length, bad.slice(0, 2).join('; '));
             const out = content.stops.filter(x => x.cluster === g).filter(x => !within(got.dots[x.id], got.clip)).map(x => x.id);
             ok(!out.length, `the stops of the group ${out.join(', ')} lie outside the view`);
+          });
+        }
+        await page.close();
+      }
+    }
+  }
+
+  // MER-190 (M4h play 3, new problems 2, 3, 4 and 8): every kind of loss paper (survivor, dead agent, robbers, part loss at sea, no picture) at the board and the two laptops, shut
+  // and with the account open. Shut: (a) a paper with a picture shows it at 12rem tall or more where the viewport is 880 px high or more, the picture's own subject in the part
+  // that shows (the wreck of the storm, the halted caravan of the sandstorm), and where the frame is shorter it shows no picture rather than a band; (b) a paper with no
+  // picture has no picture slot and no empty box in its place; (c) no empty band: the paper ends where its content ends and the left column has no blank under its last
+  // line longer than the column beside it; (d) the three choices are whole in view or the foot scrolls and says so. Open: (e) the sender, the headline, and at least five
+  // rows of the account (at least four at the short laptop frames' smallest) are whole in view, beside the choices; (f) the choices, as in (d); (g) the line that says
+  // rows are below ends at the amounts' right edge. MERCHANT_LAYOUT_NUMBERS=1 prints what was measured.
+  if (!ONLY.length || ONLY.includes('loss-papers')) {
+    // the subjects of the two pictures as fractions of the 1920 by 1080 picture, read from the pictures: the wreck's mast and sail, and the halted caravan
+    const SUBJECT = { 'storm-sea': [0.46, 0.26, 0.54, 0.49], sandstorm: [0.82, 0.62, 0.99, 0.73] };
+    const NUMBERS = !!process.env.MERCHANT_LAYOUT_NUMBERS;
+    const measureLoss = () => {
+      const rc = e => { const q = e.getBoundingClientRect(); return { left: q.left, top: q.top, right: q.right, bottom: q.bottom, width: q.width, height: q.height }; };
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), sheet = document.querySelector('.sheet'), sb = rc(sheet), cs = getComputedStyle(sheet);
+      const frameEl = document.querySelector('.picture-frame'), img = frameEl?.querySelector('img'), slot = document.querySelector('.picture-slot');
+      let pic = null;
+      if (frameEl && frameEl.checkVisibility()) {
+        const f = rc(frameEl), nat = { w: img?.naturalWidth || 1920, h: img?.naturalHeight || 1080 }, scale = Math.max(f.width / nat.w, f.height / nat.h), sw = nat.w * scale, sh = nat.h * scale;
+        const pos = (img ? getComputedStyle(img).objectPosition : '50% 50%').split(' ').map((v, i) => v.endsWith('%') ? parseFloat(v) / 100 : (parseFloat(v) / ((i ? f.height - sh : f.width - sw) || 1)));
+        const ox = (f.width - sw) * pos[0], oy = (f.height - sh) * pos[1];
+        pic = { w: f.width, h: f.height, id: slot?.dataset.picture ?? null, vis: [-ox / sw, -oy / sh, (f.width - ox) / sw, (f.height - oy) / sh] };
+      }
+      const live = [...sheet.querySelectorAll('*')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height > 0 && !e.closest('.account-rows') && !e.children.length);   // the lines of text and pictures, not the boxes that hold them (a stretched row is a box)
+      const mid = sb.left + sb.width / 2, lowest = Math.max(...live.map(e => e.getBoundingClientRect().bottom)), lowestLeft = Math.max(...live.filter(e => { const q = e.getBoundingClientRect(); return (q.left + q.right) / 2 < mid && !e.closest('.paper-foot'); }).map(e => e.getBoundingClientRect().bottom));
+      const choices = [...document.querySelectorAll('.sheet .choices .choice')].length;
+      // the element that scrolls the choices, if one does, and the sign that it does
+      let foot = document.querySelector('.sheet .choices'); while (foot && foot !== document.body && !(/auto|scroll/.test(getComputedStyle(foot).overflowY) && foot.scrollHeight > foot.clientHeight + 1)) foot = foot.parentElement;
+      const scrolls = !!foot && foot !== document.body && foot.scrollHeight > foot.clientHeight + 1, sign = [...document.querySelectorAll('.foot-more')].some(e => e.checkVisibility() && /more/i.test(e.textContent));
+      return { rem, vh: innerHeight, sheet: sb, padBottom: parseFloat(cs.paddingBottom), pic, slot: !!slot, frameBox: !!frameEl, lowest, lowestLeft, choices, scrolls, sign };
+    };
+    const LFRAMES = FRAMES.filter(f => ['board', 'laptop', 'laptop-small'].includes(f.name));
+    const subjectIn = (pic, id) => { const [a, b, c, d] = SUBJECT[id], v = pic.vis; return v[0] <= a + 0.005 && v[1] <= b + 0.005 && v[2] >= c - 0.005 && v[3] >= d - 0.005; };
+    // a laptop whose window is short (1366 by 560): the choices cannot all be in view, so the foot scrolls and a line says there are more; scrolled to its end they are whole and it is gone
+    for (const kind of ['dead', 'deadRiver']) {
+      const { page } = await open({ name: 'laptop-short', width: 1366, height: 560 });
+      await load(page, '#desk', { state: states.lossKinds[kind] });
+      await page.waitForSelector('#screen-desk .sheet-title');
+      await settle(page);
+      await page.evaluate(() => { for (const e of document.querySelectorAll('.sheet-box, .paper-foot')) e.scrollTop = 0; });   // the desk scrolls the first choice into view; the player starts at the top
+      await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
+      const m = await page.evaluate(measureLoss), tag = `loss-papers @ laptop-short 1366x560: ${kind}`;
+      if (NUMBERS) console.log(`NUMBERS ${tag}: ${JSON.stringify(await page.evaluate(() => { const r = e => { const q = document.querySelector(e)?.getBoundingClientRect(); return q ? [q.top, q.bottom].map(Math.round) : null; }; const o = {}; for (const e of ['.stack', '.sheet-box', '.sheet', '.paper-foot', '.choices', '.choice:last-of-type']) { const el = document.querySelector(e); o[e] = [r(e), el && getComputedStyle(el).overflowY, el && el.scrollHeight, el && el.clientHeight]; } return o; }))}`);
+      await test(`${tag}: choices that cannot all be in view are scrolled to, and a line under them says there are more`, async () => {
+        const bad = []; for (let i = 1; i <= m.choices; i++) { const w = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); if (w) bad.push(i); }
+        ok(bad.length > 0, 'every choice is in view at 1366 by 560: the fixture no longer shows the case');
+        ok(m.scrolls && m.sign, `the foot ${m.scrolls ? 'scrolls' : 'does not scroll'} and ${m.sign ? 'says so' : 'says nothing'}`);
+        await page.evaluate(() => { let e = document.querySelector('.sheet .choices'); while (e && !(/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)) e = e.parentElement; e.scrollTop = e.scrollHeight; });
+        await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
+        const after = await page.evaluate(measureLoss);
+        ok(!after.sign, 'the line is still there at the end of the scroll');
+        for (let i = 1; i <= m.choices; i++) { const w = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); ok(!w, `choice ${i} at the end of the scroll: ${w}`); }
+      });
+      await page.close();
+    }
+    for (const frame of [...LFRAMES, FRAMES.find(f => f.name === 'phone-upright')]) {
+      for (const [kind, state] of Object.entries(states.lossKinds)) {
+        const { page } = await open(frame);
+        await load(page, '#desk', { state });
+        await page.waitForSelector('#screen-desk .sheet-title');
+        await settle(page);
+        const tag = `loss-papers @ ${frame.name} ${frame.width}x${frame.height}: ${kind}`, wide = LFRAMES.includes(frame);
+        const hasPic = !!state.desk[0].data.picture;
+        const shut = await page.evaluate(measureLoss);
+        if (wide) await page.screenshot({ path: path.join(SHOTS, `loss-${kind}-${frame.name}-shut.png`) });
+        if (NUMBERS) console.log(`NUMBERS ${tag} shut: ${shut.pic ? `picture ${shut.pic.w.toFixed(0)}x${shut.pic.h.toFixed(0)} (${(shut.pic.h / shut.rem).toFixed(1)}rem), shows ${shut.pic.vis.map(v => v.toFixed(2))}` : `no picture${shut.slot ? ' (slot ' + shut.frameBox + ')' : ''}`}, paper ${Math.round(shut.sheet.top)} to ${Math.round(shut.sheet.bottom)}, lowest ${Math.round(shut.lowest)}, left column ends ${Math.round(shut.lowestLeft)}, scrolls ${shut.scrolls}, sign ${shut.sign}`);
+        if (!hasPic) await test(`${tag}: no picture slot and no empty box where a picture would be`, async () => { ok(!shut.slot && !shut.frameBox, `a picture slot with${shut.frameBox ? '' : 'out'} a frame is on a paper that has no picture`); });
+        if (hasPic && wide) await test(`${tag}: the picture is 12rem tall or more where the viewport is 880 px high or more, shows its subject, and is never a band`, async () => {
+          if (shut.vh >= 880) { ok(shut.pic, 'no picture shown'); ok(shut.pic.h >= 12 * shut.rem - 0.5, `the picture is ${shut.pic.h.toFixed(0)} px tall, 12rem is ${12 * shut.rem}`); }
+          if (shut.pic) { ok(shut.pic.h >= 12 * shut.rem - 0.5, `a band: ${shut.pic.w.toFixed(0)} by ${shut.pic.h.toFixed(0)} px`); ok(subjectIn(shut.pic, shut.pic.id), `the picture shows ${shut.pic.vis.map(v => v.toFixed(2))} of itself and its subject is ${SUBJECT[shut.pic.id]}`); }
+        });
+        if (wide) {
+          await test(`${tag}: no empty band: the paper ends where its content ends, and the left column is no shorter than the one beside it by more than 2rem`, async () => {
+            ok(shut.sheet.bottom - shut.padBottom - shut.lowest <= 1.5 * shut.rem, `${(shut.sheet.bottom - shut.padBottom - shut.lowest).toFixed(0)} px of blank paper under the lowest line`);
+            ok(shut.lowest - shut.lowestLeft <= 2 * shut.rem, `the left column ends ${(shut.lowest - shut.lowestLeft).toFixed(0)} px above the right (${shut.lowestLeft.toFixed(0)} and ${shut.lowest.toFixed(0)})`);
+          });
+          await test(`${tag}: the three choices are whole in view, or the foot scrolls and says so`, async () => {
+            const bad = []; for (let i = 1; i <= shut.choices; i++) { const m = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); if (m) bad.push(`choice ${i}: ${m}`); }
+            ok(shut.choices >= 2, `${shut.choices} choices`);
+            ok(!bad.length || (shut.scrolls && shut.sign), `${bad.join('; ')}; the foot ${shut.scrolls ? 'scrolls' : 'does not scroll'} and ${shut.sign ? 'says so' : 'says nothing'}`);
+          });
+        }
+        if (wide) {
+          await page.$eval('.account summary', e => e.scrollIntoView({ block: 'center' }));
+          await page.click('.account summary');
+          await page.waitForSelector('.account[open] .accounts-table');
+          await settle(page);
+          const open = await page.evaluate(() => {
+            const box = document.querySelector('.account[open] .account-rows'), rows = [...document.querySelectorAll('.account[open] .accounts-table tr')], b = box.getBoundingClientRect();
+            const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0, clip = document.querySelector('.sheet-box').getBoundingClientRect();
+            const top = Math.max(b.top, clip.top, bar), bottom = Math.min(b.bottom, clip.bottom, innerHeight);
+            const seen = rows.filter(r => { const q = r.getBoundingClientRect(); return q.height > 0 && q.top >= top - 0.5 && q.bottom <= bottom + 0.5; }).length;
+            return { seen, rows: rows.length };
+          });
+          const m2 = await page.evaluate(measureLoss);
+          await page.screenshot({ path: path.join(SHOTS, `loss-${kind}-${frame.name}-open.png`) });
+          if (NUMBERS) console.log(`NUMBERS ${tag} open: ${open.seen} of ${open.rows} rows in view, scrolls ${m2.scrolls}, sign ${m2.sign}`);
+          await test(`${tag}, account open: sender and headline whole in view, five rows in view beside the choices`, async () => {
+            for (const sel of ['.sheet .sender', '.sheet-title']) { const bad = await page.evaluate(wholeInView, sel); ok(!bad, bad ?? ''); }
+            ok(open.seen >= Math.min(5, open.rows), `${open.seen} of ${open.rows} rows whole in view`);
+          });
+          await test(`${tag}, account open: the line that says rows are below ends at the amounts' right edge`, async () => {
+            const got = await page.evaluate(() => {
+              const more = document.querySelector('.account[open] .account-more'), table = document.querySelector('.account[open] .accounts-table');
+              if (!more || !more.checkVisibility()) return { shown: false };
+              const r = document.createRange(); r.selectNodeContents(more);
+              return { shown: true, text: Math.max(...[...r.getClientRects()].map(q => q.right)), amounts: table.getBoundingClientRect().right };
+            });
+            if (open.seen < open.rows) { ok(got.shown, `${open.rows - open.seen} rows are below and no line says so`); ok(Math.abs(got.text - got.amounts) <= 1, `the line ends at ${got.text.toFixed(1)}, the amounts at ${got.amounts.toFixed(1)}`); }
+          });
+          await test(`${tag}, account open: the choices are whole in view, or the foot scrolls and says so`, async () => {
+            const bad = []; for (let i = 1; i <= m2.choices; i++) { const m = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); if (m) bad.push(`choice ${i}: ${m}`); }
+            ok(!bad.length || (m2.scrolls && m2.sign), `${bad.join('; ')}; the foot ${m2.scrolls ? 'scrolls' : 'does not scroll'} and ${m2.sign ? 'says so' : 'says nothing'}`);
           });
         }
         await page.close();
