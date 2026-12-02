@@ -2058,7 +2058,7 @@ export function whyOf(s, content, x, r) {
     the money put in and the profit with it, never "281 dinars of the 228 dinars they put in", a part larger than its whole (MER-134, play problem 15). */
 export function partnersRow(content, share, stake) {
   if (!share) return 'nothing';
-  if (share < stake) return `${coins(content, share)} of the ${coins(content, stake)} they put in, with their part of the profit`;
+  if (share < stake) return `${coins(content, share)} of the ${coins(content, stake)} they put in`;   // a loss: part of the stake back, and no profit in it (MER-192, M4h play 2 problem 19)
   const num = n => coins(content, n).split(' ')[0];
   return share === stake ? `${coins(content, share)}: all of what they put in, and no profit` : `${coins(content, share)}: the ${num(stake)} they put in and ${num(share - stake)} of the profit`;
 }
