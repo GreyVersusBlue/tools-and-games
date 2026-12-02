@@ -431,6 +431,105 @@ async function mer147() {
         await page.close();
       }
     }
+
+    // (7) MER-193 (M4h play 2 problems 7 and 17; play 3 'Still there'). The stack rule: parties share one piece only when each, drawn alone, would have its piece
+    // touch every other's (centres under one piece's width apart): parties at one stop, or so close their pieces would lie on each other, never a chain of
+    // pairs. The play's states: Yusuf leaving Cairo for Damascus with Ali on the Nile (c031-map3); Yusuf at sea from Alexandria, Ali by Qus, Samir leaving Cairo
+    // (c070-three-next); Yusuf just out of Cairo with Ali at sea (b052-sent); and the crowds above.
+    {
+      const STACKS = {
+        c031: trips([['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-aydhab', 0, 1]]),
+        c070: trips([['yusuf', 'cairo-famagusta', 1, 1], ['ali', 'cairo-aydhab', 1, 1], ['samir', 'cairo-damascus', 0, 1]]),
+        nile: trips([['yusuf', 'cairo-famagusta', 1, 1], ['ali', 'cairo-aydhab', 3, 1], ['samir', 'cairo-qus', 0, 1]]),
+        b052: trips([['yusuf', 'cairo-alexandria', 0, 1], ['ali', 'cairo-constantinople', 1, 1]]),
+        ...CROWD,
+      };
+      const alone = (st, id) => { const g = structuredClone(st); g.expeditions = g.expeditions.filter(x => x.id === id); return g; };
+      for (const frame of [FRAMES[3], FRAMES[0], FRAMES[1]]) {
+        const { page, consoleErrors } = await open(frame);
+        await test(`MER-193 ${frame.name}: parties share one piece only when their own pieces would all touch, and on a phone a line names who is in each stack`, async () => {
+          let stacked = 0;
+          for (const [name, st] of Object.entries(STACKS)) {
+            await put(page, st);
+            const m = await probe(page), key = await page.evaluate(() => { const e = document.querySelector('#map-stacks'); return e && e.checkVisibility() ? e.textContent : null; });
+            for (const t of m.tokens) {
+              const ids = t.ids.split(' ');
+              if (ids.length < 2) continue;
+              stacked++;
+              const size = t.piece.right - t.piece.left, own = {};
+              for (const id of ids) { await put(page, alone(st, id)); const q = await probe(page); own[id] = q.tokens[0]; }
+              for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+                const d = Math.hypot(own[ids[i]].cx - own[ids[j]].cx, own[ids[i]].cy - own[ids[j]].cy);
+                ok(d < size + 0.5, `${name}: ${ids[i]} and ${ids[j]} share one piece, and drawn alone their pieces are ${d.toFixed(0)} px apart (a piece is ${size.toFixed(0)})`);
+              }
+              if (frame.mobile) {
+                const who = ids.map(id => st.expeditions.find(x => x.id === id).agent).map(a => nodeContent.agents.find(g => g.id === a).name);
+                ok(key && who.every(n => key.includes(n)), `${name}: on the phone no line names ${who.join(', ')} in the stack of ${ids.length} (it says ${JSON.stringify(key)})`);
+              }
+            }
+          }
+          ok(stacked > 0, 'no state drew a stack, so the case proves little');
+        });
+        await test(`MER-193 ${frame.name}: nothing offsite, no console error (stacks)`, async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+        await page.close();
+      }
+
+      // problem 7: on a phone "Tabriz" lay on the wooden frame about 45 px from its dot with no line (c015-map1, c031-map3, c055-map, c065-three; play 3 c012-sent, z3-whole).
+      // No label lies off the map's face (the quadrilateral of the geo file's four grid corners) unless a line ties it to its dot.
+      const face = await (async () => { const g = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'art', 'map-cairo-geo.json'), 'utf8')); const xy = g.grid.xy, n = xy.length - 1, m = xy[0].length - 1; return { w: g.w, h: g.h, q: [xy[0][0], xy[0][m], xy[n][m], xy[n][0]] }; })();
+      for (const frame of [FRAMES[3], FRAMES[4]]) {
+        const { page, consoleErrors } = await open(frame);
+        await test(`MER-193 ${frame.name}: no stop's name lies on the wooden frame without its line`, async () => {
+          for (const [name, st] of [['none', trips([])], ['one', sent()], ...Object.entries(STACKS)]) {
+            await put(page, st);
+            const got = await page.evaluate(f => {
+              const img = document.querySelector('.map-img').getBoundingClientRect();
+              const pt = ([x, y]) => [img.left + x / f.w * img.width, img.top + y / f.h * img.height], q = f.q.map(pt);
+              const inQuad = (x, y) => q.every((a, i) => { const b = q[(i + 1) % 4]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= -0.5; });
+              return [...document.querySelectorAll('.stop-label')].filter(l => !l.hidden && l.checkVisibility()).map(l => {
+                const r = l.getBoundingClientRect(), lead = l.previousElementSibling?.previousElementSibling;
+                const tied = !!lead?.classList.contains('stop-leader') && !lead.hidden && lead.checkVisibility();
+                const off = [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].some(([x, y]) => !inQuad(x, y));
+                return { id: l.dataset.stop ?? l.dataset.cluster, off, tied, winding: Math.sign((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) };
+              });
+            }, face);
+            ok(got.length && got[0].winding > 0, `setup: the grid corners run clockwise on screen (${got[0]?.winding})`);
+            for (const l of got) ok(!l.off || l.tied, `${name}: the name of ${l.id} lies on the wooden frame with no line to its dot`);
+          }
+        });
+        await test(`MER-193 ${frame.name}: nothing offsite, no console error (names on the frame)`, async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+        await page.close();
+      }
+
+      // problem 7 at 1366 (b026-sent, b041-qirad; play 3 b006-map, a051-sent): with two parties on Cairo, "Cairo" and "Alexandria" each stand by their own dot: whole
+      // in view, the nearest dot to each name is its own, and no further than 36 px from it
+      const ON_CAIRO = {
+        damascusAlex: trips([['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-alexandria', 0, 1]]),
+        constQus: trips([['yusuf', 'cairo-constantinople', 0, 1], ['ali', 'cairo-qus', 0, 1]]),
+        venDam: trips([['yusuf', 'cairo-venice', 0, 1], ['ali', 'cairo-damascus', 0, 1]]),
+        cairo: CROWD.cairo, crowd: CROWD.crowd,
+      };
+      for (const frame of [FRAMES[0], FRAMES[1]]) {
+        const { page, consoleErrors } = await open(frame);
+        await test(`MER-193 ${frame.name}: with two parties on Cairo, "Cairo" and "Alexandria" each stand by their own dot`, async () => {
+          for (const [name, st] of Object.entries(ON_CAIRO)) {
+            await put(page, st);
+            const m = await probe(page);
+            for (const id of ['cairo', 'alexandria']) {
+              const l = m.labels.find(q => q.id === id);
+              ok(l?.shown, `${name}: "${id}" has no name shown`);
+              if (!l?.shown) continue;
+              const far = d => Math.hypot(Math.max(l.r.left - d.x, 0, d.x - l.r.right), Math.max(l.r.top - d.y, 0, d.y - l.r.bottom));
+              const own = m.dots.find(d => d.id === id), near = m.dots.slice().sort((a, b) => far(a) - far(b))[0];
+              ok(near.id === id, `${name}: the name "${l.text}" is ${far(near).toFixed(0)} px from the dot of ${near.id} and ${far(own).toFixed(0)} from its own`);
+              ok(far(own) <= 36.5, `${name}: the name "${l.text}" is ${far(own).toFixed(0)} px from its dot`);
+            }
+          }
+        });
+        await test(`MER-193 ${frame.name}: nothing offsite, no console error (Cairo and Alexandria)`, async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+        await page.close();
+      }
+    }
   }
 
     // (6) CI on PR #620: after a keyboard Send, Esc left the walk on the map. Closing the sheet steps the history back from #outfit, the browser takes the
