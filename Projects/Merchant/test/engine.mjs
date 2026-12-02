@@ -8,7 +8,7 @@ import * as rng from '../js/engine/rng.js';
 import * as cal from '../js/engine/calendar.js';
 import { freshState, addPaper } from '../js/engine/state.js';
 import { apply } from '../js/engine/effects.js';
-import { holds, roadStops, isFar, aheadStops } from '../js/engine/conditions.js';
+import { holds, roadStops, isFar, aheadStops, thereStops } from '../js/engine/conditions.js';
 import { steps } from '../js/engine/turn.js';
 import { playGame, BOTS, roadLeaves, namedCards, inYears, yearsOf } from '../tools/bots.mjs';
 import { validateContent } from '../js/engine/content.js';
@@ -1102,9 +1102,13 @@ function roadDealtIn(c, card, length) {
     const s = freshState(only, { seed: 5, length, house: only.houses[0].id });
     s.t = t;
     s.agents[agent].hired = true;
-    s.expeditions.push({ id: 'x1', agent, route: route.id, leg: 0, left: 1, status: 'out', cargo: {}, purse: 0, sent: 0, contract: { kind: 'own' }, staked: { house: 0, partners: 0 }, orders: [] });
-    steps.drawCards(s, only);
-    if (s.desk.some(p => p.ref === card.id)) return null;
+    // MER-191: a road card is dealt only where the party is (on a leg that starts or ends at a stop it names), so the trip is put on each leg of the road in turn
+    for (let leg = 0; leg < route.legs.length; leg++) {
+      const u = structuredClone(s);
+      u.expeditions.push({ id: 'x1', agent, route: route.id, leg, left: 1, status: 'out', cargo: {}, purse: 0, sent: 0, contract: { kind: 'own' }, staked: { house: 0, partners: 0 }, orders: [] });
+      steps.drawCards(u, only);
+      if (u.desk.some(p => p.ref === card.id)) return null;
+    }
   }
   return 'no season of any length deals it with a trip out on its road';
 }
@@ -1127,12 +1131,15 @@ function slotDealt(c, card, route) {
   const only = structuredClone(c); for (const k of only.cards) if (k.id !== card.id) k.weight = 0;   // the others stay, so the card's own follow-ups exist
   const agent = c.agents[0].id, load = Object.fromEntries(c.goods.map(g => [g.id, 5]));
   for (const length of Object.keys(c.calendar.lengths)) for (let t = 1; t < cal.playedSeasons(c.calendar, length).length; t++) {
-    const s = freshState(only, { seed: 5, length, house: only.houses[0].id });
-    s.t = t; s.agents[agent].hired = true;
-    s.expeditions.push({ id: 'x1', agent, route: route.id, leg: 0, left: 1, status: 'out', cargo: { ...load }, book: { cargo: { ...load } }, purse: 200, sent: 0, contract: { kind: 'own' }, staked: { house: 0, partners: 0 }, orders: [] });
-    steps.drawCards(s, only);
-    const p = s.desk.find(x => x.ref === card.id && x.expedition === 'x1');
-    if (p) return { s, p, only };
+    const s0 = freshState(only, { seed: 5, length, house: only.houses[0].id });
+    s0.t = t; s0.agents[agent].hired = true;
+    for (let leg = 0; leg < route.legs.length; leg++) {   // MER-191: the party is on one leg at a time, and the card is dealt only on a leg that starts or ends at a stop it names
+      const s = structuredClone(s0);
+      s.expeditions.push({ id: 'x1', agent, route: route.id, leg, left: 1, status: 'out', cargo: { ...load }, book: { cargo: { ...load } }, purse: 200, sent: 0, contract: { kind: 'own' }, staked: { house: 0, partners: 0 }, orders: [] });
+      steps.drawCards(s, only);
+      const p = s.desk.find(x => x.ref === card.id && x.expedition === 'x1');
+      if (p) return { s, p, only };
+    }
   }
   return null;
 }
@@ -1309,6 +1316,33 @@ test('(MER-176) rule i: a card names a stop still ahead of a trip on its way hom
   const c = longRoad(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) k.when = { road: ['saltmarsh'] }; });
   eq([slotOf(roadAt(c, 3), c).length, slotOf(roadAt(c, 2), c).length], [1, 1], 'Saltmarsh is on the last leg, and on the way back');
 });
+// ---- MER-191 (M4h play 2 problem 5): 'there' is the leg the party is on. The Hilltown road has four legs: Harbour to Saltmarsh, Saltmarsh to Hilltown, Hilltown to Saltmarsh, Saltmarsh to Harbour.
+test('(MER-191) there stops: the two ends of the leg the party is on, never the home city, and none for a trip that is home', () => {
+  const c = longRoad(), x = (leg, over = {}) => ({ route: 'harbour-hilltown', leg, status: 'out', agent: 'mira', left: 1, ...over });
+  eq([0, 1, 2, 3].map(l => [...thereStops(c, x(l))].sort()), [['saltmarsh'], ['hilltown', 'saltmarsh'], ['hilltown', 'saltmarsh'], ['saltmarsh']]);
+  eq([...thereStops(c, x(1, { status: 'waiting' }))].sort(), ['hilltown', 'saltmarsh'], 'waiting at a stop is on the leg that leaves it');
+  eq([...thereStops(c, x(4, { status: 'home' }))], [], 'a trip home is nowhere');
+  eq([0, 1, 2, 3].map(l => [...thereStops(c, x(l))].every(id => aheadStops(c, x(l)).has(id))), [true, true, true, true], 'what is there is never behind the party');
+});
+test('(MER-191) rule i: a card about Hilltown is not dealt while Hilltown is two legs or more ahead, slot or pool, and is dealt on the leg that ends there', () => {
+  const edit = c => { for (const k of c.cards.filter(y => y.id.startsWith('road-'))) k.when = { road: ['hilltown'] }; };
+  const c = longRoad(3, edit);
+  eq([slotOf(roadAt(c, 0), c).length, slotOf(roadAt(c, 1), c).length], [0, 1], 'Hilltown is two legs ahead at the start, and the end of the second leg');
+  const s = roadAt(c, 0); steps.drawCards(s, c);
+  eq([carried(s).length, s.expeditions[0].roadCard], [0, undefined], 'no pool card carries the trip either (a pool card is dealt by the same rule)');
+  const pool = longRoad(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) { k.when = { road: ['hilltown'] }; k.choices = [{ id: 'none', label: 'Say nothing', now: [] }]; } });
+  const p0 = roadAt(pool, 0), p1 = roadAt(pool, 1); steps.drawCards(p0, pool); steps.drawCards(p1, pool);
+  eq([carried(p0).length, carried(p1).length >= 1], [0, true], 'a pool card with no trip choice follows the same leg rule');
+});
+test('(MER-191) rule i: a road card the party has no trip for is still dealt when its `when` holds with no road (a card dated to a season)', () => {
+  const c = longRoad(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) k.when = { any: [{ road: ['hilltown'] }, { season: ['spring', 'summer', 'autumn', 'winter'] }] }; });
+  const s = roadAt(c, 0); steps.drawCards(s, c);
+  const dealt = s.desk.filter(p => p.kind === 'card' && p.ref.startsWith('road-'));
+  ok(dealt.length > 0, 'with a trip two legs from Hilltown the dated branch still deals the card');
+  eq(dealt.map(p => p.expedition), dealt.map(() => undefined), 'but no trip is carried: the road branch is not what dealt it, and a trip choice would act at a place the card is not about');
+  const near = roadAt(c, 1); steps.drawCards(near, c);
+  ok(near.desk.some(p => p.kind === 'card' && p.expedition), 'on the leg that ends at Hilltown the card carries the trip');
+});
 test('(MER-176) rule ii: the slot deals only a card with an open choice that changes the trip; with none, no slot card this season', () => {
   const c = longRoad(3, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) k.choices = [{ id: 'none', label: 'Say nothing', now: [{ money: -1 }] }]; });
   const s = roadAt(c, 0);
@@ -1331,7 +1365,7 @@ test('(MER-176) rule ii: a pool card that carries a trip keeps MER-168c\'s rule:
 test('(MER-176) at most one road card is dealt for one trip in one season, slot and pool together', () => {
   const c = longRoad(6, x => { for (const k of x.cards.filter(y => y.id.startsWith('road-'))) delete k.kind; });
   for (let seed = 1; seed <= 8; seed++) {
-    const s = roadAt(c, 0); s.rng = seed * 313;
+    const s = roadAt(c, 1); s.rng = seed * 313;   // MER-191: on the leg that ends at Hilltown, where the cards (all about Hilltown) can be dealt
     steps.drawCards(s, c);
     eq(carried(s).filter(p => p.expedition === s.expeditions[0].id).length, 1, `seed ${seed}: one card for the trip`);
   }

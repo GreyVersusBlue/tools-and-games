@@ -72,18 +72,36 @@ export function aheadStops(content, x) {
   return out;
 }
 
-/** A `when` with every `road` leaf read against the stops trip `x` has still to reach and no other trip (MER-176), then held as usual. */
-export function holdsAhead(when, state, content, x) {
-  const ahead = x ? aheadStops(content, x) : new Set();   // no trip: no stop is ahead
+/** The stops a trip is there for (MER-191, M4h play 2 problem 5): the two ends of the leg it is on, `from` and `to`, never the home city. A party that
+    stands at a stop (waiting there, or arrived and leaving this season) is on the leg that starts at it, so it is there for that stop and for the one
+    that leg ends at; a party part-way down a long leg is there for the stop the leg ends at (it rides to it) and the one it left. A stop on a later leg is two
+    legs or more ahead and is not there; one on a leg already ridden is behind. A trip that is home has none. */
+export function thereStops(content, x) {
+  const home = content.city?.home, legs = routeOf(content, x.route)?.legs ?? [], out = new Set();
+  if (x.status === 'home' || !legs.length) return out;
+  const leg = legs[Math.min(x.leg ?? 0, legs.length - 1)];
+  out.add(leg.from); out.add(leg.to); out.delete(home);
+  return out;
+}
+
+/** A `when` with every `road` leaf read against the stops `stopsOf(content, x)` gives for trip `x`, and no other trip, then held as usual. */
+function holdsStops(when, state, content, x, stopsOf) {
+  const stops = x ? stopsOf(content, x) : new Set();   // no trip: no stop is read as held
   const swap = c => {
     if (!c || typeof c !== 'object') return c;
     if (Array.isArray(c.all)) return { all: c.all.map(swap) };
     if (Array.isArray(c.any)) return { any: c.any.map(swap) };
-    if (Array.isArray(c.road)) return c.road.some(id => ahead.has(id)) ? { all: [] } : { any: [] };
+    if (Array.isArray(c.road)) return c.road.some(id => stops.has(id)) ? { all: [] } : { any: [] };
     return c;
   };
   return holds(swap(when), state, content);
 }
+
+/** `when` read with its `road` leaves against the stops trip `x` has not yet passed (MER-176). The draw no longer uses it (see `holdsThere`). */
+export const holdsAhead = (when, state, content, x) => holdsStops(when, state, content, x, aheadStops);
+
+/** `when` read with its `road` leaves against the stops trip `x` is at (MER-191): the road card's rule. */
+export const holdsThere = (when, state, content, x) => holdsStops(when, state, content, x, thereStops);
 
 /** Whether a choice changes the trip it is answered for: a `trip` effect in its `now` or in any of its `later` (MER-176). */
 export const changesTrip = choice =>
