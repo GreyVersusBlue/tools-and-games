@@ -317,7 +317,7 @@ const nowOf = (s, p, choice) => (p.kind === 'letter' ? letters.reachable(s, p, c
 
 /** An errand card (MER-191, M4h play 2 problem 16): a card whose `when` binds it to an agent who is `ready` (at home, to be sent) tells of a job for that
     agent, so it can be answered only while he is still ready. Once the player has sent him out, or let him go, in the same season, the job has no one to
-    take it ("Rizq has a job for Yusuf" paid after Yusuf left for Venice) and every choice is closed, so the paper is left. Only a paper of a card is
+    take it (a draper's job for a house agent, answered and paid after the agent had sailed in the same season) and every choice is closed, so the paper is left. Only a paper of a card is
     read (the draw tests a card before it is a paper, and then the agent is ready by the card's own `when`). Other trip states are not an errand: they tell of a
     trip already out or home, and a card about one stays answerable after it moves (`describeTrips` fills its words from the state the agent is in now). */
 function errandStands(s, content, p) {
