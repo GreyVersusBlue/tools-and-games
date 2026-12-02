@@ -72,7 +72,7 @@ const plural = (n, one, many) => (n === 1 ? one : many);
 const VESSEL = { caravan: 'caravan', galley: 'galley', dhow: 'dhow', nileboat: 'boat', mules: 'mule train' };
 
 /** "20 loads of <good>", "1 chest of <good>". */
-function qty(content, good, n) {
+export function qty(content, good, n) {
   const unit = goodOf(content, good)?.unit ?? 'load';
   return `${n} ${plural(n, unit, `${unit}s`)} of ${goodName(content, good)}`;
 }
@@ -81,7 +81,7 @@ const cargoText = (content, cargo) => {
   return parts.length ? parts.join(', ') : 'no goods';
 };
 const commas = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');   // 2663 reads "2,663", on every machine
-function coins(content, n) {
+export function coins(content, n) {
   const cur = cityOf(content, 'expeditions').currency ?? 'coins';
   return `${commas(n)} ${Math.abs(n) === 1 && cur.endsWith('s') ? cur.slice(0, -1) : cur}`;
 }
@@ -359,6 +359,7 @@ function lostPaper(s, content, x, loss, leg, { at = null, gone = null, wage = 0,
   if (tollMoney) lines.push({ label: 'Tolls', text: `${coins(content, tollMoney)} paid on the road`, detail: true });
   if (Object.keys(book.paidInGoods ?? {}).length) lines.push({ label: 'Paid in goods', text: `${cargoText(content, book.paidInGoods)} given to the toll-keepers${book.tollChange ? `, with ${coins(content, book.tollChange)} given back as change` : ''}`, detail: true });
   lines.push(...roadRows(content, book));   // MER-189: what a card sold, gave or paid on the road, between what was sent and what was lost
+  lines.push(...letterRows(content, x, book).map(r => ({ ...r, detail: true })));   // MER-192: what its letters moved, when each came (the ledger has the line then; the sums below do not repeat it)
   const aboard = gone.total ? `${lost}${Object.keys(loss.cargo).length ? `, about ${coins(content, gone.total)} in all at ${home}'s price` : ''}` : lost;
   lines.push({ label: 'Lost', text: aboard, amount: -gone.house });
   if (loss.whole) lines.push({ label: 'Came back', text: 'nothing of the trip', detail: true });
@@ -374,8 +375,8 @@ function lostPaper(s, content, x, loss, leg, { at = null, gone = null, wage = 0,
   const worth = gone.total, says = lossLine(content, x, loss, worth, costs, wage);
   const total = -(gone.house + wage);
   if (loss.whole) {
-    const whole = -(x.staked.house + wage), gap = gone.house - x.staked.house;   // MER-189: the two figures differ by what was aboard at home's price against what was put in; the paper says so
-    lines.push({ label: 'Over the whole trip', text: `the house put in ${coins(content, x.staked.house)}${wage ? ` and paid ${coins(content, wage)} in wages` : ''}, so against that the trip cost it ${coins(content, -whole)}.${gap ? ` The In dinars line below is ${coins(content, Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}. It counts what was aboard at ${home}'s price, not what the house put in.` : ''}`, detail: true });
+    const letterNet = letterTotal(book), whole = -(x.staked.house + wage) + letterNet, gap = gone.house - x.staked.house;   // MER-189: the two figures differ by what was aboard at home's price against what was put in; the paper says so
+    lines.push({ label: 'Over the whole trip', text: `the house put in ${coins(content, x.staked.house)}${wage ? ` and paid ${coins(content, wage)} in wages` : ''}${letterNet ? `, and its letters ${letterNet < 0 ? 'cost' : 'brought'} ${coins(content, Math.abs(letterNet))}` : ''}, so against that the trip ${whole > 0 ? `made it ${coins(content, whole)}` : `cost it ${coins(content, -whole)}`}.${gap ? ` The In dinars line below is ${coins(content, Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}. It counts what was aboard at ${home}'s price, not what the house put in.` : ''}`, detail: true });
   }
   lines.push({ label: 'In dinars', text: says ?? 'Nothing of value was aboard.', amount: total });
   // an order the loss overtook says what became of it, in one sentence (MER-88)
@@ -432,7 +433,9 @@ export function pickEntry(s, content, paper, facts) {
     {good}, {route}, {seasons}). The effects are the entry's own; nothing runs until a choice is made. */
 export function askOf(content, entry, trip, loss = null) {
   if (!entry) return { entry: null, ask: null, choices: [] };
-  const fill = text => (text === undefined ? text : fillTrip(content, text, trip));
+  // a sentence in "[qirad: ...]" is kept only for a qirad trip (MER-192, M4h play 2 problem 19: "A partnership usually ran for a year" under a wage trip, which has no partners)
+  const span = text => (typeof text === 'string' ? text.replace(/ ?\[qirad: ([^\]]*)\]/g, (_, t) => (trip.contract === 'qirad' ? ` ${t}` : '')) : text);
+  const fill = text => (text === undefined ? text : span(fillTrip(content, text, trip)));
   return {
     entry: entry.id,
     ask: { title: fill(entry.title) ?? null, body: fill(entry.body) ?? null },
@@ -1886,8 +1889,10 @@ function bringHome(s, content, x, { elapsed, at = null, reset = false }) {
   returnTrust(s, content, x, { qirad: x.contract.kind === 'qirad', prepaid: !!x.contract.prepaid, agentShare: shares.agent, agentShort, wage, wageShort, lost: Object.keys(x.book.lost ?? {}).length > 0, since: x.sent }, seasonIndex(s, content));
   agentRec.where = home;
   for (const k of x.book.seen) bumpKnown(s, k.stop, k.good, k.p, k.at);
-  const houseNet = shares.house - x.staked.house - wage;
-  return { x, route, shares, value, cargoValue, cargoParts, homePrice: Object.fromEntries(Object.keys(x.cargo).map(g => [g, priceOf(g) ?? 0])), homeThen, wage, houseNet, short: short + wageShort, elapsed, goodsBack: { ...x.cargo }, moneyBack: x.purse };
+  // the money the trip's letters moved while it was out (MER-192, M4h play problem 11): the house paid or took it outside the purse, so it is the trip's too
+  const letterNet = letterTotal(x.book);
+  const houseNet = shares.house - x.staked.house - wage + letterNet;
+  return { x, route, shares, value, letterNet, cargoValue, cargoParts, homePrice: Object.fromEntries(Object.keys(x.cargo).map(g => [g, priceOf(g) ?? 0])), homeThen, wage, houseNet, short: short + wageShort, elapsed, goodsBack: { ...x.cargo }, moneyBack: x.purse };
 }
 
 /** The five causes a trip makes less than its estimate said (DESIGN 2.2 rule 2), as dinars the house is short by each:
@@ -1899,8 +1904,8 @@ export function gapCauses(s, content, x, r) {
   const hope = x.hope;
   if (!hope) return null;
   const agent = agentOf(content, x.agent), home = homeOf(content), book = x.book;
-  const causes = { news: 0, glut: 0, own: 0, tolls: 0, loss: 0, order: 0 };
-  const named = { news: null, glut: null, own: null, tolls: null, loss: null };   // the biggest single item of each, for the sentence
+  const causes = { news: 0, glut: 0, own: 0, tolls: 0, loss: 0, road: 0, letters: 0, order: 0 };
+  const named = { news: null, glut: null, own: null, tolls: null, loss: null, road: null, letters: null };   // the biggest single item of each, for the sentence
   const low = {};   // the biggest single gain of each (the most negative item)
   const note = (k, amount, item) => { causes[k] += amount; if (!named[k] || amount > named[k].amount) named[k] = { amount, ...item }; if (!low[k] || amount < low[k].amount) low[k] = { amount, ...item }; };
   const seenAt = (stop, g) => (book.seen ?? []).find(e => e.stop === stop && e.good === g);
@@ -1962,9 +1967,15 @@ export function gapCauses(s, content, x, r) {
   }
   causes.tolls += Math.max(0, book.tolls - (hope.tolls ?? book.tolls));
   for (const [g, q] of Object.entries(book.lost ?? {})) note('loss', q * (hope.sell?.[g] ?? hope.home?.[g] ?? M.truePrice(s, content, home, g) ?? 0), { good: g });
+  // MER-192 (M4h play 2 problem 8: 35, 44 and 125 under, and the reason named a toll or "prices" while a card had given away a load of linen and one of sugar):
+  // what choices on the road gave up, and what the letters paid, are shortfalls of their own. A load counts at the price the sheet hoped for it (as a loss does),
+  // money at its face; a sale made by a card is the loads less the money they brought.
+  const worthOf = g => hope.sell?.[g] ?? hope.home?.[g] ?? M.truePrice(s, content, home, g) ?? 0;
+  for (const e of book.road ?? []) note('road', -(e.purse ?? 0) - (e.good ? e.by * worthOf(e.good) : 0), {});
+  for (const e of book.letters ?? []) note('letters', -e.money + (e.good ? e.q * worthOf(e.good) : 0), {});
   const gap = hope.net - r.houseNet;
   const ordered = (book.orders ?? []).some(o => o.changed) || !!book.turned;
-  if (ordered) causes.order = Math.max(0, gap - Math.max(0, causes.news) - Math.max(0, causes.glut) - Math.max(0, causes.own) - Math.max(0, causes.tolls) - Math.max(0, causes.loss));
+  if (ordered) causes.order = Math.max(0, gap - Math.max(0, causes.news) - Math.max(0, causes.glut) - Math.max(0, causes.own) - Math.max(0, causes.tolls) - Math.max(0, causes.loss) - Math.max(0, causes.road) - Math.max(0, causes.letters));
   return { gap, causes, named, low };
 }
 
@@ -1991,6 +2002,9 @@ export function whyOf(s, content, x, r) {
   const guessed = x.hope.ageWords === 'no news';
   // the news is as old as it was when the trip set out (MER-164): by the time the party reaches the far stop it is older, and a paper that said "one season old" ten years into a game read as news
   const aged = x.hope.ageWords === 'this season' ? `the news from the season ${agent.name} set out in led us to expect` : `the news, ${x.hope.ageWords} when ${agent.name} set out, led us to expect`;
+  // MER-192 (M4h play 2 problem 20: "counted at 88" beside "Cairo's price" and a broker's "usual price", three figures for one good): when the loads' average is
+  // what the sentence gives, it also says what the first load stood at, so the average is not read against the price of one load
+  const runWords = n => (Number.isFinite(n.got) ? ` The first load stood at ${n.got}; the broker's cut and the price falling load by load took the rest.` : '');
   // one price that was not the one hoped for: `rel` is "not" for a worse one and "more than"/"less than" for a better one
   const priceWords = (n, better) => {
     const good = goodName(content, n.good), place = stopName(content, n.stop);
@@ -2001,12 +2015,12 @@ export function whyOf(s, content, x, r) {
       const run = Number.isInteger(n.avgGot) && Number.isInteger(n.avgHoped) && n.avgGot !== n.avgHoped;
       // a party settled by quotes was not back when the price was read: say so (MER-119); one that was back says the season
       if (r.jump?.quoted) {
-        if (run) return `The years passed before ${agent.name} was home, so ${good} was counted at ${n.avgGot} a load at home, ${rel(n.avgGot > n.avgHoped)} the ${n.avgHoped} a load we hoped for.`;
+        if (run) return `The years passed before ${agent.name} was home, so ${good} was counted at ${n.avgGot} a load at home, ${rel(n.avgGot > n.avgHoped)} the ${n.avgHoped} a load we hoped for.${runWords(n)}`;
         if (n.got === n.hoped) return 'Prices moved against the house on the way.';
         return `The years passed before ${agent.name} was home, so ${good} was counted at ${n.got} at home, ${rel(n.got > n.hoped)} the ${n.hoped} we hoped for.`;
       }
       const got = n.then ?? n.got, when = r.jump && n.then !== undefined ? `in ${M.writeSeason(content, r.jump.at)}, when ${agent.name} was back` : `by the time ${agent.name} was back`;
-      if (got === n.hoped) return run ? `${cap(good)} counted ${n.avgGot} a load at home ${when}, ${rel(n.avgGot > n.avgHoped)} the ${n.avgHoped} a load we hoped for.` : 'Prices moved against the house on the way.';
+      if (got === n.hoped) return run ? `${cap(good)} counted ${n.avgGot} a load at home ${when}, ${rel(n.avgGot > n.avgHoped)} the ${n.avgHoped} a load we hoped for.${runWords(n)}` : 'Prices moved against the house on the way.';
       return `${cap(good)} fetched ${got} at home ${when}, ${rel(got > n.hoped)} the ${n.hoped} it fetched when ${agent.name} left.`;
     }
     const was = guessed ? ` We had no news of ${place} and guessed ${n.hoped}.` : null;   // no news: say so in a sentence of its own
@@ -2017,11 +2031,13 @@ export function whyOf(s, content, x, r) {
   // the cause that moved the result most, in dinars, as the sentence will tell it: a cause the house came out short by is sized by
   // the one item its sentence names (a price that fell 40 dinars short is 40 even when another good rose and the sum is 10);
   // loss, order and tolls are sized by the whole of what they took. A tie goes in this order.
-  const order = ['loss', 'order', 'tolls', 'glut', 'own', 'news'];
-  const size = k => (causes[k] <= 0 ? 0 : named[k]?.amount > 0 && k !== 'tolls' && k !== 'loss' ? named[k].amount : causes[k]);
+  const order = ['loss', 'road', 'letters', 'order', 'tolls', 'glut', 'own', 'news'];
+  const size = k => (causes[k] <= 0 ? 0 : named[k]?.amount > 0 && k !== 'tolls' && k !== 'loss' && k !== 'road' && k !== 'letters' ? named[k].amount : causes[k]);
   const top = order.reduce((best, k) => (size(k) > size(best) ? k : best), 'news');
   if (size(top) <= 0) return { text: 'Prices moved against the house on the way.', cause: 'prices' };
   if (top === 'loss') return { text: `The road took ${cargoText(content, x.book.lost)}.`, cause: 'loss' };
+  if (top === 'road') return { text: `Choices made on the road cost the house ${coins(content, Math.round(causes.road))}: ${roadWords(content, x.book.road)}.`, cause: 'road' };
+  if (top === 'letters') return { text: `${agent.name}'s letters cost the house ${coins(content, Math.round(causes.letters))} on the road.`, cause: 'letters' };
   if (top === 'order') return { text: orderLine(content, x, seasonIndex(s, content)) ?? 'An order from a letter changed the trip.', cause: 'order' };
   if (top === 'own') {
     const n = named.own, good = goodName(content, n.good), place = stopName(content, n.stop);
@@ -2045,6 +2061,37 @@ export function partnersRow(content, share, stake) {
   if (share < stake) return `${coins(content, share)} of the ${coins(content, stake)} they put in, with their part of the profit`;
   const num = n => coins(content, n).split(' ')[0];
   return share === stake ? `${coins(content, share)}: all of what they put in, and no profit` : `${coins(content, share)}: the ${num(stake)} they put in and ${num(share - stake)} of the profit`;
+}
+
+/** The letters a trip wrote that moved the house's money or goods while it was out (MER-192, M4h play 2 problem 11: "I paid 60 of your money" and a trip account of -3
+    that was really -63). letters.js `deliver` books each one here as it reaches the desk: `book.letters` is a list of { ref, title, at, money } and, for a letter that
+    sold goods, { good, q }. `money` is what moved in the house's purse, signed. The sum is part of the trip's net: the return paper and the Years pass count it. */
+export const letterTotal = book => (book?.letters ?? []).reduce((n, l) => n + l.money, 0);
+
+export function bookLetter(content, x, letter, entry) {
+  if (!x?.book) return;
+  (x.book.letters ??= []).push({ ref: letter.id, title: letter.title ?? null, ...entry });
+}
+
+/** The words of one booked letter, for the trip's account: who wrote, from where, under what title, and what moved. */
+function letterWords(content, x, e) {
+  const agent = agentOf(content, x.agent)?.name ?? x.agent;
+  const what = e.good ? `${qty(content, e.good, e.q)} sold, ${coins(content, e.money)} sent to the house` : e.money < 0 ? `the house paid ${coins(content, -e.money)}` : `the house was sent ${coins(content, e.money)}`;
+  return `${agent}'s letter${e.at ? ` from ${stopName(content, e.at)}` : ''}${e.title ? `, "${e.title}"` : ''}: ${what}`;
+}
+const letterRows = (content, x, book) => (book.letters ?? []).filter(e => e.money).map(e => ({ label: 'Letter', text: letterWords(content, x, e), amount: e.money }));
+
+/** What the road's cards cost a trip, in words: "the party gave up 1 load of linen, 1 load of sugar and 9 dinars", and "sold 3 loads of sugar for 150 dinars" for a sale a card made. */
+function roadWords(content, road) {
+  const goods = {}, sales = [];
+  let money = 0;
+  for (const e of road ?? []) {
+    if (e.paired) sales.push(`${qty(content, e.good, -e.by)} for ${coins(content, e.purse)}`);
+    else if (e.good && e.by < 0) goods[e.good] = (goods[e.good] ?? 0) - e.by;
+    else if (e.purse < 0) money -= e.purse;
+  }
+  const gave = [...Object.keys(goods).length ? [cargoText(content, goods)] : [], ...money ? [coins(content, money)] : []].join(' and ');
+  return [gave ? `the party gave up ${gave}` : null, sales.length ? `${gave ? 'and ' : 'the party '}sold ${sales.join(' and ')}` : null].filter(Boolean).join(', ') || 'the party gave something up';
 }
 
 /** What road cards changed on a trip (MER-168a): one row a change, in the order they came, on the return paper and (MER-189) on the loss paper too, so that a
@@ -2095,10 +2142,11 @@ function returnPaper(s, content, r) {
     const paid = agent.wage ? Math.round(r.wage / agent.wage) : x.out;
     rows.push({ label: `${agent.name}'s wage`, text: wageWords(content, agent, paid, { prepaid: !!x.contract.prepaid, away: r.elapsed, past: true, years: !!r.jump }), amount: -r.wage });
   }
+  rows.push(...letterRows(content, x, book));   // MER-192: what the trip's letters moved is a row of its account, so the rows still come to the profit
   if (r.short) rows.push({ label: 'Not paid', text: `the house could not pay ${coins(content, r.short)} of what it owed, and its good name suffers` });
   rows.push({ label: n < 0 ? 'Loss' : 'Profit', text: n === 0 ? 'none, the house came out even' : `${Object.keys(r.goodsBack).length ? 'about ' : ''}${coins(content, Math.abs(n))}`, amount: n });
   const seasons = r.elapsed;
-  const trip = { ...tripFacts(content, x.agent, route, x.book.turned ?? route.to, mainGoodOf(book.cargo), seasons, x.id), orders: (book.orders ?? []).map(o => ({ ...o })) };
+  const trip = { ...tripFacts(content, x.agent, route, x.book.turned ?? route.to, mainGoodOf(book.cargo), seasons, x.id), contract: x.contract.kind, orders: (book.orders ?? []).map(o => ({ ...o })) };
   const line = orderLine(content, x, seasonIndex(s, content));
   // "Sell the <good> now?" is about the good that came home, not the one that went out (MER-88): the facts and the words
   // read the main good of what came back, and `brought` says something did. A trip that sold everything it carried asks nothing about it.
@@ -2115,7 +2163,7 @@ function returnPaper(s, content, r) {
       headline: line ? `${line} ${headline}` : headline,
       orderLine: line, trip, ...askOf(content, entry, asking, n < 0 ? -n : null),
       route: `${homeName} to ${dest} and back, ${words(seasons)} ${plural(seasons, 'season', 'seasons')}`,
-      facts, purse: book.purse ?? 0, moneyBack: r.moneyBack ?? 0, account: rows, goodsBack: Object.fromEntries(Object.entries(r.goodsBack).filter(([, q]) => q > 0)), cargoValue: Math.round(r.cargoValue), houseNet: n, outcome: n > 0 ? 'profit' : n < 0 ? 'loss' : 'even',
+      facts, purse: book.purse ?? 0, moneyBack: r.moneyBack ?? 0, account: rows, goodsBack: Object.fromEntries(Object.entries(r.goodsBack).filter(([, q]) => q > 0)), cargoValue: Math.round(r.cargoValue), houseNet: n, letterNet: r.letterNet ?? 0, outcome: n > 0 ? 'profit' : n < 0 ? 'loss' : 'even',
       hoped: x.hoped ?? null, why: x.hoped === undefined ? null : whyLine(s, content, x, r), whyCause: x.hoped === undefined ? null : whyOf(s, content, x, r)?.cause ?? null, whySide: x.hoped === undefined ? null : whyOf(s, content, x, r)?.side ?? null,   // what the sheet said at sending, and one sentence for the gap (DESIGN 2.2 rule 2)
       shares: { agent: r.shares.agent, partners: r.shares.partners, house: r.shares.house },
     },
@@ -2186,12 +2234,32 @@ function settle(s, content, x, losses = []) {
   return { result: 'home' };
 }
 
+/** The lines that make up what a trip made for the house, as numbers (MER-192, M4h play 2 problem 12: "The house made 50 dinars" over a fall of the money from 990 to 745,
+    with nothing said of the 208 paid to the partners and the 49 to the agent). `made` is the sum of `ins` less the sum of `outs`, to the dinar: the purse that came home and
+    the goods counted at home's price, less what the house put in, the partners' share, the agent's share or wage, and what letters moved. */
+function madeParts(x, r) {
+  const letters = r.letterNet ?? 0;
+  return {
+    ins: { purse: r.moneyBack ?? 0, goods: Math.round(r.cargoValue ?? 0), letters: Math.max(letters, 0) },
+    outs: { stake: x.staked.house, partners: r.shares.partners, agent: r.shares.agent, wage: r.wage ?? 0, letters: Math.max(-letters, 0) },
+  };
+}
+
+/** The sentence for `madeParts`, for the Years pass page: every line between the money that came home and what the house made. */
+function madeText(content, line) {
+  const agent = agentOf(content, line.agent)?.name ?? line.agent, { ins, outs } = line.made, n = line.houseNet;
+  const inWords = [ins.purse ? `${coins(content, ins.purse)} from the purse` : null, ins.goods ? `${coins(content, ins.goods)} of goods now in the warehouse` : null, ins.letters ? `${coins(content, ins.letters)} sent by letter` : null].filter(Boolean);
+  const outWords = [outs.stake ? `the ${coins(content, outs.stake)} the house put in` : null, outs.partners ? `${coins(content, outs.partners)} for the partners' share` : null, outs.agent ? `${coins(content, outs.agent)} for ${agent}'s share` : null, outs.wage ? `${coins(content, outs.wage)} for ${agent}'s wage` : null, outs.letters ? `${coins(content, outs.letters)} paid by letter` : null].filter(Boolean);
+  const head = n > 0 ? `${agent}'s trip made ${coins(content, n)} for the house` : n < 0 ? `${agent}'s trip lost ${coins(content, -n)} for the house` : `${agent}'s trip came out even for the house`;
+  return `${head}: ${inWords.length ? inWords.join(' and ') : 'nothing came home'}${outWords.length ? `, less ${outWords.join(', ')}` : ''}.`;
+}
+
 /** One line for an expedition settled off stage (the interlude page, the ending). */
 function settledLine(s, content, x, out, r) {
   const agent = agentOf(content, x.agent), dest = stopName(content, x.book?.turned ?? routeOf(content, x.route).to);
   if (out.result === 'lost') {
     const surv = out.fate === 'died' ? `${agent.name} did not come back.` : `${agent.name} got home.`;
-    return { expedition: x.id, agent: x.agent, result: 'lost', cargo: { ...x.book?.cargo }, text: `${agent.name}'s expedition to ${dest} was lost on the way. ${surv}`, houseNet: -(x.staked.house + (out.fate !== 'died' && x.contract.kind === 'own' && !x.contract.prepaid ? x.out * (agent.wage ?? 0) : 0)) };   // what the trip cost the house in all, the wage of a survivor with it: the paper's "Over the whole trip" (MER-177)
+    return { expedition: x.id, agent: x.agent, result: 'lost', cargo: { ...x.book?.cargo }, text: `${agent.name}'s expedition to ${dest} was lost on the way. ${surv}`, houseNet: -(x.staked.house + (out.fate !== 'died' && x.contract.kind === 'own' && !x.contract.prepaid ? x.out * (agent.wage ?? 0) : 0)) + letterTotal(x.book) };   // what the trip cost the house in all, the wage of a survivor with it: the paper's "Over the whole trip" (MER-177)
   }
   const n = r.houseNet;
   // what came back, goods and money, and the seasons the account counts (MER-125)
@@ -2218,14 +2286,16 @@ function settleAndClose(s, content, x, elapsed, { papers = null, at = null, coun
     for (const paper of lostPapers) owners.set(paper, dead);
     return dead;
   }
+  const cash0 = s.money;
   const r = bringHome(s, content, x, { elapsed, at: papers && wasHome ? at : null, reset: !!papers });
+  const cash = s.money - cash0;   // what bringHome did to the house's money: the purse in, the shares and the wage out (MER-192)
   // the wage is for `elapsed` (the one count the sheet's estimate and the prepay use, DECISIONS 2026-11-21 12:03); the page, the paper's road
   // line and its card words give the trip's length as the trip counted it, the sheet's `seasons` (MER-140, play problem 11)
   if (counted) r.elapsed = Math.max(elapsed, counted);
   if (papers) r.jump = { quoted: !wasHome, at };   // before the line below: its wage words say the years passed (MER-164)
   // a trip that came home while the years passed leaves its paper for the first desk after the interlude (MER-98), with
   // what the sheet hoped and one sentence for the gap, which the interlude page carries too (MER-119)
-  const line = { ...settledLine(s, content, x, out, r), quoted: !wasHome };   // `quoted`: settled by the prices it left with, not home before the years passed
+  const line = { ...settledLine(s, content, x, out, r), quoted: !wasHome, cash, made: madeParts(x, r) };   // `quoted`: settled by the prices it left with, not home before the years passed
   for (const paper of lostPapers) owners.set(paper, line);
   if (papers) {
     const paper = returnPaper(s, content, r);
@@ -2333,11 +2403,25 @@ export function jump(s, content) {
     applyAll(s, content, ev.do, { at: ev.at });
     entry.events.push({ id: ev.id, at: ev.at, ...(ev.interlude ? { interlude: ev.interlude } : {}) });
   }
+  entry.moneyBefore = money0;
+  entry.loansPaid = entry.loans.reduce((n, l) => n + l.owed - l.short, 0);   // loans are paid at step 2, before the events
   entry.change = s.money - money0;   // all the jump did to the house's money; the ledger takes it out of the season it was written in
   entry.money = s.money;             // what the house carries into the next years, the figure the page prints
   entry.worthChange = W.worthOf(s, content) - worth0;   // all the jump did to worth: the ledger's trail takes it out of the season it was written in (MER-146)
   s.log.push(entry);
   s.phase = 'interlude';
+}
+
+/** The lines the Years pass page prints so that "The house made N" and the money agree (MER-192): for each trip that came home, the lines between the money it
+    brought and what it made (`madeText`), and, when the money changed, where it went from and to and what moved it. Ids start "worth-" like the reset's line. */
+function moneyParagraphs(content, e) {
+  const out = (e.settled ?? []).filter(l => l.result === 'home' && l.made).map(l => ({ id: `worth-trip-${l.expedition}`, text: madeText(content, l) }));
+  if (Number.isInteger(e.moneyBefore) && Number.isInteger(e.money) && e.money !== e.moneyBefore) {
+    const trips = e.trips ?? (e.settled ?? []).reduce((n, l) => n + (l.cash ?? 0), 0), loans = e.loansPaid ?? 0, rest = e.change - trips + loans;
+    const parts = [trips ? `the trips ${W.signed(trips)}` : null, loans ? `loans ${W.signed(-loans)}` : null, rest ? `what happened in those years ${W.signed(rest)}` : null].filter(Boolean);
+    out.push({ id: 'worth-money', text: `The house's money went from ${coins(content, e.moneyBefore)} to ${coins(content, e.money)}${parts.length ? `: ${parts.join(', ')}` : ''}.` });
+  }
+  return out;
 }
 
 /** What the page between acts shows, read from the last jump: the span, each settled expedition,
@@ -2348,7 +2432,7 @@ export function interludeOf(state, content) {
   return {
     from: year(content.calendar, e.from), to: year(content.calendar, e.to), years: e.years, money: e.money ?? null,
     settled: e.settled, loans: e.loans, agents: e.agents,
-    paragraphs: [...e.events.filter(x => x.interlude).map(x => ({ id: x.id, text: x.interlude })), ...(e.worth ?? []).map(l => ({ id: `worth-${l.part}`, text: l.text }))],
+    paragraphs: [...e.events.filter(x => x.interlude).map(x => ({ id: x.id, text: x.interlude })), ...(e.worth ?? []).map(l => ({ id: `worth-${l.part}`, text: l.text })), ...moneyParagraphs(content, e)],
   };
 }
 

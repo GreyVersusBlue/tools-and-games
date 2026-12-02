@@ -38,7 +38,8 @@ import { lagOf, writeSeason, truePrice } from './market.js';
 import { sellHomeQuote } from './sell.js';
 import { loadsWorth } from './score.js';
 import { wary, legSeasons } from './agents.js';
-import { accountItem, foldAccounts, pickEntry, askOf, hopeSmall } from './routes.js';   // a cycle (routes.js reads decide and close from here); both are only called after the modules have loaded
+import * as W from './worth.js';
+import { accountItem, foldAccounts, pickEntry, askOf, hopeSmall, bookLetter, qty } from './routes.js';   // a cycle (routes.js reads decide and close from here); both are only called after the modules have loaded
 
 /** The chance a letter is written, for an expedition with a letter to write, in a season. */
 export const LETTER_CHANCE = 0.5;
@@ -52,14 +53,14 @@ export const GOES = [WAIT, ON, HOME];
 export const MAX_HOLD = 4;
 /** Seasons in which a fact is not told again: the season it was told and the next (MER-123). */
 export const REPEAT_GAP = 2;
+/** The letters whose words say the agent sold goods and sent the money (MER-192, M4h play 2 problem 11: "I sold some of my goods for 30" and the cargo never lost a load).
+    Each is written only by a party that carries goods (`CLAIMS`), and when it reaches the desk the loads it sold leave the party's cargo (`soldLoads`), so the
+    words are true and the trip's account has the sale. */
+export const SOLD = ['walata-early-sale', 'constantinople-sacks', 'alexandria-genoese-buyer', 'alexandria-galleys-back'];
 /** What a letter's words claim that its `when` cannot say, by letter id (MER-123): `sells` is true or a list of goods, and
-    holds only while the expedition carries one of them ("I sold at once" from a party with nothing to sell is a lie).
-    Empty for now, on purpose: switching a letter on changes which letters a seeded game draws, because most scripted and bot
-    parties carry money and no goods, and that moved test/routes.mjs's seed 13 (no agent at home for the plague) and
-    test/venture.mjs's played states, files MER-123 does not own. The letters that say "I sold" are walata-early-sale,
-    constantinople-sacks, alexandria-genoese-buyer and alexandria-galleys-back; add their ids here, as { sells: true }, in the
-    batch that re-pins those two files. */
-export const CLAIMS = {};
+    holds only while the expedition carries one of them ("I sold at once" from a party with nothing to sell is a lie). MER-123 left this empty because
+    switching a letter on changes which letters a seeded game draws; MER-192 switches on the four that say "I sold" (`SOLD`). */
+export const CLAIMS = Object.fromEntries(SOLD.map(id => [id, { sells: true }]));
 
 const letterOf = (content, id) => (content.letters ?? []).find(l => l.id === id);
 const agentOf = (content, id) => (content.agents ?? []).find(a => a.id === id);
@@ -203,7 +204,7 @@ function tripFacts(s, content) {
     the entry's own words name, against today's price, so the broker still looks like a broker; the sum, the choice's label and
     hint, its effect and the paper's body then all carry the same number. */
 export const BROKER_MIN = 5, BROKER_MAX = 30;
-const BROKER_WORDS = /(That is about )(\d+)( in every hundred less than the usual price in )/;
+const BROKER_WORDS = /(That is about )(\d+)( in every hundred less than the usual price in [^.,]+)(?:, [^.]*)?\./;   // (MER-192: the sentence ends with the price itself, "which is 120 a load")
 function fitBroker(s, content, p) {
   const choice = (p.data.choices ?? []).find(c => c.id === 'sell');
   const pay = choice?.now?.find(e => e && typeof e === 'object' && typeof e.money === 'number' && e.money > 0);
@@ -222,7 +223,7 @@ function fitBroker(s, content, p) {
   const quote = sellHomeQuote(s, content, out.stock, loads);
   if (quote.ok && quote.got > sum) { sum = quote.got; gap = gapOf(sum); }
   const swap = text => (typeof text === 'string' ? text.replace(`for ${was} dinars`, `for ${sum} dinars`).replace(`get ${was} dinars`, `get ${sum} dinars`) : text);
-  p.data.ask.body = swap(body).replace(BROKER_WORDS, `$1${Math.max(gap, 0)}$3`);
+  p.data.ask.body = swap(body).replace(BROKER_WORDS, `$1${Math.max(gap, 0)}$3, which is ${price} a load.`);   // MER-192, M4h play 2 problem 20: the price the percentage is of, so the paper's figures can be set side by side
   choice.hint = swap(choice.hint);
   pay.money = sum;
 }
@@ -321,6 +322,19 @@ function returnSeason(s, id) {
   return null;
 }
 
+/** The loads a letter that sold goods took from the party (MER-192): the good it carries most of, as many loads as its money buys at the price of the stop it was
+    written at (at least one, at most what it carries). Takes them out of the cargo and returns { good, q }; null when the party carries nothing. */
+function soldLoads(s, content, x, p, letter) {
+  const money = (letter.happened ?? []).reduce((n, e) => (e && typeof e === 'object' && typeof e.money === 'number' ? n + e.money : n), 0);
+  const held = Object.entries(x.cargo ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0];
+  if (!held) return null;
+  const [good, have] = held, price = truePrice(s, content, p.stop, good) ?? truePrice(s, content, cityOf(content, 'market').home, good) ?? 1;
+  const q = Math.max(1, Math.min(have, Math.round(money / Math.max(1, price))));
+  x.cargo[good] -= q;
+  if (!x.cargo[good]) delete x.cargo[good];
+  return { good, q };
+}
+
 /** A letter whose season has come goes onto the desk, if there is room; if not it waits a season.
     A report's `happened` effects apply now, once, as it reaches the house.
     A letter about a trip never reaches the desk after that trip's return paper (MER-118). The return step runs before this one,
@@ -347,16 +361,29 @@ function deliver(s, content, idx) {
     const room = s.desk.some(q => q.kind === 'accounts' && q.state === 'open') || (!moves && !items.length) ? 1 : 2;
     if (p.arrive > idx || deskFull(s, room)) { waiting.push(p); continue; }
     if (!letter) continue;
+    // a letter that says the agent paid the house's money is read only if the house holds that much when it arrives (MER-192, M4h play 2 problem 11: "I paid 60 of your
+    // money" while the house held 7); otherwise it is left out and the log says so, so no paper says a payment that was not made
+    const fee = (letter.happened ?? []).reduce((n, e) => (e && typeof e === 'object' && typeof e.money === 'number' && e.money < 0 ? n - e.money : n), 0);
+    if (fee > Math.max(0, s.money)) { s.log.push({ at: idx, kind: 'dropped', ref: letter.id, reason: `the letter "${letter.id}" says the agent paid ${fee} of the house's money, and the house held ${Math.max(0, s.money)}, so it was left out` }); continue; }
     const ctx = { agent: p.agent, expedition: p.expedition };
     const trial = structuredClone(s), shorts = [];
     try { applyAll(trial, content, letter.happened, { ...ctx, shorts: [] }); }
     catch (e) { s.log.push({ at: idx, kind: 'dropped', ref: letter.id, reason: e.message }); continue; }
+    // a letter that sold goods takes the loads from the party that sold them; a party that has none left by now cannot have the letter read
+    const party = s.expeditions.find(e => e.id === p.expedition);
+    const worth0 = W.worthOf(s, content), money0 = s.money;
+    const sold = SOLD.includes(letter.id) && party ? soldLoads(s, content, party, p, letter) : null;
+    if (SOLD.includes(letter.id) && party && !sold) { s.log.push({ at: idx, kind: 'dropped', ref: letter.id, reason: `the letter "${letter.id}" says goods were sold, and the party had none left to sell, so it was left out` }); continue; }
     applyAll(s, content, letter.happened, { ...ctx, shorts }); // the trial said it holds; a fee over the money takes what there is (MER-141)
+    const moved = s.money - money0;
+    if (party && moved) bookLetter(content, party, letter, { at: p.stop, money: moved, ...(sold ?? {}) });   // the trip's account has it (MER-192)
+    W.note(s, content, 'letter', worth0, c => `${agentOf(content, p.agent)?.name ?? p.agent}'s letter "${letter.title}" moved the house's worth: ${W.signed(c)}.`, { agent: p.agent });
     addPaper(s, { kind: 'letter', ref: letter.id, agent: p.agent, expedition: p.expedition, stop: p.stop, standing: p.standing, written: p.written, lag: p.lag, reached: idx });
     const paper = s.desk.pop(), k = s.desk.findIndex(q => q.kind === 'return' && q.expedition === p.expedition);
     s.desk.splice(k < 0 ? s.desk.length : k, 0, paper);                   // ahead of its own trip's return paper
     s.log.push({ at: idx, kind: 'letter', ref: letter.id });
     const item = moves ? accountItem(s, content, { do: letter.happened, from: letter.id, agent: p.agent, viaCard: letter.title }, shorts) : null;
+    if (item && sold) item.text = item.text.replace(': ', `: ${qty(content, sold.good, sold.q)} sold, `);
     if (item) items.push(item);
   }
   s.post = waiting;
