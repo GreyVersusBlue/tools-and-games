@@ -881,36 +881,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "join",
-        "label": "Join and pay a share of the gifts",
-        "hint": "It costs 8 dinars now. The rate may fall, and the court thinks well of you.",
-        "requires": {
-          "money": {
-            "gte": 8
-          }
-        },
-        "now": [
-          {
-            "money": -8
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "court",
-                "by": 1
-              }
-            ]
-          },
-          {
-            "in": 5,
-            "card": "famagusta-grace-renewed"
-          }
-        ]
-      },
-      {
         "id": "aside",
         "label": "Stand aside",
         "hint": "It costs nothing. The Florentines remember who stayed out.",
@@ -929,6 +899,33 @@
                 "by": -1
               }
             ]
+          }
+        ]
+      },
+      {
+        "id": "join",
+        "label": "Join and pay a share of the gifts",
+        "hint": "It costs 8 dinars out of the trip's purse, your share of the gifts. The rate may fall, and the court thinks well of you.",
+        "now": [
+          {
+            "trip": {
+              "purse": -8
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "court",
+                "by": 1
+              }
+            ]
+          },
+          {
+            "in": 5,
+            "card": "famagusta-grace-renewed"
           }
         ]
       },

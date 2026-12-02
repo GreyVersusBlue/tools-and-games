@@ -1334,15 +1334,12 @@
       {
         "id": "coast",
         "label": "Go round by the coast",
-        "hint": "It costs 5 dinars now. The way is longer but safer, and foreign houses hear of it.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "hint": "It costs 5 dinars out of the trip's purse. The way is longer but safer, and foreign houses hear of it.",
         "now": [
           {
-            "money": -5
+            "trip": {
+              "purse": -5
+            }
           }
         ],
         "later": [

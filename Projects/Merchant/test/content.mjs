@@ -812,4 +812,23 @@ test('MER-189 (M4h play 2 problem 9): a hint that says coin comes out of the tri
   ok(!/coin/i.test(`${both.label} ${both.hint}`), 'aden-water-cut asks for cloth only, as its effect takes: ' + both.hint);
 });
 
+test('MER-185: 16 more road cards change the trip: the choice that does says what it takes from the trip, and a free choice (when the card has one) comes first and costs standing', () => {
+  const CONVERTED = { 'famagusta-florentine-petition': 'join', 'galata-the-franks': 'greek', 'famagusta-greek-go-between': 'find', 'tunis-oil-barrels': 'new', 'damascus-pilgrim-caravan': 'with', 'hormuz-water-price': 'pay', 'qus-camel-hire': 'plain', 'pera-broker-fee': 'his', 'pera-gold-perpers': 'weigh', 'aleppo-army-carts': 'coast', 'qus-nile-tolls': 'each', 'alexandria-mint-fees': 'mint', 'famagusta-customs-names': 'pisan', 'tunis-christian-duty': 'standard', 'qatya-passports': 'wait', 'damascus-bedouin-guards': 'tribute' };
+  const bad = [];
+  for (const [id, choiceId] of Object.entries(CONVERTED)) {
+    const card = cardOf(cairo, id), ch = card.choices.find(x => x.id === choiceId);
+    const purse = (ch.now ?? []).find(e => e.trip && 'purse' in e.trip)?.trip.purse;
+    if (!(purse < 0)) bad.push(`${id}/${choiceId}: no trip purse effect that takes coin`);
+    else if (!new RegExp(`\\b${-purse} dinars?\\b[^.]*out of the trip's purse`).test(ch.hint)) bad.push(`${id}/${choiceId}: the hint does not say ${-purse} dinars out of the trip's purse: ${ch.hint}`);
+    if ((ch.now ?? []).some(e => 'money' in e)) bad.push(`${id}/${choiceId}: still takes house money`);
+    const free = card.choices.find(x => !(x.now ?? []).some(e => 'money' in e || e.trip) && !x.requires && !(x.later ?? []).some(l => (l.do ?? []).some(e => 'money' in e)));
+    if (free) {
+      if (card.choices[0] !== free) bad.push(`${id}: the free choice "${free.id}" is not first`);
+      const standing = [...(free.now ?? []), ...(free.later ?? []).flatMap(l => l.do ?? [])].some(e => e.rep && e.by < 0);
+      if (!standing) bad.push(`${id}/${free.id}: a free choice costs no standing`);
+    } else if (card.choices[0] === ch) bad.push(`${id}: a choice that needs the party's purse is first, and the first choice must be one the house can always take`);
+  }
+  eq(bad, [], 'a converted card breaks a rule');
+});
+
 await done();

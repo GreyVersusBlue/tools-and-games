@@ -675,17 +675,36 @@
     "repeat": false,
     "choices": [
       {
-        "id": "pay",
-        "label": "Pay his price",
-        "hint": "It costs 2 dinars now. Tahir is glad of your custom.",
-        "requires": {
-          "money": {
-            "gte": 2
-          }
-        },
+        "id": "move",
+        "label": "Move on",
+        "hint": "It costs nothing. Tahir shrugs, and word gets round.",
         "now": [
           {
-            "money": -2
+            "flag": "hormuz-water-refused",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "pay",
+        "label": "Pay his price",
+        "hint": "It costs 2 dinars out of the trip's purse. Tahir is glad of your custom.",
+        "now": [
+          {
+            "trip": {
+              "purse": -2
+            }
           }
         ],
         "later": [
@@ -721,28 +740,6 @@
               {
                 "rep": "partners",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "move",
-        "label": "Move on",
-        "hint": "It costs nothing. Tahir shrugs, and word gets round.",
-        "now": [
-          {
-            "flag": "hormuz-water-refused",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "foreign",
-                "by": -1
               }
             ]
           }
