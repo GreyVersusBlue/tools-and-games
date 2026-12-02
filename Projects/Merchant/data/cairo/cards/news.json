@@ -1925,7 +1925,7 @@
       {
         "id": "wait",
         "label": "Wait on the shore for another boat",
-        "hint": "It costs no dinars. The party waits, and your people tire of it: agents lose 1 standing in two seasons.",
+        "hint": "It costs no dinars. The party waits, and your people tire of it: in two seasons your agents think less of the house.",
         "now": [
           {
             "flag": "jeddah-shore-waited",
@@ -1947,7 +1947,7 @@
       {
         "id": "camels",
         "label": "Hire their camels for all the goods",
-        "hint": "It costs 9 dinars, paid to the herders. The goods reach the road safe, and foreign houses hear of it: they gain 1 standing in two seasons.",
+        "hint": "It costs 9 dinars, paid to the herders. The goods reach the road safe, and foreign houses hear of it: in two seasons they think better of the house.",
         "now": [
           {
             "trip": {
@@ -1970,7 +1970,7 @@
       {
         "id": "part",
         "label": "Sell one load of linen and hire fewer camels",
-        "hint": "You sell 1 load of linen for 36 dinars, where it would sell for 45 at home. The trip keeps the money. Partners see you spent little: they gain 1 standing in two seasons.",
+        "hint": "You sell 1 load of linen for 36 dinars, where it would sell for 45 at home. The trip keeps the money. Partners see you spent little: in two seasons they think better of the house.",
         "now": [
           {
             "trip": {

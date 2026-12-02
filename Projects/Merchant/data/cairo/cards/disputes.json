@@ -981,7 +981,7 @@
       "seal": null
     },
     "title": "The sack of flour",
-    "body": "Merchants from Yemen kept 10,000 silver dirhams in a sack of flour on their boats. A sharif of Mecca had the sack taken. He gave it back when it was opened. Hamza asks how your party will carry its money.",
+    "body": "Merchants from Yemen kept 10,000 silver dirhams in a sack of flour on their boats. A sharif of Mecca had the sack taken away and opened, and then he gave it back. Hamza asks how your party will carry its money.",
     "when": {
       "all": [
         {
@@ -1003,7 +1003,7 @@
       {
         "id": "hide",
         "label": "Hide the money among the goods",
-        "hint": "It costs no dinars. If a lord's man finds the coin, you must show it. Your people are uneasy: agents lose 1 standing in two seasons.",
+        "hint": "It costs no dinars. If a lord's man finds the coin, you must show it. Your people are uneasy: in two seasons your agents think less of the house.",
         "now": [
           {
             "flag": "jeddah-money-hidden",
@@ -1025,7 +1025,7 @@
       {
         "id": "guard",
         "label": "Pay a guard for the party",
-        "hint": "It costs 9 dinars, paid to the guard. The money stays safe, and the court hears of it: the court gains 1 standing in two seasons.",
+        "hint": "It costs 9 dinars, paid to the guard. The money stays safe, and the court hears of it: in two seasons the court thinks better of the house.",
         "now": [
           {
             "trip": {
@@ -1048,7 +1048,7 @@
       {
         "id": "gift",
         "label": "Send the sharif's household a gift of sugar",
-        "hint": "It costs 9 dinars for the sugar. The sharif's household is pleased, and foreign houses hear of it: they gain 1 standing in two seasons.",
+        "hint": "It costs 9 dinars for the sugar. The sharif's household is pleased, and foreign houses hear of it: in two seasons they think better of the house.",
         "now": [
           {
             "trip": {
