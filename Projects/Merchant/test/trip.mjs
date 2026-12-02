@@ -480,7 +480,7 @@ test('MER-119 (2) a trip settled by quotes says so, and does not say the party w
   const j = jumpedTrip((l, s, c) => l.quoted && / at home, /.test(l.why ?? ''), { hopedHigh: true });
   ok(j, 'no calendar had a quoted trip whose why names a home price');
   const d = j.paper.data;
-  ok(/^The years passed before Mira was home, so salt was counted at \d+( a load)? at home, (not|more than|less than) the \d+( a load)? we hoped for\.$/.test(d.why), d.why);
+  ok(/^The years passed before Mira was home, so salt was counted at \d+( a load)? at home, (not|more than|less than) the \d+( a load)? we hoped for\.( The first load stood at \d+; the broker's cut and the price falling load by load took the rest\.)?$/.test(d.why), d.why);
   ok(!/by the time|was back/.test(d.why), d.why);
   eq(j.line.why, d.why);
 });
@@ -690,7 +690,7 @@ test('MER-160 (4) a return that counted loads below the price hoped says the loa
   const r = { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } };
   const s = { market: {}, known: {}, stock: {}, t: 0, log: [] };
   const quoted = whyLine(s, calm, x, { ...r, jump: { quoted: true, at: 3 } });
-  eq(quoted, 'The years passed before Mira was home, so salt was counted at 61 a load at home, not the 90 a load we hoped for.');
+  eq(quoted, 'The years passed before Mira was home, so salt was counted at 61 a load at home, not the 90 a load we hoped for. The first load stood at 90; the broker\'s cut and the price falling load by load took the rest.', 'MER-192: and the sentence says what one load stood at, so 61 is not read against the price of a load');
   const home = whyLine(s, calm, x, r);
   ok(/counted at 61 a load/.test(home) || /61/.test(home), home);
   for (const w of [quoted, home]) { const m = w.match(/(\d+)[^\d]+(?:less than|not|more than) the (\d+)/); ok(!m || m[1] !== m[2], `a sentence that compares ${m?.[1]} with ${m?.[2]}: ${w}`); }
@@ -975,6 +975,101 @@ test("MER-191 problem 16, Rizq's job for Yusuf: a card for a ready agent is clos
   throws(() => choose(sent, c, p.id, 'his-fee'), /was for an agent who is no longer here/);
   const left = choose(sent, c, p.id, 'leave');
   eq([left.money, left.agents.yusuf.trust], [sent.money, sent.agents.yusuf.trust], 'left: no fee, no trust moved');
+});
+
+// ---- MER-192 (M4h play 2 problems 8, 12, 19, 20)
+
+test('MER-192 problem 12: the Years pass names every line between the money that came home and what the house made, and the money\'s own change', () => {
+  const qirad = noToll(variant(salty, x => { x.city.contracts = { qirad: { agentShare: [1, 3] } }; }));
+  let seen = 0;
+  for (const end of [1, 2, 3, 4, 5]) for (const seed of [7, 1, 2, 3]) {
+    const c = withActEnd(qirad, end);
+    let s = outfit(game(c, { length: 'acts', seed }), c, { ...SALTED, contract: 'qirad', partners: 100, purse: 100 });
+    for (let i = 0; i < 20 && s.phase !== 'interlude' && s.phase !== 'recall'; i++) s = step(s, c);
+    if (s.phase !== 'interlude') continue;
+    const v = view(s, c).interlude, line = v.settled.find(l => l.result === 'home'), jump = s.log.findLast(e => e.kind === 'jump');
+    if (!line) continue;
+    const sum = o => Object.values(o).reduce((n, k) => n + k, 0), { ins, outs } = line.made;
+    eq(sum(ins) - sum(outs), line.houseNet, `end ${end} seed ${seed}: the lines come to what the house made, to the dinar`);
+    eq(ins.purse - outs.partners - outs.agent - outs.wage, line.cash, `end ${end} seed ${seed}: and the money's own change is the purse in and the shares and wage out`);
+    eq(line.cash, jump.trips, `end ${end} seed ${seed}: which is all the trips did to the house's money`);
+    const trip = v.paragraphs.find(p => p.id === `worth-trip-${line.expedition}`), money = v.paragraphs.find(p => p.id === 'worth-money');
+    ok(trip, 'a paragraph for the trip');
+    for (const n of [ins.purse, ins.goods, outs.stake, outs.partners, outs.agent].filter(Boolean)) ok(trip.text.includes(String(n)), `"${trip.text}" names ${n}`);
+    ok(/partners' share/.test(trip.text) && (!outs.agent || /Mira's share/.test(trip.text)), trip.text);
+    ok(trip.text.startsWith(line.houseNet >= 0 ? `Mira's trip made ${line.houseNet} coins` : `Mira's trip lost ${-line.houseNet} coins`), trip.text);
+    ok(money && money.text.includes(`from ${jump.moneyBefore} coins to ${s.money} coins`) && money.text.includes(`the trips −${-jump.trips}`), money?.text);
+    eq(jump.moneyBefore + jump.change, s.money, 'the money before and the change are the money after');
+    seen++;
+  }
+  ok(seen >= 4, `${seen} jumps compared`);
+});
+
+test('MER-192 problem 8: a return\'s reason names what choices on the road took when that is the largest part of the shortfall, and a bigger loss still wins', () => {
+  const x = { id: 'x1', agent: 'mira', route: 'harbour-hilltown', hope: { net: 200, home: { salt: 90 }, sell: { wool: 49, salt: 64 }, homeValue: { salt: 450 }, homeLoads: { salt: 5 }, ageWords: 'a season old', tolls: 0 },
+    book: { tolls: 0, sold: [], bought: [], seen: [], lost: {}, orders: [], road: [{ good: 'wool', by: -1 }, { good: 'salt', by: -1 }, { purse: -9 }] }, cargo: { salt: 5 }, contract: { kind: 'own' } };
+  const s = { market: {}, known: {}, stock: {}, t: 0, log: [] };
+  // A3 of the play: 35 under, and the reason said tolls while a load of linen (49) and a load of sugar (64) had been given away and 9 dinars had left the purse
+  const r = { houseNet: 200 - 122, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 450 } };
+  const why = whyOf(s, calm, x, r);
+  eq(why.cause, 'road');
+  eq(why.text, 'Choices made on the road cost the house 122 coins: the party gave up 1 load of wool, 1 load of salt and 9 coins.');
+  // a sale a card made is its loads less its money: 3 loads of wool at 49 sold for 20 is 127 under what they were worth
+  const sale = structuredClone(x); sale.book.road = [{ good: 'wool', by: -3, purse: 20, paired: true }];
+  eq(whyOf(s, calm, sale, { ...r, houseNet: 200 - 127 }).cause, 'road');
+  eq(whyOf(s, calm, sale, { ...r, houseNet: 200 - 127 }).text, 'Choices made on the road cost the house 127 coins: the party sold 3 loads of wool for 20 coins.');
+  // the road's cards are not the largest part when robbers took more: 5 loads of salt at the 64 the sheet hoped for is 320 against the cards' 122
+  const robbed = structuredClone(x); robbed.book.lost = { salt: 5 };
+  eq(whyOf(s, calm, robbed, { ...r, houseNet: 200 - 122 - 320 }).cause, 'loss', 'robbers took 320, the cards 122');
+  // and a trip the cards did not touch keeps the cause it had
+  const plain = structuredClone(x); plain.book.road = [];
+  eq(whyOf(s, calm, plain, { ...r, houseNet: 200 - 122 }).cause, 'prices', 'with no card on the road the shortfall is still just "prices", as it was');
+});
+
+test('MER-192 problem 19: "A partnership usually ran for a year" is said only on a qirad trip, on the short return and the long one', () => {
+  const trip = over => ({ agent: 'ali', to: 'damascus', good: 'pepper', seasons: 3, from: 'cairo', ...over });
+  const say = (id, over) => askOf(CAIRO, CAIRO.returns.find(e => e.id === id), trip(over)).ask.body;
+  for (const id of ['return-out-again', 'return-long-trip']) {
+    ok(/A partnership usually ran for a year/.test(say(id, { contract: 'qirad', seasons: 6 })), `${id}: a qirad trip has partners`);
+    ok(!/partnership/.test(say(id, { contract: 'own', seasons: 6 })), `${id}: a wage trip has none: ${say(id, { contract: 'own', seasons: 6 })}`);
+    ok(!/partnership/.test(say(id, { seasons: 6 })), `${id}: a trip that names no contract says nothing of one`);
+    ok(!/  |\[|\]/.test(say(id, { contract: 'own' })) && !/  |\[|\]/.test(say(id, { contract: 'qirad' })), `${id}: no stray spaces or brackets`);
+  }
+  eq(say('return-out-again', { contract: 'own', seasons: 3 }), 'Ali is home from Damascus after three seasons. Will you send Ali out again?');
+  eq(say('return-long-trip', { contract: 'own', seasons: 6 }), 'Ali is home from Damascus after six seasons. That is a long time on the road. Ali looks tired.');
+  // and the paper a played trip makes carries its contract, so the real return says the same
+  const c = noToll(variant(salty, x => { x.city.contracts = { qirad: { agentShare: [1, 3] } }; }));
+  const own = playedReturn(c, WOOL), qirad = playedReturn(c, { ...SALTED, contract: 'qirad', partners: 100, purse: 100 });
+  ok(own && qirad, 'both trips came home');
+  ok(!/partnership/.test(own.ask?.body ?? ''), own.ask?.body);
+  eq(own.trip.contract, 'own'); eq(qirad.trip.contract, 'qirad');
+});
+/** The return paper's data for a plan played to its return, or null. */
+function playedReturn(c, plan, seed = 7) {
+  let s = outfit(game(c, { seed }), c, plan);
+  for (let i = 0; i < 20 && s.phase !== 'recall' && s.phase !== 'ended'; i++) { s = step(s, c); const p = s.desk.find(q => q.kind === 'return'); if (p) return p.data; }
+  return null;
+}
+
+test('MER-192 problem 11: a lost trip\'s paper shows what its letters moved and counts it in "Over the whole trip", as the Years pass line does', () => {
+  const c = variant(calm, x => { x.routes.find(r => r.id === WOOL.route).legs.forEach((l, i) => { l.risk = [0, 0.95][i] ?? 0.95; }); x.city.jump = { wholeLoss: 1, survivesWhole: 1 }; x.city.contracts = { qirad: { agentShare: [1, 3] } }; });
+  let found = 0;
+  for (let seed = 1; seed <= 40 && !found; seed++) {
+    let s = outfit(game(c, { seed }), c, { ...WOOL, purse: 40, cargo: { wool: 8 } });
+    s.expeditions[0].book.letters = [{ ref: 'a-letter', title: 'A toll', at: 'hilltown', money: -25 }];
+    for (let i = 0; i < 12 && s.phase !== 'recall' && !s.desk.some(p => p.kind === 'lost'); i++) s = step(s, c);
+    const d = s.desk.find(p => p.kind === 'lost')?.data;
+    if (!d || !d.whole) continue;
+    found++;
+    const row = d.lines.find(l => l.label === 'Letter');
+    ok(row && row.detail && row.amount === -25 && /Mira's letter from Hilltown, "A toll": the house paid 25 coins/.test(row.text), JSON.stringify(row));
+    const over = d.lines.find(l => l.label === 'Over the whole trip').text;
+    ok(/and its letters cost 25 coins/.test(over), over);
+    const put = +over.match(/put in (\d+)/)[1], wage = +(over.match(/paid (\d+) coins in wages/)?.[1] ?? 0), cost = +over.match(/cost it (\d+)/)[1];
+    eq(cost, put + wage + 25, 'what the trip cost is what was put in, the wages and the letters');
+    eq(sumRows(d).reduce((a, l) => a + l.amount, 0), inDinars(d), 'the sums that are not detail still add up: the letter row is detail');
+  }
+  ok(found, 'no whole loss in forty seeds');
 });
 
 done();

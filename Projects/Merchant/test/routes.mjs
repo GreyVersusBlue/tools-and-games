@@ -672,7 +672,7 @@ test('a qirad that comes home at a loss: the partners get part of their stake ba
   ok(d.houseNet < 0, `a loss, ${d.houseNet}`);
   ok(d.shares.partners > 0 && d.shares.partners < 100, `the partners got ${d.shares.partners} of 100 back`);
   eq(d.account.at(-2).label, "The partners' share");
-  eq(d.account.at(-2).text, `${d.shares.partners} coins of the 100 coins they put in, with their part of the profit`);
+  eq(d.account.at(-2).text, `${d.shares.partners} coins of the 100 coins they put in`, 'a loss: part of the stake back, with no profit clause (MER-192, problem 19)');
   ok(d.account.every(r => !/-\d/.test(r.text ?? '')), 'and no row has a hyphen for a minus');
 });
 
@@ -682,7 +682,7 @@ test('the partners\' row: a share under the stake is a part of it, a share of th
   eq(row(1281, 1228), '1,281 coins: the 1,228 they put in and 53 of the profit', 'thousands keep their commas');
   eq(row(229, 228), '229 coins: the 228 they put in and 1 of the profit');
   eq(row(228, 228), '228 coins: all of what they put in, and no profit', 'the stake back and no more is no profit');
-  eq(row(120, 150), '120 coins of the 150 coins they put in, with their part of the profit', 'a loss that left part of the stake');
+  eq(row(120, 150), '120 coins of the 150 coins they put in', 'a loss that left part of the stake: no profit clause (MER-192, problem 19)');
   eq(row(0, 100), 'nothing');
   for (const [share, stake] of [[281, 228], [228, 228], [229, 228], [120, 150], [1, 1], [2, 1]]) ok(!/^(\d[\d,]*) coins of the (\d[\d,]*) coins/.test(row(share, stake)) || share < stake, `${share} of ${stake}`);
 });
