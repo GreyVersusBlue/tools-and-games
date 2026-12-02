@@ -18,7 +18,7 @@ import { validateContent } from '../js/engine/content.js';
 import { holds } from '../js/engine/conditions.js';
 import { seasonIndex } from '../js/engine/calendar.js';
 import { lagOf, writeSeason, truePrice } from '../js/engine/market.js';
-import { LETTER_CHANCE, MAX_HOLD, letters, CLAIMS, SOLD, repeatsRecent, claimsHold, BROKER_MIN, BROKER_MAX, BROKER_SHOWN } from '../js/engine/letters.js';
+import { LETTER_CHANCE, MAX_HOLD, letters, CLAIMS, saysSold, repeatsRecent, claimsHold, BROKER_MIN, BROKER_MAX, BROKER_SHOWN } from '../js/engine/letters.js';
 import { MAX_PAPERS, addPaper } from '../js/engine/state.js';
 import { MAX_WAIT, pickEntry } from '../js/engine/routes.js';
 import { next as dice } from '../js/engine/rng.js';
@@ -834,7 +834,7 @@ test('(MER-123) a letter that says the agent sold is written only by an expediti
     ok(wrote({ cargo: { salt: 2 } }).length > 5, 'with salt: written');
   } finally { delete CLAIMS.r1; }
   ok(claimsHold({ id: 'no-claim' }, { cargo: {} }), 'a letter with no claim is not held back');
-  eq(Object.keys(CLAIMS).sort(), [...SOLD].sort(), 'MER-192 switched on the four letters that say "I sold", and only those');
+  eq(CLAIMS, {}, 'the table stays empty: the letters that say "I sold" are read off the letters themselves (saysSold, MER-192)');
 });
 
 test('(MER-123) a letter is not written when a card or letter with the same note reached the desk in the last two seasons', () => {
@@ -1450,15 +1450,12 @@ test('(MER-192, 1) a trip\'s letters are rows of its return account, so the acco
   }
 });
 
-test('(MER-192, 1) the four letters the play names are written only by a party that could have done what they say: the sale letters need goods', () => {
-  eq(SOLD.includes('alexandria-genoese-buyer') && SOLD.length, 4);
-  for (const id of SOLD) {
-    const letter = CAIRO.letters.find(l => l.id === id);
-    ok(/sold|buyer/.test(letter.body) && (letter.happened ?? []).some(e => e.money > 0), `${id} says it sold to a buyer and brings money`);
-    ok(claimsHold(letter, { cargo: { linen: 2 } }) && !claimsHold(letter, { cargo: {} }), `${id}: held back from a party with no goods`);
-  }
+test('(MER-192, 1) the letters that say the agent sold are found by their words and money, are the four the play names, and are written only by a party with goods', () => {
+  const sold = CAIRO.letters.filter(saysSold).map(l => l.id).sort();
+  eq(sold, ['alexandria-galleys-back', 'alexandria-genoese-buyer', 'constantinople-sacks', 'walata-early-sale']);
+  for (const l of CAIRO.letters.filter(saysSold)) ok(claimsHold(l, { cargo: { linen: 2 } }) && !claimsHold(l, { cargo: {} }), `${l.id}: held back from a party with no goods`);
+  ok(claimsHold(CAIRO.letters.find(l => l.id === 'damascus-early-caravan'), { cargo: {} }), 'a letter that saved money without selling is not held back');
 });
-
 
 test('(MER-192, 5) a broker\'s words name the usual price their percentage is of, and it is the price the house would get for one load, in every state', () => {
   for (const id of ['return-sell-pepper', 'return-sell-silk', 'return-sell-sugar', 'return-sell-linen']) for (const f of [0.55, 1, 1.7]) {

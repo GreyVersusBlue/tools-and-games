@@ -53,14 +53,14 @@ export const GOES = [WAIT, ON, HOME];
 export const MAX_HOLD = 4;
 /** Seasons in which a fact is not told again: the season it was told and the next (MER-123). */
 export const REPEAT_GAP = 2;
-/** The letters whose words say the agent sold goods and sent the money (MER-192, M4h play 2 problem 11: "I sold some of my goods for 30" and the cargo never lost a load).
-    Each is written only by a party that carries goods (`CLAIMS`), and when it reaches the desk the loads it sold leave the party's cargo (`soldLoads`), so the
-    words are true and the trip's account has the sale. */
-export const SOLD = ['walata-early-sale', 'constantinople-sacks', 'alexandria-genoese-buyer', 'alexandria-galleys-back'];
+/** A letter whose words say the agent sold goods and sent the money (MER-192, M4h play 2 problem 11: "I sold some of my goods for 30" and the cargo never lost a
+    load): it brings money and its body says "sold" or names a buyer. Such a letter is written only by a party that carries goods (`claimsHold`), and when it reaches
+    the desk the loads it sold leave the party's cargo (`soldLoads`), so the words are true and the trip's account has the sale. */
+export const saysSold = l => (l.happened ?? []).some(e => e && typeof e === 'object' && e.money > 0) && /\bsold\b|\bbuyer\b/i.test(l.body ?? '');
 /** What a letter's words claim that its `when` cannot say, by letter id (MER-123): `sells` is true or a list of goods, and
-    holds only while the expedition carries one of them ("I sold at once" from a party with nothing to sell is a lie). MER-123 left this empty because
-    switching a letter on changes which letters a seeded game draws; MER-192 switches on the four that say "I sold" (`SOLD`). */
-export const CLAIMS = Object.fromEntries(SOLD.map(id => [id, { sells: true }]));
+    holds only while the expedition carries one of them ("I sold at once" from a party with nothing to sell is a lie). A letter that says it sold needs no entry:
+    `saysSold` reads it off the letter (MER-192; MER-123 left the table empty because switching letters on moves a seeded game's draws). */
+export const CLAIMS = {};
 
 const letterOf = (content, id) => (content.letters ?? []).find(l => l.id === id);
 const agentOf = (content, id) => (content.agents ?? []).find(a => a.id === id);
@@ -109,7 +109,7 @@ const gameEnd = (s, content) => playedSeasons(content.calendar, s.length).at(-1)
 
 /** Whether what the letter claims is true of the expedition now (`CLAIMS`). */
 export function claimsHold(l, x) {
-  const claim = CLAIMS[l.id];
+  const claim = CLAIMS[l.id] ?? (saysSold(l) ? { sells: true } : null);
   if (!claim?.sells) return true;
   const carried = Object.entries(x.cargo ?? {}).filter(([, n]) => n > 0).map(([g]) => g);
   return claim.sells === true ? carried.length > 0 : carried.some(g => claim.sells.includes(g));
@@ -372,8 +372,8 @@ function deliver(s, content, idx) {
     // a letter that sold goods takes the loads from the party that sold them; a party that has none left by now cannot have the letter read
     const party = s.expeditions.find(e => e.id === p.expedition);
     const worth0 = W.worthOf(s, content), money0 = s.money;
-    const sold = SOLD.includes(letter.id) && party ? soldLoads(s, content, party, p, letter) : null;
-    if (SOLD.includes(letter.id) && party && !sold) { s.log.push({ at: idx, kind: 'dropped', ref: letter.id, reason: `the letter "${letter.id}" says goods were sold, and the party had none left to sell, so it was left out` }); continue; }
+    const sold = saysSold(letter) && party ? soldLoads(s, content, party, p, letter) : null;
+    if (saysSold(letter) && party && !sold) { s.log.push({ at: idx, kind: 'dropped', ref: letter.id, reason: `the letter "${letter.id}" says goods were sold, and the party had none left to sell, so it was left out` }); continue; }
     applyAll(s, content, letter.happened, { ...ctx, shorts }); // the trial said it holds; a fee over the money takes what there is (MER-141)
     const moved = s.money - money0;
     if (party && moved) bookLetter(content, party, letter, { at: p.stop, money: moved, ...(sold ?? {}) });   // the trip's account has it (MER-192)

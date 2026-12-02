@@ -1967,7 +1967,7 @@ export function gapCauses(s, content, x, r) {
   }
   causes.tolls += Math.max(0, book.tolls - (hope.tolls ?? book.tolls));
   for (const [g, q] of Object.entries(book.lost ?? {})) note('loss', q * (hope.sell?.[g] ?? hope.home?.[g] ?? M.truePrice(s, content, home, g) ?? 0), { good: g });
-  // MER-192 (M4h play 2 problem 8: 35, 44 and 125 under, and the reason named a toll or "prices" while a card had given away a load of linen and one of sugar):
+  // MER-192 (M4h play 2 problem 8: 35, 44 and 125 under, and the reason named a toll or "prices" while a card had given away loads of two goods):
   // what choices on the road gave up, and what the letters paid, are shortfalls of their own. A load counts at the price the sheet hoped for it (as a loss does),
   // money at its face; a sale made by a card is the loads less the money they brought.
   const worthOf = g => hope.sell?.[g] ?? hope.home?.[g] ?? M.truePrice(s, content, home, g) ?? 0;
@@ -2002,7 +2002,7 @@ export function whyOf(s, content, x, r) {
   const guessed = x.hope.ageWords === 'no news';
   // the news is as old as it was when the trip set out (MER-164): by the time the party reaches the far stop it is older, and a paper that said "one season old" ten years into a game read as news
   const aged = x.hope.ageWords === 'this season' ? `the news from the season ${agent.name} set out in led us to expect` : `the news, ${x.hope.ageWords} when ${agent.name} set out, led us to expect`;
-  // MER-192 (M4h play 2 problem 20: "counted at 88" beside "Cairo's price" and a broker's "usual price", three figures for one good): when the loads' average is
+  // MER-192 (M4h play 2 problem 20: "counted at 88" beside the home price and a broker's "usual price", three figures for one good): when the loads' average is
   // what the sentence gives, it also says what the first load stood at, so the average is not read against the price of one load
   const runWords = n => (Number.isFinite(n.got) ? ` The first load stood at ${n.got}; the broker's cut and the price falling load by load took the rest.` : '');
   // one price that was not the one hoped for: `rel` is "not" for a worse one and "more than"/"less than" for a better one
@@ -2081,7 +2081,7 @@ function letterWords(content, x, e) {
 }
 const letterRows = (content, x, book) => (book.letters ?? []).filter(e => e.money).map(e => ({ label: 'Letter', text: letterWords(content, x, e), amount: e.money }));
 
-/** What the road's cards cost a trip, in words: "the party gave up 1 load of linen, 1 load of sugar and 9 dinars", and "sold 3 loads of sugar for 150 dinars" for a sale a card made. */
+/** What the road's cards cost a trip, in words: "the party gave up 1 load of wool, 1 load of salt and 9 coins", and "sold 3 loads of wool for 150 coins" for a sale a card made. */
 function roadWords(content, road) {
   const goods = {}, sales = [];
   let money = 0;
