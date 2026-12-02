@@ -212,7 +212,10 @@ html.large-text .title-what { display: none; }
 .picture-words { margin: var(--s1) 0 0; font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); }
 /* The page between the acts is long and its one button is last: the button stays at the foot of the visible
    paper while the page scrolls under it (MER-87, finding 7), on a paper-coloured bar so no line shows through. */
-.kind-phase #btn-open-house { position: sticky; bottom: 0; box-shadow: 0 0 0 var(--s2) var(--paper); }
+.kind-phase .phase-foot { position: sticky; bottom: 0; background: var(--paper); box-shadow: 0 0 0 var(--s2) var(--paper); }
+/* MER-193 (M4h play 2 problem 13): the lines under the button had no sign; a line over it says there is more until the paper is read to its end */
+.kind-phase .phase-more { margin: 0; padding-top: var(--s2); font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); text-align: center; }
+.kind-phase .phase-more[hidden] { display: none; }
 /* the Accounts paper: each line under the sentence of the choice that caused it (DESIGN 2.1 rule 6) */
 .account-group { margin-bottom: var(--s3); }
 .account-group .cause { font-size: var(--step-0); font-family: var(--font-chrome); margin: 0 0 var(--s1); }
@@ -706,6 +709,18 @@ dialog.book .panel-actions { flex: none; }
     .sheet-box:has(:is(.kind-lost, .kind-return)):not(:has(.account[open])) { align-items: flex-start; }   /* (a :has inside a :has is not valid css) */
     .sheet:is(.kind-lost, .kind-return):not(:has(.account[open])) { height: auto; max-height: 100%; grid-template-rows: auto auto auto auto auto; }
     .sheet.kind-lost:has(.account[open]) .picture-slot { display: none; }
+    /* MER-193 (M4h play 2 problem 15, the Operator's note on desk-loss-board): a shut loss paper with no picture had only the sender, the headline and the account line
+       on the left, over 300 px of blank paper at 1920 (the grid shared the choices' height out among the left rows, so the account line sat at the foot). With no
+       picture the question and its words move under the headline, the choices alone stand on the right, and a last flexible row takes what height is left over.
+       The paper itself scrolls where its box is too short, and the foot's line says so. */
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) { grid-template-rows: auto auto auto auto minmax(0, 1fr); overflow-y: auto; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) > .paper-foot { display: contents; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) > .sheet-head { grid-row: 1; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) > .sheet-title { grid-row: 2; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) .ask { grid-column: 1; grid-row: 3; margin-top: 0; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) > .account { grid-row: 4; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) .choices { grid-column: 2; grid-row: 1 / -1; align-self: start; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) .foot-more { grid-column: 2; grid-row: 5; align-self: end; }
     .picture-slot[data-picture="storm-sea"] img { object-position: 50% 38%; }   /* the wreck lies between 26 and 49 percent down the picture */
     .picture-slot[data-picture="sandstorm"] img { object-position: 80% 64%; }   /* the halted caravan lies at the right, 62 to 73 percent down */
     /* the choices' foot says so when it cannot show them all (paper.js shows .foot-more only then) */

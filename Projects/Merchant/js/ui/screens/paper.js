@@ -508,7 +508,10 @@ export function scrollBoxOf(root) {
 /** MER-138 (play a052, b011, b017): the headline of a raised paper is whole in its box after any scroll the desk made to bring a choice into
     view (the headline wins where both cannot show, MER-122). */
 export function keepHeadline(sheet, gap = 6) {
-  const title = qs('.sheet-title', sheet), box = sheet.closest('.sheet-box, .stack-papers');
+  // MER-193 (M4h play 2 problem 14, a112-loss, b030-ret): a shut return or loss paper opened with its sender, and the loss picture under it, scrolled away
+  // above the headline. Such a paper keeps its top: the sender's line, and so everything between it and the headline, wins as the headline does elsewhere.
+  const top = /\bkind-(return|lost)\b/.test(sheet.className) && !qs('.account[open]', sheet) ? qs('.sheet-head', sheet) : null;
+  const title = top ?? qs('.sheet-title', sheet), box = sheet.closest('.sheet-box, .stack-papers');
   if (!title || !box) return;
   if (getComputedStyle(box).overflowY !== 'auto') return;   // the phones scroll the page: desk.js's revealOnPage and the focus code keep the headline under the bar
   const over = box.getBoundingClientRect().top + gap - title.getBoundingClientRect().top;

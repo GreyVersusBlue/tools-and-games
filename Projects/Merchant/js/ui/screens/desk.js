@@ -299,6 +299,25 @@ export function createDesk(app) {
     return `${away} ${things.length ? things.join(' and ') : 'nothing'}.`;
   };
 
+  /** MER-193 (M4h play 2 problem 13, a090-years and a160-years2; play 3 a075-years): the Years pass button stays at the foot of the paper while the
+      page scrolls under it, and at 1920 the last two lines ("rose in price", "The house carries") lay under it with nothing to say so. The button
+      and a line over it share one sticky foot; the line shows while any text of the paper is still below the foot's top, and goes at the end. */
+  function phaseFoot(button) {
+    const more = h('p', { class: 'phase-more', id: 'phase-more', hidden: true }, 'More below: scroll to read to the end.');
+    const foot = h('div', { class: 'phase-foot' }, more, button);
+    const tell = () => {
+      if (!foot.isConnected) { document.removeEventListener('scroll', tell, true); removeEventListener('resize', tell); return; }
+      const sheet = foot.closest('.sheet'), lines = sheet ? [...sheet.children].filter(e => e !== foot) : [];
+      const top = (more.hidden ? button : more).getBoundingClientRect().top;
+      more.hidden = !lines.some(e => e.getBoundingClientRect().bottom > top + 1);
+    };
+    document.addEventListener('scroll', tell, { capture: true, passive: true });
+    addEventListener('resize', tell);
+    if (typeof ResizeObserver === 'function') requestAnimationFrame(() => { const s = foot.closest('.sheet'); if (s) new ResizeObserver(tell).observe(s); });
+    requestAnimationFrame(() => requestAnimationFrame(tell));
+    return foot;
+  }
+
   function phasePage(phase) {
     const v = app.view();
     const wrap = (title, ...rest) => h('article', { class: 'paper sheet front kind-phase', dataset: { phase, face: 'front' }, 'aria-labelledby': 'phase-title' },
@@ -322,9 +341,9 @@ export function createDesk(app) {
           return h('p', { class: 'sheet-body', dataset: { left: leftHow(app.state, g.id) ?? '' } }, `${name} ${leftHow(app.state, g.id) === 'retired' ? 'has retired' : 'has gone to work for another house'}.`);
         }),
         ...(gap?.paragraphs ?? []).map(p => h('p', { class: 'sheet-body' }, p.text)),
-        h('p', { class: 'sheet-body' }, `The house carries ${dinars(gap?.money ?? app.state.money)} into the next years.`),
-        h('button', { class: 'button next', type: 'button', id: 'btn-open-house', onclick: () => { app.act(s => engine.openSeason(s, content)); seasonKey = null; draw({ focus: 'season' }); } },
-          `Open the house in ${cap(v.season)} ${v.year}`));
+        h('p', { class: 'sheet-body', id: 'interlude-carries' }, `The house carries ${dinars(gap?.money ?? app.state.money)} into the next years.`),
+        phaseFoot(h('button', { class: 'button next', type: 'button', id: 'btn-open-house', onclick: () => { app.act(s => engine.openSeason(s, content)); seasonKey = null; draw({ focus: 'season' }); } },
+          `Open the house in ${cap(v.season)} ${v.year}`)));
     }
     // phase recall or ended: the router sends the player to the ending, so this page shows only for a moment
     return wrap('The last season is over',
