@@ -320,6 +320,24 @@ export function createMap(app, nav) {
         }
       }
     }
+    // MER-193: two pieces that may not share (their parties do not all touch) can still lie closer than a piece's width, and a smudge of two is what MER-145
+    // forbids. Each such pair is pushed apart along the line between them, each half the shortfall, until no two are closer than a piece's width (a few
+    // passes; a pair at one point parts sideways). A piece so moved is at most about half a piece from its trip's own place.
+    if (wide && tall) {
+      for (let pass = 0; pass < 12; pass++) {
+        let moved = false;
+        for (let i = 0; i < stacks.length; i++) for (let j = i + 1; j < stacks.length; j++) {
+          const a = stacks[i], b = stacks[j], pa = where(a), pb = where(b);
+          let dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy);
+          if (d >= size - 0.5) continue;
+          if (d < 0.01) { dx = 1; dy = 0; d = 1; }
+          const push = (size - d) / 2 + 0.5, ux = dx / d * push, uy = dy / d * push;
+          a.x -= ux / wide; a.y -= uy / tall; b.x += ux / wide; b.y += uy / tall;
+          moved = true;
+        }
+        if (!moved) break;
+      }
+    }
     for (const g of stacks) {
       const x = g.x, y = g.y;
       const first = g.list[0], agent = content.agents.find(ag => ag.id === first.agent), n = g.list.length;
@@ -517,6 +535,9 @@ export function createMap(app, nav) {
           { dots: false, cover: 'any' }, { dots: false, cover: 'any', badge: true }, { dots: true, cover: 'any', badge: true }]
         : [{ dots: false, cover: 'all' }, { dots: false, cover: 'core' }, { dots: false, cover: 'pieces' }, { dots: true, cover: 'pieces' }];   // a stop's label never lies over a caption: it is hidden first (the dot keeps the name)
       const mid = q => { const k = (q.right - q.left) / 4; return { left: q.left + k, right: q.right - k, top: q.top + k, bottom: q.bottom - k }; };
+      // MER-193: every tier is tried first with that rule and, only if none has a place, again without it (MER-181: a stop a trip stands on never loses its name)
+      for (const strict of [true, false]) {
+      if (won) break;
       for (const { dots: overDots, cover, reach = 1, badge = false } of tiers) {
         let fewest = Infinity, near = Infinity;      // a tier that may cover dots takes the cheapest side, not the first
         const nearness = r => anchor ? Math.hypot((r.left + r.right - anchor.left - anchor.right) / 2, (r.top + r.bottom - anchor.top - anchor.bottom) / 2) : 0;
@@ -527,8 +548,8 @@ export function createMap(app, nav) {
           if (away(r, m.at) > MAX_AWAY * reach) continue;
           // MER-193 (M4h play 2 problem 7, b026-sent, a047-con-sent; play 3 b006-map, a051-sent): with two parties on Cairo at 1366 "Cairo" stood 14 px from
           // Alexandria's dot and 20 from its own, so it read as Alexandria's name. As on a phone (placeSmall), a place is taken only if the label's own dot is the
-          // nearest dot to it; the house's last resort, which may cover a dot, is the one exception (Cairo's name is never hidden)
-          if (!(keep && overDots) && dots.some(o => o.el !== m.p.dot && away(r, { x: (o.r.left + o.r.right) / 2, y: (o.r.top + o.r.bottom) / 2 }) <= away(r, m.at))) continue;
+          // nearest dot to it, in a first pass over every tier (`strict`)
+          if (strict && dots.some(o => o.el !== m.p.dot && away(r, { x: (o.r.left + o.r.right) / 2, y: (o.r.top + o.r.bottom) / 2 }) <= away(r, m.at))) continue;
           if (taken.some(q => q.lead && hits(r, q))) continue;   // a caption's leader is never under a label, in any tier: the label is hidden first
           if (!badge && taken.some(q => q.badge && hits(r, q))) continue;   // MER-145: a stack's number is never under a label, in any tier (the contrast case read paper on paper)
           // a side that must cover dots covers the cheapest: a dot costs more the further it is from the label's own (a far dot under a name reads as that
@@ -541,6 +562,7 @@ export function createMap(app, nav) {
           if (!overDots ? d < near : under < fewest || (under === fewest && d < near)) { fewest = under; near = d; won = { t, r }; }
         }
         if (won) break;
+      }
       }
       show(m, won);
     };
