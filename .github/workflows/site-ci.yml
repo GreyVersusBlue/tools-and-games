@@ -198,9 +198,10 @@ jobs:
 
           # Merchant (Projects/Merchant/, built from its own road map outside
           # the ranked backlog). The full 2,000-game balance run is by hand;
-          # CI runs bots-smoke.mjs, which proves each check fires.
+          # CI runs bots-smoke.mjs, which proves each check fires. The Node suites took 20 minutes on a runner on #625 (bots-smoke cut off by the default 20).
           - name: Merchant
             dir: Projects/Merchant
+            timeout: 30
             commands: |
               node test/engine.mjs
               node test/save.mjs

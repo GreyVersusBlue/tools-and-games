@@ -297,7 +297,7 @@
       "seal": null
     },
     "title": "Ali and the price",
-    "body": "Ali is home from {to}. Your clerk thinks Ali sold too cheaply. The house made less than the sheet hoped. Ali says the prices were fair and that he did it for the house.",
+    "body": "Your clerk thinks Ali sold too cheaply on the trip to {to}. The house made less than the sheet hoped. Ali says the prices were fair and that he did it for the house.",
     "when": {
       "all": [
         {
@@ -305,6 +305,10 @@
             "agent": "ali",
             "is": "home"
           }
+        },
+        {
+          "agent": "ali",
+          "where": "cairo"
         },
         {
           "flag": "ali-undersold"
@@ -608,7 +612,7 @@
         ]
       }
     ],
-    "note": "In 1324 Cairo merchants charged the Malians five dinars for a shirt worth less than one. About twelve years later, al-Umari wrote, Malians still treated men from Cairo badly.",
+    "note": "When Mansa Musa's party stayed in Cairo, Cairo merchants charged the Malians five dinars for a shirt worth less than one. Years later, al-Umari wrote, Malians still treated men from Cairo badly.",
     "unlocks": [
       "term-dinar",
       "person-al-umari"
@@ -964,6 +968,119 @@
       {
         "src": "heyd-1886",
         "at": "vol. 2, p. 127"
+      }
+    ]
+  },
+  {
+    "id": "jeddah-silver-in-flour",
+    "group": "disputes",
+    "kind": "people",
+    "from": {
+      "name": "Hamza, a merchant",
+      "role": "Jeddah",
+      "seal": null
+    },
+    "title": "The sack of flour",
+    "body": "Merchants from Yemen kept 10,000 silver dirhams in a sack of flour on their boats. A sharif of Mecca had the sack taken. He gave it back when it was opened. Hamza asks how your party will carry its money.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1328,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "jeddah"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "hide",
+        "label": "Hide the money among the goods",
+        "hint": "It costs no dinars. If a lord's man finds the coin, you must show it. Your people are uneasy: agents lose 1 standing in two seasons.",
+        "now": [
+          {
+            "flag": "jeddah-money-hidden",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "guard",
+        "label": "Pay a guard for the party",
+        "hint": "It costs 9 dinars, paid to the guard. The money stays safe, and the court hears of it: the court gains 1 standing in two seasons.",
+        "now": [
+          {
+            "trip": {
+              "purse": -9
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "court",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gift",
+        "label": "Send the sharif's household a gift of sugar",
+        "hint": "It costs 9 dinars for the sugar. The sharif's household is pleased, and foreign houses hear of it: they gain 1 standing in two seasons.",
+        "now": [
+          {
+            "trip": {
+              "purse": -9
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "Merchants of Yemen had 10,000 dirhams of silver in a sack of flour on their boats. A sharif of Mecca had the sack taken, and he gave it back when it was opened. It is one traveller's tale. The costs here are the game's.",
+    "unlocks": [
+      "place-jeddah",
+      "term-dirham",
+      "person-ibn-battuta",
+      "term-load",
+      "term-dinar"
+    ],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, pp. 361 to 362 (the passage begins at the foot of p. 361)"
       }
     ]
   }

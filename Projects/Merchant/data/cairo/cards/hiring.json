@@ -280,7 +280,7 @@
     "when": {
       "trip": {
         "agent": "yusuf",
-        "is": "out"
+        "is": "outbound"
       }
     },
     "weight": 3,
@@ -690,7 +690,7 @@
         ]
       }
     ],
-    "note": "In a lawsuit of 1097, a merchant hired two camels for about 800 pounds of goods from Qus to Aydhab. He paid five dinars, and a third more when the goods arrived safely.",
+    "note": "In a lawsuit of 1097, a merchant hired two camels for about 800 pounds of goods from Qus to Aydhab. He paid five dinars, and a third more when the goods arrived safely. Prices in the 1300s are not known.",
     "unlocks": [
       "term-dinar",
       "place-qus",
@@ -713,7 +713,7 @@
       "seal": null
     },
     "title": "Food for seventy nights",
-    "body": "Idris plans a road from Takadda to Tuat. No grain is found between the two towns. Only meat, curdled milk and butter can be bought, and they are bought with cloth. He asks how much food to carry.",
+    "body": "Idris plans a road from Takedda to Tuat. No grain is found between the two towns. Only meat, curdled milk and butter can be bought, and they are bought with cloth. He asks how much food to carry.",
     "when": {
       "all": [
         {
@@ -731,36 +731,6 @@
     "weight": 3,
     "repeat": false,
     "choices": [
-      {
-        "id": "full",
-        "label": "Buy food for seventy nights",
-        "hint": "It costs 9 dinars now. Nobody goes hungry, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 9
-          }
-        },
-        "now": [
-          {
-            "money": -9
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": 1
-              }
-            ]
-          },
-          {
-            "in": 3,
-            "card": "tuat-berber-chief"
-          }
-        ]
-      },
       {
         "id": "less",
         "label": "Buy less and trust to luck",
@@ -784,6 +754,33 @@
                 "by": -1
               }
             ]
+          }
+        ]
+      },
+      {
+        "id": "full",
+        "label": "Buy food for seventy nights",
+        "hint": "It costs 9 dinars from the trip's money. Nobody goes hungry, and partners hear of it.",
+        "now": [
+          {
+            "trip": {
+              "purse": -9
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          },
+          {
+            "in": 3,
+            "card": "tuat-berber-chief"
           }
         ]
       },
@@ -814,7 +811,7 @@
         ]
       }
     ],
-    "note": "In 1353 Ibn Battuta bought food for seventy nights on the road from Takadda to Tuat, where no grain is found. This is later evidence, after the game's years.",
+    "note": "In 1353 Ibn Battuta bought food for seventy nights on the road from Takedda to Tuat, where no grain is found. This is later evidence, after the game's years.",
     "unlocks": [
       "term-dinar",
       "place-tuat",
@@ -837,7 +834,7 @@
       "seal": null
     },
     "title": "Fourteen days without water",
-    "body": "Yunus is a guide at Tuat. He says the road to Walata has fourteen days with no water. Only camels used to thirst can cross it. He offers to lead your caravan.",
+    "body": "Yunus is a guide who knows the Sahara. He says the road to Walata has fourteen days with no water after the last town. Only camels used to thirst can cross it. He offers to lead your caravan.",
     "when": {
       "road": [
         "walata"
@@ -847,17 +844,36 @@
     "repeat": false,
     "choices": [
       {
-        "id": "hire",
-        "label": "Hire him and carry water",
-        "hint": "It costs 9 dinars now. The caravan crosses, and partners think well of you.",
-        "requires": {
-          "money": {
-            "gte": 9
-          }
-        },
+        "id": "cancel",
+        "label": "Do not cross the desert",
+        "hint": "It costs nothing. Yunus finds another customer.",
         "now": [
           {
-            "money": -9
+            "flag": "tuat-trip-cancelled",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "hire",
+        "label": "Hire him and carry water",
+        "hint": "It costs 9 dinars from the trip's money. The caravan crosses, and partners think well of you.",
+        "now": [
+          {
+            "trip": {
+              "purse": -9
+            }
           }
         ],
         "later": [
@@ -897,31 +913,9 @@
             ]
           }
         ]
-      },
-      {
-        "id": "cancel",
-        "label": "Do not cross the desert",
-        "hint": "It costs nothing. Yunus finds another customer.",
-        "now": [
-          {
-            "flag": "tuat-trip-cancelled",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": -1
-              }
-            ]
-          }
-        ]
       }
     ],
-    "note": "Al-Umari wrote, from older accounts, that beyond Tabalbalet, the last town, lay fourteen days of desert with no water before Walata. Only camels used to thirst could cross.",
+    "note": "Al-Umari wrote that between the desert town of Tabalbalet and Walata lay fourteen days with no water. Only camels used to thirst could cross.",
     "unlocks": [
       "term-caravan",
       "term-dinar",
@@ -966,17 +960,36 @@
     "repeat": false,
     "choices": [
       {
-        "id": "runner",
-        "label": "Hire a runner to go ahead",
-        "hint": "It costs 5 dinars now. Houses and water are ready, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "id": "without",
+        "label": "Go without a runner",
+        "hint": "It costs nothing. If no one comes to meet the caravan, your people suffer.",
         "now": [
           {
-            "money": -5
+            "flag": "walata-no-runner",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "runner",
+        "label": "Hire a runner to go ahead",
+        "hint": "It costs 5 dinars from the trip's money. Houses and water are ready, and partners hear of it.",
+        "now": [
+          {
+            "trip": {
+              "purse": -5
+            }
           }
         ],
         "later": [
@@ -1012,28 +1025,6 @@
               {
                 "rep": "foreign",
                 "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "without",
-        "label": "Go without a runner",
-        "hint": "It costs nothing. If no one comes to meet the caravan, your people suffer.",
-        "now": [
-          {
-            "flag": "walata-no-runner",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "agents",
-                "by": -1
               }
             ]
           }
@@ -1290,7 +1281,7 @@
       "seal": null
     },
     "title": "Silver into gold, if it pays",
-    "body": "A Venetian house sends silver to Famagusta. It wants it turned into gold for its galleys, but only if the profit is 8 in 100 or more. It asks you to take the post.",
+    "body": "A Venetian house sends silver to Famagusta. It wants gold bought to ship home on the state galleys, but only if profit is 8 in 100 or more. It asks you to take the post.",
     "when": {
       "road": [
         "famagusta"
@@ -1460,7 +1451,7 @@
       },
       {
         "id": "servants",
-        "label": "Send two servants who speak the local tongue",
+        "label": "Hire two helpers who speak the local tongue",
         "hint": "It costs 6 dinars now. They know the road, and foreign houses hear of it.",
         "requires": {
           "money": {
@@ -1485,7 +1476,7 @@
         ]
       }
     ],
-    "note": "Pegolotti told merchants bound for China to hire a good interpreter at Tana. A company of sixty, he said, was as safe as at home.",
+    "note": "Pegolotti told merchants bound for China to hire a good interpreter at Tana. On the least safe road, from Tana to Sara, a company of sixty was as safe as at home.",
     "unlocks": [
       "term-dinar"
     ],
@@ -1493,6 +1484,122 @@
       {
         "src": "yule-1914",
         "at": "pp. 151 and 154"
+      }
+    ]
+  },
+  {
+    "id": "jeddah-forty-days",
+    "group": "hiring",
+    "kind": "people",
+    "from": {
+      "name": "Yahya, a guide",
+      "role": "Jeddah",
+      "seal": null
+    },
+    "title": "No company for the voyage",
+    "body": "Yahya says your party can find no good companion for the voyage just now. A traveller of old waited about forty days at Jeddah for one. He asks if your party will wait or take the first ship offered.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1328,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "jeddah"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "first",
+        "label": "Take the first ship offered",
+        "hint": "It costs nothing now. The party sails alone, and your people are uneasy.",
+        "now": [
+          {
+            "flag": "jeddah-first-ship",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              },
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "wait",
+        "label": "Wait for a good ship",
+        "hint": "It costs 1 load of sugar, paid for lodging and food. The party sails with company, and partners hear of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ask",
+        "label": "Ask Yahya to find a company",
+        "hint": "It costs nothing now. He asks a high price in two seasons, and foreign houses hear you tried.",
+        "now": [
+          {
+            "flag": "jeddah-company-asked",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "After a pilgrimage, Ibn Battuta went to Jeddah meaning to sail to Yemen and India. He could not find a companion for the voyage and stayed about forty days. Gibb argues for 1330, and his own count gives 1332.",
+    "unlocks": [
+      "place-jeddah",
+      "term-pilgrimage",
+      "person-ibn-battuta",
+      "term-load"
+    ],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, p. 413 (the forty days at Jeddah)"
       }
     ]
   }

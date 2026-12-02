@@ -179,6 +179,8 @@ html.large-text .title-what { display: none; }
 .sheet.back .fresh { margin-top: var(--s2); font-family: var(--font-chrome); font-size: var(--step-0); }
 .sheet .next { margin: var(--s3) 0 var(--s2); }
 .sheet .source { font-size: var(--step--1); color: var(--ink-soft); margin-top: var(--s2); }
+.account summary:focus-visible { box-shadow: inset 0 0 0 3px var(--brass), inset 0 0 0 5px var(--night); }   /* MER-188 (problem 23): the ring was drawn outside the line, where the rows box under it covered its foot; it is drawn inside now */
+@media (min-width: 1600px) { .account summary:focus-visible { box-shadow: inset 0 0 0 5px var(--brass), inset 0 0 0 7px var(--night); } }
 .account summary { min-height: var(--hit); display: list-item; padding: var(--s2) 0; box-sizing: border-box; cursor: pointer; }
 /* every account table, the return's folded one and the loss paper's open one: label left, value right, one rule under each row (MER-97) */
 .accounts-table { width: 100%; border-collapse: collapse; margin-top: var(--s2); }
@@ -188,6 +190,9 @@ html.large-text .title-what { display: none; }
    column its narrowest width: "-2,398 / dinars", "Back home" on two lines). A figure and its unit in a sentence stay together too. */
 .accounts-table th, .accounts-table td.amount, .accounts-table .nb { white-space: nowrap; }
 .accounts-table th, .accounts-table td { padding: var(--s1) 0; border-bottom: 1px solid var(--paper-shade); vertical-align: baseline; }
+/* MER-188 (M4h play 2, problem 2): the cells of a row touched ("copper-400 dinars", "them+386 dinars"). A cell keeps 1rem from the text beside it; the phone's stacked rows below set it back to 0. */
+.accounts-table th { padding-right: 1rem; }
+.accounts-table td { padding-left: 1rem; }
 /* MER-124: a phone stacks each row, the label over its value, both at the left. Side by side in three columns on 390 px the label and the
    value each wrapped ("Sent / out", "-690 / dinars", play c041); stacked, each has the whole width and only a long sentence ever wraps,
    between words. (MER-87 finding 12 had kept the pair on one line, the value wrapping under the label "only when it must", which is what
@@ -203,6 +208,7 @@ html.large-text .title-what { display: none; }
 .picture-slot { margin: 0 0 var(--s3); width: 100%; }
 .picture-frame { aspect-ratio: 16 / 5; max-height: clamp(4rem, 13vh, 11rem); width: 100%; background: var(--paper-shade); border-radius: var(--radius); overflow: hidden; }
 .picture-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.foot-more { display: none; }
 .picture-words { margin: var(--s1) 0 0; font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); }
 /* The page between the acts is long and its one button is last: the button stays at the foot of the visible
    paper while the page scrolls under it (MER-87, finding 7), on a paper-coloured bar so no line shows through. */
@@ -326,7 +332,7 @@ html.large-text .title-what { display: none; }
   left: min(0px, calc((100cqw - var(--fw)) / 2)); top: min(0px, calc((100cqh - var(--fw) * 9 / 16) / 2)); overflow: hidden; background: var(--night); cursor: pointer; }
 .map-img, .map-roads { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .map-img { object-fit: contain; }
-.map-roads, .map-layer { transform-origin: 0 0; }
+.map-img, .map-roads, .map-layer { transform-origin: 0 0; }
 .map-layer { position: absolute; inset: 0; --k: 1; }
 .road { stroke: rgba(42, 33, 24, .9); stroke-width: 2; fill: none; }
 .road.closed { stroke: var(--madder); stroke-width: 3; stroke-dasharray: 9 7; }
@@ -341,6 +347,8 @@ html.large-text .title-what { display: none; }
   font-family: var(--font-paper); font-size: var(--step-0); line-height: 1.35; border-radius: var(--radius); transform-origin: 0 0;
   transform: scale(calc(1 / var(--k, 1))) translate(calc(var(--dx, 12) * 1px + var(--ax, 0%)), calc(var(--dy, 0) * 1px + var(--ay, -50%))); }
 .stop-label[hidden] { display: none; }
+.stop-leader { position: absolute; z-index: 1; height: 2px; margin-top: -1px; transform-origin: 0 50%; background: var(--paper); box-shadow: 0 0 0 1px var(--night); pointer-events: none; }   /* MER-181: map.js ties a name set apart from its dot (or beside another stop's) to its own dot */
+.stop-leader[hidden] { display: none; }
 .stop-label.home { font-size: var(--step-1); font-weight: 700; }
 .stop-label.on { outline: 2px solid var(--brass-dark); }
 .token { position: absolute; width: 0; height: 0; transform: scale(calc(1 / var(--k, 1))) translate(var(--ox, 0px), var(--oy, 0px));   /* MER-137: a token never moves for a label, so its place is the trip's own; a party still on its stop stands --ox, --oy along its road from the dot (map.js), and map.js chooses the side its caption sits on */
@@ -349,7 +357,8 @@ html.large-text .title-what { display: none; }
 .token-leader[hidden] { display: none; }
 .token-piece { position: absolute; left: calc(var(--token) / -2); top: calc(var(--token) / -2); width: var(--token); height: var(--token); }
 .token-piece img { width: 100%; height: 100%; display: block; }
-.token-count { position: absolute; right: -.3rem; top: -.3rem; min-width: 1.4rem; height: 1.4rem; padding: 0 .3rem; display: grid; place-items: center;
+.token-count { position: absolute; right: -.3rem; top: -.3rem; transform: translate(var(--nx, 0px), var(--ny, 0px));   /* MER-181: map.js moves a stack's number off any stop's dot */
+  min-width: 1.4rem; height: 1.4rem; padding: 0 .3rem; display: grid; place-items: center;
   background: var(--madder); color: var(--paper); border-radius: 1rem; font-family: var(--font-chrome); font-size: var(--step--1); font-weight: 600; }
 .token-label { position: absolute; left: 0; top: calc(var(--token) / 2); transform: translateX(-50%); width: max-content; margin: 0; padding: 0 .35rem; display: flex; align-items: center; gap: .25rem; white-space: nowrap; background: var(--paper); color: var(--ink);
   font-family: var(--font-chrome); font-size: var(--step--1); border-radius: var(--radius); }
@@ -359,6 +368,9 @@ html.large-text .title-what { display: none; }
 .token-line { display: flex; align-items: center; gap: .25rem; }
 .map-unzoom { position: absolute; left: var(--s3); top: var(--s3); z-index: 2; }
 .map-unzoom[hidden] { display: none; }
+/* MER-190: map.js moves it to the corner of the stage where it covers no dot of the group it shows (data-corner is absent while the top left is free) */
+.map-unzoom[data-corner="tr"], .map-unzoom[data-corner="br"] { left: auto; right: var(--s3); }
+.map-unzoom[data-corner="bl"], .map-unzoom[data-corner="br"] { top: auto; bottom: var(--s3); }
 /* MER-124: the set-out toast is a note in the board's flow, above its buttons, at every frame: nothing on the picture is under it. It was
    fixed over the picture, and on a phone it covered the top third of the map and its labels (play c017). */
 /* MER-132 (play c010): it comes first in the board and sticks to its top. Under the buttons it lay beneath the sticky bar at the foot as soon as
@@ -375,9 +387,9 @@ html.large-text .title-what { display: none; }
   padding: var(--s3) max(var(--s3), env(safe-area-inset-right)) var(--s3) var(--s3); }
 .board h2 { font-size: var(--step-2); margin: 0; }
 .board h2:focus-visible, .prices-head:focus-visible { box-shadow: none; outline: 2px solid var(--brass-dark); outline-offset: 4px; }
-.stoplist { position: relative; max-height: 13rem; overflow-y: auto; border: 1px solid var(--ink-soft); border-radius: var(--radius); background: var(--paper); font-family: var(--font-chrome); flex: none; }
+.stoplist { position: relative; max-height: calc(var(--hit) * 6 + 2px); scroll-snap-type: y mandatory; overflow-y: auto; border: 1px solid var(--ink-soft); border-radius: var(--radius); background: var(--paper); font-family: var(--font-chrome); flex: none; }
 .stoplist .option { display: flex; justify-content: space-between; gap: var(--s2); align-items: center; min-height: var(--hit); padding: var(--s1) var(--s3);
-  border: 0; border-bottom: 1px solid var(--paper-shade); cursor: pointer; }
+  border: 0; border-bottom: 1px solid var(--paper-shade); cursor: pointer; scroll-snap-align: start; }
 .stoplist .option .status { color: var(--madder); font-size: var(--step--1); text-align: right; }
 .stoplist .option[aria-selected="true"] { background: var(--paper-shade); font-weight: 600; box-shadow: inset .3rem 0 0 var(--brass); }
 .stoplist .option.lit { outline: 2px solid var(--brass-dark); outline-offset: -2px; }
@@ -420,7 +432,7 @@ html.large-text .title-what { display: none; }
   .board-body { padding: var(--s2); gap: var(--s2); }
   .board-actions { padding: var(--s2); }
   .board h2 { font-size: var(--step-1); }
-  .stoplist { max-height: 9rem; }
+  .stoplist { max-height: calc(var(--hit) * 4 + 2px); }
   /* MER-124: the picture is 600 px wide here and carries twenty labels; a 130 px caption under each token left no spot clear of them
      (two parties lay on each other and hid eight labels), so the caption goes, as it does on the upright phone. */
   .map-screen .token-label { display: none; }
@@ -659,3 +671,59 @@ dialog.book .panel-actions { flex: none; }
 /* MER-138: with the All games link the continued title is 771 px on a 740 px phone. The paragraph under the menu's first button is the first lines of About
    and of the tagline's promise; on a short upright phone it steps aside as it does for Large text, rather than push a button out of view. */
 @media (max-width: 700px) and (min-height: 501px) and (max-height: 780px) { .title-what { display: none; } }
+
+/* MER-163 (M4g play problem 15): Outfit with nobody free looked like Back to the desk, a live button. A button that cannot be pressed has a dashed edge and is dimmer. */
+.board-actions .button[aria-disabled="true"] { border-style: dashed; opacity: .7; box-shadow: none; }
+
+/* MER-163 (M4g play problem 13) and MER-180 (M4h play problem 10): with an account unfolded the choices must be reachable without scrolling the paper, and the
+   account must be readable. MER-163 made the choices sticky over the paper's own scroll; at 1366 they covered every row (zero rows in view, one and a half at 1920).
+   Now the paper is a column no taller than its box: headline, sender and the question keep their size, the choices stay in flow under the account, and the
+   account's rows take what is left and scroll inside their own box, never fewer than four rows. A fade at the cut edge and the scrollbar say there is more.
+   The phones lay the paper in the page's flow and keep their rules. */
+/* a browser without ::details-content keeps MER-163's rule, as it was */
+@supports not selector(::details-content) {
+  @media (min-width: 701px) and (min-height: 501px) {
+    .sheet:has(.account[open]) .choices { position: sticky; bottom: 0; z-index: 1; background: var(--paper); padding-top: var(--s2); box-shadow: 0 -.4rem .5rem -.3rem rgba(0, 0, 0, .18); }
+  }
+}
+@supports selector(::details-content) {
+  .paper-foot { display: contents; }
+  @media (min-width: 701px) and (min-height: 501px) {
+    .account[open]::details-content { display: contents; }   /* so the summary and the rows are the flex items of the account, not of its hidden content slot */
+    /* The room: a paper with its account unfolded takes the desk's width and the height from under the top bar to the End the season bar, and lays the
+       account beside the question: left the sender, headline and account (its rows scroll in a box of their own, never fewer than four in view), right
+       the question and its choices, in flow, never over the rows. At 1366 x 768 no single column holds all of it; two do. */
+    /* MER-188 (problem 4): the closed loss paper is laid the same way: at 1366 x 768 its choice 3 stood below the foot (656 to 736 of 682) when the question came under the headline */
+    .stack:has(:is(.account[open], .kind-lost, .kind-return)) { left: 50%; width: min(64rem, calc(100% - 2 * var(--s3))); transform: translateX(-50%); top: 3.8rem; }
+    .sheet-box:has(:is(.account[open], .kind-lost, .kind-return)) { align-items: stretch; }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 22rem); grid-template-rows: auto auto auto auto minmax(0, 1fr); column-gap: var(--s4);
+      align-content: start; max-width: none; height: 100%; min-height: 0; }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) > * { grid-column: 1; min-width: 0; }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) > .paper-foot { display: block; grid-column: 2; grid-row: 1 / -1; align-self: start; max-height: 100%; overflow-y: auto; }
+    /* MER-190 (play 3 problem 3): the shut loss paper shows its picture at 12rem or more (22 percent of the screen's height up to 20rem), the paper no taller than its content,
+       so there is no band for a picture and no blank paper under it; with the account open the rows need the room and the picture steps aside */
+    .sheet.kind-lost .picture-frame { aspect-ratio: auto; height: clamp(12rem, 22vh, 20rem); max-height: none; }
+    .sheet-box:has(:is(.kind-lost, .kind-return)):not(:has(.account[open])) { align-items: flex-start; }   /* (a :has inside a :has is not valid css) */
+    .sheet:is(.kind-lost, .kind-return):not(:has(.account[open])) { height: auto; max-height: 100%; grid-template-rows: auto auto auto auto auto; }
+    .sheet.kind-lost:has(.account[open]) .picture-slot { display: none; }
+    .picture-slot[data-picture="storm-sea"] img { object-position: 50% 38%; }   /* the wreck lies between 26 and 49 percent down the picture */
+    .picture-slot[data-picture="sandstorm"] img { object-position: 80% 64%; }   /* the halted caravan lies at the right, 62 to 73 percent down */
+    /* the choices' foot says so when it cannot show them all (paper.js shows .foot-more only then) */
+    .foot-more { display: block; position: sticky; bottom: 0; margin: 0; padding: var(--s1) 0; text-align: center; font-family: var(--font-chrome); font-size: var(--step--1); background: linear-gradient(rgba(0, 0, 0, 0), var(--paper) 40%); color: var(--ink-soft); pointer-events: none; }
+    .foot-more[hidden] { display: none; }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) .picture-slot { margin-bottom: var(--s2); }
+    .sheet:is(:has(.account[open]), .kind-lost, .kind-return) > .account { grid-row: 5; min-height: 0; display: flex; flex-direction: column; }
+    .account[open] > summary { flex: none; }
+    /* MER-188: the line that says rows are below sits at the right end of the summary's own line, so it takes no height from the rows (a line of its own under the box cost a journey case its fourth row) */
+    .account[open] { position: relative; }
+    .account[open] > .account-more { position: absolute; top: 0; right: var(--gutter, 0px); height: var(--hit); display: flex; align-items: center; margin: 0; padding: 0; font-family: var(--font-chrome); font-size: var(--step--1); color: var(--ink-soft); pointer-events: none; }
+    .account[open] > .account-more[hidden] { display: none; }
+    .account[open] > .account-rows { flex: 1 1 auto; min-height: 0;   /* MER-188: it was 12rem, 222 px at 1366, and the room was 202: the box stood 7 px past the paper's foot */
+      overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+      /* the fade: paper-coloured covers that travel with the text and thin out at each end, over shadows that stay put (no script) */
+      background: linear-gradient(var(--paper) 30%, rgba(0, 0, 0, 0)) 0 0 / 100% 1.6rem no-repeat local, linear-gradient(rgba(0, 0, 0, 0), var(--paper) 70%) 0 100% / 100% 1.6rem no-repeat local,
+        radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, .22), rgba(0, 0, 0, 0)) 0 0 / 100% .5rem no-repeat scroll, radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, .22), rgba(0, 0, 0, 0)) 0 100% / 100% .5rem no-repeat scroll; }
+  }
+}
+/* MER-176: the line of an answer that changes the trip, said like house money */
+.sheet-title .trip-change { font-weight: 700; }

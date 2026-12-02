@@ -3,6 +3,13 @@ desk as cards, each seen straight down on a transparent ground.
 
     blender -b --factory-startup -P scripts/a16_objects.py -- --preview --obj letter-sealed
     blender -b --factory-startup -P scripts/a16_objects.py -- --final --obj all
+    blender -b --factory-startup -P scripts/a16_objects.py -- --final --obj batch5
+
+Batch 5: the five papers ship at exact pixel sizes (request 5); the sealed
+letter is tied with thread and carries an illegible upside-down address
+(request 14); the contract's foot has four soft ink strokes, not stamps
+(request 13); seal 5 is a plain arc of leaves (request 18); three house seals
+(request 22) and four marks (request 23) join the agents' seals.
 
 Light: as on A01's desk by day. The sun there stands beyond the window at
 the top of the picture, a little to the right; here a soft window light from
@@ -29,15 +36,48 @@ PAPER_LETTER = (0.78, 0.66, 0.46)
 # shipped longest side in pixels, from ART.md
 SIZES = {"letter-sealed": 600, "letter-open": 1200, "sheet-blank": 1600, "contract": 1200,
          "ledger-open": 1600, "coins-few": 400, "coins-some": 400, "coins-many": 400}
+# batch 5, request 5: the papers ship at exactly these sizes (width, height);
+# the frame is padded to the aspect, so the paper keeps its own shape
+EXACT = {"letter-sealed": (600, 300), "letter-open": (900, 1200), "sheet-blank": (1200, 1600),
+         "contract": (600, 1200), "ledger-open": (1600, 1000)}
 SEALS = {"seal-%d" % (i + 1): k for i, k in enumerate(P.DEVICES)}
-SIZES.update({k: 256 for k in SEALS})
-SQUARE = {"coins-few", "coins-some", "coins-many"} | set(SEALS)
+HOUSES = dict(P.HOUSE_DEVICES)
+MARKS = dict(P.MARK_DEVICES)
+SIZES.update({k: 256 for k in list(SEALS) + list(HOUSES) + list(MARKS)})
+SQUARE = {"coins-few", "coins-some", "coins-many"} | set(SEALS) | set(HOUSES) | set(MARKS)
+BATCH5 = list(EXACT) + ["seal-5"] + list(HOUSES) + list(MARKS)
+
+
+def _wave(x0, x1, y, salt, amp=0.0004, n=None, period=0.006):
+    """A gentle wavering line from x0 to x1 at height y: no turns, no loops,
+    so no letter shape can form."""
+    r = C.rng(salt)
+    n = n or max(12, int(abs(x1 - x0) / 0.00025))
+    ph = r.uniform(0, 6.28)
+    return [(x0 + (x1 - x0) * i / (n - 1),
+             y + amp * math.sin(ph + (x1 - x0) * i / (n - 1) / period * 6.28) + r.uniform(-0.00008, 0.00008))
+            for i in range(n)]
 
 
 def letter_sealed():
-    pk = P.letter_packet("Packet", w=0.11, d=0.045, salt=91)
-    # the stamped mark on the fold, between the two ties
-    P.device("Stamp", "rosette", 0.0072, 0.00003, C.M("stamp_ink"), z0=0.0041).location.x = 0.004
+    """Request 14: a packet tied with thread (no seal: it is optional), its
+    outer face carrying an address in a few illegible lines, written upside
+    down. Arabic script runs right to left with lines flush right; turned
+    upside down they sit flush LEFT with ragged right ends, near the top
+    edge. The lines are broken soft waves, never letter shapes."""
+    P.letter_packet("Packet", w=0.11, d=0.050, salt=91)
+    r = C.rng(1401)
+    strokes = []
+    x_start = -0.043
+    for k, (y, length) in enumerate(((0.0135, 0.062), (0.0045, 0.050), (-0.0045, 0.030))):
+        x = x_start
+        end = x_start + length
+        while x < end - 0.003:
+            seg = min(end, x + r.uniform(0.006, 0.016))
+            strokes.append((_wave(x, seg, y + r.uniform(-0.0004, 0.0004), 1410 + len(strokes),
+                                  amp=0.00030, period=0.0065), r.uniform(0.0006, 0.0009)))
+            x = seg + r.uniform(0.0016, 0.0035)
+    P.ink_strokes("Address", strokes, C.M("soft_ink", opacity=0.62), z=0.00415)
 
 
 def _sheet(name, w, d, mat, folds, salt):
@@ -52,22 +92,34 @@ def _sheet(name, w, d, mat, folds, salt):
 
 def letter_open():
     m = C.M("paper", ink=True, tone=PAPER_LETTER, lines=58.0, ink_amt=0.34, line_rows=(0.36, 0.93))
-    _sheet("LetterOpen", 0.16, 0.22, m, 3, 301)
+    _sheet("LetterOpen", 0.162, 0.222, m, 3, 301)
 
 
 def sheet_blank():
     m = C.M("paper", tone=PAPER, mottle=0.45)
-    _sheet("SheetBlank", 0.16, 0.22, m, 3, 302)
+    _sheet("SheetBlank", 0.162, 0.222, m, 3, 302)
 
 
 def contract():
-    W, D = 0.15, 0.32
+    W, D = 0.152, 0.32
     m = C.M("paper", ink=True, tone=PAPER_LETTER, lines=58.0, ink_amt=0.32, line_rows=(0.22, 0.93))
     _sheet("Contract", W, D, m, 4, 303)
-    # four small stamped marks in a row at the foot: the witnesses
-    for i, k in enumerate(("star", "knot", "wheel", "lozenge")):
-        x = (i - 1.5) * 0.030
-        P.device("Witness%d" % i, k, 0.0095, 0.00003, C.M("stamp_ink"), z0=0.0022).location = (x, -D / 2 + 0.034, 0.0022)
+    # request 13: at the foot, four short soft strokes of ink in a row, each
+    # unreadable, as the witnesses' signatures (no stamps). Each is a
+    # wavering pen line with a heavier start; no loops, no letter shapes.
+    r = C.rng(1301)
+    strokes = []
+    for i in range(4):
+        x = (i - 1.5) * 0.031 + r.uniform(-0.002, 0.002)
+        y = -D / 2 + 0.034 + r.uniform(-0.002, 0.002)
+        L = r.uniform(0.018, 0.024)
+        strokes.append((_wave(x - L / 2, x + L / 2, y, 1310 + i, amp=r.uniform(0.0007, 0.0011),
+                              period=r.uniform(0.006, 0.009)), r.uniform(0.0011, 0.0014)))
+        # a short second stroke under part of it, as a pen's flourish
+        x2 = x - L / 2 + r.uniform(0.002, 0.006)
+        strokes.append((_wave(x2, x2 + L * r.uniform(0.35, 0.55), y - 0.0032, 1320 + i, amp=0.0004),
+                        r.uniform(0.0007, 0.0009)))
+    P.ink_strokes("Witnesses", strokes, C.M("soft_ink", opacity=0.58), z=0.0019)
 
 
 def ledger_open():
@@ -139,9 +191,21 @@ def frame(name):
     if name in SQUARE:
         cx, cy, s = (x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0)
         x0, x1, y0, y1 = cx - s / 2, cx + s / 2, cy - s / 2, cy + s / 2
+    if name in EXACT:
+        # pad the short way so the frame has exactly the shipped aspect
+        want = EXACT[name][0] / EXACT[name][1]
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        fw, fh = x1 - x0, y1 - y0
+        if fw / fh < want:
+            fw = fh * want
+        else:
+            fh = fw / want
+        x0, x1, y0, y1 = cx - fw / 2, cx + fw / 2, cy - fh / 2, cy + fh / 2
     fw, fh = x1 - x0, y1 - y0
     L = SIZES[name]
-    if fw >= fh:
+    if name in EXACT:
+        ship = EXACT[name]
+    elif fw >= fh:
         ship = (L, max(2, int(round(L * fh / fw / 2)) * 2))
     else:
         ship = (max(2, int(round(L * fw / fh / 2)) * 2), L)
@@ -159,6 +223,10 @@ def build(name):
     C.window_light(az=LIGHT_AZ, elev=LIGHT_ELEV, dist=1.6, size=(0.8, 0.6), energy=110.0, fill=0.35)
     if name in SEALS:
         P.clay_seal("Seal", SEALS[name], salt=500 + list(SEALS).index(name))
+    elif name in HOUSES:
+        P.clay_seal("Seal", HOUSES[name], salt=520 + list(HOUSES).index(name), beads=20)
+    elif name in MARKS:
+        P.clay_seal("Seal", MARKS[name], salt=540 + list(MARKS).index(name))
     else:
         BUILD[name]()
     ship = frame(name)
@@ -168,8 +236,9 @@ def build(name):
 
 def main():
     names = list(SIZES)
-    C.parse_args(lambda p: p.add_argument("--obj", default="letter-sealed", choices=names + ["all", "seals"]))
-    todo = names if C.ARGS.obj == "all" else list(SEALS) if C.ARGS.obj == "seals" else [C.ARGS.obj]
+    groups = {"all": names, "seals": list(SEALS) + list(HOUSES) + list(MARKS), "batch5": BATCH5}
+    C.parse_args(lambda p: p.add_argument("--obj", default="letter-sealed", choices=names + list(groups)))
+    todo = groups.get(C.ARGS.obj, [C.ARGS.obj])
     for n in todo:
         ship = build(n)
         C.save_cutout(n, ship, "object")

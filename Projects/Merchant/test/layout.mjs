@@ -85,8 +85,11 @@ const LAST_FRAMES = new Set(['board', 'laptop']);
 // MER-122: on a return paper the headline wins where the two cannot both fit. With four papers stacked above it a 1366x768 or 1280x800
 // frame has room for the headline or for the choices, not both (the desk used to scroll the headline away, play a062 and b070), so a return's
 // choices are asserted whole in view at the board frame only; at the laptops the headline test below holds and the choices are one scroll or Tab away.
-const HEADLINE_WINS = new Set(['desk-return']);
+// MER-190 (play 3 problem 6): a shut return is laid in two columns like a loss paper now, so its choices are in view at the laptops too and nothing is exempt
+const HEADLINE_WINS = new Set();
 // MERCHANT_LAYOUT_ONLY=desk-loss,desk-return runs just those screens (a development shortcut; the suite must run whole to count)
+// MER-180: the papers with their account unfolded (a return, a return that lost money, a return with several choices, the loss paper)
+const ACCOUNT_OPEN = new Set(['desk-return-open', 'desk-return2-open', 'desk-return-lost-open', 'desk-loss-open']);
 const ONLY = (process.env.MERCHANT_LAYOUT_ONLY || '').split(',').filter(Boolean);
 const FITS = new Set(['title', 'title-continue', 'desk-letter', 'desk-question', 'desk-report', 'desk-papers', 'desk-return', 'desk-accounts', 'between-acts']);
 
@@ -117,8 +120,8 @@ const playUntil = want => {
 const FIRST = { 'opening-letter': 'begin', 'first-expedition': 'wait', 'linen-neighbour': 'keep' };
 const states = {
   start: fresh(),
-  // the season in the first ten with the most papers on the desk (the desk never holds more than five)
-  full: (() => { let best = fresh(), s = best; for (let i = 0; i < 10; i++) { if (s.phase !== 'desk') break; if (openPapers(s) > openPapers(best)) best = s; s = playSeason(s); } return best; })(),
+  // the season in the first fourteen steps (the interlude between acts is one of them) with the most papers on the desk (the desk never holds more than five) and a letter or a card first, whose sheet has choices to read: MER-166's letters move the draws; in the first ten the five-paper desks opened on the accounts or the news, which this screen's opening check (.sheet .choice) does not measure, and the first desk with four papers and a card first comes after the interlude, at step twelve
+  full: (() => { let best = fresh(), s = best; for (let i = 0; i < 14; i++) { if (s.phase === 'interlude') { s = eng.openSeason(s, content); continue; } if (s.phase !== 'desk') break; if (openPapers(s) > openPapers(best) && ['letter', 'card'].includes(s.desk.find(x => x.state === 'open').kind)) best = s; s = playSeason(s); } return best; })(),
   ret: playUntil(s => s.phase === 'desk' && s.desk.some(p => p.kind === 'return' && p.state === 'open')),
   firstDone: (() => { let s = fresh(); for (const p of s.desk) if (p.state === 'open') s = eng.choose(s, content, p.id, FIRST[p.ref]); return s; })(),
   interlude: playUntil(s => s.phase === 'interlude'),
@@ -219,13 +222,68 @@ const plain = s => JSON.parse(JSON.stringify(s));
   const entry = content.returns.find(e => e.id === 'loss-sea-gone'), fill = x => x?.replaceAll('{agent}', 'Ali').replaceAll('{to}', 'Damascus');
   states.loss = { ...base, desk: [{ id: 'p80-0', state: 'open', kind: 'lost', ref: 'lost', agent: 'ali', expedition: r.expedition, data: {
     headline: 'Ali\'s galley was lost on the way from Cairo to Damascus. Ali did not come back.', route: 'cairo-damascus', whole: true, survived: false,
-    lines: [{ label: 'Lost', text: 'The ship and what it carried.' },
-      // routes.js lossLine, as the engine words it (MER-125): what the loss came to in dinars, then what the sheet had hoped
-      { label: 'In dinars', text: 'The house lost about 200 dinars: the goods at Cairo\'s price and the money that was aboard. It had hoped to make 120 dinars.' }, { label: 'The house lost', text: '200 dinars' }], costs: [], trip: {}, entry: entry.id,
+    // the account as routes.js `lostPaper` writes it (MER-177): detail rows for what happened, sum rows (an `amount`) that come to the last one, the ledger's figure
+    lines: [{ label: 'Sent out', text: '10 loads of linen, 40 dinars to spend: 161 dinars of the house\'s money in all', detail: true },
+      { label: 'Lost', text: 'The ship and what it carried, about 200 dinars in all at Cairo\'s price', amount: -200 },
+      { label: 'Came back', text: 'nothing of the trip', detail: true },
+      { label: 'Over the whole trip', text: 'the house put in 161 dinars, so against that the trip cost it 161 dinars', detail: true },
+      { label: 'In dinars', text: 'The house loses 200 dinars, what was lost at Cairo\'s price. It had hoped to make 120 dinars.', amount: -200 }],
+    costs: [], trip: {}, entry: entry.id,
     ask: { title: fill(entry.title), body: fill(entry.body) },
     choices: entry.choices.map(c => ({ ...structuredClone(c), label: fill(c.label), ...(c.hint !== undefined ? { hint: fill(c.hint) } : {}) })) } }] };
   states.lossStorm = structuredClone(states.loss);   // MER-145 (MER-146's data.picture and data.eventWords): the same paper with a storm's picture and the words under it
   states.lossStorm.desk[0].data.picture = 'storm-sea'; states.lossStorm.desk[0].data.eventWords = 'A storm at sea';
+  // MER-190 (M4h play 3, new problems 2, 3 and 4): one loss paper of each kind the play met, the choices and the question from returns.json as routes.js fills them, the
+  // account as long as the play's longest (twelve rows) or as a part loss writes it: a survivor (the storm's picture), a dead agent (the sandstorm's), robbers (a part loss, no
+  // picture of its own), a part loss at sea (the storm's) and a survivor on the river (no picture)
+  const rowsWhole = [
+    { label: 'Sent out', text: '8 loads of sugar and 4 of copper, 40 dinars to spend: 718 dinars of the house\'s money in all', detail: true },
+    { label: 'Sold first', text: '3 loads of sugar in Damascus, for 150 dinars', detail: true },
+    { label: 'Bought', text: '2 loads of linen in Alexandria, for 74 dinars', detail: true },
+    { label: 'Tolls', text: '14 dinars paid on the road', detail: true },
+    { label: 'Paid in goods', text: '1 load of linen given to the toll-keepers, with 38 dinars given back as change', detail: true },
+    { label: 'On the road', text: '1 load of linen taken from the cargo (A gift for the customs masters)', detail: true },
+    { label: 'Lost', text: 'The ship and what it carried, about 1,022 dinars in all at Cairo\'s price', amount: -1022 },
+    { label: 'Came back', text: 'nothing of the trip', detail: true },
+    { label: 'Wage', text: 'paid for two seasons at 16 dinars a season', amount: -32 },
+    { label: 'The house', text: '718 dinars of its money', detail: true },
+    { label: 'Over the whole trip', text: 'the house put in 718 dinars and paid 32 in wages, so against that the trip cost it 750 dinars. The In dinars line below is 304 dinars more, what was aboard at Cairo\'s price against what was put in.', detail: true },
+    { label: 'In dinars', text: 'The house loses 1,054 dinars, what was lost at Cairo\'s price and the wage. It had hoped to make 338 dinars.', amount: -1054 }];
+  const rowsPart = [
+    { label: 'Sent out', text: '6 loads of pepper and 2 of silk, 40 dinars to spend: 540 dinars of the house\'s money in all', detail: true },
+    { label: 'On the road', text: '1 load of pepper taken from the cargo (A list of customs)', detail: true },
+    { label: 'Lost', text: '2 loads of silk and 2 of pepper, about 310 dinars in all at Cairo\'s price', amount: -310 },
+    { label: 'Goes on', text: '3 loads of pepper and 40 dinars', detail: true },
+    { label: 'Ali\'s wage', text: 'paid when the trip is home, on its return paper', detail: true },
+    { label: 'In dinars', text: 'The house loses 310 dinars, what was lost at Cairo\'s price. It had hoped to make 120 dinars.', amount: -310 }];
+  const lossKind = (entryId, { name, to, headline, whole, picture = null, words, rows }) => {
+    const e = content.returns.find(x => x.id === entryId), fillIn = x => x?.replaceAll('{agent}', name).replaceAll('{to}', to);
+    return { ...base, desk: [{ id: `p190-${entryId}`, state: 'open', kind: 'lost', ref: 'lost', agent: 'ali', expedition: r.expedition, data: {
+      headline, route: 'cairo-damascus', whole, survived: entryId.endsWith('saved') || !entryId.endsWith('gone'), lines: rows, costs: [], trip: {}, entry: e.id, picture, eventWords: words,
+      ask: { title: fillIn(e.title), body: fillIn(e.body) },
+      choices: e.choices.map(c => ({ ...structuredClone(c), label: fillIn(c.label), ...(c.hint !== undefined ? { hint: fillIn(c.hint) } : {}) })) } }] };
+  };
+  states.lossKinds = {
+    survivor: lossKind('loss-sea-saved', { name: 'Yusuf', to: 'Alexandria', whole: true, picture: 'storm-sea', words: 'A storm at sea', rows: rowsWhole, headline: 'Yusuf\'s galley was lost on the way from Constantinople to Alexandria. Yusuf survived and is home.' }),
+    dead: lossKind('loss-desert-gone', { name: 'Ali', to: 'Qus', whole: true, picture: 'sandstorm', words: 'A sandstorm on the road', rows: rowsWhole, headline: 'Ali\'s caravan was lost on the way from Aydhab to Qus. Ali did not come back.' }),
+    robbers: lossKind('loss-robbers', { name: 'Ali', to: 'Qus', whole: false, words: 'Robbers on the road', rows: rowsPart, headline: 'Part of Ali\'s cargo was lost on the caravan from Aydhab to Qus. Ali goes on.' }),
+    part: lossKind('loss-survivor', { name: 'Samir', to: 'Famagusta', whole: false, picture: 'storm-sea', words: 'A storm at sea', rows: rowsPart, headline: 'Part of Samir\'s cargo was lost on the galley from Alexandria to Famagusta. Samir goes on.' }),
+    nopicture: lossKind('loss-river-saved', { name: 'Samir', to: 'Alexandria', whole: true, words: 'High water on the river', rows: rowsWhole, headline: 'Samir\'s boat was lost on the way from Cairo to Alexandria. Samir survived and is home.' }),
+    deadRiver: lossKind('loss-river-gone', { name: 'Yusuf', to: 'Alexandria', whole: true, words: 'High water on the river', rows: rowsWhole, headline: 'Yusuf\'s boat was lost on the way from Cairo to Alexandria. Yusuf did not come back.' }),
+  };
+  // MER-163 (M4g play A a106): a return that lost money, with its account unfolded, at the board. The return's own account rows are kept and a loss entry's
+  // question put on it, as the engine's `pickEntry` would for a trip that lost (return-loss-price, as the play met it).
+  {
+    const lossEntry = content.returns.find(e => e.id === 'return-loss-price'), sub = x => x?.replaceAll('{agent}', 'Ali').replaceAll('{to}', 'Alexandria').replaceAll('{seasons}', 'three seasons');
+    states.retLoss = plain(states.ret);
+    const rp = states.retLoss.desk.find(p => p.kind === 'return' && p.state === 'open');
+    rp.data.ask = { title: sub(lossEntry.title), body: sub(lossEntry.body) };
+    rp.data.choices = lossEntry.choices.map(c => ({ ...structuredClone(c), label: sub(c.label), ...(c.hint !== undefined ? { hint: sub(c.hint) } : {}) }));
+    rp.data.entry = lossEntry.id;
+    // MER-188 (M4h play 2, problem 2): a row whose words fill their column ("The partners' share70 dinars"); a short row left a gap by luck
+    rp.data.account.splice(Math.max(1, rp.data.account.length - 2), 0, { label: 'The partners\' share', text: '70 of the 73 they put in, with their part of the profit, paid back to the partners in full this season, as the qirad says', amount: 70 });
+    states.retLoss.desk = [rp, ...states.retLoss.desk.filter(p => p.id !== rp.id)];
+  }
   states.accounts = { ...base, desk: [{ id: 'p80-1', state: 'open', kind: 'accounts', ref: 'accounts', items: [
     { from: 'lend/yes', card: 'Hasan asks for a loan', choice: 'Lend him 50 dinars', changes: ['+60 dinars'], text: 'a' },
     { from: 'lend/yes', card: 'Hasan asks for a loan', choice: 'Lend him 50 dinars', changes: ["Hasan's trust +1"], text: 'b' },
@@ -335,10 +393,29 @@ const SCREENS = [
       await p.click('.account summary');
       await p.waitForSelector('.account[open] .accounts-table');
     } })),
+  // MER-163 (play a106): the return that lost money with its account unfolded; its choices are in view without scrolling, or the account scrolls in its own box
+  { name: 'desk-return-lost-open',
+    go: async (p, f) => {
+      await load(p, '#desk', { state: states.retLoss, large: f.large });
+      await p.waitForSelector('#screen-desk .sheet-title');
+      await p.waitForFunction(i => document.querySelector('.sheet')?.dataset.paper === i, {}, states.retLoss.desk[0].id);
+      await p.$eval('.account summary', e => e.scrollIntoView({ block: 'center' }));
+      await p.click('.account summary');
+      await p.waitForSelector('.account[open] .accounts-table');
+    } },
   { name: 'desk-loss',
-    go: async (p, f) => { await load(p, '#desk', { state: states.loss, large: f.large }); await p.waitForSelector('#screen-desk .picture-slot'); } },
+    go: async (p, f) => { await load(p, '#desk', { state: states.loss, large: f.large }); await p.waitForSelector('#screen-desk .sheet-title'); } },
+  // MER-180: the loss paper with "Show the account" pressed
+  { name: 'desk-loss-open',
+    go: async (p, f) => {
+      await load(p, '#desk', { state: states.loss, large: f.large });
+      await p.waitForSelector('#screen-desk .sheet-title');
+      await p.$eval('.account summary', e => e.scrollIntoView({ block: 'center' }));
+      await p.click('.account summary');
+      await p.waitForSelector('.account[open] .accounts-table');
+    } },
   { name: 'desk-loss-storm',
-    go: async (p, f) => { await load(p, '#desk', { state: states.lossStorm, large: f.large }); await p.waitForSelector('#screen-desk .picture-slot'); } },
+    go: async (p, f) => { await load(p, '#desk', { state: states.lossStorm, large: f.large }); await p.waitForSelector('#screen-desk .sheet-title'); } },
   { name: 'desk-accounts',
     go: async (p, f) => { await load(p, '#desk', { state: states.accounts, large: f.large }); await p.waitForSelector('#screen-desk .account-group'); } },
   { name: 'outfit', modal: 'dialog[open]',
@@ -425,6 +502,12 @@ const SCREENS = [
   { name: 'map-board',
     go: async (p, f) => {
       await load(p, '#map', { state: states.second, large: f.large });
+      await p.waitForSelector('#screen-map[data-ready]');
+    } },
+  // MER-163 (play a015, a036): nobody is free, so Outfit cannot be pressed; the stop list's last visible row is not cut
+  { name: 'map-nobody',
+    go: async (p, f) => {
+      await load(p, '#map', { state: tripsOn([['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-quseir', 1, 1]]), large: f.large });
       await p.waitForSelector('#screen-map[data-ready]');
     } },
   { name: 'price-board-news',
@@ -716,6 +799,112 @@ try {
             ok(!bad, bad ?? '');
           });
         }
+        // MER-163 (play a106) and MER-180 (M4h play problem 10): with the account unfolded the paper is whole in its box: the sender and the headline in view,
+        // at least four rows of the account in view above the choices (the rest scroll in the account's own box), and every choice in view, no scrolling the paper
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: the account is open: sender and headline in view, four rows in view, the choices beside it and in view`, async () => {
+            for (const sel of ['.sheet .sender', '.sheet-title', '.sheet .choices .choice:last-of-type']) { const bad = await page.evaluate(wholeInView, sel); ok(!bad, bad ?? ''); }
+            const got = await page.evaluate(() => {
+              const box = document.querySelector('.account[open] .account-rows'), rows = [...document.querySelectorAll('.account[open] .accounts-table tr')];
+              const foot = document.querySelector('.sheet .choices'), clip = document.querySelector('.sheet-box').getBoundingClientRect();
+              if (!box || !foot) return { box: !!box, choices: !!foot };
+              const b = box.getBoundingClientRect(), c = foot.getBoundingClientRect();
+              const top = Math.max(b.top, clip.top, document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0), bottom = Math.min(b.bottom, clip.bottom, innerHeight);
+              const seen = rows.filter(r => { const q = r.getBoundingClientRect(); return q.height > 0 && q.top >= top - 0.5 && q.bottom <= bottom + 0.5; }).length;
+              const apart = c.left >= b.right - 0.5 || c.right <= b.left + 0.5 || c.top >= b.bottom - 0.5 || c.bottom <= b.top + 0.5;
+              return { box: true, choices: true, rows: rows.length, seen, apart, boxBox: [b.left, b.top, b.right, b.bottom].map(Math.round), choicesBox: [c.left, c.top, c.right, c.bottom].map(Math.round), sticky: getComputedStyle(foot.closest('.paper-foot') ?? foot).position };
+            });
+            ok(got.box && got.choices, `no account box or no choices: ${JSON.stringify(got)}`);
+            ok(got.seen >= Math.min(4, got.rows), `${got.seen} of ${got.rows} account rows are whole in view (account box ${got.boxBox})`);
+            ok(got.apart, `the choices lie over the account: its box is ${got.boxBox} and theirs ${got.choicesBox}`);
+            ok(got.sticky !== 'sticky', 'the choices are sticky over the account, as MER-163 left them');
+          });
+        }
+        // MER-188 (M4h play 2, problems 2 and 4): the account's columns touched ("copper-400 dinars", "them+386 dinars", "share70 dinars"), and its row
+        // box could stand past the paper's foot with the total out of reach and only a faint shadow to say there was more. At the three frames a teacher plays
+        // on, with the account open on each paper that has one: (a) between the text of one cell and the text of the next there is at least 1rem, and an
+        // amount stands on its own line beside the words, never under them; (b) the row box ends no lower than the paper (and the paper no lower than the
+        // screen), the last row, the total, comes whole into the box when the box is scrolled to its end, and while there are rows below the box says so
+        // (a row is cut by its foot, or a line under it says how many are below); MERCHANT_LAYOUT_NUMBERS=1 prints what was measured.
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          const got = await page.evaluate(() => {
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const text = cell => { const r = document.createRange(); r.selectNodeContents(cell); const rs = [...r.getClientRects()].filter(q => q.width > 0.5 && q.height > 0.5); return rs.length ? { left: Math.min(...rs.map(q => q.left)), right: Math.max(...rs.map(q => q.right)), top: Math.min(...rs.map(q => q.top)), bottom: Math.max(...rs.map(q => q.bottom)), lines: new Set(rs.map(q => Math.round(q.top))).size } : null; };
+            const pairs = [];
+            for (const tr of document.querySelectorAll('.account[open] .accounts-table tr')) {
+              const cells = [...tr.children].map(c => ({ c, t: text(c) })).filter(x => x.t);
+              for (let i = 1; i < cells.length; i++) {
+                const a = cells[i - 1].t, b = cells[i].t;
+                pairs.push({ row: tr.textContent.replace(/\s+/g, ' ').trim().slice(0, 60), gap: b.left - a.right, amount: cells[i].c.classList.contains('amount'), under: cells[i].c.classList.contains('amount') && (b.top > a.bottom - 2 || b.lines > 1) });
+              }
+            }
+            const box = document.querySelector('.account[open] .account-rows'), sheet = document.querySelector('.sheet'), rows = [...document.querySelectorAll('.account[open] .accounts-table tr')];
+            const b = box.getBoundingClientRect(), s = sheet.getBoundingClientRect(), last = rows[rows.length - 1];
+            const sign = () => {   // is a row cut by the foot of the box, or is there a line saying rows are below
+              const cut = rows.some(r => { const q = r.getBoundingClientRect(); return q.top < b.bottom - 3 && q.bottom > b.bottom + 3; });
+              const said = [...document.querySelectorAll('.account[open] .account-more')].some(e => e.checkVisibility() && /below|more/i.test(e.textContent));
+              return { cut, said };
+            };
+            const first = sign(), over = box.scrollHeight - box.clientHeight, before = { top: Math.round(b.top), bottom: Math.round(b.bottom), sheetBottom: Math.round(s.bottom), screen: innerHeight, rows: rows.length, over: Math.round(over) };
+            box.scrollTop = box.scrollHeight;
+            const q = last.getBoundingClientRect(), b2 = box.getBoundingClientRect();
+            return { pairs, rem, first, before, lastIn: q.top >= b2.top - 0.5 && q.bottom <= b2.bottom + 0.5, lastBox: [Math.round(q.top), Math.round(q.bottom), Math.round(b2.top), Math.round(b2.bottom)], pastFoot: b.bottom > s.bottom + 0.5 || s.bottom > innerHeight + 0.5 };
+          });
+          if (process.env.MERCHANT_LAYOUT_NUMBERS) console.log(`NUMBERS ${tag}: min gap ${Math.min(...got.pairs.map(p => p.gap)).toFixed(1)} px of ${got.rem}, ${got.pairs.filter(p => p.under).length} amounts under, box ${JSON.stringify(got.before)}, last row ${got.lastBox} (in box ${got.lastIn}), sign ${JSON.stringify(got.first)}`);
+          await test(`${tag}: account cells are at least 1rem apart and an amount never lies under its words`, async () => {
+            ok(got.pairs.length > 0, 'no account cell pairs were measured');
+            const bad = got.pairs.filter(p => p.gap < got.rem - 0.5).map(p => `${p.gap.toFixed(1)} px in "${p.row}"`);
+            ok(!bad.length, `${bad.length} cell pairs closer than ${got.rem} px: ${bad.slice(0, 4).join('; ')}`);
+            const under = got.pairs.filter(p => p.under).map(p => p.row);
+            ok(!under.length, `an amount wraps under its words in: ${under.slice(0, 3).join('; ')}`);
+          });
+          await test(`${tag}: the row box ends inside the paper, its last row comes whole into it, and a cut box says there are rows below`, async () => {
+            ok(!got.pastFoot, `the row box ends at ${got.before.bottom}, the paper at ${got.before.sheetBottom}, the screen at ${got.before.screen}`);
+            ok(got.lastIn, `the last row (${got.lastBox.slice(0, 2)}) is not whole in the box (${got.lastBox.slice(2)}) at the end of its scroll`);
+            ok(got.before.over <= 1 || got.first.cut || got.first.said, `${got.before.over} px of rows are below the box and nothing says so: ${JSON.stringify(got.first)}`);
+          });
+        }
+        // MER-190 (M4h play 3, problem 8): the line that says rows are below ended at the scrollbar's gutter, 15 px right of the amounts (the row box keeps a stable gutter)
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: the line that says rows are below ends at the amounts' right edge`, async () => {
+            const got = await page.evaluate(() => {
+              const more = document.querySelector('.account[open] .account-more'), table = document.querySelector('.account[open] .accounts-table'), box = document.querySelector('.account[open] .account-rows');
+              if (!more || !more.checkVisibility()) return { shown: false };
+              const r = document.createRange(); r.selectNodeContents(more);
+              return { shown: true, text: Math.max(...[...r.getClientRects()].map(q => q.right)), amounts: table.getBoundingClientRect().right, gutter: box.offsetWidth - box.clientWidth };
+            });
+            if (!got.shown) return;   // (the loss-papers case below has rows enough to be cut at every frame)
+            ok(Math.abs(got.text - got.amounts) <= 1, `the line ends at ${got.text.toFixed(1)}, the amounts at ${got.amounts.toFixed(1)} (the box's scrollbar gutter is ${got.gutter} px)`);
+          });
+        }
+        // MER-188 (problem 23): the line that opens the account says "Hide the account" while it is open and "Show the account" when shut, and its focus ring
+        // (drawn inward) lies inside the line's own box, which ends above the rows
+        if (ACCOUNT_OPEN.has(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: the account line says what pressing it does, and its focus ring is not cut`, async () => {
+            const say = async want => { await page.waitForFunction(w => document.querySelector('.account summary').textContent.trim() === w, { timeout: 2000 }, want).catch(() => {}); return page.$eval('.account summary', e => e.textContent.trim()); };
+            eq(await say('Hide the account'), 'Hide the account', 'open');
+            await page.keyboard.press('Shift');   // a key, so that a script's focus() is a keyboard focus and :focus-visible matches
+            const ring = await page.evaluate(() => {
+              const s = document.querySelector('.account summary'); s.focus();
+              const c = getComputedStyle(s), q = s.getBoundingClientRect(), rows = document.querySelector('.account-rows').getBoundingClientRect();
+              return { grow: c.boxShadow.split(/,(?![^(]*\))/).filter(l => !/inset/.test(l) && l.trim() !== 'none').length, over: q.bottom - rows.top, same: document.activeElement === s };
+            });
+            ok(ring.same, 'the line did not take focus');
+            ok(ring.grow === 0, `${ring.grow} layers of the focus ring are drawn outside the line's box, where the rows can cover them`);
+            ok(ring.over <= 0.5, `the line's box lies ${ring.over}px over the rows`);
+            await page.click('.account summary'); eq(await say('Show the account'), 'Show the account', 'shut');
+            await page.click('.account summary'); eq(await say('Hide the account'), 'Hide the account', 'open again');
+          });
+        }
+        // MER-188 (problem 4): on the closed loss paper at 1366 choice 3 was cut by the paper's foot; every choice is whole in view at the laptops and the board
+        if (['desk-loss', 'desk-loss-open'].includes(screen.name) && ['board', 'laptop', 'laptop-small'].includes(frame.name) && !frame.large) {
+          await test(`${tag}: every choice of the loss paper is whole in view`, async () => {
+            const n = await page.evaluate(() => document.querySelectorAll('.sheet .choices .choice').length);
+            ok(n >= 2, `${n} choices on the paper`);
+            if (process.env.MERCHANT_LAYOUT_NUMBERS) console.log(`NUMBERS ${tag}: ${n} choices`);
+            for (let i = 1; i <= n; i++) { const bad = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); ok(!bad, `choice ${i}: ${bad}`); }
+          });
+        }
         if (screen.name === 'desk-return') {
           // MER-105: the top bar and the raised paper never share a pixel, and the bar never sits on the papers-left tag or the sender line
           // (boxes, not pixels: the suite once passed 985 cases with Map and Menu on top of "Yusuf Home from the road")
@@ -977,7 +1166,7 @@ try {
           // MER-125: the lost paper's own line in dinars, under its label, in the engine's words
           await test(`${tag}: the lost paper has its 'In dinars' row`, async () => {
             const row = await page.evaluate(() => { const th = [...document.querySelectorAll('.accounts-table th')].find(t => t.textContent.trim() === 'In dinars'); return th ? th.nextElementSibling?.textContent.replace(/\s+/g, ' ').trim() ?? '' : null; });
-            ok(row !== null && /^The house lost about \d+ dinars/.test(row), `the 'In dinars' row says: ${row}`);
+            ok(row !== null && /^The house loses \d+ dinars/.test(row), `the 'In dinars' row says: ${row}`);   // MER-177: the sentence is "The house loses N dinars, what was lost at ...", the figure the ledger takes, as routes.js lossLine words it now
           });
         }
         if (screen.name === 'desk-papers' || screen.name === 'desk-return') {
@@ -1155,10 +1344,35 @@ try {
                 const a = l.getBoundingClientRect(), b = d.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
                 return [l.textContent, Math.hypot(Math.max(a.left - cx, 0, cx - a.right), Math.max(a.top - cy, 0, cy - a.bottom))];
               });
-              return { cairo: visible.some(l => /Cairo/.test(l.textContent)), far: away.filter(([, d]) => d > 36.5).map(([t, d]) => `${t} ${Math.round(d)} px`) };   // MER-147: 36 px (Hormuz's stood 45 from its dot, c007)
+              // MER-181: a name set further out on a phone is tied to its dot by a line (.stop-leader, drawn just before the dot)
+              const tied = [...document.querySelectorAll('.stop-leader')].filter(q => !q.hidden && q.checkVisibility()).map(q => q.nextElementSibling.dataset.stop ?? q.nextElementSibling.dataset.cluster);
+              return { cairo: visible.some(l => /Cairo/.test(l.textContent)), far: away.filter(([, d], i) => d > 36.5 && !tied.includes(visible[i].dataset.stop ?? visible[i].dataset.cluster)).map(([t, d]) => `${t} ${Math.round(d)} px`) };   // MER-147: 36 px (Hormuz's stood 45 from its dot, c007)
             });
             ok(got.cairo, "no label says Cairo (on the house's own stop, or on the group that holds it)");
             eq(got.far, [], 'a label stands more than 36 px from its dot');
+          });
+        }
+        if (screen.name === 'map-nobody' || screen.name === 'map-board') {
+          // MER-163 (play a015, a036): the stop list ends on a whole row where it scrolls in a box of its own (not the upright phone, where it fills the screen's height)
+          await test(`${tag}: the stop list shows whole rows, none cut at its foot`, async () => {
+            const cut = await page.evaluate(() => {
+              const l = document.getElementById('stoplist'); if (!l || !l.checkVisibility()) return null;
+              const b = l.getBoundingClientRect(), out = [];
+              for (const o of l.querySelectorAll('.option')) { const r = o.getBoundingClientRect(); if (r.top < b.bottom - 1 && r.bottom > b.bottom + 1 && l.scrollHeight > l.clientHeight) out.push(`${o.textContent.trim().slice(0, 20)} spans ${Math.round(r.top)} to ${Math.round(r.bottom)}, the list ends at ${Math.round(b.bottom)}`); }
+              return out;
+            });
+            ok(!cut || !cut.length, cut?.join('; '));
+          });
+        }
+        if (screen.name === 'map-nobody') {
+          await test(`${tag}: Outfit with nobody free does not look like a live button`, async () => {
+            const got = await page.evaluate(() => {
+              const st = id => { const e = document.getElementById(id), c = getComputedStyle(e); return { disabled: e.getAttribute('aria-disabled'), border: c.borderTopStyle, opacity: c.opacity }; };
+              const back = document.querySelector('.board-actions .button:not(#btn-outfit)'), bc = back && getComputedStyle(back);
+              return { outfit: st('btn-outfit'), back: bc ? { border: bc.borderTopStyle, opacity: bc.opacity } : null };
+            });
+            eq(got.outfit.disabled, 'true', 'setup: Outfit is the disabled one');
+            ok(got.back && (got.outfit.border !== got.back.border || got.outfit.opacity !== got.back.opacity), `Outfit (${JSON.stringify(got.outfit)}) looks as Back to the desk does (${JSON.stringify(got.back)})`);
           });
         }
         if (screen.name === 'map-board') {
@@ -1295,10 +1509,10 @@ try {
         // ---- MER-145
         if (screen.name === 'desk-loss-storm' || screen.name === 'desk-loss') {
           await test(`${tag}: the lost paper shows the picture the engine names, with its words under it, and the fixed still when it names none`, async () => {
-            const got = await page.evaluate(() => { const f = document.querySelector('.picture-slot'); return { named: f.dataset.picture ?? null, src: f.querySelector('img')?.getAttribute('src') ?? null, words: f.querySelector('figcaption')?.textContent ?? null, hidden: f.querySelector('.picture-frame')?.getAttribute('aria-hidden') }; });
+            const got = await page.evaluate(() => { const f = document.querySelector('.picture-slot'); if (!f) return { none: true }; return { named: f.dataset.picture ?? null, src: f.querySelector('img')?.getAttribute('src') ?? null, words: f.querySelector('figcaption')?.textContent ?? null, hidden: f.querySelector('.picture-frame')?.getAttribute('aria-hidden') }; });
             if (screen.name === 'desk-loss-storm') {
               eq(got.named, 'storm-sea'); ok(/storm-sea\.webp$/.test(got.src ?? ''), `the picture is ${got.src}`); eq(got.words, 'A storm at sea');
-            } else { eq(got.named, null, 'a paper with no picture named keeps the fixed still'); eq(got.words, null); }
+            } else { eq(got.none, true, 'a paper whose cause has no picture has no picture slot (MER-190: it was an empty box)'); return; }
             eq(got.hidden, 'true', 'the picture is not read aloud');
           });
         }
@@ -1470,6 +1684,584 @@ try {
         await test(`${tag}: no console error, nothing offsite`, async () => { eq(errors, []); eq(page.__blocked, []); });
       }
       await page.close();
+    }
+  }
+  // MER-170 (M4g play a015, a036, a140: Aleppo, Hormuz and Quseir change side between seasons; MER-163 saw the flips and could not say why): a label
+  // keeps its place over a season that puts a party on the road or takes it off. Each frame shows the map with nobody out, then with one party on a road
+  // (and so a piece, and on the board a caption and a leader, somewhere on it); a label whose resting place has nothing within GAP px of it, in the map
+  // that has the party, has not moved; and a label that does give its place up lies near it (the board's Constantinople lay 175 px away, on the far side
+  // of its dot, and Aydhab 103). The cause was the order labels were placed in: a label that yielded freed a place for the next one to take.
+  if (!ONLY.length || ONLY.includes('map-labels-stay')) {
+    const MAP170 = [['cairo-alexandria', 0], ['cairo-damascus', 1], ['cairo-aleppo', 1], ['cairo-tabriz', 2], ['cairo-aydhab', 1]];
+    const measure = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const labels = {}, dots = {}, solid = [], leads = [];
+      for (const l of document.querySelectorAll('.stop-label')) if (!l.hidden && l.checkVisibility()) labels[l.dataset.stop ?? l.dataset.cluster] = box(l);
+      for (const d of document.querySelectorAll('.dot')) dots[d.dataset.stop ?? d.dataset.cluster] = box(d);
+      for (const t of document.querySelectorAll('.token')) {
+        const pc = box(t.querySelector('.token-piece')), cap = t.querySelector('.token-label');
+        solid.push(pc);
+        if (Number(t.dataset.count) > 1) solid.push({ left: pc.right - 16, right: pc.right + 10, top: pc.top - 10, bottom: pc.top + 16 });   // a stack's number
+        if (cap.offsetWidth) {
+          const c = box(cap), cx = (pc.left + pc.right) / 2, cy = (pc.top + pc.bottom) / 2;
+          solid.push(c);
+          if (!t.querySelector('.token-leader').hidden) {
+            const px = Math.max(c.left, Math.min(cx, c.right)), py = Math.max(c.top, Math.min(cy, c.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 6));
+            for (let j = 0; j <= n; j++) { const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n; leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
+          }
+        }
+      }
+      return { labels, dots, solid, leads };
+    };
+    const GAP170 = 3, near = (a, b) => a.left < b.right + GAP170 && b.left < a.right + GAP170 && a.top < b.bottom + GAP170 && b.top < a.bottom + GAP170;
+    for (const frame of FRAMES.filter(f => f.name === 'board' || f.name === 'phone-side')) {
+      const { page } = await open(frame);
+      const read = async state => {
+        await load(page, '#map', { state });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 400)));   // a token slides to its place over the token-move time
+        return page.evaluate(measure);
+      };
+      const rest = await read(tripsOn([]));
+      for (const [route, leg] of MAP170) {
+        const tag = `map-labels-stay @ ${frame.name}: ${route} leg ${leg}`;
+        const got = await read(tripsOn([['yusuf', route, leg, 1]]));
+        await test(`${tag}: a label whose place has nothing on it has not moved`, async () => {
+          const moved = [];
+          for (const [id, a] of Object.entries(rest.labels)) {
+            const b = got.labels[id];
+            if (b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.top - b.top) < 0.6) continue;
+            const covered = got.solid.some(q => near(a, q)) || got.leads.some(q => near(a, q))
+              || Object.entries(got.dots).some(([o, d]) => o !== id && near(a, d)) || Object.entries(got.labels).some(([o, d]) => o !== id && near(a, d));
+            if (!covered) moved.push(`${id}${b ? '' : ' (hidden)'}`);
+          }
+          eq(moved, [], 'a label left a place that nothing was on');
+        });
+        await test(`${tag}: a label that gives its place up lies within 60 px of it`, async () => {
+          const far = [];
+          for (const [id, a] of Object.entries(rest.labels)) {
+            const b = got.labels[id];
+            if (!b) { far.push(`${id} (hidden)`); continue; }
+            const d = Math.hypot((a.left + a.right - b.left - b.right) / 2, (a.top + a.bottom - b.top - b.bottom) / 2);
+            if (d > 60) far.push(`${id} ${Math.round(d)} px`);
+          }
+          eq(far, [], 'a label lies far from the place it had');
+        });
+      }
+      await page.close();
+    }
+  }
+
+  // MER-181 (M4h play, problem 8): MER-170 measured one party on five legs at two frames. The play had more out at once and a party standing on
+  // a stop; labels still moved (1920: Cairo, Famagusta, Constantinople, Alexandria, Qus, Tuat; 1366: "Cairo" beside Famagusta's dot). This
+  // lays every leg of every road with one party out, and a set of crowds, at the three frames the play took, and fails on any label that left a
+  // place nothing was on.
+  if (!ONLY.length || ONLY.includes('map-labels-trips')) {
+    const measure181 = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const labels = {}, dots = {}, solid = [], leads = [], seen = {};
+      for (const l of document.querySelectorAll('.stop-label')) { seen[l.dataset.stop ?? l.dataset.cluster] = { hidden: l.hidden || !l.checkVisibility(), text: l.textContent }; if (!l.hidden && l.checkVisibility()) labels[l.dataset.stop ?? l.dataset.cluster] = box(l); }
+      for (const d of document.querySelectorAll('.dot')) dots[d.dataset.stop ?? d.dataset.cluster] = box(d);
+      const walls = [...document.querySelectorAll('#board, #map-unzoom')].filter(b => !b.hidden && b.checkVisibility()).map(box);
+      for (const t of document.querySelectorAll('.token')) {
+        const pc = box(t.querySelector('.token-piece')), cap = t.querySelector('.token-label');
+        solid.push(pc);
+        if (Number(t.dataset.count) > 1) { solid.push(box(t.querySelector('.token-count')), { left: pc.right - 16, right: pc.right + 10, top: pc.top - 10, bottom: pc.top + 16 }); }   // a stack's number, where map.js put it (on a phone it moves off any dot) and the room map.js keeps for it at the top right
+        if (cap.offsetWidth) {
+          const c = box(cap), cx = (pc.left + pc.right) / 2, cy = (pc.top + pc.bottom) / 2;
+          solid.push(c);
+          if (!t.querySelector('.token-leader').hidden) {
+            const px = Math.max(c.left, Math.min(cx, c.right)), py = Math.max(c.top, Math.min(cy, c.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 6));
+            for (let j = 0; j <= n; j++) { const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n; leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
+          }
+        }
+      }
+      // MER-181: a stop's line back to its dot (phone) is as much on a place as a caption's leader is
+      for (const l of document.querySelectorAll('.stop-leader')) {
+        if (l.hidden || !l.checkVisibility()) continue;
+        const d = box(l.nextElementSibling), x0 = (d.left + d.right) / 2, y0 = (d.top + d.bottom) / 2, m = new DOMMatrix(getComputedStyle(l).transform), ang = Math.atan2(m.b, m.a), len = l.offsetWidth;
+        for (let j = 0; j <= Math.max(1, Math.ceil(len / 6)); j++) { const x = x0 + Math.cos(ang) * Math.min(len, j * 6), y = y0 + Math.sin(ang) * Math.min(len, j * 6); leads.push({ left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 }); }
+      }
+      return { labels, dots, solid, leads, walls, seen };
+    };
+    const g3 = 3, close = (a, b) => a.left < b.right + g3 && b.left < a.right + g3 && a.top < b.bottom + g3 && b.top < a.bottom + g3;
+    // crowds that moved a label on a clear place at 1920 on merchant 28100a06 (found by laying every leg of every road alone and 24 crowds by a
+    // fixed walk: seven crowds failed, Tuat's label in six and Hormuz's in two), and three single parties for the plain case
+    const L = (...x) => x.map(([a, r, l, n]) => [a, r, l, n ?? 1]);
+    const cases = [
+      L(['yusuf', 'cairo-quseir', 0], ['ali', 'cairo-quseir', 0]),
+      L(['yusuf', 'cairo-aydhab', 0], ['ali', 'cairo-hormuz-by-land', 0], ['samir', 'cairo-damascus', 0]),
+      L(['yusuf', 'cairo-aden', 0], ['ali', 'cairo-tunis', 0], ['samir', 'cairo-quseir', 0], ['mariam', 'cairo-hormuz-by-land', 0]),
+      L(['yusuf', 'cairo-aden', 0], ['ali', 'cairo-hormuz', 4, 1], ['samir', 'cairo-samarkand', 0]),
+      L(['yusuf', 'cairo-samarkand', 0], ['ali', 'cairo-tunis', 0]),
+      L(['yusuf', 'cairo-tuat', 0], ['ali', 'cairo-hormuz-by-land', 0], ['samir', 'cairo-constantinople', 0], ['mariam', 'cairo-venice', 2]),
+      L(['yusuf', 'cairo-calicut', 0], ['ali', 'cairo-damascus', 0], ['samir', 'cairo-hormuz', 8], ['mariam', 'cairo-damascus', 0]),
+      L(['yusuf', 'cairo-famagusta', 1]), L(['yusuf', 'cairo-tuat', 1]), L(['yusuf', 'cairo-qus', 0]),
+    ];
+    for (const frame of FRAMES.filter(f => ['board', 'laptop', 'phone-upright'].includes(f.name))) {
+      const { page } = await open(frame);
+      const read = async state => {
+        await load(page, '#map', { state });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+        return page.evaluate(measure181);
+      };
+      const rest = await read(tripsOn([]));
+      const bad = [];
+      for (const list of cases) {
+        const got = await read(tripsOn(list));
+        const moved = [];
+        for (const [id, a] of Object.entries(rest.labels)) {
+          const b = got.labels[id];
+          if (b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.top - b.top) < 0.6) continue;
+          const covered = got.solid.some(q => close(a, q)) || got.leads.some(q => close(a, q)) || got.walls.some(q => close(a, q))
+            || Object.entries(got.dots).some(([o, d]) => o !== id && close(a, d)) || Object.entries(got.labels).some(([o, d]) => o !== id && close(a, d));
+          if (!covered) moved.push(`${id}${b ? '' : ' (hidden)'}`);
+        }
+        if (moved.length) bad.push(`${list.map(x => x.slice(1).join(' ')).join(' | ')}: ${moved.join(', ')}`);
+      }
+      await test(`map-labels-trips @ ${frame.name}: a label whose place has nothing on it has not moved (${cases.length} states)`, async () => { eq(bad, []); });
+      await page.close();
+    }
+  }
+
+  // MER-181 (M4h play problem 9, phone upright): "Hormuz" lay on Tabriz's dot, "Famagusta" on the Delta's, "Cairo, Nile Delta" read as Iraq's, Tabriz lost its
+  // name once two trips were out, and a red 2 covered a stop. The map is 390 px wide and carries fifteen names, so on a phone a name that is not beside its
+  // own dot is tied to it by a line. Each state is measured the way a player reads it: every stop's name is shown, no name lies on another stop's dot or on
+  // another name, a name either has its own dot nearest or a line to it that crosses no dot or name (a piece is drawn over a line), a stack's number covers no dot or name, and
+  // each token has a name for a screen reader (its caption is not drawn on a phone).
+  if (!ONLY.length || ONLY.includes('map-phone-names')) {
+    const measurePhone = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const name = l => (l.dataset.stop ?? l.dataset.cluster);
+      const labels = [...document.querySelectorAll('.stop-label')].map(l => ({ id: name(l), shown: !l.hidden && l.checkVisibility(), r: box(l), own: box(document.querySelector(`.dot[data-${l.dataset.stop ? 'stop' : 'cluster'}="${name(l)}"]`)) }));
+      const dots = [...document.querySelectorAll('.dot')].map(d => ({ id: d.dataset.stop ?? d.dataset.cluster, r: box(d) }));
+      const pieces = [...document.querySelectorAll('.token-piece')].map(box);
+      const numbers = [...document.querySelectorAll('.token-count')].map(box);
+      const leaders = [...document.querySelectorAll('.stop-leader')].filter(l => !l.hidden && l.checkVisibility()).map(l => {
+        const d = l.nextElementSibling, dr = box(d), x = (dr.left + dr.right) / 2, y = (dr.top + dr.bottom) / 2;
+        return { id: d.dataset.stop ?? d.dataset.cluster, x, y };
+      });
+      const tokens = [...document.querySelectorAll('.token')].map(t => ({ role: t.getAttribute('role'), name: t.getAttribute('aria-label') ?? '' }));
+      return { labels, dots, pieces, numbers, leaders, tokens, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    };
+    const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const awayFrom = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    const L = (...x) => x.map(([a, r, l, n]) => [a, r, l, n ?? 1]);
+    const PHONE = {
+      rest: [],
+      'two trips, Tabriz and Hormuz legs': L(['yusuf', 'cairo-tabriz', 2], ['ali', 'cairo-hormuz-by-land', 3]),
+      'two parties set out from Cairo': L(['yusuf', 'cairo-damascus', 0], ['ali', 'cairo-quseir', 0]),
+      'a stack on Qus': L(['yusuf', 'cairo-quseir', 1], ['ali', 'cairo-aydhab', 1], ['samir', 'cairo-jeddah', 1]),
+      'six parties on six stops': L(['yusuf', 'cairo-damascus', 1], ['ali', 'cairo-aleppo', 2], ['samir', 'cairo-famagusta', 2], ['mariam', 'cairo-aydhab', 1], ['yusuf', 'cairo-quseir', 2], ['ali', 'cairo-alexandria', 1]),
+      'Tabriz with two out': L(['yusuf', 'cairo-tabriz', 3], ['ali', 'cairo-tabriz', 4]),
+      'Damascus and Aleppo with two out': L(['yusuf', 'cairo-aleppo', 0], ['ali', 'cairo-aleppo', 1]),
+      'Hormuz, Aden and Calicut': L(['yusuf', 'cairo-calicut', 4], ['ali', 'cairo-hormuz', 4], ['samir', 'cairo-aden', 3]),
+    };
+    for (const frame of FRAMES.filter(f => f.name === 'phone-upright')) {
+      const { page } = await open(frame);
+      for (const [what, list] of Object.entries(PHONE)) {
+        const tag = `map-phone-names @ ${frame.name}: ${what}`;
+        await load(page, '#map', { state: tripsOn(list) });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 400)));
+        const got = await page.evaluate(measurePhone);
+        const shown = got.labels.filter(l => l.shown);
+        await test(`${tag}: every stop is named on the picture`, async () => { eq(got.labels.filter(l => !l.shown).map(l => l.id), [], 'a name is hidden'); });
+        await test(`${tag}: no name lies on another stop's dot or on another name`, async () => {
+          const bad = [];
+          for (const l of shown) {
+            for (const d of got.dots) if (d.id !== l.id && over(l.r, d.r)) bad.push(`${l.id} on the dot of ${d.id}`);
+            for (const o of shown) if (o.id < l.id && over(l.r, o.r)) bad.push(`${l.id} on the name ${o.id}`);
+          }
+          eq(bad, []);
+        });
+        await test(`${tag}: a name reads as its own stop's (its dot is nearest, or a line leads to it and crosses no dot or name)`, async () => {
+          const bad = [];
+          for (const l of shown) {
+            const cx = (l.own.left + l.own.right) / 2, cy = (l.own.top + l.own.bottom) / 2, mine = awayFrom(l.r, cx, cy);
+            const nearer = got.dots.filter(d => d.id !== l.id && awayFrom(l.r, (d.r.left + d.r.right) / 2, (d.r.top + d.r.bottom) / 2) <= mine + 1);
+            if (!nearer.length && mine <= 36.5) continue;
+            const line = got.leaders.find(q => q.id === l.id);
+            if (!line) { bad.push(`${l.id}: nearer to ${nearer.map(d => d.id).join(', ') || 'nothing, but ' + Math.round(mine) + ' px off'}, with no line`); continue; }
+            const px = Math.max(l.r.left, Math.min(cx, l.r.right)), py = Math.max(l.r.top, Math.min(cy, l.r.bottom)), n = Math.max(1, Math.ceil(Math.hypot(px - cx, py - cy) / 3));
+            for (let j = 0; j <= n; j++) {
+              const x = cx + (px - cx) * j / n, y = cy + (py - cy) * j / n;
+              if (Math.hypot(x - cx, y - cy) < 9) continue;
+              for (const d of got.dots) if (d.id !== l.id && x > d.r.left && x < d.r.right && y > d.r.top && y < d.r.bottom) { bad.push(`${l.id}: its line crosses the dot of ${d.id}`); break; }
+              for (const o of shown) if (o.id !== l.id && x > o.r.left && x < o.r.right && y > o.r.top && y < o.r.bottom) { bad.push(`${l.id}: its line crosses the name ${o.id}`); break; }
+            }
+          }
+          eq([...new Set(bad)], []);
+        });
+        await test(`${tag}: a stack's number covers no dot and no name`, async () => {
+          const bad = [];
+          for (const b of got.numbers) {
+            for (const d of got.dots) if (over(b, d.r)) bad.push(`a number on the dot of ${d.id}`);
+            for (const l of shown) if (over(b, l.r)) bad.push(`a number on the name ${l.id}`);
+          }
+          eq(bad, []);
+        });
+        await test(`${tag}: each token has a name, no sideways scroll`, async () => {
+          eq(got.tokens.filter(t => t.role !== 'img' || !/home about/.test(t.name)).length, 0, 'a token with no name');
+          eq(got.tokens.length > 0, list.length > 0);
+          eq(got.sideways <= 0, true, 'the page scrolls sideways');
+        });
+      }
+      await page.close();
+    }
+  }
+
+  // MER-188 (M4h play 2, problem 1): pressing a group on the phone map scaled the dots, names and parties six times and left the picture where it was,
+  // so Cairo stood on the Red Sea and Damascus in Africa. It was so from MER-44 on (the layer and the roads had the zoom transform, the picture never did).
+  // For each of the five groups, at the phone's own width and then at the 1366 and 1920 frames (a zoomed map is kept when the window grows, as when a
+  // tablet turns), every stop's dot lies on its own point of the picture, zoomed or not (the point is read from map-cairo-geo.json, in the picture's
+  // pixels), within 2 px of the zoom factor; the roads and the layer lie exactly over the picture; and the view stays inside the wooden frame the picture
+  // carries (8 percent in at the sides, 14 and 90 percent down), where a view centred on Walata and Gao showed a strip of wood.
+  if (!ONLY.length || ONLY.includes('map-zoom')) {
+    const GEO = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'art', 'map-cairo-geo.json'), 'utf8')).stops;
+    const INNER = { l: 0.08, r: 0.92, t: 0.14, b: 0.90 }, SLACK = 0.004;
+    const measure188 = geo => {
+      const r = e => e.getBoundingClientRect(), img = r(document.querySelector('.map-img')), roads = r(document.querySelector('.map-roads')), layer = r(document.querySelector('.map-layer')), fr = r(document.querySelector('.map-frame'));
+      const k = Number(getComputedStyle(document.querySelector('.map-layer')).getPropertyValue('--k')) || 1;
+      const dots = [...document.querySelectorAll('.dot[data-stop]')].map(d => {
+        const q = r(d), g = geo.find(s => s.id === d.dataset.stop);
+        return { id: d.dataset.stop, dx: (q.left + q.width / 2) - (img.left + g.x / 1920 * img.width), dy: (q.top + q.height / 2) - (img.top + g.y / 1080 * img.height) };
+      });
+      const same = q => Math.max(Math.abs(q.left - img.left), Math.abs(q.top - img.top), Math.abs(q.width - img.width), Math.abs(q.height - img.height));
+      return { k, dots, roads: same(roads), layer: same(layer), cluster: document.querySelectorAll('.dot.cluster').length,
+        // MER-190: the part of the frame the stage shows (at the wide frames the stage clips the frame, css --crop), which is what the player sees of the picture
+        view: (() => { const st = r(document.querySelector('.map-stage')), l = Math.max(fr.left, st.left), rt = Math.min(fr.right, st.right), t = Math.max(fr.top, st.top), b = Math.min(fr.bottom, st.bottom);
+          return { l: (l - img.left) / img.width, r: (rt - img.left) / img.width, t: (t - img.top) / img.height, b: (b - img.top) / img.height }; })() };
+    };
+    // a puppeteer page reloads, and loses the zoom, when a viewport change flips isMobile; a page that is resized is opened as it stays
+    const resize = (page, f) => page.setViewport ? page.setViewport({ width: f.width, height: f.height, deviceScaleFactor: 2, isMobile: false, hasTouch: false }) : page.setViewportSize({ width: f.width, height: f.height });
+    const phone = FRAMES.find(f => f.name === 'phone-upright');
+    for (const frame of [phone, ...FRAMES.filter(f => ['laptop', 'board'].includes(f.name))]) {
+      // not zoomed: the same test, as the other half of the comparison, on a page that was opened at this frame
+      const own = await open(frame);
+      await load(own.page, '#map', { state: tripsOn([]) });
+      await own.page.waitForSelector('#screen-map[data-ready]');
+      await own.page.waitForFunction(() => document.querySelector('.stop-label'));
+      await own.page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+      const rest = await own.page.evaluate(measure188, GEO);
+      await own.page.close();
+      const { page } = await open({ ...phone, mobile: frame === phone });
+      await load(page, '#map', { state: tripsOn([]) });
+      await page.waitForSelector('#screen-map[data-ready]');
+      await page.waitForFunction(() => document.querySelector('.stop-label'));
+      const groups = await page.$$eval('.dot.cluster', ds => ds.map(d => d.dataset.cluster));
+      await test(`map-zoom @ ${frame.name}: the phone map shows five groups`, async () => { eq(groups.length, 5, groups.join(',')); });
+      for (const g of ['(whole map)', ...groups]) {
+        if (g !== '(whole map)') {
+          if (frame !== phone) await resize(page, phone);
+          await page.evaluate(() => document.querySelector('#map-unzoom')?.click());
+          await page.evaluate(() => new Promise(r => setTimeout(r, 150)));
+          const at = await page.$eval(`.dot.cluster[data-cluster="${g}"]`, d => { const q = d.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+          await page.mouse.click(at[0], at[1]);
+          await page.waitForSelector('#map-unzoom:not([hidden])');
+          if (frame !== phone) await resize(page, frame);
+          await page.evaluate(() => new Promise(r => setTimeout(r, 400)));
+        }
+        const got = g === '(whole map)' ? rest : await page.evaluate(measure188, GEO);
+        const tag = `map-zoom @ ${frame.name}: ${g}`;
+        await test(`${tag}: every stop's dot lies on its point of the picture, within 2 px of the zoom factor (${got.k.toFixed(2)})`, async () => {
+          ok(got.dots.length >= 3, `${got.dots.length} dots`);
+          ok(g === '(whole map)' ? got.k === 1 : got.k > 1.5, `zoom factor ${got.k.toFixed(2)}: the group is ${g === '(whole map)' ? 'not' : ''} zoomed`);
+          const bad = got.dots.filter(d => Math.hypot(d.dx, d.dy) > 2 * got.k).map(d => `${d.id} ${d.dx.toFixed(0)},${d.dy.toFixed(0)}`);
+          eq(bad, [], `px off the picture's point, with the zoom ${got.k.toFixed(2)}`);
+        });
+        await test(`${tag}: the roads and the layer lie over the picture`, async () => { ok(got.roads < 1.5 && got.layer < 1.5, `roads ${got.roads.toFixed(1)} px, layer ${got.layer.toFixed(1)} px off the picture`); });
+        if (g !== '(whole map)') await test(`${tag}: the view shows no part of the picture's wooden frame`, async () => {
+          const v = got.view;
+          ok(v.l >= INNER.l - SLACK && v.r <= INNER.r + SLACK && v.t >= INNER.t - SLACK && v.b <= INNER.b + SLACK, `view ${['l', 'r', 't', 'b'].map(c => `${c} ${(v[c] * 100).toFixed(1)}`).join(', ')} percent of the picture`);
+        });
+      }
+      await page.close();
+    }
+  }
+
+  // MER-190 (M4h play 3, new problems 1 and 5, and the Niger sliver): in a zoomed group a party that stood on a stop was drawn six times too far along its
+  // road (132 px from its dot, not 22: the offset was multiplied by the zoom factor, and so were a caption's place and its leader), so it lay by another
+  // stop's dot or out of the view, and "Show the whole map" lay over dots. For each of the five groups, with one party, two parties and three parties
+  // (two of them one stack) standing at the group's stops, and with one part-way along a road, at the phone's own width and then grown to the 1366 and 1920
+  // frames, and for the same states not zoomed at 1366 and 1920: (a) the piece of a party at a stop lies by its own dot (that dot is the nearest of all
+  // the stops' dots), on the road it will take, a piece's half-width and a gap from it (a third of the road at most), and in the view when its dot is;
+  // (b) a party part-way along a leg lies on the line of its road at the fraction of the leg it has done; (c) a stack's number lies by its piece, and a
+  // caption (a frame that shows them) within CAPTION_AWAY of its piece, tied by a leader no longer than that; (d) the button that shows the whole map
+  // covers no dot in the view and no piece; (e) the view lies inside the map's own edge, the slanted quadrilateral the geo file's grid corners give
+  // (the wood of the picture's frame shows nowhere, at the top of the view as at the sides).
+  if (!ONLY.length || ONLY.includes('map-zoom-parties')) {
+    const GEOF = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'art', 'map-cairo-geo.json'), 'utf8'));
+    const gx = GEOF.grid.xy, lastRow = gx.length - 1, C = { tl: gx[0][0], tr: gx[0][gx[0].length - 1], bl: gx[lastRow][0], br: gx[lastRow][gx[lastRow].length - 1] };
+    const agentOf = id => content.agents.find(a => a.id === id);
+    const startOf = (stop, agent) => {   // a party that has not left `stop`: on the first road that leaves it
+      for (const r of content.routes) for (let i = 0; i < r.legs.length; i++) if (r.legs[i].from === stop) return [agent, r.id, i, legSeasons(agentOf(agent), r.legs[i]), { stop }];
+      throw new Error(`layout.mjs: no road leaves ${stop}`);
+    };
+    const midway = agent => {          // a party half way along the first two-season leg (aleppo to tabriz, on the road to Tabriz)
+      const r = content.routes.find(q => q.id === 'cairo-tabriz'), i = r.legs.findIndex(l => l.seasons === 2), total = legSeasons(agentOf(agent), r.legs[i]);
+      return [agent, r.id, i, total - 1, { mid: { from: r.legs[i].from, to: r.legs[i].to, frac: Math.round((1 - (total - 1) / total) * 20) / 20 } }];
+    };
+    const SCEN = g => {
+      const [a, b] = content.stops.filter(s => s.cluster === g).map(s => s.id);
+      return { one: [startOf(a, 'yusuf')], two: [startOf(a, 'yusuf'), startOf(b, 'ali')], three: [startOf(a, 'yusuf'), startOf(a, 'ali'), startOf(b, 'samir')], mid: [midway('yusuf')] };
+    };
+    const measure190 = () => {
+      const rc = e => { const q = e.getBoundingClientRect(); return { left: q.left, top: q.top, right: q.right, bottom: q.bottom, width: q.width, height: q.height }; };   // a plain object: a DOMRect does not cross to Node
+      const mid = q => ({ x: (q.left + q.right) / 2, y: (q.top + q.bottom) / 2 });
+      const fr = rc(document.querySelector('.map-frame')), st = rc(document.querySelector('.map-stage')), img = rc(document.querySelector('.map-img'));
+      const clip = { left: Math.max(fr.left, st.left), right: Math.min(fr.right, st.right), top: Math.max(fr.top, st.top), bottom: Math.min(fr.bottom, st.bottom) };
+      const dots = {}; for (const d of document.querySelectorAll('.dot[data-stop]')) dots[d.dataset.stop] = { ...mid(rc(d)), r: rc(d) };
+      const un = document.querySelector('#map-unzoom'), btn = un && !un.hidden ? rc(un) : null;
+      const gap = (a, b) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
+      const toks = [...document.querySelectorAll('.token')].map(t => {
+        const piece = rc(t.querySelector('.token-piece')), cap = t.querySelector('.token-label'), lead = t.querySelector('.token-leader'), count = t.querySelector('.token-count');
+        return { from: t.dataset.from, to: t.dataset.to, start: !!t.dataset.start, n: Number(t.dataset.count), c: mid(piece), size: piece.width, piece,
+          capGap: cap && cap.offsetWidth ? gap(rc(cap), piece) : null, lead: lead && !lead.hidden ? lead.offsetWidth : null, badge: count ? Math.hypot(mid(rc(count)).x - mid(piece).x, mid(rc(count)).y - mid(piece).y) : null };
+      });
+      return { k: Number(getComputedStyle(document.querySelector('.map-layer')).getPropertyValue('--k')) || 1, clip, dots, btn, toks, img: { left: img.left, top: img.top, width: img.width, height: img.height } };
+    };
+    const within = (p, c) => p.x >= c.left && p.x <= c.right && p.y >= c.top && p.y <= c.bottom;
+    const check = (got, scen, { zoomed }) => {
+      const near = (p, except) => Object.entries(got.dots).filter(([id]) => id !== except).map(([id, d]) => ({ id, d: Math.hypot(d.x - p.x, d.y - p.y) })).sort((a, b) => a.d - b.d)[0];
+      return {
+        pieces: () => {
+          const bad = [], starts = got.toks.filter(q => q.start), byToken = new Map();
+          for (const spec of scen) {
+            const info = spec[4];
+            if (info.mid) {
+              const t = got.toks.find(q => q.from === info.mid.from && q.to === info.mid.to && !q.start);
+              if (!t) { bad.push(`no piece on ${info.mid.from} to ${info.mid.to}`); continue; }
+              const a = got.dots[info.mid.from], b = got.dots[info.mid.to], want = { x: a.x + (b.x - a.x) * info.mid.frac, y: a.y + (b.y - a.y) * info.mid.frac };
+              const off = Math.hypot(t.c.x - want.x, t.c.y - want.y);
+              if (off > 3) bad.push(`the piece on ${info.mid.from} to ${info.mid.to} is ${off.toFixed(0)} px off its road at ${info.mid.frac}`);
+              continue;
+            }
+            const own = got.dots[info.stop], t = starts.find(q => q.from === info.stop) ?? starts.slice().sort((a, b) => Math.hypot(a.c.x - own.x, a.c.y - own.y) - Math.hypot(b.c.x - own.x, b.c.y - own.y))[0];   // (a stack of two stops is named for the first)
+            if (!t) { bad.push(`no piece at ${info.stop}`); continue; }
+            if (!byToken.has(t)) byToken.set(t, new Set());
+            byToken.get(t).add(info.stop);
+          }
+          // a piece stands where its party's stop is, a half-width and a gap along its road, at most a third of the road (parties at two stops a piece's width apart are one
+          // stack, MER-145, which stands at the middle of their stops)
+          for (const [t, stops] of byToken) {
+            const list = [...stops].map(id => got.dots[id]), base = { x: list.reduce((n, d) => n + d.x, 0) / list.length, y: list.reduce((n, d) => n + d.y, 0) / list.length };
+            const from = got.dots[t.from], to = got.dots[t.to], len = Math.hypot(to.x - from.x, to.y - from.y), want = Math.min(t.size / 2 + 6, len * 0.35);
+            const spot = { x: base.x + (to.x - from.x) / len * want, y: base.y + (to.y - from.y) / len * want }, off = Math.hypot(t.c.x - spot.x, t.c.y - spot.y);
+            const label = [...stops].join(' and ');
+            if (off > 3) bad.push(`${label}: the piece is ${off.toFixed(0)} px from where it should stand, ${Math.hypot(t.c.x - base.x, t.c.y - base.y).toFixed(0)} px from its stop's dot, not ${want.toFixed(0)} (zoom ${got.k.toFixed(2)})`);
+            if (stops.size === 1) { const n = near(t.c, [...stops][0]), d = Math.hypot(t.c.x - base.x, t.c.y - base.y); if (n.d < d - 1) bad.push(`${label}: the piece is ${d.toFixed(0)} px from its dot and ${n.d.toFixed(0)} from ${n.id}'s`); }
+            else if (list.some(d => Math.hypot(t.c.x - d.x, t.c.y - d.y) > 2 * t.size)) bad.push(`${label}: the stack is more than two pieces' width from a stop of its parties`);
+            if (list.every(d => within(d, got.clip)) && !within(t.c, got.clip)) bad.push(`${label}: its dot is in the view and its piece (${t.c.x.toFixed(0)}, ${t.c.y.toFixed(0)}) is not`);
+          }
+          return bad;
+        },
+        tied: () => {
+          const bad = [];
+          for (const t of got.toks) {
+            if (t.n > 1 && (t.badge === null || t.badge > 64)) bad.push(`a stack of ${t.n} at ${t.from}: its number is ${t.badge?.toFixed(0)} px from the piece's centre`);
+            if (t.capGap !== null && t.capGap > 92) bad.push(`the caption at ${t.from} lies ${t.capGap.toFixed(0)} px from its piece (90 at most)`);
+            if (t.lead !== null && t.lead > 92 + t.size) bad.push(`the leader at ${t.from} is ${t.lead.toFixed(0)} px long (a caption lies at most 90 px out)`);
+          }
+          return bad;
+        },
+        button: () => {
+          if (!zoomed) return [];
+          if (!got.btn) return ['(the button that shows the whole map is not shown)'];
+          const b = got.btn, over = r => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+          return [...Object.entries(got.dots).filter(([, d]) => within(d, got.clip) && over(d.r)).map(([id]) => `${id}'s dot`), ...got.toks.filter(t => over(t.piece)).map(t => `the piece at ${t.from}`)];
+        },
+      };
+    };
+    const quad = view => {   // the view's corners and the middles of its sides, against the map's edge: left and right slant with the picture, top and bottom are level
+      const L = y => C.tl[0] + (C.bl[0] - C.tl[0]) * ((y - C.tl[1]) / (C.bl[1] - C.tl[1])), R = y => C.tr[0] + (C.br[0] - C.tr[0]) * ((y - C.tr[1]) / (C.br[1] - C.tr[1]));
+      // the grid corners are the picture's outer edge of the map; its frame's inner wall is a dark band inside them, 20 px wide (of 1920) at the left (read from the pixels:
+      // at y = 642 the wood ends at x = 137 and the lit map begins at 158), 6 at the top, 2 at the right and 1 at the foot
+      const IN = { l: 20, t: 6, r: 2, b: 1 };
+      const top = Math.max(C.tl[1], C.tr[1]) + IN.t, bottom = Math.min(C.bl[1], C.br[1]) - IN.b, bad = [];
+      for (const [x, y] of [[view.l, view.t], [view.r, view.t], [view.l, view.b], [view.r, view.b], [(view.l + view.r) / 2, view.t], [(view.l + view.r) / 2, view.b], [view.l, (view.t + view.b) / 2], [view.r, (view.t + view.b) / 2]]) {
+        const px = x * 1920, py = y * 1080;
+        if (py < top - 1 || py > bottom + 1 || px < L(py) + IN.l - 1 || px > R(py) - IN.r + 1) bad.push(`(${px.toFixed(0)}, ${py.toFixed(0)}) of the picture's 1920 by 1080 is on the wood: the map spans x ${(L(py) + IN.l).toFixed(0)} to ${(R(py) - IN.r).toFixed(0)}, y ${top.toFixed(0)} to ${bottom.toFixed(0)}`);
+      }
+      return bad;
+    };
+    const resize190 = (page, f) => page.setViewport ? page.setViewport({ width: f.width, height: f.height, deviceScaleFactor: 2, isMobile: false, hasTouch: false }) : page.setViewportSize({ width: f.width, height: f.height });
+    const phone = FRAMES.find(f => f.name === 'phone-upright'), WIDE = FRAMES.filter(f => ['laptop', 'board'].includes(f.name));
+    const GROUPS = ['delta', 'upper-egypt', 'redsea', 'levant', 'niger'];
+    const NUMBERS = !!process.env.MERCHANT_LAYOUT_NUMBERS;
+    // the same states not zoomed, at the two wide frames: the distance a piece stands from its dot is the figure the zoomed pages are held to
+    // (one party each: two parties at stops a piece's width apart are one stack that stands between them, MER-145, so there is no single place to hold it to)
+    for (const frame of WIDE) {
+      const { page } = await open(frame);
+      for (const g of GROUPS) for (const [name, scen] of Object.entries(SCEN(g))) {
+        if (name === 'two' || name === 'three' || (g !== 'delta' && name === 'mid')) continue;
+        await load(page, '#map', { state: tripsOn(scen.map(s => s.slice(0, 4))) });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+        const got = await page.evaluate(measure190), c = check(got, scen, { zoomed: false });
+        if (NUMBERS) console.log(`NUMBERS map-zoom-parties @ ${frame.name} whole ${g} ${name}: ${got.toks.map(t => `${t.from}${t.start ? '' : '>' + t.to} x${t.n} d=${Math.hypot(t.c.x - got.dots[t.from].x, t.c.y - got.dots[t.from].y).toFixed(0)}`).join(', ')}`);
+        await test(`map-zoom-parties @ ${frame.name}: the whole map, ${g}, ${name}: each piece by its own dot, on its road`, async () => { const bad = c.pieces(); ok(!bad.length, bad.join('; ')); });
+      }
+      await page.close();
+    }
+    // zoomed: on a phone (touch), and on a page opened at the phone's width and then grown (a puppeteer page reloads, and loses its zoom, when a
+    // viewport change flips isMobile, so the grown page is opened without it)
+    for (const g of GROUPS) for (const [name, scen] of Object.entries(SCEN(g))) {
+      for (const pass of ['phone', 'grown']) {
+        const { page } = await open({ ...phone, mobile: pass === 'phone' });
+        await load(page, '#map', { state: tripsOn(scen.map(s => s.slice(0, 4))) });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
+        const at = await page.$eval(`.dot.cluster[data-cluster="${g}"]`, d => { const q = d.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+        await page.mouse.click(at[0], at[1]);
+        await page.waitForSelector('#map-unzoom:not([hidden])');
+        for (const frame of pass === 'phone' ? [phone] : WIDE) {
+          if (frame !== phone) await resize190(page, frame);
+          await page.evaluate(() => new Promise(r => setTimeout(r, 500)));
+          if (name === 'three' && frame !== WIDE[1]) await page.screenshot({ path: path.join(SHOTS, `map-zoom-parties-${g}-${name}-${frame.name}.png`) });
+          const got = await page.evaluate(measure190), c = check(got, scen, { zoomed: true }), tag = `map-zoom-parties @ ${frame.name}: ${g}, ${name}`;
+          if (NUMBERS) console.log(`NUMBERS ${tag} (zoom ${got.k.toFixed(2)}): ${got.toks.map(t => `${t.from}${t.start ? '' : '>' + t.to} x${t.n} d=${Math.hypot(t.c.x - got.dots[t.from].x, t.c.y - got.dots[t.from].y).toFixed(0)}${t.capGap === null ? '' : ' cap ' + t.capGap.toFixed(0)}${t.lead === null ? '' : ' lead ' + t.lead.toFixed(0)}${t.badge === null ? '' : ' badge ' + t.badge.toFixed(0)}`).join(', ')}`);
+          if (NUMBERS && name === 'one') console.log(`NUMBERS ${tag} button ${got.btn ? [got.btn.left, got.btn.top, got.btn.right, got.btn.bottom].map(Math.round) : 'none'} clip ${[got.clip.left, got.clip.top, got.clip.right, got.clip.bottom].map(Math.round)} dots ${Object.entries(got.dots).filter(([, d]) => within(d, got.clip)).map(([id, d]) => `${id}@${Math.round(d.x)},${Math.round(d.y)}`).join(' ')}`);
+          await test(`${tag}: each piece by its own dot, on its road, in the view with its dot (zoom ${got.k.toFixed(2)})`, async () => { ok(got.k > 1.5, `zoom factor ${got.k}`); const bad = c.pieces(); ok(!bad.length, bad.join('; ')); });
+          if (name === 'three') await test(`${tag}: a stack's number, a caption and a leader lie by their piece`, async () => { const bad = c.tied(); ok(!bad.length, bad.join('; ')); });
+          if (name === 'one' || name === 'three') await test(`${tag}: "Show the whole map" covers no dot in the view and no piece`, async () => { const bad = c.button(); ok(!bad.length, `it lies over ${bad.join(', ')}`); });
+          if (name === 'one') await test(`${tag}: the view lies inside the map's own edge`, async () => {
+            const q = got.clip, I = got.img;
+            const view = { l: (q.left - I.left) / I.width, r: (q.right - I.left) / I.width, t: (q.top - I.top) / I.height, b: (q.bottom - I.top) / I.height };
+            if (NUMBERS) console.log(`NUMBERS ${tag}: view l ${(view.l * 100).toFixed(1)} r ${(view.r * 100).toFixed(1)} t ${(view.t * 100).toFixed(1)} b ${(view.b * 100).toFixed(1)} percent of the picture`);
+            const bad = quad(view);
+            ok(!bad.length, bad.slice(0, 2).join('; '));
+            const out = content.stops.filter(x => x.cluster === g).filter(x => !within(got.dots[x.id], got.clip)).map(x => x.id);
+            ok(!out.length, `the stops of the group ${out.join(', ')} lie outside the view`);
+          });
+        }
+        await page.close();
+      }
+    }
+  }
+
+  // MER-190 (M4h play 3, new problems 2, 3, 4 and 8): every kind of loss paper (survivor, dead agent, robbers, part loss at sea, no picture) at the board and the two laptops, shut
+  // and with the account open. Shut: (a) a paper with a picture shows it at 12rem tall or more where the viewport is 880 px high or more, the picture's own subject in the part
+  // that shows (the wreck of the storm, the halted caravan of the sandstorm), and where the frame is shorter it shows no picture rather than a band; (b) a paper with no
+  // picture has no picture slot and no empty box in its place; (c) no empty band: the paper ends where its content ends and the left column has no blank under its last
+  // line longer than the column beside it; (d) the three choices are whole in view or the foot scrolls and says so. Open: (e) the sender, the headline, and at least five
+  // rows of the account (at least four at the short laptop frames' smallest) are whole in view, beside the choices; (f) the choices, as in (d); (g) the line that says
+  // rows are below ends at the amounts' right edge. MERCHANT_LAYOUT_NUMBERS=1 prints what was measured.
+  if (!ONLY.length || ONLY.includes('loss-papers')) {
+    // the subjects of the two pictures as fractions of the 1920 by 1080 picture, read from the pictures: the wreck's mast and sail, and the halted caravan
+    const SUBJECT = { 'storm-sea': [0.46, 0.26, 0.54, 0.49], sandstorm: [0.82, 0.62, 0.99, 0.73] };
+    const NUMBERS = !!process.env.MERCHANT_LAYOUT_NUMBERS;
+    const measureLoss = () => {
+      const rc = e => { const q = e.getBoundingClientRect(); return { left: q.left, top: q.top, right: q.right, bottom: q.bottom, width: q.width, height: q.height }; };
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), sheet = document.querySelector('.sheet'), sb = rc(sheet), cs = getComputedStyle(sheet);
+      const frameEl = document.querySelector('.picture-frame'), img = frameEl?.querySelector('img'), slot = document.querySelector('.picture-slot');
+      let pic = null;
+      if (frameEl && frameEl.checkVisibility()) {
+        const f = rc(frameEl), nat = { w: img?.naturalWidth || 1920, h: img?.naturalHeight || 1080 }, scale = Math.max(f.width / nat.w, f.height / nat.h), sw = nat.w * scale, sh = nat.h * scale;
+        const pos = (img ? getComputedStyle(img).objectPosition : '50% 50%').split(' ').map((v, i) => v.endsWith('%') ? parseFloat(v) / 100 : (parseFloat(v) / ((i ? f.height - sh : f.width - sw) || 1)));
+        const ox = (f.width - sw) * pos[0], oy = (f.height - sh) * pos[1];
+        pic = { w: f.width, h: f.height, id: slot?.dataset.picture ?? null, vis: [-ox / sw, -oy / sh, (f.width - ox) / sw, (f.height - oy) / sh] };
+      }
+      const live = [...sheet.querySelectorAll('*')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height > 0 && !e.closest('.account-rows') && !e.children.length);   // the lines of text and pictures, not the boxes that hold them (a stretched row is a box)
+      const mid = sb.left + sb.width / 2, lowest = Math.max(...live.map(e => e.getBoundingClientRect().bottom)), lowestLeft = Math.max(...live.filter(e => { const q = e.getBoundingClientRect(); return (q.left + q.right) / 2 < mid && !e.closest('.paper-foot'); }).map(e => e.getBoundingClientRect().bottom));
+      const choices = [...document.querySelectorAll('.sheet .choices .choice')].length;
+      // the element that scrolls the choices, if one does, and the sign that it does
+      let foot = document.querySelector('.sheet .choices'); while (foot && foot !== document.body && !(/auto|scroll/.test(getComputedStyle(foot).overflowY) && foot.scrollHeight > foot.clientHeight + 1)) foot = foot.parentElement;
+      const scrolls = !!foot && foot !== document.body && foot.scrollHeight > foot.clientHeight + 1, sign = [...document.querySelectorAll('.foot-more')].some(e => e.checkVisibility() && /more/i.test(e.textContent));
+      return { rem, vh: innerHeight, sheet: sb, padBottom: parseFloat(cs.paddingBottom), pic, slot: !!slot, frameBox: !!frameEl, lowest, lowestLeft, choices, scrolls, sign };
+    };
+    const LFRAMES = FRAMES.filter(f => ['board', 'laptop', 'laptop-small'].includes(f.name));
+    const subjectIn = (pic, id) => { const [a, b, c, d] = SUBJECT[id], v = pic.vis; return v[0] <= a + 0.005 && v[1] <= b + 0.005 && v[2] >= c - 0.005 && v[3] >= d - 0.005; };
+    // a laptop whose window is short (1366 by 560): the choices cannot all be in view, so the foot scrolls and a line says there are more; scrolled to its end they are whole and it is gone
+    for (const kind of ['dead', 'deadRiver']) {
+      const { page } = await open({ name: 'laptop-short', width: 1366, height: 560 });
+      await load(page, '#desk', { state: states.lossKinds[kind] });
+      await page.waitForSelector('#screen-desk .sheet-title');
+      await settle(page);
+      await page.evaluate(() => { for (const e of document.querySelectorAll('.sheet-box, .paper-foot')) e.scrollTop = 0; });   // the desk scrolls the first choice into view; the player starts at the top
+      await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
+      const m = await page.evaluate(measureLoss), tag = `loss-papers @ laptop-short 1366x560: ${kind}`;
+      if (NUMBERS) console.log(`NUMBERS ${tag}: ${JSON.stringify(await page.evaluate(() => { const r = e => { const q = document.querySelector(e)?.getBoundingClientRect(); return q ? [q.top, q.bottom].map(Math.round) : null; }; const o = {}; for (const e of ['.stack', '.sheet-box', '.sheet', '.paper-foot', '.choices', '.choice:last-of-type']) { const el = document.querySelector(e); o[e] = [r(e), el && getComputedStyle(el).overflowY, el && el.scrollHeight, el && el.clientHeight]; } return o; }))}`);
+      await test(`${tag}: choices that cannot all be in view are scrolled to, and a line under them says there are more`, async () => {
+        const bad = []; for (let i = 1; i <= m.choices; i++) { const w = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); if (w) bad.push(i); }
+        ok(bad.length > 0, 'every choice is in view at 1366 by 560: the fixture no longer shows the case');
+        ok(m.scrolls && m.sign, `the foot ${m.scrolls ? 'scrolls' : 'does not scroll'} and ${m.sign ? 'says so' : 'says nothing'}`);
+        await page.evaluate(() => { let e = document.querySelector('.sheet .choices'); while (e && !(/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)) e = e.parentElement; e.scrollTop = e.scrollHeight; });
+        await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
+        const after = await page.evaluate(measureLoss);
+        ok(!after.sign, 'the line is still there at the end of the scroll');
+        for (let i = 1; i <= m.choices; i++) { const w = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); ok(!w, `choice ${i} at the end of the scroll: ${w}`); }
+      });
+      await page.close();
+    }
+    for (const frame of [...LFRAMES, FRAMES.find(f => f.name === 'phone-upright')]) {
+      for (const [kind, state] of Object.entries(states.lossKinds)) {
+        const { page } = await open(frame);
+        await load(page, '#desk', { state });
+        await page.waitForSelector('#screen-desk .sheet-title');
+        await settle(page);
+        const tag = `loss-papers @ ${frame.name} ${frame.width}x${frame.height}: ${kind}`, wide = LFRAMES.includes(frame);
+        const hasPic = !!state.desk[0].data.picture;
+        const shut = await page.evaluate(measureLoss);
+        if (wide) await page.screenshot({ path: path.join(SHOTS, `loss-${kind}-${frame.name}-shut.png`) });
+        if (NUMBERS) console.log(`NUMBERS ${tag} shut: ${shut.pic ? `picture ${shut.pic.w.toFixed(0)}x${shut.pic.h.toFixed(0)} (${(shut.pic.h / shut.rem).toFixed(1)}rem), shows ${shut.pic.vis.map(v => v.toFixed(2))}` : `no picture${shut.slot ? ' (slot ' + shut.frameBox + ')' : ''}`}, paper ${Math.round(shut.sheet.top)} to ${Math.round(shut.sheet.bottom)}, lowest ${Math.round(shut.lowest)}, left column ends ${Math.round(shut.lowestLeft)}, scrolls ${shut.scrolls}, sign ${shut.sign}`);
+        if (!hasPic) await test(`${tag}: no picture slot and no empty box where a picture would be`, async () => { ok(!shut.slot && !shut.frameBox, `a picture slot with${shut.frameBox ? '' : 'out'} a frame is on a paper that has no picture`); });
+        if (hasPic && wide) await test(`${tag}: the picture is 12rem tall or more where the viewport is 880 px high or more, shows its subject, and is never a band`, async () => {
+          if (shut.vh >= 880) { ok(shut.pic, 'no picture shown'); ok(shut.pic.h >= 12 * shut.rem - 0.5, `the picture is ${shut.pic.h.toFixed(0)} px tall, 12rem is ${12 * shut.rem}`); }
+          if (shut.pic) { ok(shut.pic.h >= 12 * shut.rem - 0.5, `a band: ${shut.pic.w.toFixed(0)} by ${shut.pic.h.toFixed(0)} px`); ok(subjectIn(shut.pic, shut.pic.id), `the picture shows ${shut.pic.vis.map(v => v.toFixed(2))} of itself and its subject is ${SUBJECT[shut.pic.id]}`); }
+        });
+        if (wide) {
+          await test(`${tag}: no empty band: the paper ends where its content ends, and the left column is no shorter than the one beside it by more than 2rem`, async () => {
+            ok(shut.sheet.bottom - shut.padBottom - shut.lowest <= 1.5 * shut.rem, `${(shut.sheet.bottom - shut.padBottom - shut.lowest).toFixed(0)} px of blank paper under the lowest line`);
+            ok(shut.lowest - shut.lowestLeft <= 2 * shut.rem, `the left column ends ${(shut.lowest - shut.lowestLeft).toFixed(0)} px above the right (${shut.lowestLeft.toFixed(0)} and ${shut.lowest.toFixed(0)})`);
+          });
+          await test(`${tag}: the three choices are whole in view, or the foot scrolls and says so`, async () => {
+            const bad = []; for (let i = 1; i <= shut.choices; i++) { const m = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); if (m) bad.push(`choice ${i}: ${m}`); }
+            ok(shut.choices >= 2, `${shut.choices} choices`);
+            ok(!bad.length || (shut.scrolls && shut.sign), `${bad.join('; ')}; the foot ${shut.scrolls ? 'scrolls' : 'does not scroll'} and ${shut.sign ? 'says so' : 'says nothing'}`);
+          });
+        }
+        if (wide) {
+          await page.$eval('.account summary', e => e.scrollIntoView({ block: 'center' }));
+          await page.click('.account summary');
+          await page.waitForSelector('.account[open] .accounts-table');
+          await settle(page);
+          const open = await page.evaluate(() => {
+            const box = document.querySelector('.account[open] .account-rows'), rows = [...document.querySelectorAll('.account[open] .accounts-table tr')], b = box.getBoundingClientRect();
+            const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0, clip = document.querySelector('.sheet-box').getBoundingClientRect();
+            const top = Math.max(b.top, clip.top, bar), bottom = Math.min(b.bottom, clip.bottom, innerHeight);
+            const seen = rows.filter(r => { const q = r.getBoundingClientRect(); return q.height > 0 && q.top >= top - 0.5 && q.bottom <= bottom + 0.5; }).length;
+            return { seen, rows: rows.length };
+          });
+          const m2 = await page.evaluate(measureLoss);
+          await page.screenshot({ path: path.join(SHOTS, `loss-${kind}-${frame.name}-open.png`) });
+          if (NUMBERS) console.log(`NUMBERS ${tag} open: ${open.seen} of ${open.rows} rows in view, scrolls ${m2.scrolls}, sign ${m2.sign}`);
+          await test(`${tag}, account open: sender and headline whole in view, five rows in view beside the choices`, async () => {
+            for (const sel of ['.sheet .sender', '.sheet-title']) { const bad = await page.evaluate(wholeInView, sel); ok(!bad, bad ?? ''); }
+            ok(open.seen >= Math.min(5, open.rows), `${open.seen} of ${open.rows} rows whole in view`);
+          });
+          await test(`${tag}, account open: the line that says rows are below ends at the amounts' right edge`, async () => {
+            const got = await page.evaluate(() => {
+              const more = document.querySelector('.account[open] .account-more'), table = document.querySelector('.account[open] .accounts-table');
+              if (!more || !more.checkVisibility()) return { shown: false };
+              const r = document.createRange(); r.selectNodeContents(more);
+              return { shown: true, text: Math.max(...[...r.getClientRects()].map(q => q.right)), amounts: table.getBoundingClientRect().right };
+            });
+            if (open.seen < open.rows) { ok(got.shown, `${open.rows - open.seen} rows are below and no line says so`); ok(Math.abs(got.text - got.amounts) <= 1, `the line ends at ${got.text.toFixed(1)}, the amounts at ${got.amounts.toFixed(1)}`); }
+          });
+          await test(`${tag}, account open: the choices are whole in view, or the foot scrolls and says so`, async () => {
+            const bad = []; for (let i = 1; i <= m2.choices; i++) { const m = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); if (m) bad.push(`choice ${i}: ${m}`); }
+            ok(!bad.length || (m2.scrolls && m2.sign), `${bad.join('; ')}; the foot ${m2.scrolls ? 'scrolls' : 'does not scroll'} and ${m2.sign ? 'says so' : 'says nothing'}`);
+          });
+        }
+        await page.close();
+      }
     }
   }
 } finally {

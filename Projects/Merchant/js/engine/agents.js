@@ -149,6 +149,41 @@ export function refusesAny(s, agent) {
   return `${agent.name} has lost faith in the house and will not go out again.`;
 }
 
+// ---------------------------------------------------------------------------------------------
+// The agreed terms (MER-182, play problem 15). What the player settles with an agent on an outfit
+// sheet (a qirad, the partners' stake, or the house's own money) is the agent's, not the sheet's:
+// it is kept on the agent's record as `terms` and the next sheet for that agent opens on it, after a
+// cancelled sheet, a reopened one, or another trip. Before this, the sheet's draft lived only in
+// the page, so every sheet opened on "Your own money". The wage stays what agents.json says.
+// A record with no `terms`, or with ones that are not a whole agreement (an older save, a damaged
+// one), has no agreement; nothing is read from it, and nothing needs repair.
+
+export const CONTRACTS = ['own', 'qirad'];
+
+/** The terms an agent has agreed, { contract, partners? }, or null when there are none or the rules
+    have ended them: the agent has left, is not hired, has lost faith and takes no trip (`refusesAny`),
+    asks for a qirad and will not go on a wage again (`refusesOwn`), or the city offers no qirad. */
+export function agreedTerms(s, content, agent) {
+  const rec = s.agents?.[agent?.id], t = rec?.terms;
+  if (!rec?.hired || rec.where === 'gone' || !t || !CONTRACTS.includes(t.contract)) return null;
+  const qirad = !!content.city?.contracts?.qirad?.agentShare;
+  if (t.contract === 'qirad' && !qirad) return null;
+  if (refusesAny(s, agent)) return null;
+  if (t.contract === 'own' && refusesOwn(s, agent, qirad)) return null;
+  if (t.contract === 'qirad' && !(Number.isInteger(t.partners) && t.partners >= 0)) return null;
+  return t.contract === 'qirad' ? { contract: 'qirad', partners: t.partners } : { contract: 'own' };
+}
+
+/** A copy of the state with `terms` kept for the agent: { contract: 'own' } or { contract: 'qirad', partners }. A state in
+    which the agent has no record, or terms that are not a whole agreement, is returned as it was. */
+export function agree(s, agentId, terms) {
+  if (!s.agents?.[agentId] || !CONTRACTS.includes(terms?.contract)) return s;
+  if (terms.contract === 'qirad' && !(Number.isInteger(terms.partners) && terms.partners >= 0)) return s;
+  const out = structuredClone(s);
+  out.agents[agentId].terms = terms.contract === 'qirad' ? { contract: 'qirad', partners: terms.partners } : { contract: 'own' };
+  return out;
+}
+
 /** How an agent who is `gone` went: 'retired' (the jump's retirement) or 'house' (they left for another
     house, at an opening or at a jump with trust -2 or lower, or an older record that says nothing). Read
     from the jump entries in the log, which name each agent who left and why; null when the agent is here. */
@@ -206,6 +241,8 @@ export function opening(s, content) {
     const shown = addPaper(s, { kind: 'notice', ref: 'agent-left', agent: a.id, data: { headline, title: `${a.name} has left`, body: headline } });
     s.log.push({ at: idx, kind: 'left', ref: a.id, choice: 'trust', ...(shown ? {} : { dropped: 'notice' }) });
   });
+  // terms the rules have ended are dropped here, so they cannot come back when trust does
+  for (const a of content.agents ?? []) if (s.agents[a.id]?.terms && !agreedTerms(s, content, a)) delete s.agents[a.id].terms;
   s.log = s.log.filter(e => e.kind !== NOTED);
   s.log.push({ at: idx, kind: NOTED, trust: Object.fromEntries(Object.entries(s.agents).map(([id, r]) => [id, r.trust])), rep: s.rep.agents });
 }

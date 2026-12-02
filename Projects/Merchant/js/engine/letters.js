@@ -17,8 +17,9 @@
 // trip ended before it could act on, or that was answered after the trip had ended, is logged as
 // dropped.
 //
-// A letter is written only if it can matter: a report must arrive no later than the season the
-// expedition's return is due and before the game's last season; a question only if its answer
+// A letter is written only if it can matter: an ordinary report must arrive before the season the
+// expedition's return is due (MER-166: news that lands beside its writer's return paper is no news; a letter with `withHim`, whose
+// words say the agent brings the news himself, may arrive at the return, at the last opening of a trip that has written nothing) and before the game's last season; a question only if its answer
 // (written + 2 x lag) reaches the agent by the trip's last decision point and before the last
 // season of the act it is written in, so a question is never a lie. Which rule a trip the jump
 // settles falls under: the jump settles the expedition at the act's end, so an answer that would
@@ -137,7 +138,13 @@ function pool(s, content, x, idx, lag) {
     holds(l.when, s, content, x) && claimsHold(l, x) && !repeatsRecent(s, content, l, idx, lag) &&
     (l.kind === 'question'
       ? idx + 2 * lag <= lastDecision && idx + 2 * lag < actEnd(s, content, idx)
-      : idx + lag <= home && idx + lag < gameEnd(s, content) && idx + lag <= actEnd(s, content, idx)));
+      : l.withHim
+        // a letter that says the agent brings the news himself may arrive at the return, but only at the last opening of a trip that has written
+        // nothing (DESIGN 2.1 rule 5, DECISIONS 2026-11-28). A trip of one or two seasons has no opening to write at (the agent is at a stop for the
+        // first time at the third season's opening), so it brings no letter of either kind, with no rule of its own to say so
+        ? !x.wrote && seasonsLeft(content, x) <= 1 && idx + lag <= home && idx + lag < gameEnd(s, content) && idx + lag <= actEnd(s, content, idx)
+        // an ordinary report arrives before its writer comes home: news of the road is not news beside the return paper (MER-166)
+        : idx + lag < home && idx + lag < gameEnd(s, content) && idx + lag <= actEnd(s, content, idx)));
 }
 
 /** Opening step "letters": put on the desk what has arrived, then let each expedition on the
@@ -182,7 +189,7 @@ function tripFacts(s, content) {
     s.flags[`${p.agent}-profit`] = net;
     // a trip the road robbed already has its blame paper (the lost paper): the clerk does not blame the agent's selling for what the robbers took (MER-139, play problem 10)
     const robbed = (p.data.account ?? []).some(r => r.label === 'Lost');
-    if (sold && !robbed && Number.isFinite(p.data.hoped) && p.data.hoped - net > hopeSmall(p.data.hoped)) s.flags[`${p.agent}-undersold`] = 1;   // short of the hope by more than "about as hoped" allows (MER-148)
+    if (sold && !robbed && p.data.whyCause === 'news' && p.data.whySide === 'sell' && Number.isFinite(p.data.hoped) && p.data.hoped - net > hopeSmall(p.data.hoped)) s.flags[`${p.agent}-undersold`] = 1;   // short of the hope by more than "about as hoped" allows (MER-148)
     const sent = sentSeason(s, p.expedition), given = s.flags[`${p.agent}-widened`];
     if (sent !== null && Number.isFinite(given) && given >= sent) s.flags[`${p.agent}-widened-trip`] = 1;
   }
@@ -374,7 +381,8 @@ function accountFor(s, content, idx, items) {
 
 /** The chance an expedition writes now: the plain chance, a rising one while it has written nothing on this trip, and a
     sure thing at the last opening a trip that has written nothing has (DESIGN 2.1 rule 5): a road of one stop and
-    one writing opening has no ramp to climb, so without this they cap near the plain chance. */
+    one writing opening has no ramp to climb, so without this they cap near the plain chance. That last opening holds no
+    room for an ordinary report any more (it would arrive at the return), so what it writes is a `withHim` letter (MER-166). */
 export const chanceFor = (x, content) => {
   if (x.wrote) return LETTER_CHANCE;
   if (content && seasonsLeft(content, x) <= 1) return 1;

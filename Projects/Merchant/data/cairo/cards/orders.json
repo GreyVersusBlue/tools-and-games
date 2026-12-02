@@ -1588,7 +1588,7 @@
         ]
       }
     ],
-    "note": "Quseir was the port nearest Qus, but ships sailing from it fought fierce north winds. Al-Qalqashandi, who wrote this about 1400, says some merchants chose it anyway.",
+    "note": "Quseir was the port nearest Qus, but ships sailing from it fought fierce north winds. Al-Qalqashandi, who finished his book in 1412, says some merchants chose it anyway.",
     "unlocks": [
       "term-dinar",
       "place-quseir",
@@ -1598,7 +1598,7 @@
     "sources": [
       {
         "src": "peacock-2008",
-        "at": "p. 32 (the preference for Quseir is al-Qalqashandi, about 1400)"
+        "at": "p. 33 (the preference for Quseir is al-Qalqashandi, who finished his book in 1412)"
       }
     ]
   },
@@ -1632,21 +1632,36 @@
       {
         "id": "hold",
         "label": "Hold it to the last week",
-        "hint": "It costs 3 dinars now, for storage. Buyers come from far away at the end, and partners hear of the good price.",
+        "hint": "It costs 3 dinars now, for storage. Salim keeps the lot until the last week, when buyers come from far away. In two seasons he pays you 123 dinars, and partners hear of the good price.",
         "requires": {
-          "money": {
-            "gte": 3
-          }
+          "all": [
+            {
+              "money": {
+                "gte": 3
+              }
+            },
+            {
+              "stock": "pepper",
+              "gte": 1
+            }
+          ]
         },
         "now": [
           {
             "money": -3
+          },
+          {
+            "stock": "pepper",
+            "by": -1
           }
         ],
         "later": [
           {
             "in": 2,
             "do": [
+              {
+                "money": 123
+              },
               {
                 "rep": "partners",
                 "by": 1
@@ -1658,18 +1673,18 @@
       {
         "id": "early",
         "label": "Sell early",
-        "hint": "Salim sells 1 lot of pepper for 60 dinars now. The price is low, and partners hear of that too.",
+        "hint": "Salim sells 1 lot of pepper for 116 dinars now. The price is low in a slow market, and foreign buyers hear that your house sells at once.",
         "now": [
           {
-            "money": 60
+            "money": 116
           },
           {
             "stock": "pepper",
             "by": -1
           },
           {
-            "rep": "partners",
-            "by": -1
+            "rep": "foreign",
+            "by": 1
           }
         ],
         "requires": {
@@ -2036,7 +2051,7 @@
         ]
       }
     ],
-    "note": "In 1352 Ibn Battuta wrote that salt cost eight to ten mithqals a load at Walata, and twenty to thirty in Mali. This is later evidence, after the game's years.",
+    "note": "Ibn Battuta visited Taghaza in 1352. He wrote that a load of salt sold at Walata for eight to ten mithqals. In Mali it sold for twenty to thirty, sometimes forty. This is after the game's years.",
     "unlocks": [
       "term-load",
       "term-dinar",
@@ -2173,7 +2188,7 @@
       "seal": null
     },
     "title": "Copper in rods",
-    "body": "A dealer at Takadda offers copper rods for your goods. The rods are a span and a half long, and a thick rod is worth more than a thin one. He asks if you will take rods or gold.",
+    "body": "A dealer at Takedda offers copper rods for your goods. The rods are a span and a half long, and a thick rod is worth more than a thin one. He asks if you will take rods or gold.",
     "when": {
       "road": [
         "gao"
@@ -2265,7 +2280,7 @@
         ]
       }
     ],
-    "note": "In 1353, after the game's years, Ibn Battuta wrote that Takadda's copper was made into rods a span and a half long. Four hundred thick or six or seven hundred thin rods were worth one gold mithqal, and thin ones bought meat and firewood.",
+    "note": "In 1353, after the game's years, Ibn Battuta wrote that Takedda's copper was made into rods a span and a half long. Four hundred thick or six or seven hundred thin rods were worth one gold mithqal, and thin ones bought meat and firewood.",
     "unlocks": [
       "term-dinar",
       "good-copper",
@@ -2373,7 +2388,7 @@
         ]
       }
     ],
-    "note": "At Alexandria pepper was packed in a big load called a sporta, five cantars in all. Pegolotti reckoned it cost seven gold bezants to ship one to Venice in the armed galleys.",
+    "note": "At Alexandria pepper was packed in a big load called a sporta, five cantars in all. Pegolotti reckoned it cost seven gold bezants to ship one to Venice in the armed galleys. Venice sent no galleys to Alexandria from 1323 to 1344.",
     "unlocks": [
       "term-load",
       "term-dinar",
@@ -2418,10 +2433,10 @@
       {
         "id": "sea",
         "label": "Send a ship in winter",
-        "hint": "It costs 240 dinars now. That is 220 for 2 lots of pepper at the winter price and 20 for the risk of the sea. The pepper reaches your warehouse in two seasons, and foreign houses admire your nerve.",
+        "hint": "It costs 240 dinars now. That is 220 for 2 lots of pepper at the winter price and 20 for the risk of the sea. The shipowner takes 40 dinars in two seasons, his share for a winter voyage. The pepper reaches your warehouse in two seasons, and foreign houses admire your nerve.",
         "requires": {
           "money": {
-            "gte": 240
+            "gte": 280
           }
         },
         "now": [
@@ -2433,6 +2448,9 @@
           {
             "in": 2,
             "do": [
+              {
+                "money": -40
+              },
               {
                 "stock": "pepper",
                 "by": 2
@@ -2532,15 +2550,15 @@
       {
         "id": "aleppo",
         "label": "Order from the glass houses of Aleppo",
-        "hint": "It costs 100 dinars now for 2 lots of the clearest glass. The glass reaches your warehouse in two seasons, and foreign houses hear of it.",
+        "hint": "It costs 80 dinars now for 2 lots of the clearest glass. The glass reaches your warehouse in two seasons, and foreign houses hear of it.",
         "requires": {
           "money": {
-            "gte": 100
+            "gte": 80
           }
         },
         "now": [
           {
-            "money": -100
+            "money": -80
           }
         ],
         "later": [
@@ -2562,15 +2580,15 @@
       {
         "id": "alexandria",
         "label": "Order from Alexandria",
-        "hint": "It costs 70 dinars now for 2 lots of plainer glass. It is cheaper and less clear, and partners like the price. It reaches your warehouse in two seasons.",
+        "hint": "It costs 76 dinars now for 2 lots of plainer glass. It is cheaper and less clear, and partners like the price. It reaches your warehouse in two seasons.",
         "requires": {
           "money": {
-            "gte": 70
+            "gte": 76
           }
         },
         "now": [
           {
-            "money": -70
+            "money": -76
           }
         ],
         "later": [
@@ -2634,7 +2652,7 @@
       "seal": null
     },
     "title": "Red dye from an insect",
-    "body": "A dyer asks you for a crimson dye that comes from an insect gathered on the plains near Tabriz. He will pay well for it.",
+    "body": "A dyer asks you for a crimson dye from an insect. It is gathered on the plains south of Marand, near Tabriz. He will pay well for it.",
     "when": {
       "all": [
         {
@@ -2736,6 +2754,366 @@
       {
         "src": "le-strange-1919",
         "at": "p. 89"
+      }
+    ]
+  },
+  {
+    "id": "venice-cyprus-back-door",
+    "group": "orders",
+    "kind": "trade",
+    "from": {
+      "name": "Nikos, a broker",
+      "role": "Famagusta",
+      "seal": null
+    },
+    "title": "By way of Cyprus",
+    "body": "Nikos is a broker on Cyprus. Venice sails more to the ports of the north now, and goods for Venice come round by Cyprus. He offers to take your sugar and send it on to Venice himself.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1324,
+            1336
+          ]
+        },
+        {
+          "road": [
+            "venice"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "own",
+        "label": "Carry it to Venice yourself",
+        "hint": "It costs nothing now. Nikos finds another seller, and he speaks of it.",
+        "now": [
+          {
+            "flag": "venice-cyprus-own",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "all",
+        "label": "Sell him two loads of sugar",
+        "hint": "You sell 2 loads of sugar for 110 dinars. The money goes into the trip, and the party goes on lighter.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -2
+            }
+          },
+          {
+            "trip": {
+              "purse": 110
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "one",
+        "label": "Sell him one load as a test",
+        "hint": "You sell 1 load of sugar for 55 dinars. Partners think it careful.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          },
+          {
+            "trip": {
+              "purse": 55
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "Heyd reasons that Venice sailed more to Lajazzo, Trebizond and Tana in the ban. Goods for Egypt went round by Cyprus, Candia or Little Armenia. The prices are the game's guess.",
+    "unlocks": [
+      "place-venice",
+      "place-famagusta",
+      "term-dinar",
+      "term-load",
+      "term-broker"
+    ],
+    "sources": [
+      {
+        "src": "heyd-1886",
+        "at": "vol. 2, p. 44"
+      }
+    ]
+  },
+  {
+    "id": "venice-rialto-wants-pepper",
+    "group": "orders",
+    "kind": "trade",
+    "from": {
+      "name": "Anselmo, a merchant",
+      "role": "Venice",
+      "seal": null
+    },
+    "title": "The Rialto wants spice",
+    "body": "Anselmo trades at the Rialto, the market of Venice. The northern road to the East is shut, and trouble in Persia has closed the middle road. The road by Egypt is the one left, so buyers want spice. He asks what you will sell.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1345,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "venice"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "hold",
+        "label": "Keep your goods for a higher price",
+        "hint": "It costs nothing now. Anselmo goes to another seller.",
+        "now": [
+          {
+            "flag": "rialto-held",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "pepper",
+        "label": "Sell one load of pepper",
+        "hint": "You sell 1 load of pepper for 165 dinars, a little over the usual 150. The money goes into the trip, and the Rialto hears of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "pepper",
+              "by": -1
+            }
+          },
+          {
+            "trip": {
+              "purse": 165
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "sugar",
+        "label": "Sell two loads of sugar",
+        "hint": "You sell 2 loads of sugar for 150 dinars, a little over the usual 68 each. Partners like a quick sale.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -2
+            }
+          },
+          {
+            "trip": {
+              "purse": 150
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "In 1343 a quarrel with the lord of Tana shut the northern road to the East. Troubles in Persia closed the middle road. Only the road by Egypt was left. The rise in price is the game's guess.",
+    "unlocks": [
+      "place-venice",
+      "person-venetians",
+      "term-dinar",
+      "term-load"
+    ],
+    "sources": [
+      {
+        "src": "heyd-1886",
+        "at": "vol. 2, pp. 44 to 45"
+      }
+    ]
+  },
+  {
+    "id": "jeddah-jalba-boats",
+    "group": "orders",
+    "kind": "trade",
+    "from": {
+      "name": "Salim, a boat owner",
+      "role": "Jeddah",
+      "seal": null
+    },
+    "title": "Which boat?",
+    "body": "Salim owns a jalba at Jeddah, a boat of planks sewn together. Merchants of Yemen load their goods and food aboard such boats. He offers your party room in the crowded hold, or a smaller boat all to itself.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1328,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "jeddah"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "crowded",
+        "label": "Take room in the crowded boat",
+        "hint": "It costs nothing now. Your goods ride beside other merchants' goods, and your people grumble.",
+        "now": [
+          {
+            "flag": "jeddah-crowded-boat",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "alone",
+        "label": "Hire the small boat for your party",
+        "hint": "It costs 1 load of copper, paid to Salim. The goods ride alone, and partners think it careful.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "copper",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "wait",
+        "label": "Wait for a better offer",
+        "hint": "It costs nothing. Salim sails without you, and word gets round.",
+        "now": [
+          {
+            "flag": "jeddah-boat-waited",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "At Jeddah, merchants of Yemen put their goods and food aboard jalbas, boats of sewn planks, for the voyage. The shipowner of the boat Ibn Battuta took is named in the text; Salim is invented, and the costs are the game's.",
+    "unlocks": [
+      "place-jeddah",
+      "person-ibn-battuta",
+      "term-load"
+    ],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, p. 361"
       }
     ]
   }

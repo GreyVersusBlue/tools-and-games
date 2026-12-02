@@ -1,6 +1,6 @@
 // Effects (ARCHITECTURE 5.6): a closed list, each a one-key object plus its arguments.
 // apply(state, content, effect, ctx) changes `state` in place, so call it on a clone.
-// ctx: { agent } for "$agent", { expedition } for an order, { later: true } for a card.
+// ctx: { agent } for "$agent", { expedition } for an order and a trip effect (the paper's `expedition`), { later: true } for a card.
 // The house's money never goes below 0 (MER-141). A `money` effect that would take more than the house
 // has is refused in words when ctx.strict is set (a choice's `now`: the choice is shown closed with
 // those words, so the player never pays what the house does not hold). Otherwise it takes what there is
@@ -13,12 +13,13 @@
 // in the content.
 import { seasonIndex } from './calendar.js';
 import { find, addPaper, REP_GROUPS } from './state.js';
-import { leftHow } from './agents.js';
+import { leftHow, legSeasons } from './agents.js';
+import { roadLists } from './conditions.js';
 
 const ARGS = {
   money: [], stock: ['by'], rep: ['by'], trust: ['by'], memory: ['kind'],
   flag: ['set', 'clear'], price: ['good', 'by'], loan: [], hire: [], dismiss: [],
-  card: [], unlock: [], order: [], outfit: ['contract'],
+  card: [], unlock: [], order: [], outfit: ['contract'], trip: [],
 };
 export const EFFECT_KEYS = Object.keys(ARGS);
 
@@ -96,6 +97,56 @@ export function check(effect) {
     if (k !== head && !ARGS[head].includes(k)) throw new Error(`effect ${head}: unknown key "${k}"`);
   }
   return head;
+}
+
+
+// MER-176: what a road card did to a trip is booked with the place the party is at that season and the paper's title, and in words, so the
+// return's 'On the road' row says what it was and where the party stood, not the place its leg began. A sale (loads out and money in, from one card) is one entry.
+const loadsOf = (content, good, n) => `${n} ${n === 1 ? 'load' : 'loads'} of ${((content.goods ?? []).find(g => g.id === good)?.name ?? good).toLowerCase()}`;
+const stopWords = (content, id) => (content.stops ?? []).find(st => st.id === id)?.name ?? id;
+
+/** Where the party is at this season: { at: stop id, riding } for the stop it stands at, or `riding` true with the stop it is riding to. */
+export function partyPlace(state, content, x) {
+  const route = (content.routes ?? []).find(r => r.id === x.route), leg = route?.legs?.[Math.min(x.leg, (route?.legs?.length ?? 1) - 1)];
+  if (!leg) return null;
+  const agent = (content.agents ?? []).find(a => a.id === x.agent);
+  const standing = x.status === 'waiting' || x.left >= legSeasons(agent, leg);
+  return standing ? { at: leg.from, riding: false } : { at: leg.to, riding: true };
+}
+
+/** The stops a road card's own `road` leaves name (MER-189, M4h play 2 problem 5), found by the card's paper: its title and who it is from. Empty when the paper
+    is not one card of the content or two cards look alike, so a row then says no place rather than a wrong one. */
+function cardStops(content, road) {
+  const cards = road?.title ? (content.cards ?? []).filter(c => c.title === road.title && (c.from?.name ?? null) === road.name && (c.from?.role ?? null) === road.role) : [];
+  return cards.length === 1 ? new Set(roadLists(cards[0].when).flat()) : new Set();
+}
+
+function roadLog(state, content, x, entry, road) {
+  if (!x.book) return;
+  // a place is named only when the party stands at, or is riding to, a stop the card itself is about; a card may be dealt while its place is still far ahead (that rule is M4i's)
+  const here = partyPlace(state, content, x), place = here && cardStops(content, road).has(here.at) ? here : null;
+  const list = (x.book.road ??= []), title = road?.title ?? null;
+  const e = { ...entry, ...(place ? { at: place.at, ...(place.riding ? { riding: true } : {}) } : {}), ...(title ? { title } : {}) };
+  const last = list.at(-1), same = last && (last.title ?? null) === (title ?? null) && last.at === e.at && !last.paired;
+  if (same && title && ((e.purse > 0 && last.good && last.by < 0 && last.purse === undefined) || (e.by < 0 && last.purse > 0 && !last.good))) {
+    Object.assign(last, e.purse > 0 ? { purse: e.purse } : { good: e.good, by: e.by }, { paired: true });
+    last.text = roadText(content, last, road);
+    return;
+  }
+  e.text = roadText(content, e, road);
+  list.push(e);
+}
+
+/** The words of one book entry: what changed, to whom a sale was made when the card says so, and where and by which paper. */
+function roadText(content, e, road) {
+  const stop = (content.stops ?? []).some(st => st.name === road?.role) ? road.role : null;
+  const buyer = road?.name ? `${road.name}${stop ? ` of ${stop}` : ''}` : null;
+  let body;
+  if (e.paired) body = `${loadsOf(content, e.good, -e.by)} sold to ${buyer ?? 'a buyer'}, for ${coinWords(content, e.purse)}`;
+  else if (e.purse !== undefined) body = e.purse > 0 ? `${coinWords(content, e.purse)} came into the purse` : `${coinWords(content, -e.purse)} left the purse`;
+  else body = e.by > 0 ? `${loadsOf(content, e.good, e.by)} added to the cargo` : `${loadsOf(content, e.good, -e.by)} taken from the cargo`;
+  const where = e.at ? `${e.riding ? 'on the way to' : 'at'} ${stopWords(content, e.at)}` : null, tag = [e.title, where].filter(Boolean).join(', ');
+  return tag ? `${body} (${tag})` : body;
 }
 
 export function apply(state, content, effect, ctx = {}) {
@@ -194,6 +245,34 @@ export function apply(state, content, effect, ctx = {}) {
       const id = agentId(state, v, ctx), a = state.agents[id];
       if (!['own', 'qirad'].includes(effect.contract)) throw new Error(`effect outfit: no contract called "${effect.contract}"`);
       if (!a.hired || a.where !== content.city?.home || state.expeditions.some(x => x.agent === id)) throw new Error(`${nameOf(content, id)} is not free to be sent out`);
+      return;
+    }
+    case 'trip': {
+      // MER-168a. A road card changes the trip it tells of: `{ trip: { purse: n } }` adds n to the trip's purse (negative takes),
+      // `{ trip: { cargo: good, by: n } }` adds or takes n loads. It acts on the paper's expedition, in `now` and in `later`.
+      const keys = Object.keys(v ?? {});
+      const shape = keys.length === 1 && keys[0] === 'purse' ? 'purse' : keys.length === 2 && keys.includes('cargo') && keys.includes('by') ? 'cargo' : null;
+      if (!v || typeof v !== 'object' || Array.isArray(v) || !shape) throw new Error('effect trip: needs { purse: n } or { cargo: good, by: n }');
+      const n = whole(shape === 'purse' ? v.purse : v.by, 'trip');
+      if (shape === 'cargo') find(content.goods, v.cargo, 'good');
+      if (ctx.dry) return;   // a trial run of a later effect checks references only: the trip it will find then is not the trip now
+      const x = ctx.expedition && state.expeditions.find(e => e.id === ctx.expedition);
+      if (!x || x.status === 'home') throw new Error('The party is no longer on the road, so this cannot change its trip');
+      const log = entry => roadLog(state, content, x, entry, ctx.road);
+      if (shape === 'purse') {
+        if (n < 0 && -n > x.purse) throw new Error(`The party carries ${coinWords(content, x.purse)}; this takes ${coinWords(content, -n)}`);
+        x.purse += n;
+        log({ purse: n });
+        return;
+      }
+      const good = (content.goods ?? []).find(g => g.id === v.cargo), name = (good.name ?? good.id).toLowerCase(), have = x.cargo[v.cargo] ?? 0;
+      if (n < 0 && -n > have) throw new Error(have ? `The party carries only ${have} ${have === 1 ? 'load' : 'loads'} of ${name}; this takes ${-n}` : `The party carries no ${name}`);
+      // a trip never carries more than it set out with: the loads it started with are all its vessel is known to hold
+      const total = Object.values(x.cargo).reduce((a, b) => a + b, 0), most = Math.max(total, Object.values(x.book?.cargo ?? {}).reduce((a, b) => a + b, 0));
+      if (n > 0 && total + n > most) throw new Error(`The party has no room for ${n} more ${n === 1 ? 'load' : 'loads'} of ${name}`);
+      const left = have + n;
+      if (left > 0) x.cargo[v.cargo] = left; else delete x.cargo[v.cargo];
+      log({ good: v.cargo, by: n });
       return;
     }
     case 'order': {

@@ -137,7 +137,8 @@ test('(3) the order schema: go is one of wait, on or home, and nothing else is a
 
 // ---- (1) the post: a letter reaches the desk whatever becomes of its expedition
 
-const saltRoad = writing(calm, report('salt-report', at('saltmarsh')));
+// MER-166: an ordinary report now arrives before its writer is home, so the one that reaches the desk with the return paper is a `withHim` letter
+const saltRoad = writing(calm, report('salt-report', at('saltmarsh'), { withHim: true }));
 test('(1) a report written on the way home reaches the desk after the expedition is home, and its happened applies once', () => {
   const opts = { plan: { route: 'harbour-saltmarsh' }, n: 8 };
   const seed = seedFor(saltRoad, st => everPosted(st, 'salt-report'), { ...opts, n: 3 });
@@ -200,10 +201,12 @@ test('(1) a report is not written if it would arrive after the expedition is due
   const wr = writing(calm, report('r1', at('hilltown')));
   const open = variant(wr, x => { for (const l of x.routes.find(r => r.id === 'harbour-hilltown').legs) l.opens = ALL_SEASONS; });
   const quick = variant(open, x => { x.routes.find(r => r.id === 'harbour-hilltown').legs[1].seasons = 1; });
+  // MER-166: a report must now arrive before the return, so the slow road is a season slower than it went
+  const slow = variant(open, x => { x.routes.find(r => r.id === 'harbour-hilltown').legs[1].seasons = 3; });
   const wrote = (c, seed) => everPosted(play(c, seed, { plan: { route: 'harbour-hilltown' }, n: 5 }), 'r1');
   const seeds = Array.from({ length: 40 }, (_, i) => i + 1);
   eq(seeds.filter(sd => wrote(quick, sd)), [], 'never written when it would arrive after the return is due');
-  ok(seeds.filter(sd => wrote(open, sd)).length > 5, 'written on a road that comes back as slowly as it went (the same seeds)');
+  ok(seeds.filter(sd => wrote(slow, sd)).length > 5, 'written on a road that comes back slowly enough for its report to arrive first (the same seeds)');
 });
 
 // ---- writing: the lag, one letter, never at home, no draw for an empty pool
@@ -249,7 +252,7 @@ test('once a trip has written, its chance falls back to the plain one, however q
 });
 test('(MER-82) a trip with a single writing opening writes there for sure the first time, whatever the seed', () => {
   // one stop: the expedition stands at s1 in season 2, the only opening it has; a half chance would miss it about every other game
-  const c = writing(trek(calm, { n: 1 }), report('r1', at('s1'), { repeat: true }));
+  const c = writing(trek(calm, { n: 1 }), report('r1', at('s1'), { repeat: true, withHim: true }));   // MER-166: the only opening has no room before the return, so the letter is a `withHim` one
   for (let seed = 1; seed <= 60; seed++) ok(wroteAt(play(c, seed, { n: 4 }), 2), `seed ${seed}: no letter at the only opening`);
 });
 test('(MER-82) the sure opening is the last one a trip has: with a later opening the first stays a draw', () => {
@@ -781,23 +784,38 @@ test('(MER-118) over 240 seeded games, no letter about an expedition is on the d
   }
   eq(bad.slice(0, 5), [], `${bad.length} letters out of place`);
   ok(total.letters >= 300, `only ${total.letters} letters reached a desk in 240 games`);
+  // MER-166: an ordinary letter now arrives before the return paper, so the same-season case is the `withHim` letter's: the same road with
+  // reports that say the agent brings the news himself, written at the last opening of a trip that has written nothing
+  const hers = variant(c, x => { x.letters = x.letters.filter(l => l.kind === 'report').map(l => ({ ...l, withHim: true })); });   // no question: a trip that wrote one has written, and a withHim letter is only for a trip that wrote nothing
+  for (let seed = 1; seed <= 120; seed++) {
+    const { faults, seen } = afterReturn(play(hers, seed, { plan: { length: seed % 4 === 0 ? 'acts' : 'full', route: 'trek' }, n: 16 }), hers);
+    total.sameSeason += seen.sameSeason;
+    for (const f of faults) bad.push(`seed ${seed} (with him): ${f}`);
+  }
+  eq(bad.slice(0, 5), [], `${bad.length} letters out of place`);
   ok(total.sameSeason >= 20, `only ${total.sameSeason} letters shared a desk with their return paper, so the same-season case is not tested`);
 });
 
 test('(MER-118) a letter that could only come after its trip\'s return paper is dropped and logged, not delivered', () => {
-  // a trip told to turn back at once is home sooner than the road's plan: the letters written before the order that are
-  // still on the way arrive behind the return, and the log names each one
+  // a trip told to turn back at once is home sooner than the road's plan: a letter written before the order that is still on the
+  // way arrives behind the return, and the log names it. MER-166: pool no longer writes a letter that would arrive after the plan's
+  // return, and a turned trip's letters all arrive before it, so the letter is put in the post by hand the way a save from an earlier
+  // build holds it (as the MER-123 case above does), written while the trip was out and due after the turned trip is home
   const c = longRoad();
   let dropped = 0, delivered = 0;
-  for (let seed = 1; seed <= 120; seed++) {
-    const states = play(c, seed, { plan: { route: 'trek' }, choices: { q1: 'home' }, n: 16 });
-    const last = states.at(-1);
+  for (let seed = 1; seed <= 30; seed++) {
+    const first = play(c, seed, { plan: { route: 'trek' }, choices: { q1: 'home' }, n: 2 });
+    const s = structuredClone(first.at(-1));
+    s.post.push({ id: 'r5', kind: 'report', expedition: x0(s).id, agent: x0(s).agent, stop: 's2', standing: true, written: idx(s, c) - 1, lag: 9, arrive: idx(s, c) + 12 });   // the road's plan is home in season 11, the turn-back at the first stop makes it earlier still, and this is due in season 14
+    const out = [s];
+    for (let i = 0; i < 14 && ['desk', 'interlude'].includes(out.at(-1).phase); i++) out.push(step(out.at(-1), c, { q1: 'home' }));
+    const last = out.at(-1);
     const gone = last.log.filter(e => e.kind === 'dropped' && /return paper/.test(e.reason ?? ''));
     dropped += gone.length;
     for (const e of gone) ok(!last.log.some(l => l.kind === 'letter' && l.ref === e.ref && l.at >= e.at), `seed ${seed}: ${e.ref} dropped and also delivered`);
     delivered += last.log.filter(e => e.kind === 'letter').length;
   }
-  ok(dropped >= 1, `only ${dropped} letters were dropped in 120 games with a turn-back answer`);
+  ok(dropped >= 1, `only ${dropped} letters were dropped in 30 games with a turn-back answer`);
   ok(delivered > dropped, 'most letters still arrive');
 });
 
@@ -839,18 +857,19 @@ test('(MER-123) a letter is not written when a card or letter with the same note
 });
 
 /** A cairo state with a return paper on the desk, and the paper. Searched over seeds; fails if none has one. */
-function homeState() {
+function homeState(alone = false) {
   for (let seed = 1; seed <= 60; seed++) {
-    const { s } = cairoGame(seed, 'acts', st => st.desk.some(p => p.kind === 'return' && p.data?.account));
+    const { s } = cairoGame(seed, 'acts', st => st.desk.some(p => p.kind === 'return' && p.data?.account) && (!alone || st.expeditions.length === 0));
     const p = s.desk.find(q => q.kind === 'return' && q.data?.account);
     if (p) return { s: structuredClone(s), p: s.desk.indexOf(p) };
   }
   throw new Error('no cairo game in the search brought a trip home');
 }
-/** The facts the return paper at `k` of a state carries, set by hand: sold rows or none, the net and the hope. */
-function facts(base, k, { sold = true, net, hoped = null, agent = 'ali', lost = false }) {
+/** The facts the return paper at `k` of a state carries, set by hand: sold rows or none, the net and the hope, and the cause the paper named (a news cause by default, on the selling side). */
+function facts(base, k, { sold = true, net, hoped = null, agent = 'ali', lost = false, whyCause = 'news', whySide = 'sell' }) {
   const s = structuredClone(base), p = s.desk[k];
   p.agent = agent; p.data.houseNet = net; p.data.hoped = hoped;
+  p.data.whyCause = whyCause; p.data.whySide = whySide;   // as the engine writes them: the side is set only for a news cause, and is null otherwise
   p.data.account = p.data.account.filter(r => r.label !== 'Sold');
   if (sold) p.data.account.push({ label: 'Sold', text: '1 load', amount: 80, detail: true });
   if (lost) p.data.account.push({ label: 'Lost', text: '2 loads of pepper' });
@@ -879,6 +898,19 @@ test('(MER-123) the facts a card\'s words rely on are written when a trip comes 
   eq([cleared.flags['ali-undersold'], cleared.flags['ali-profit']], [undefined, undefined], 'and cleared at the next one, when no trip of his is home');
 });
 
+// ---- MER-179: the clerk blames an agent only for a price he got
+{
+  const cases = [['as-hoped', 'sell', false], ['more', 'sell', false], ['prices', 'sell', false], ['loss', 'sell', false], ['order', 'sell', false], ['own', 'sell', false], ['tolls', 'sell', false], ['glut', 'sell', false],
+    ['news', 'sell', true], ['news', 'buy', false], ['news', 'home', false]];
+  for (const [cause, side, want] of cases) {
+    test(`(MER-179) a return paper whose cause is ${cause}${cause === 'news' || side ? ` on the ${side} side` : ''} ${want ? 'sets' : 'does not set'} the undersold flag`, () => {
+      const { s: base, p: k } = homeState();
+      const s = reopen(facts(base, k, { net: -12, hoped: 6, whyCause: cause, whySide: side }), CAIRO);
+      eq(!!s.flags['ali-undersold'], want, 'the flag follows the cause and side alone');
+    });
+  }
+}
+
 test('MER-139 (4) a trip the road robbed is not "undersold": the lost paper has already said where the shortfall went, and no second paper blames Ali\'s selling', () => {
   const { s: base, p: k } = homeState();
   const undersold = o => !!reopen(facts(base, k, { net: -12, hoped: 6, ...o }), CAIRO).flags['ali-undersold'];
@@ -888,12 +920,25 @@ test('MER-139 (4) a trip the road robbed is not "undersold": the lost paper has 
 
 test('(MER-123) "Ali and the price" is drawn only after a sale that fell short; its words no longer give a loss or a number', () => {
   const { s: base, p: k } = homeState(), card = CAIRO.cards.find(c => c.id === 'ali-beyond-the-paper');
-  const when = o => holds(card.when, reopen(facts(base, k, o), CAIRO), CAIRO);
+  const when = o => { const s = reopen(facts(base, k, o), CAIRO); s.agents.ali.where = 'cairo'; return holds(card.when, s, CAIRO); };
   eq(when({ net: -12, hoped: 6 }), true);
   eq(when({ net: 24, hoped: 6 }), false, 'a trip that beat its estimate');
   eq(when({ net: -12, hoped: 6, sold: false }), false, 'a trip that sold nothing');
   ok(!/lost about \d+|\d+ dinars/.test(card.body), card.body);
   ok(JSON.stringify(card.when).includes('ali-undersold'), 'the card requires the fact');
+});
+
+test('MER-178 (b) "Ali and the price" is drawn only while Ali is at home, and its words never say where he is', () => {
+  const { s: base, p: k } = homeState(), card = CAIRO.cards.find(c => c.id === 'ali-beyond-the-paper');
+  const when = where => { const s = reopen(facts(base, k, { net: -12, hoped: 6 }), CAIRO); s.agents.ali.where = where; return holds(card.when, s, CAIRO); };
+  eq(when('cairo'), true, 'at home');
+  eq(when('road'), false, 'out again on the road');
+  ok(!/\bis home\b|\bis out\b|\bhas left\b/i.test(card.body), card.body);
+});
+
+test('MER-178 (c) the robbers\' part-loss text says nothing about where the party is: it is not "goes on" or "still with" when the party is home', async () => {
+  const entry = JSON.parse(await fs.readFile(new URL('../data/cairo/returns.json', import.meta.url), 'utf8')).find(e => e.id === 'loss-robbers');
+  ok(entry && !/goes on|still with/i.test(entry.body), entry?.body);
 });
 
 test('(MER-123) "Yusuf is home with news" says he was told he could go further, and only after that was told during this trip', () => {
@@ -954,6 +999,7 @@ test('(MER-123) the go-further fee is taken at the choosing and the choice needs
   eq((widen.later ?? []).flatMap(l => l.do ?? []).filter(e => e.money).length, 0, 'no fee left to take later');
   const answer = money => {
     const s = structuredClone(base); s.money = money; s.desk = [];
+    s.queue = [];   // MER-166: the seeded base now carries an earlier choice's own charge (harbour-count/store, -3 at season 6); the assertion below is about what this choice queues, so it starts from an empty queue
     addPaper(s, { kind: 'card', ref: 'contract-limits' }); s.desk[0].id = 'tp-0';
     return choose(s, CAIRO, 'tp-0', 'widen');
   };
@@ -1147,7 +1193,8 @@ test('(MER-135) one bonus for one trip holds across letters: a letter\'s bonus c
 });
 
 test('(MER-135) a second letter in the same opening cannot take the place kept for the Accounts paper of the first one\'s money', () => {
-  const { s: base, p: k } = homeState();
+  // MER-168a: the road slot changes the draw, and the first seed's game had a second trip still out that wrote a letter of its own at this opening. The case needs the post to hold only its two letters, so it takes the first seed whose home state has no other trip out.
+  const { s: base, p: k } = homeState(true);
   const run = fillers => {
     const s = structuredClone(base), ret = s.desk[k], now = idx(s, CAIRO);
     s.desk = []; s.log = s.log.filter(e => !(e.kind === 'return' && e.ref === ret.expedition));
@@ -1169,7 +1216,8 @@ test('(MER-135) a second letter in the same opening cannot take the place kept f
 });
 
 test('(MER-134, 9) a letter that waited for room does not arrive with the agent who wrote it; one on time still comes ahead of the return paper', () => {
-  const { s: base, p: k } = homeState();
+  // MER-168a: as MER-135 above, a seed with no other trip out, so no letter of its own is written at this opening.
+  const { s: base, p: k } = homeState(true);
   const run = (arrive, written) => {
     const s = structuredClone(base), ret = s.desk[k], now = idx(s, CAIRO);
     s.desk = [ret];   // room for the letter and its Accounts paper
@@ -1241,6 +1289,70 @@ test(`(MER-136) at least ${SHARE_FLOOR * 100} percent of trips of three seasons 
   console.log(`  ${SHARE_GAMES} bot games: ${m.trips} trips of three seasons or more came home, ${m.lettered} with a letter (${(m.share * 100).toFixed(1)} percent)`);
   ok(m.trips >= 80, `only ${m.trips} long trips came home, too few to tell 25 percent from 50`);
   ok(m.share >= SHARE_FLOOR, `${(m.share * 100).toFixed(1)} percent of long trips brought a letter, under ${SHARE_FLOOR * 100} (the design's floor is 50, test/mix.mjs; the engine gave about 72 on 2026-11-24)`);
+});
+
+// ---- MER-166: a letter arrives before its writer comes home, or says it travelled with him
+
+/** The seasons a trip's letters reached the desk, and the season its return paper was made, from the log: [{ ref, at }], home. */
+const gapsOf = (states, id) => {
+  const last = states.at(-1), home = last.log.find(e => e.kind === 'return' && e.ref === id)?.at;
+  return { home, letters: last.log.filter(e => e.kind === 'letter').map(e => e.ref) , at: last.log.filter(e => e.kind === 'letter').map(e => e.at) };
+};
+const hereAndBack = (c, n) => writing(trek(calm, { n }), ...Array.from({ length: n }, (_, i) => report(`r${i + 1}`, at(`s${i + 1}`), { repeat: true })));
+const withHimAt = (c, stop, id) => variant(c, x => { x.letters.push(report(id, at(stop), { repeat: true, withHim: true })); });
+
+test('(MER-166) a report on a trip of three or more seasons reaches the desk at least one season before the return paper', () => {
+  const c = hereAndBack(calm, 5);                                   // five stops: the agent writes at four openings or more
+  let n = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const states = play(c, seed, { plan: { route: 'trek' }, n: 16 });
+    const { home, at: arrived } = gapsOf(states, 'x1');
+    ok(home !== undefined, `seed ${seed}: the trip came home`);
+    for (const a of arrived) { n++; ok(a < home, `seed ${seed}: a letter reached the desk in season ${a}, the return paper was made in season ${home}`); }
+  }
+  ok(n >= 60, `only ${n} letters in 60 games`);
+});
+test('(MER-166) on a trip of three seasons the only letter is a withHim one, and it arrives with the return paper, written once', () => {
+  // one stop: the agent stands at s1 at the only opening, the letter takes a season, and the return comes the season it lands
+  const c = withHimAt(hereAndBack(calm, 1), 's1', 'w1');
+  let lands = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const states = play(c, seed, { plan: { route: 'trek' }, n: 6 });
+    const { home, letters: refs, at: arrived } = gapsOf(states, 'x1');
+    eq(refs.filter(r => r !== 'w1'), [], `seed ${seed}: an ordinary report on a trip with no room before its return`);
+    eq(refs, ['w1'], `seed ${seed}: exactly one withHim letter`);
+    eq(arrived[0], home, `seed ${seed}: it arrives the season of the return`);
+    lands++;
+  }
+  eq(lands, 40);
+});
+test('(MER-166) a trip with earlier room writes an ordinary report early and never a withHim letter after it', () => {
+  const c = withHimAt(hereAndBack(calm, 5), 's5', 'w5');
+  for (let seed = 1; seed <= 60; seed++) {
+    const refs = gapsOf(play(c, seed, { plan: { route: 'trek' }, n: 16 }), 'x1').letters;
+    if (refs.includes('w5')) eq(refs.filter(r => r !== 'w5' && r !== 'q1'), [], `seed ${seed}: a withHim letter beside an earlier report`);
+  }
+});
+test('(MER-166) a trip of one or two seasons brings no letter at all, ordinary or withHim', () => {
+  // no road of the game is that short (an out and back is three seasons counting the one it is sent in), so a road with one leg stands in:
+  // sent in season 0, it rides in season 1 and its paper is made in season 2, a trip of two seasons, with one stop to write from
+  const quick = variant(calm, x => { x.routes.push({ id: 'one-way', to: 'saltmarsh', legs: [structuredClone(x.routes.find(r => r.id === 'harbour-saltmarsh').legs[0])] }); });
+  const short = withHimAt(writing(quick, report('r1', at('saltmarsh'), { repeat: true })), 'saltmarsh', 'w1');
+  let games = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const states = play(short, seed, { plan: { route: 'one-way' }, n: 6 });
+    const paper = states.flatMap(s => s.desk).find(p => p.kind === 'return');
+    ok(paper && paper.data.trip.seasons <= 2, `seed ${seed}: the road is a trip of ${paper?.data.trip.seasons} seasons`);
+    eq(states.at(-1).log.filter(e => e.kind === 'letter').length, 0, `seed ${seed}: a letter on a short trip`);
+    eq(states.flatMap(s => s.post).length, 0, `seed ${seed}: nothing in the post`);
+    games++;
+  }
+  eq(games, 40);
+});
+test('(MER-166) only a report may say withHim', () => {
+  const bad = edit => { try { validateContent(variant(T, edit), {}); } catch (e) { return e.problems.map(p => p.message).join(' | '); } return null; };
+  eq(bad(x => { x.letters[1].withHim = true; }), null, 'a report may');
+  ok(/only a report has "withHim"/.test(bad(x => { x.letters[0].withHim = true; }) ?? ''), 'a question may not');
 });
 
 

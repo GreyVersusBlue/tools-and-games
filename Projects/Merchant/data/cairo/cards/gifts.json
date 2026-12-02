@@ -573,7 +573,13 @@
         "src": "ibn-battuta-1958",
         "at": "vol. 3, p. 568"
       }
-    ]
+    ],
+    "when": {
+      "year": [
+        1333,
+        1346
+      ]
+    }
   },
   {
     "id": "aden-room-for-kamal",
@@ -659,7 +665,7 @@
       "seal": null
     },
     "title": "Water has a price",
-    "body": "Tahir lives in Hormuz, on an island with no springs. The water comes in skins from far away, so it has a price. He asks what your people will pay.",
+    "body": "Tahir lives in Hormuz, a town on an island. Its water comes from springs some way off. People carry it in skins on their backs, then by boat, so it has a price. He asks what your people will pay.",
     "when": {
       "road": [
         "hormuz"
@@ -803,15 +809,13 @@
       {
         "id": "cloth",
         "label": "Send a gift of cloth only",
-        "hint": "It costs 3 dinars now. The clerks are pleased, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 3
-          }
-        },
+        "hint": "It costs 1 load of linen, the gift. The clerks are pleased, and partners hear of it.",
         "now": [
           {
-            "money": -3
+            "trip": {
+              "cargo": "linen",
+              "by": -1
+            }
           }
         ],
         "later": [
@@ -857,7 +861,8 @@
     "unlocks": [
       "term-customs",
       "term-dinar",
-      "place-constantinople"
+      "place-constantinople",
+      "term-load"
     ],
     "sources": [
       {
