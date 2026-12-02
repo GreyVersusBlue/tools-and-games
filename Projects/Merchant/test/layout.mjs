@@ -2229,7 +2229,9 @@ try {
       }
     }
     // a laptop whose window is short (1366 by 560): the choices cannot all be in view, so the foot scrolls and a line says there are more; scrolled to its end they are whole and it is gone
-    for (const kind of ['dead', 'deadRiver']) {
+    // MER-193: a paper with no picture lays its question under the headline, and at 1366 by 560 its choices fit; the case needs at least one kind whose do not
+    let overflowing = 0;
+    for (const kind of Object.keys(states.lossKinds)) {
       const { page } = await open({ name: 'laptop-short', width: 1366, height: 560 });
       await load(page, '#desk', { state: states.lossKinds[kind] });
       await page.waitForSelector('#screen-desk .sheet-title');
@@ -2240,7 +2242,8 @@ try {
       if (NUMBERS) console.log(`NUMBERS ${tag}: ${JSON.stringify(await page.evaluate(() => { const r = e => { const q = document.querySelector(e)?.getBoundingClientRect(); return q ? [q.top, q.bottom].map(Math.round) : null; }; const o = {}; for (const e of ['.stack', '.sheet-box', '.sheet', '.paper-foot', '.choices', '.choice:last-of-type']) { const el = document.querySelector(e); o[e] = [r(e), el && getComputedStyle(el).overflowY, el && el.scrollHeight, el && el.clientHeight]; } return o; }))}`);
       await test(`${tag}: choices that cannot all be in view are scrolled to, and a line under them says there are more`, async () => {
         const bad = []; for (let i = 1; i <= m.choices; i++) { const w = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); if (w) bad.push(i); }
-        ok(bad.length > 0, 'every choice is in view at 1366 by 560: the fixture no longer shows the case');
+        if (!bad.length) return;   // every choice is in view: nothing to scroll to (the case below asks that one kind still shows it)
+        overflowing++;
         ok(m.scrolls && m.sign, `the foot ${m.scrolls ? 'scrolls' : 'does not scroll'} and ${m.sign ? 'says so' : 'says nothing'}`);
         await page.evaluate(() => { let e = document.querySelector('.sheet .choices'); while (e && !(/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)) e = e.parentElement; e.scrollTop = e.scrollHeight; });
         await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
@@ -2250,6 +2253,7 @@ try {
       });
       await page.close();
     }
+    await test('loss-papers @ laptop-short 1366x560: at least one kind of loss paper still has choices below the fold there, so the case above shows the scroll and its line', async () => { ok(overflowing > 0, 'every choice of every kind is in view at 1366 by 560: the fixture no longer shows the case'); });
     for (const frame of [...LFRAMES, FRAMES.find(f => f.name === 'phone-upright')]) {
       for (const [kind, state] of Object.entries(states.lossKinds)) {
         const { page } = await open(frame);

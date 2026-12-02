@@ -709,14 +709,28 @@ dialog.book .panel-actions { flex: none; }
        so there is no band for a picture and no blank paper under it; with the account open the rows need the room and the picture steps aside */
     .sheet.kind-lost .picture-frame { aspect-ratio: auto; height: clamp(12rem, 22vh, 20rem); max-height: none; }
     .sheet-box:has(:is(.kind-lost, .kind-return)):not(:has(.account[open])) { align-items: flex-start; }   /* (a :has inside a :has is not valid css) */
-    .sheet:is(.kind-lost, .kind-return):not(:has(.account[open])) { height: auto; max-height: 100%; grid-template-rows: auto auto auto auto auto; }
+    .sheet:is(.kind-lost, .kind-return):not(:has(.account[open])) { height: auto; max-height: 100%; grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+    /* MER-193: the last row is flexible, so the height of the foot beside the rows goes into it and not between the left column's lines (the account line of a
+       dead agent's paper stood 96 to 112 px under the headline when all five rows were auto); the account line sits at that row's top */
+    .sheet:is(.kind-lost, .kind-return):not(:has(.account[open])) > .account { align-self: start; }
+    /* MER-193: with a picture, the picture's row takes the spare height instead (the dead agent's paper ended its left column 77 to 89 px above the choices):
+       the picture grows from its 12rem, which only shows more of it */
+    .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) { grid-template-rows: auto minmax(auto, 1fr) auto auto auto; }
+    .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) .picture-slot { display: flex; flex-direction: column; }
+    .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) .picture-frame { flex: 1 0 auto; }
+    /* MER-193: a window under 640 px high has no room for the 12rem picture and the headline under it (1366 by 560: the headline ran 49 px past the box); the
+       rows are as they were, all sized to their content */
+    @media (max-height: 640px) {
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) .picture-slot { display: none; }   /* (as specific as the display: flex above) */
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) { grid-template-rows: auto auto auto auto auto; }
+    }
     .sheet.kind-lost:has(.account[open]) .picture-slot { display: none; }
     /* MER-193 (M4h play 2 problem 15, the Operator's note on desk-loss-board): a shut loss paper with no picture had only the sender, the headline and the account line
        on the left, over 300 px of blank paper at 1920 (the grid shared the choices' height out among the left rows, so the account line sat at the foot). With no
        picture the question and its words move under the headline, the choices alone stand on the right, and a last flexible row takes what height is left over.
        The paper itself scrolls where its box is too short, and the foot's line says so. */
-    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) { grid-template-rows: auto auto auto auto minmax(0, 1fr); overflow-y: auto; }
-    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) > .paper-foot { display: contents; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) { grid-template-columns: minmax(0, 1fr) minmax(15rem, 28rem); overflow-y: auto; }
+    .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) > .paper-foot { display: contents; overflow: visible; max-height: none; }
     .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) > .sheet-head { grid-row: 1; }
     .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) > .sheet-title { grid-row: 2; }
     .sheet.kind-lost:not(:has(.picture-slot)):not(:has(.account[open])) .ask { grid-column: 1; grid-row: 3; margin-top: 0; }
