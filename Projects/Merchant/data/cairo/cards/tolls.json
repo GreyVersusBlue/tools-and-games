@@ -1890,15 +1890,15 @@
       {
         "id": "route",
         "label": "Choose another route",
-        "hint": "It costs 7 dinars now. The way is new, and foreign houses hear of it.",
+        "hint": "It costs 9 dinars now. The way is new, and foreign houses hear of it.",
         "requires": {
           "money": {
-            "gte": 7
+            "gte": 9
           }
         },
         "now": [
           {
-            "money": -7
+            "money": -9
           }
         ],
         "later": [
