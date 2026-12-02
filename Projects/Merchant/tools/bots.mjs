@@ -441,7 +441,7 @@ export function playGame(content, { bot, seed, house, length = DEFAULTS.length }
           out.gross.push((p.data.houseNet + wage) / stake);
           out.capital.push(stake);
         }
-      } else if (p.kind === 'lost' && p.state === 'open') out.lost++;
+      } else if (p.kind === 'lost' && p.state === 'open' && p.data.whole) out.lost++;   // a part loss (`whole` false) writes a paper too, but the party goes on and comes home: its return paper counts the trip (MER-198)
     }
     s = answerPapers(s, content, bot, roll, out, temper);
     for (const agent of freeAgents(s, content)) {
@@ -464,11 +464,17 @@ export function playGame(content, { bot, seed, house, length = DEFAULTS.length }
     if (s.phase === 'interlude') {
       // an expedition still on the road at the act jump is settled off stage (ARCHITECTURE 4.7): it counts as a
       // trip here, so a road too long to finish inside an act of eight seasons is judged like any other
+      // a trip that came home or was settled by quotes also leaves a return paper on this desk (MER-98), which the top of the loop counts when
+      // the next season opens: counting it here too counted it twice (MER-198, careful 2,112 trips against 1,866 sent), so a line is counted here
+      // only where the desk had no room for its paper
       // the jump's entry among this closing's entries (the season entry is written after it, MER-60b)
       const jumped = s.log.slice(logAt).find(e => e.kind === 'jump');
       for (const line of jumped ? jumped.settled : []) {
         if (line.result === 'lost') { if (!line.paper) out.lost++; }   // since MER-172 the jump puts a lost paper on the desk, and the open paper is counted above: the line is counted only where the desk had no room for it
-        else if (stakes[line.expedition] > 0) { out.trips.push(line.houseNet / stakes[line.expedition]); out.profits.push(line.houseNet); out.tripRoute.push(routeOfX[line.expedition]); out.settled++; }
+        else if (stakes[line.expedition] > 0) {
+          out.settled++;   // settled at the jump, whether it is counted here or from its paper
+          if (!s.desk.some(p => p.kind === 'return' && p.expedition === line.expedition)) { out.trips.push(line.houseNet / stakes[line.expedition]); out.profits.push(line.houseNet); out.tripRoute.push(routeOfX[line.expedition]); }
+        }
       }
     }
   }

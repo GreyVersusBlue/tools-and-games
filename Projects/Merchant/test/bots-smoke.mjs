@@ -40,6 +40,15 @@ test('smoke: an expedition still on the road at an act jump counts as a trip (th
   ok(settled > 0, `no expedition settled at a jump was counted in ${all.length} games`);
 });
 
+test('smoke: no bot counts more trips than it sent (MER-198: a trip home at the act jump was counted at the jump and again from its return paper; a part loss was counted lost and again when the party came home)', () => {
+  for (const b of BOTS) {
+    const sent = res.results[b].reduce((n, g) => n + Object.values(g.routes).reduce((m, c) => m + c, 0), 0);
+    const counted = res.results[b].reduce((n, g) => n + g.trips.length + g.lost, 0);
+    ok(sent > 0 && counted <= sent, `${b} counted ${counted} trips (returned, settled or lost) against ${sent} sent in ${PER_BOT} games`);
+    for (const g of res.results[b]) ok(g.trips.length + g.lost <= Object.values(g.routes).reduce((m, c) => m + c, 0), `${b}/${g.seed} counted ${g.trips.length + g.lost} against ${Object.values(g.routes).reduce((m, c) => m + c, 0)} sent`);
+  }
+});
+
 test('smoke: the same seed plays the same game twice', () => {
   const args = { bot: 'greedy', seed: 4242, house: 'cloth' };
   eq(playGame(content, args), playGame(content, args));
