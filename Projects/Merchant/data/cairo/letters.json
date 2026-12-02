@@ -2421,5 +2421,364 @@
         "at": "pp. 136 to 137; the treaty of 1345 and the galley service resumed in 1345"
       }
     ]
+  },
+  {
+    "id": "qus-desert-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "On the road"
+    },
+    "title": "The desert road, in person",
+    "body": "I am at Qus. The camel men talk of the desert road to Quseir, and I have a plan for it. A letter would reach you in the same season that I do, so I will bring the news home myself.",
+    "when": {
+      "at": "qus"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for it in writing too",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A note of Gibb's calls Quseir the port nearest the Nile valley. It was five days from Qus.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, p. 413 n. 3; the port of Quseir, five days from Qus"
+      }
+    ]
+  },
+  {
+    "id": "qus-camel-men-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "On the road"
+    },
+    "title": "What the camel men said",
+    "body": "I am at Qus. The camel men told me how long the desert road takes, and what they charge. I will tell you all of it when I am home, because a letter would not come before me.",
+    "when": {
+      "at": "qus"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for the camel men's names",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A note citing Ibn Jubayr gives 19 days for the road from Qus to Aydhab.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 1, p. 59 n. 185, continued on p. 60; the road from Qus to Aydhab in 19 days"
+      }
+    ]
+  },
+  {
+    "id": "alexandria-customs-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "On the road"
+    },
+    "title": "The customs men, in person",
+    "body": "I am at Alexandria. The customs men have told me what they take on goods that come in. A letter would reach you the season I come home. I will tell you myself, and show you the paper they gave me.",
+    "when": {
+      "at": "alexandria"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for a copy of the paper",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A handbook for merchants from about 1340 lists the duty at Alexandria. Goods put in paid it, and goods taken out did not.",
+    "unlocks": [
+      "term-customs"
+    ],
+    "sources": [
+      {
+        "src": "pegolotti-1936",
+        "at": "1766 printing p. 58; the duty at Alexandria, on goods entering and leaving"
+      }
+    ]
+  },
+  {
+    "id": "alexandria-buyers-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "On the road"
+    },
+    "title": "News from the harbour",
+    "body": "I am at Alexandria. I have news of the buyers at the harbour and the price of the goods I carry. It would come to you only when I do, so I will keep it and tell you at home.",
+    "when": {
+      "at": "alexandria"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for the buyers' names",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "One historian finds no sign that the Genoese or the Catalans stopped trading with Alexandria.",
+    "unlocks": [],
+    "sources": [
+      {
+        "src": "hill-2017",
+        "at": "p. 48 (note 51); no evidence that Catalans or Genoese suspended trade with Alexandria"
+      }
+    ]
+  },
+  {
+    "id": "damascus-rates-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "Damascus"
+    },
+    "title": "The money-changer, in person",
+    "body": "I am at Damascus. The money-changers here have given me their rate. A letter would arrive with me. I will tell you the figures myself when I am home.",
+    "when": {
+      "at": "damascus"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for the rate in writing",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "In their account books, merchants counted about 20 dirhams to a dinar. The market rate moved. In Cairo, al-Umari wrote, a gold dinar cost 25 dirhams or more before 1324, and 22 or less after.",
+    "unlocks": [
+      "term-dirham",
+      "term-dinar"
+    ],
+    "sources": [
+      {
+        "src": "jacoby-2018",
+        "at": "p. 122; the dirham of account, about 20 to the dinar"
+      },
+      {
+        "src": "gaudefroy-1927",
+        "at": "p. 79; the price of the gold mithqal in Cairo before and after Mansa Musa"
+      }
+    ]
+  },
+  {
+    "id": "damascus-caravan-with-me",
+    "kind": "report",
+    "withHim": true,
+    "from": {
+      "name": "Your agent",
+      "role": "Damascus"
+    },
+    "title": "The caravan, in person",
+    "body": "I am at Damascus. I have talked with the caravan men about the road, and I have much to tell. A letter would not beat me home, so I will bring the news myself.",
+    "when": {
+      "at": "damascus"
+    },
+    "weight": 1,
+    "repeat": true,
+    "choices": [
+      {
+        "id": "right",
+        "label": "Tell me when you are home",
+        "hint": "Your agent will trust your judgment.",
+        "now": [
+          {
+            "trust": "$agent",
+            "by": 1
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "label": "Ask for the caravan men's names",
+        "hint": "It costs 5. Partners trust a house that keeps its papers.",
+        "now": [
+          {
+            "money": -5
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "In 1326 Ibn Battuta went from Cairo to Damascus in about 22 days, by Gibb's count from his dates.",
+    "unlocks": [
+      "term-caravan"
+    ],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 1, p. 71 n. 1 and p. 118 n. 182; he left Cairo about 18 July and reached Damascus on 9 August 1326; the days counted by Gibb from the dates"
+      }
+    ]
   }
 ]

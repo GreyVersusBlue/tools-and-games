@@ -9,7 +9,7 @@
 import { seasonIndex, seasonName, year, actOf, SEASONS } from './calendar.js';
 import { REP_GROUPS } from './state.js';
 import { legSeasons, refusesAny } from './agents.js';
-import { destinations } from './routes.js';
+import { destinations, outEnd } from './routes.js';
 
 const LEAVES = {
   season: [], year: [], act: [], length: [], notebook: [], out: [], money: [],
@@ -49,11 +49,64 @@ export function roadStops(content, routeId) {
   return out;
 }
 
+/** The stop lists of every `road` leaf in a `when`, through `all` and `any` (MER-168a). */
+export function roadLists(when, out = []) {
+  if (!when || typeof when !== 'object') return out;
+  if (Array.isArray(when.all)) when.all.forEach(c => roadLists(c, out));
+  if (Array.isArray(when.any)) when.any.forEach(c => roadLists(c, out));
+  if (Array.isArray(when.road)) out.push(when.road);
+  return out;
+}
+
+/** The stops a trip has not yet passed (MER-176): the `to` of the leg it is on and of every leg after it, and the `from` of the leg it is on
+    (it is standing there or has just left), never the home city, never a stop of a leg already ridden. A trip on its way home has only
+    the stops of its way home; one home has none. */
+export function aheadStops(content, x) {
+  const home = content.city?.home, legs = routeOf(content, x.route)?.legs ?? [], out = new Set();
+  if (x.status === 'home') return out;
+  for (let i = Math.max(0, x.leg ?? 0); i < legs.length; i++) {
+    out.add(legs[i].to);
+    if (i === (x.leg ?? 0)) out.add(legs[i].from);
+  }
+  out.delete(home);
+  return out;
+}
+
+/** A `when` with every `road` leaf read against the stops trip `x` has still to reach and no other trip (MER-176), then held as usual. */
+export function holdsAhead(when, state, content, x) {
+  const ahead = x ? aheadStops(content, x) : new Set();   // no trip: no stop is ahead
+  const swap = c => {
+    if (!c || typeof c !== 'object') return c;
+    if (Array.isArray(c.all)) return { all: c.all.map(swap) };
+    if (Array.isArray(c.any)) return { any: c.any.map(swap) };
+    if (Array.isArray(c.road)) return c.road.some(id => ahead.has(id)) ? { all: [] } : { any: [] };
+    return c;
+  };
+  return holds(swap(when), state, content);
+}
+
+/** Whether a choice changes the trip it is answered for: a `trip` effect in its `now` or in any of its `later` (MER-176). */
+export const changesTrip = choice =>
+  [...(choice.now ?? []), ...(choice.later ?? []).flatMap(l => l.do ?? [])].some(e => e && typeof e === 'object' && 'trip' in e);
+
+/** The seasons a route takes in all: every leg's seasons. */
+const routeSeasons = route => (route?.legs ?? []).reduce((n, l) => n + (l.seasons ?? 0), 0);
+/** Seasons a route takes at least to be far when city.json has no `far` list (MER-168a). */
+export const FAR_SEASONS = 4;
+
+/** A trip is on a far road (MER-168a): its route goes to a stop in city.json's `far` list, or, when the city has no such list, takes
+    FAR_SEASONS or more. The home city is never far. */
+export function isFar(content, x) {
+  const stops = roadStops(content, x.route), far = content.city?.far;
+  if (Array.isArray(far)) return far.some(id => stops.has(id));
+  return routeSeasons(routeOf(content, x.route)) >= FAR_SEASONS;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The `trip` leaf (ARCHITECTURE 4.12): `{ trip: { agent, is } }` holds when that agent has a trip in the
 // state `is` names. A card that tells of a trip carries it, and its words are filled from the trip.
 
-export const TRIP_STATES = ['home', 'out', 'ready'];
+export const TRIP_STATES = ['home', 'out', 'ready', 'outbound'];   // MER-189: 'outbound' is an `out` trip still on its way out with goods to sell
 const agentOf = (content, id) => (content.agents ?? []).find(a => a.id === id);
 const stopName = (content, id) => (content.stops ?? []).find(x => x.id === id)?.name ?? id;
 const goodName = (content, id) => ((content.goods ?? []).find(g => g.id === id)?.name ?? id).toLowerCase();
@@ -70,6 +123,8 @@ export { trip as tripFacts, mainGood as mainGoodOf };   // routes.js builds a re
 
 /** The trip `agent` has in state `is`, or null. `home`: a return paper for the agent is on the desk
     (the opening brought them home this season). `out`: an expedition of theirs is on the road.
+    `outbound` (MER-189): an `out` trip on a leg of the way out, with loads still in the cargo: the only time an agent can be let go further, for
+    he has nothing to sell on the way home and cannot go on past the end of a road he has turned back from.
     `ready`: hired, at home, on no expedition, and the nearest stop the house holds something to sell to
     gives the plan. { agent, expedition, route, to, good, seasons, from } */
 export function tripOf(state, content, agent, is) {
@@ -90,6 +145,12 @@ export function tripOf(state, content, agent, is) {
     const route = x && routeOf(content, x.route);
     if (!route) return null;
     return trip(content, agent, route, x.book?.turned ?? route.to, mainGood(x.book?.cargo ?? x.cargo), idx - x.sent, x.id);
+  }
+  if (is === 'outbound') {
+    const x = state.expeditions.find(e => e.agent === agent && e.status !== 'home');
+    const route = x && routeOf(content, x.route);
+    if (!route || x.leg > outEnd(route) || !Object.values(x.cargo ?? {}).some(n => n > 0)) return null;
+    return tripOf(state, content, agent, 'out');
   }
   if (is === 'ready') {
     const rec = state.agents[agent];

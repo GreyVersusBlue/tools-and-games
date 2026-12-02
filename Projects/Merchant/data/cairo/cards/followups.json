@@ -1486,15 +1486,15 @@
       {
         "id": "accept",
         "label": "Accept the accounts",
-        "hint": "It costs 6 dinars now. There is no quarrel, and your partners trust you.",
+        "hint": "It costs 8 dinars now, all that Isaac asks. There is no quarrel, partners trust you, and foreign houses think you fair.",
         "requires": {
           "money": {
-            "gte": 6
+            "gte": 8
           }
         },
         "now": [
           {
-            "money": -6
+            "money": -8
           }
         ],
         "later": [
@@ -1503,6 +1503,10 @@
             "do": [
               {
                 "rep": "partners",
+                "by": 1
+              },
+              {
+                "rep": "foreign",
                 "by": 1
               }
             ]
@@ -1538,15 +1542,15 @@
       {
         "id": "half",
         "label": "Offer to settle half",
-        "hint": "It costs 3 dinars now. Isaac takes it, and foreign houses think you fair.",
+        "hint": "It costs 6 dinars now, the fees you think fair. Isaac takes it, and foreign houses think you fair.",
         "requires": {
           "money": {
-            "gte": 3
+            "gte": 6
           }
         },
         "now": [
           {
-            "money": -3
+            "money": -6
           }
         ],
         "later": [
@@ -1562,7 +1566,7 @@
         ]
       }
     ],
-    "note": "In a lawsuit of 1097, a merchant listed the costs of sending goods over the sea. Repacking at Aydhab cost a quarter dinar, freight to Dahlak six and a quarter, and customs six.",
+    "note": "In a lawsuit of 1097, a merchant listed the costs of sending goods over the sea. Repacking at Aydhab cost a quarter dinar, freight to Dahlak six and a quarter, and customs six. These are costs of the 1090s.",
     "unlocks": [
       "term-customs",
       "term-dinar",
@@ -1592,21 +1596,25 @@
       {
         "id": "claim",
         "label": "Claim the goods through a friend in Calicut",
-        "hint": "It costs 6 dinars now. A friend in Calicut argues your claim, and foreign houses hear that your house fights for its goods.",
+        "hint": "It costs 118 dinars now, the friend's fee and the ruler's price for the cargo. In three seasons 1 lot of pepper is yours again, and foreign houses hear that your house fights for its goods.",
         "requires": {
           "money": {
-            "gte": 6
+            "gte": 118
           }
         },
         "now": [
           {
-            "money": -6
+            "money": -118
           }
         ],
         "later": [
           {
             "in": 3,
             "do": [
+              {
+                "stock": "pepper",
+                "by": 1
+              },
               {
                 "rep": "foreign",
                 "by": 1
@@ -1637,15 +1645,15 @@
       {
         "id": "gift",
         "label": "Give a gift to the ruler's men",
-        "hint": "It costs 9 dinars now. The ruler's men give back part of the cargo. In two seasons 1 lot of pepper reaches your warehouse, and the court hears of it.",
+        "hint": "It costs 121 dinars now, a gift and the price of the lot. The ruler's men give back part of the cargo. In two seasons 1 lot of pepper reaches your warehouse, and the court hears of it.",
         "requires": {
           "money": {
-            "gte": 9
+            "gte": 121
           }
         },
         "now": [
           {
-            "money": -9
+            "money": -121
           }
         ],
         "later": [
@@ -1665,7 +1673,7 @@
         ]
       }
     ],
-    "note": "In every Malabar land except Calicut, goods from a wrecked ship belonged to the king. At Calicut the owners kept them, and Ibn Battuta wrote that this is why the town grew rich.",
+    "note": "In every Malabar land except Calicut, goods from a wrecked ship belonged to the king. At Calicut the owners kept them, and Ibn Battuta wrote that this is why the town is busy and thriving.",
     "unlocks": [
       "term-dinar",
       "place-calicut",
@@ -1902,14 +1910,14 @@
       "seal": null
     },
     "title": "The lower rate runs out",
-    "body": "The lower rate for Florentines is running out. The king's officer will take the word of the Bardi company's man as proof of who is Florentine.",
+    "body": "The lower rate for Florentines will soon run out. The Bardi company's man is asking the king to renew it.",
     "weight": 0,
     "repeat": false,
     "choices": [
       {
         "id": "vouch",
-        "label": "Ask the Bardi company's man to vouch",
-        "hint": "It costs 2 dinars now. He owes you a favour in return.",
+        "label": "Add your gift to the Bardi company's request",
+        "hint": "It costs 2 dinars now. The company's man owes you a favour in return.",
         "requires": {
           "money": {
             "gte": 2
@@ -1985,7 +1993,7 @@
         ]
       }
     ],
-    "note": "The lower rate was renewed in 1325 and 1326, and made lasting in 1327. After that, the Bardi company's man could vouch that a trader was Florentine.",
+    "note": "The lower rate was renewed in 1325 and 1326. On 3 August 1327 it was made lasting. After that, the Bardi company's man could vouch that a trader was Florentine.",
     "unlocks": [
       "term-dinar",
       "place-famagusta"
@@ -2003,7 +2011,7 @@
     "kind": "trade",
     "from": {
       "name": "An Italian writer",
-      "role": "Aleppo",
+      "role": "Ayas",
       "seal": null
     },
     "title": "The king of Armenia grants a favour",
@@ -2014,15 +2022,15 @@
       {
         "id": "send",
         "label": "Send goods through him",
-        "hint": "It costs 6 dinars now, a share for him. The sale is quick, and foreign houses hear of it.",
+        "hint": "It costs 12 dinars now, a share for him. The sale is quick and free of customs, and foreign houses hear of it.",
         "requires": {
           "money": {
-            "gte": 6
+            "gte": 12
           }
         },
         "now": [
           {
-            "money": -6
+            "money": -12
           }
         ],
         "later": [
@@ -2119,22 +2127,25 @@
     "choices": [
       {
         "id": "load",
-        "label": "Send a load",
-        "hint": "It costs 12 dinars now. If the letter is true, foreign houses hear of it.",
+        "label": "Send a load of glass",
+        "hint": "It sends 2 loads of glass to Tabriz now. If the letter is true, they sell there for 94 dinars in three seasons, and foreign houses hear of it.",
         "requires": {
-          "money": {
-            "gte": 12
-          }
+          "stock": "glass",
+          "gte": 2
         },
         "now": [
           {
-            "money": -12
+            "stock": "glass",
+            "by": -2
           }
         ],
         "later": [
           {
-            "in": 2,
+            "in": 3,
             "do": [
+              {
+                "money": 94
+              },
               {
                 "rep": "foreign",
                 "by": 1
@@ -2145,22 +2156,25 @@
       },
       {
         "id": "test",
-        "label": "Send a small test load",
-        "hint": "It costs 4 dinars now. It is a careful start, and partners like that.",
+        "label": "Send a small test load of glass",
+        "hint": "It sends 1 load of glass to Tabriz now. It is a careful start, and it sells there for 51 dinars in two seasons. Partners like that.",
         "requires": {
-          "money": {
-            "gte": 4
-          }
+          "stock": "glass",
+          "gte": 1
         },
         "now": [
           {
-            "money": -4
+            "stock": "glass",
+            "by": -1
           }
         ],
         "later": [
           {
             "in": 2,
             "do": [
+              {
+                "money": 51
+              },
               {
                 "rep": "partners",
                 "by": 1

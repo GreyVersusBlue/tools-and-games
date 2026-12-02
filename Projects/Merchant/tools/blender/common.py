@@ -1309,6 +1309,21 @@ def _resin(colour=(0.78, 0.52, 0.16)):
     return b.m
 
 
+def _resin_white(colour=(0.80, 0.76, 0.64)):
+    """Good frankincense (batch 5): milky white tears, cloudy and only a
+    little translucent, with a dry powdery bloom that keeps them matt."""
+    b = _NB("resin_white")
+    vec = b.coords(1.0)
+    nz = b.noise(vec, 160.0, 5, 0.6)
+    c = b.ramp(nz.outputs["Fac"], tuple(x * 0.92 for x in colour), colour, 0.3, 0.75)
+    b.link(c.outputs[0], b.bsdf.inputs["Base Color"])
+    bp = b.bump(nz.outputs["Fac"], 0.25, 0.0006)
+    b.link(bp.outputs[0], b.bsdf.inputs["Normal"])
+    b.set(Roughness=0.55, Subsurface_Weight=1.0, Subsurface_Radius=(0.04, 0.034, 0.022),
+          Subsurface_Scale=0.004, Coat_Weight=0.1, Coat_Roughness=0.6)
+    return b.m
+
+
 def _brass_pierced():
     """Brass with a band of small round piercings on the upper half (an
     incense burner's lid). The holes are dark discs, not real cuts."""
@@ -1380,6 +1395,20 @@ def _red_brick(scale=0.45):
 def _quay_stone(scale=0.4):
     """Worn, sea-washed stone blocks for quays and harbour walls."""
     return _tex_mat("quay_stone", "seaworn_sandstone_brick", scale, (1.0, 0.94, 0.84), 0.8, 1.0, 1.0)
+
+
+def _court_paving(scale=0.12):
+    """Worn stone paving dusted with sand and dung, for an inn's court
+    (batch 5): the sea-worn sandstone scan, darkened and greyed, with broad
+    dusty patches so a moonlit court is not one flat colour."""
+    b = _NB("court_paving")
+    b.pbr("seaworn_sandstone_brick", scale=scale, tint=(0.62, 0.56, 0.48), sat=0.55, val=0.8, nor_strength=1.2)
+    dust = b.noise(b.coords(1.0), 0.08, 4, 0.6)
+    m = b.ramp(dust.outputs["Fac"], (0, 0, 0), (1, 1, 1), 0.45, 0.70)
+    base = b.bsdf.inputs["Base Color"].links[0].from_socket
+    col = b.mix(m.outputs[0], base, (0.30, 0.25, 0.19))
+    b.link(col, b.bsdf.inputs["Base Color"])
+    return b.m
 
 
 def _pale_block(scale=0.3, tint=(1.0, 0.90, 0.74)):
@@ -1520,24 +1549,29 @@ def _seabed(sand=(0.82, 0.74, 0.56), reef=(0.30, 0.26, 0.20)):
 
 
 def _snowflake():
-    """A soft round flake: white, fading at its edges."""
+    """A soft round flake: white, fading to nothing at its edge. Uses the
+    unit-square UVs that kit_terrain.flakes gives every quad (batch 5)."""
     m = bpy.data.materials.new("snowflake")
     nt = m.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Location"].default_value = (-1.0, -1.0, 0)
+    mp.inputs["Scale"].default_value = (2, 2, 0)
+    nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
     gr = nt.nodes.new("ShaderNodeTexGradient")
     gr.gradient_type = "SPHERICAL"
-    mp = nt.nodes.new("ShaderNodeMapping")
-    mp.inputs["Location"].default_value = (-0.5, -0.5, 0)
-    mp.inputs["Scale"].default_value = (2, 2, 0)
-    # UV-free: use Generated coordinates of each quad would be shared, so
-    # fade by facing instead: flakes are tiny, a plain soft white is enough
+    nt.links.new(mp.outputs[0], gr.inputs["Vector"])
+    pw = nt.nodes.new("ShaderNodeMath")
+    pw.operation = "MULTIPLY"
+    pw.inputs[1].default_value = 0.7          # at most 70% opaque, at the centre
+    nt.links.new(gr.outputs["Fac"], pw.inputs[0])
     tr = nt.nodes.new("ShaderNodeBsdfTransparent")
     df = nt.nodes.new("ShaderNodeBsdfDiffuse")
     df.inputs["Color"].default_value = (0.9, 0.92, 0.95, 1)
     mx = nt.nodes.new("ShaderNodeMixShader")
-    mx.inputs["Fac"].default_value = 0.55
+    nt.links.new(pw.outputs[0], mx.inputs["Fac"])
     nt.links.new(tr.outputs[0], mx.inputs[1])
     nt.links.new(df.outputs[0], mx.inputs[2])
     nt.links.new(mx.outputs[0], out.inputs["Surface"])
@@ -1653,6 +1687,37 @@ def _stamp_ink(colour=(0.10, 0.06, 0.05)):
     return b.m
 
 
+def _soft_ink(colour=(0.16, 0.12, 0.09), opacity=0.6):
+    """Soft pen ink soaked into paper (batch 5): the same brown-black as the
+    faint lines in the paper material, partly see-through and patchy where
+    the reed ran dry. For ink_strokes meshes lying just above a sheet."""
+    m = bpy.data.materials.new("soft_ink")
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 900.0
+    nz.inputs["Detail"].default_value = 4.0
+    nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    rp = nt.nodes.new("ShaderNodeMapRange")
+    rp.inputs["From Min"].default_value = 0.30
+    rp.inputs["From Max"].default_value = 0.62
+    rp.inputs["To Min"].default_value = opacity * 0.55
+    rp.inputs["To Max"].default_value = opacity
+    nt.links.new(nz.outputs["Fac"], rp.inputs["Value"])
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    bs = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bs.inputs["Base Color"].default_value = (*colour, 1)
+    bs.inputs["Roughness"].default_value = 0.8
+    mx = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(rp.outputs[0], mx.inputs["Fac"])
+    nt.links.new(tr.outputs[0], mx.inputs[1])
+    nt.links.new(bs.outputs[0], mx.inputs[2])
+    nt.links.new(mx.outputs[0], out.inputs["Surface"])
+    return m
+
+
 def _ink(colour=(0.05, 0.035, 0.03)):
     b = _NB("ink")
     b.set(Base_Color=colour, Roughness=0.15)
@@ -1679,7 +1744,7 @@ LIBRARY = {
     "stamp_ink": _stamp_ink,
     "house_wall": _house_wall, "rock": _rock, "rocky_ground": _rocky_ground, "coral_stone": _coral_stone, "red_brick": _red_brick,
     "quay_stone": _quay_stone, "pale_block": _pale_block, "thatch": _thatch, "reed_mat": _reed_mat,
-    "snow_ground": _snow_ground, "earth_plaster": _earth_plaster, "foliage": _foliage, "bark": _bark,
+    "snow_ground": _snow_ground, "court_paving": _court_paving, "resin_white": _resin_white, "soft_ink": _soft_ink, "earth_plaster": _earth_plaster, "foliage": _foliage, "bark": _bark,
     "clear_water": _clear_water, "rippled_water": _rippled_water, "open_sea": _open_sea, "seabed": _seabed, "snowflake": _snowflake,
     "plank_hull": _plank_hull, "peppercorn": _peppercorn, "clay": _clay, "bone": _bone, "ink": _ink, "dark": _dark,
 }

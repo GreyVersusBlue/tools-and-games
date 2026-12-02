@@ -469,7 +469,7 @@
         ]
       }
     ],
-    "note": "Aydhab was ruled by the Beja and Egypt together, and Ibn Battuta saw the town split between them in 1326. In older records, a man who owed money might flee there.",
+    "note": "Aydhab was ruled by the Beja and Egypt together. In 1326 Ibn Battuta found one third of the town held by the sultan and two thirds by the Beja king. In older records, a man who owed money might flee there.",
     "unlocks": [
       "term-dinar",
       "place-aydhab",
@@ -478,13 +478,18 @@
     "sources": [
       {
         "src": "peacock-2008",
-        "at": "p. 34"
+        "at": "p. 35"
       },
       {
         "src": "ibn-battuta-1958",
         "at": "vol. 1, p. 69"
       }
-    ]
+    ],
+    "when": {
+      "road": [
+        "aydhab"
+      ]
+    }
   },
   {
     "id": "jeddah-musa-posts",
@@ -518,15 +523,15 @@
       {
         "id": "grain",
         "label": "Supply grain for the posts",
-        "hint": "It costs 8 dinars now. The court is glad of your help.",
+        "hint": "It costs 7 dinars now. The court is glad of your help.",
         "requires": {
           "money": {
-            "gte": 8
+            "gte": 7
           }
         },
         "now": [
           {
-            "money": -8
+            "money": -7
           }
         ],
         "later": [
@@ -544,15 +549,15 @@
       {
         "id": "cost",
         "label": "Supply it at what it cost you",
-        "hint": "It costs 3 dinars now. Zayn thanks you, and the court thinks you careful.",
+        "hint": "It costs 6 dinars now. Zayn thanks you, and your partners think you careful.",
         "requires": {
           "money": {
-            "gte": 3
+            "gte": 6
           }
         },
         "now": [
           {
-            "money": -3
+            "money": -6
           }
         ],
         "later": [
@@ -703,7 +708,7 @@
         ]
       }
     ],
-    "note": "On 27 April 1344 the pope let Venice send six galleys and six cargo ships to Alexandria for five years. They could carry only allowed goods, and no ship sailed that year.",
+    "note": "On 27 April 1344 the pope let Venice send six galleys and six cargo ships to Alexandria for five years. They could carry only allowed goods. The galleys first sailed in 1345.",
     "unlocks": [
       "term-dinar",
       "term-ships",
@@ -717,7 +722,7 @@
       },
       {
         "src": "jacoby-2018",
-        "at": "note 116 (no ship sailed in 1344)"
+        "at": "p. 137 and note 116 (the galleys began again in 1345, not 1344)"
       }
     ]
   },
@@ -900,7 +905,7 @@
             ]
           },
           {
-            "in": 2,
+            "in": 5,
             "card": "famagusta-grace-renewed"
           }
         ]
@@ -1218,7 +1223,7 @@
       "seal": null
     },
     "title": "Envoys from the east",
-    "body": "Envoys from the broken kingdom of the Mongols have come to Cairo to ask the sultan for friendship. A court friend asks you to help house them.",
+    "body": "Envoys from the broken kingdom of the Mongols have come to Cairo to ask the sultan for help. A court friend asks you to help house them.",
     "when": {
       "all": [
         {

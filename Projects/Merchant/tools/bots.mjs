@@ -342,6 +342,11 @@ export function worthOf(state, content, choice, follow = 1, depth = 0) {
       if (e.do) continue;
       if (typeof e.money === 'number') add(e.money);
       else if (e.stock && typeof e.by === 'number') add(e.by * (truePrice(state, content, home, e.stock) ?? 0));
+      // MER-168c: a `trip` effect moves the trip's own purse or loads, which come home with it (a purse is money at face value, a load of cargo is worth its
+      // price at the HOME market, as a `stock` effect is). Home, not the trip's next stop: a choice is read without the paper, so no trip is known to it, and the
+      // home price is the one price the bots already read for goods; a load sold on the road earns the next stop's price, which the house sees only at the return.
+      else if (e.trip && typeof e.trip.purse === 'number') add(e.trip.purse);
+      else if (e.trip && e.trip.cargo && typeof e.trip.by === 'number') add(e.trip.by * (truePrice(state, content, home, e.trip.cargo) ?? 0));
       else if ((e.rep || e.trust) && typeof e.by === 'number') { standing += e.by; regard[e.rep ?? 'trust'] = (regard[e.rep ?? 'trust'] ?? 0) + e.by; }
     }
   };
@@ -462,7 +467,7 @@ export function playGame(content, { bot, seed, house, length = DEFAULTS.length }
       // the jump's entry among this closing's entries (the season entry is written after it, MER-60b)
       const jumped = s.log.slice(logAt).find(e => e.kind === 'jump');
       for (const line of jumped ? jumped.settled : []) {
-        if (line.result === 'lost') out.lost++;
+        if (line.result === 'lost') { if (!line.paper) out.lost++; }   // since MER-172 the jump puts a lost paper on the desk, and the open paper is counted above: the line is counted only where the desk had no room for it
         else if (stakes[line.expedition] > 0) { out.trips.push(line.houseNet / stakes[line.expedition]); out.profits.push(line.houseNet); out.tripRoute.push(routeOfX[line.expedition]); out.settled++; }
       }
     }

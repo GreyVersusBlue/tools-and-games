@@ -5,7 +5,7 @@
 import { h, qs, qsa } from '../dom.js';
 import * as engine from '../../engine/index.js';
 import { leftHow } from '../../engine/agents.js';
-import { front, back, record, edge, paperTitle, happened, num, dinars, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
+import { front, back, record, edge, paperTitle, happened, tripLine, tripWho, num, dinars, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
 
 const WORDS = ['one', 'two', 'three', 'four'];
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
@@ -195,7 +195,7 @@ export function createDesk(app) {
     const paper = list.find(p => p.id === cur);
     if (paper) {
       if (backOf) {
-        node = back(app, paper, { now: backOf.now, fresh: backOf.fresh, onNext: next });
+        node = back(app, paper, { now: backOf.now, bold: backOf.bold, fresh: backOf.fresh, onNext: next });
         node.dataset.face = 'back';
       } else if (RECORD_KINDS.includes(paper.kind)) node = record(app, paper, { open: returnsSeen() > 1, onDone: () => answer(paper, { id: 'ok', now: [] }), onChoose: c => answer(paper, c), locked: () => busy });
       else node = front(app, paper, { onChoose: (c) => answer(paper, c), locked: () => busy });
@@ -311,6 +311,8 @@ export function createDesk(app) {
           h('p', { class: 'sheet-body', dataset: { settled: x.expedition, result: x.result } }, x.text),
           ...(cargoLine(x.cargo) ? [h('p', { class: 'sheet-body', id: `cargo-${x.expedition}` }, cargoLine(x.cargo))] : []),
           ...(backLine(x) ? [h('p', { class: 'sheet-body', id: `back-${x.expedition}` }, backLine(x))] : []),
+          // a loss the years took has its own paper on the desk, with what went out, what was lost and the money (MER-172); the line says so only when the paper is there
+          ...(x.paper ? [h('p', { class: 'sheet-body', id: `paper-${x.expedition}` }, x.result === 'lost' ? 'A paper on the desk tells what went out and what was lost.' : 'A paper on the desk tells what the road took.')] : []),
           // what the sheet hoped and the one reason for the gap, as the return paper will say it (MER-119)
           ...(x.why ? [h('p', { class: 'sheet-body', id: `hoped-${x.expedition}` }, returnLead(content, { kind: 'return', data: { hoped: x.hoped, why: x.why } }))] : []),
         ]),
@@ -348,9 +350,11 @@ export function createDesk(app) {
     if (RECORD_KINDS.includes(paper.kind) && choice.id === 'ok') { busy = false; raised = null; draw({ focus: 'next' }); return; }
     const fresh = app.state.notebook.filter(id => !before.has(id)).map(id => (content.notebook ?? []).find(n => n.id === id)?.title ?? id);
     const answered = app.state.desk.find(p => p.id === paper.id);
-    const now = paper.kind === 'notice' ? 'Noted.' : happened(content, choice.now, app, { agent: paper.agent, result: choice.result });
+    const who = tripWho(app, paper);   // read before the answer: the trip may be gone by the time the sheet turns
+    const now = paper.kind === 'notice' ? 'Noted.' : happened(content, choice.now, app, { agent: paper.agent, result: choice.result, tripWho: who });
+    const bold = paper.kind === 'notice' ? null : tripLine(content, choice.now, who);
     const done = () => {
-      backOf = { paper: answered, now, fresh, outfit: outfitOf(choice, tripTo) };
+      backOf = { paper: answered, now, bold, fresh, outfit: outfitOf(choice, tripTo, paper.agent) };
       busy = false;
       draw({ focus: 'back', flipped: true });
       // `data-flip` is on the back from its first frame until it lies flat: a press or a click on
@@ -367,9 +371,10 @@ export function createDesk(app) {
 
   /** What a choice asks of the outfit sheet: the `outfit` effect in its `now` (agent and contract),
       on the stop the card's trip names when it has one, or the plain one-press sheet for ui: outfit-first; null when it opens no sheet. */
-  function outfitOf(choice, tripTo) {
+  function outfitOf(choice, tripTo, paperAgent = null) {
     const e = (choice.now ?? []).find(x => x && x.outfit !== undefined);
-    if (e) return { agent: e.outfit, contract: e.contract, stop: tripTo };
+    // MER-163 (play problem 4): `$agent` is the paper's own agent, as in happened(); passed on unspoken it named nobody and the sheet opened on the first free hand
+    if (e) return { agent: e.outfit === '$agent' ? paperAgent : e.outfit, contract: e.contract, stop: tripTo };
     if (choice.ui === 'outfit-first') return {};
     // MER-145 (play a089, problem on Ali's and Samir's cards): hiring on a wage opens the sheet for the man hired, as the qirad does. The cards that hire
     // without an `outfit` effect (Ali's, Mariam's wage, Matteo's fee and wage) name the choice 'hire', 'wage' or 'fee'; a share of the profit is the other

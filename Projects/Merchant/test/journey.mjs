@@ -109,6 +109,29 @@ const BUTTONS = ['New game', 'About this game', 'Settings'];
 const server = await serve(PORT);
 const browser = await launch();
 
+// MER-180 (M4h play problem 10): with a paper's account unfolded on a wide frame the sender and headline are in view, at least four rows of the account are in view
+// in its own box, and the choices stand in view beside it, in flow, not sticky over the rows. Returns what it measured; a phone frame is not asked.
+async function accountReadable(page) {
+  return page.evaluate(() => {
+    const box = document.querySelector('.account[open] .account-rows'), foot = document.querySelector('.sheet .choices'), clip = document.querySelector('.sheet-box')?.getBoundingClientRect();
+    if (!box || !foot || !clip) return { missing: [!box, !foot, !clip] };
+    const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0, b = box.getBoundingClientRect(), c = foot.getBoundingClientRect();
+    const inView = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return r.top >= Math.max(bar, clip.top) - 0.5 && r.bottom <= Math.min(clip.bottom, innerHeight) + 0.5; };
+    const rows = [...document.querySelectorAll('.account[open] .accounts-table tr')], top = Math.max(b.top, clip.top, bar), bottom = Math.min(b.bottom, clip.bottom, innerHeight);
+    return { sender: inView('.sheet .sender'), headline: inView('.sheet-title'), lastChoice: inView('.sheet .choices .choice:last-of-type'),
+      rows: rows.length, seen: rows.filter(r => { const q = r.getBoundingClientRect(); return q.height > 0 && q.top >= top - 0.5 && q.bottom <= bottom + 0.5; }).length,
+      apart: c.left >= b.right - 0.5 || c.right <= b.left + 0.5 || c.top >= b.bottom - 0.5 || c.bottom <= b.top + 0.5,
+      sticky: getComputedStyle(foot.closest('.paper-foot') ?? foot).position === 'sticky' || getComputedStyle(foot).position === 'sticky' };
+  });
+}
+const readableOk = (got, label) => {
+  ok(!got.missing, `${label}: the account box, the choices or the paper's box is missing ${JSON.stringify(got)}`);
+  ok(got.sender && got.headline, `${label}: the sender and the headline are in view: ${JSON.stringify(got)}`);
+  ok(got.seen >= Math.min(4, got.rows), `${label}: ${got.seen} of ${got.rows} account rows are in view`);
+  ok(got.lastChoice, `${label}: the last choice is in view`);
+  ok(got.apart && !got.sticky, `${label}: the choices stand beside the account, not over it: ${JSON.stringify(got)}`);
+};
+
 async function open(frame, hash = '') {
   const page = await prepPage(browser, BASE, { width: frame.width, height: frame.height, dsf: 1, mobile: !!frame.mobile });
   const consoleErrors = [];
@@ -371,10 +394,12 @@ async function mer147() {
           ok(m.labels.some(l => l.keep && l.shown), `${name}: Cairo has no label`);
           // every group of close stops keeps its name within 36 px of its dot (layout's and journey's older case: "every cluster is labelled by its name")
           eq(m.dots.filter(d => d.cluster && !m.labels.some(l => l.id === d.id && l.shown)).map(d => d.id), [], `${name}: a cluster has no label`);
+          // MER-181: on a phone a name set further out is tied to its dot by a line (.stop-leader, drawn just before its dot), and may lie further than 36 px
+          const tied = new Set(await page.evaluate(() => [...document.querySelectorAll('.stop-leader')].filter(q => !q.hidden && q.checkVisibility()).map(q => q.nextElementSibling.dataset.stop ?? q.nextElementSibling.dataset.cluster)));
           for (const l of m.labels.filter(q => q.shown)) {
             const own = m.dots.find(d => d.id === l.id);
             const away = Math.hypot(Math.max(l.r.left - own.x, 0, own.x - l.r.right), Math.max(l.r.top - own.y, 0, own.y - l.r.bottom));
-            ok(away <= 36.5, `${name}: the label "${l.text}" is ${away.toFixed(0)} px from its dot`);
+            ok(away <= 36.5 || tied.has(l.id), `${name}: the label "${l.text}" is ${away.toFixed(0)} px from its dot`);
             // Tuat's dot lay under Cairo's label (c007). Cairo's label has no dot-free place on a phone, so its last resort covers the cheapest dots: never a far one
             if (l.keep) { const over = m.dots.filter(d => d.id !== l.id && meets(l.r, d.r)).map(d => d.id); ok(!over.includes('tuat'), `${name}: Tuat's dot is under "${l.text}"`); ok(over.length <= 2, `${name}: "${l.text}" lies over the dots of ${over}`); }
           }
@@ -443,9 +468,197 @@ async function mer147() {
     }
 }
 
+// MER-163: the outfit sheet and the map pane do what the player asked (M4g play problems 4 and 5), a function so that MERCHANT_JOURNEY_ONLY runs it alone
+async function mer163() {
+  const FIRSTC = { 'opening-letter': 'begin', 'first-expedition': 'wait', 'linen-neighbour': 'keep' };
+  const loadSave = async (page, st, hash) => {
+    await page.goto(URL_ + '?test=1', { waitUntil: 'load' });
+    await page.evaluate((x, v) => { localStorage.clear(); localStorage.setItem('merchant-save', JSON.stringify({ ...x, __v: v })); }, JSON.parse(JSON.stringify(st)), SAVE_VERSION);
+    await page.goto(URL_ + '?test=1' + hash, { waitUntil: 'load' });
+    await page.waitForSelector('#screen-desk .sheet-title, #screen-map[data-ready]');
+  };
+  const engineState = page => page.evaluate(() => JSON.parse(JSON.stringify(window.__merchant.state)));
+  const closeSheet = async page => { await page.click('#outfit-cancel'); await page.waitForFunction(() => !document.getElementById('panel-outfit')); };
+  const answerAll = s => {
+    for (const p of s.desk.filter(p => p.state === 'open')) {
+      const c = eng.paperChoices(s, nodeContent, p.id).find(x => { try { eng.choose(s, nodeContent, p.id, x.id); return true; } catch { return false; } });
+      if (c) s = eng.choose(s, nodeContent, p.id, c.id);
+    }
+    return s;
+  };
+  const nextSeason = s => { s = eng.endSeason(s, nodeContent); return s.phase === 'interlude' ? eng.openSeason(s, nodeContent) : s; };
+  // the three first papers answered, the first trip not sent: the sheet is the one-press plain plan
+  const firstAnswered = () => {
+    let s = eng.newGame(nodeContent, { seed: SEED, length: 'acts', house: 'spice' });
+    for (const p of s.desk) if (p.state === 'open') s = eng.choose(s, nodeContent, p.id, FIRSTC[p.ref]);
+    return s;
+  };
+  // Ali sent to Damascus and home again, his return paper on the desk
+  const aliHome = () => {
+    let s = firstAnswered();
+    s = eng.outfit(s, nodeContent, eng.proposePlan(s, nodeContent, 'ali', eng.routeFor(s, nodeContent, 'damascus').route.id));
+    for (let i = 0; i < 8 && !s.desk.some(p => p.state === 'open' && p.kind === 'return' && p.agent === 'ali'); i++) s = nextSeason(answerAll(s));
+    return s;
+  };
+  // one trip sent and home, so the next sheet opens on the engine's proposal rather than the plain plan
+  const afterTrip = () => {
+    let s = firstAnswered();
+    s = eng.outfit(s, nodeContent, sheetPlan(s, nodeContent, 'damascus'));
+    for (let i = 0; i < 8 && s.expeditions.length; i++) s = nextSeason(answerAll(s));
+    return answerAll(s);
+  };
+  const opens = (s, id) => { const r = eng.routeFor(s, nodeContent, id); return !!r && r.route.legs[0].opens.includes(eng.view(s, nodeContent).season); };
+
+  // problem 4 (A a069, a070): "Send Ali out again" opened the sheet with Yusuf in "Who goes". The card's choice names `$agent`, the desk passed that
+  // word on as an agent's id, no free agent had it, and the sheet kept its own first pick. return-out-again is only the entry for a trip no other
+  // entry fits, so the card's draw is placed by hand (as letters are in the suite above); the paper, its choices and the sheet are the engine's and the page's.
+  {
+    const { askOf } = await import(pathToFileURL(path.join(MER, 'engine', 'routes.js')).href);
+    const s = aliHome();
+    const ret = s.desk.find(p => p.state === 'open' && p.kind === 'return' && p.agent === 'ali');
+    ok(!!ret, 'setup: Ali is home with a return paper on the desk');
+    Object.assign(ret.data, askOf(nodeContent, nodeContent.returns.find(e => e.id === 'return-out-again'), ret.data.trip));
+    let home = s;
+    for (const p of s.desk.filter(p => p.state === 'open' && p.id !== ret.id)) {
+      const c = eng.paperChoices(home, nodeContent, p.id).find(x => { try { eng.choose(home, nodeContent, p.id, x.id); return true; } catch { return false; } });
+      if (c) home = eng.choose(home, nodeContent, p.id, c.id);
+    }
+    ok(home.desk.filter(p => p.state === 'open').length === 1, 'setup: the send-again paper is the only one open');
+    const free = nodeContent.agents.filter(a => s.agents[a.id].hired && s.agents[a.id].where === nodeContent.city.home && !s.expeditions.some(x => x.agent === a.id)).map(a => a.id);
+    ok(free.includes('yusuf') && free.includes('ali'), `setup: Yusuf and Ali are both free, so the sheet has a first pick other than Ali: ${free}`);
+    const { page, consoleErrors } = await open(FRAMES[0]);
+    await loadSave(page, home, '#desk');
+    await test('MER-163 (a069): "Send Ali out again" opens the outfit sheet with Ali in "Who goes", not the first free agent', async () => {
+      await page.$eval(`#choice-${ret.id}-again`, b => b.scrollIntoView({ block: 'center' }));
+      await page.click(`#choice-${ret.id}-again`);
+      await page.waitForSelector(BACK);
+      await page.click('#btn-next');
+      await page.waitForSelector('#summary-who');
+      eq(await page.$eval('#summary-who', e => e.textContent.split(' (')[0]), 'Ali', 'the sheet names Ali');
+      ok((await engineState(page)).log.some(e => e.kind === 'outfit'), 'setup: this is not the first sheet of the game');
+      await page.click('#outfit-send');
+      await page.waitForSelector('#map-toast:not([hidden])');
+      eq((await engineState(page)).expeditions.filter(x => x.agent === 'ali').length, 1, 'Ali is the one sent');
+    });
+    await test('MER-163: the send-again page: nothing offsite, no console error', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+    await page.close();
+  }
+
+  // problem 5 (B b024): Change on Where kept the loads set for the old stop (MER-122), so Aleppo's sugar, copper, glass and gold rode to Alexandria,
+  // the estimate was a loss and Send stayed live. A change of stop now makes the house's plan for the new stop, as opening the sheet there does.
+  for (const [label, make] of [['the first sheet (the plain plan)', firstAnswered], ['a later sheet (the engine\'s proposal)', afterTrip]]) {
+    const s = make();
+    const { page, consoleErrors } = await open(FRAMES[1]);
+    await loadSave(page, s, '#map');
+    const state = await engineState(page);
+    const others = ['alexandria', 'aleppo', 'qus', 'samarkand', 'aden'].filter(id => opens(state, id));
+    await test(`MER-163 (b024) ${label}: Change on Where makes the house's plan for the new stop; the cargo set for the old stop does not follow`, async () => {
+      ok(others.length >= 2, `setup: at least two other roads are open this season: ${others}`);
+      let compared = 0;
+      for (const id of others) {
+        await page.click('#stop-damascus, .dot[data-stop="damascus"]');
+        await page.click('#btn-outfit');
+        await page.waitForFunction(() => document.getElementById('panel-outfit')?.open);
+        await pressChange(page, '#change-carry'); await page.waitForSelector('[id^="step-cargo-"][id$="-plus"]');
+        const plus = await page.$$eval('[id^="step-cargo-"][id$="-plus"]', bs => bs.map(b => b.id));
+        for (const b of plus.slice(0, 3)) { await page.$eval(`#${b}`, e => e.scrollIntoView({ block: 'center' })); await page.click(`#${b}`); }
+        const built = await page.$eval('#summary-carry, #outfit-total', e => e.textContent);
+        await pressChange(page, '#change-where');
+        await page.waitForFunction(() => !document.getElementById('panel-outfit'));
+        await page.click(`#stop-${id}, .dot[data-stop="${id}"]`);
+        await page.click('#btn-outfit');
+        await page.waitForFunction(() => document.getElementById('panel-outfit')?.open);
+        const plan = sheetPlan(state, nodeContent, id);
+        const sheet = await page.evaluate(() => ({ carry: document.getElementById('summary-carry')?.textContent ?? '', send: document.getElementById('outfit-send')?.getAttribute('aria-disabled') }));
+        const onSheet = cargoOfLine(sheet.carry, nodeContent);
+        eq(onSheet, plan ? plan.cargo : {}, `${id}: the cargo on the sheet is the house's plan for ${id} (the player had built: ${built})`);
+        eq(sheet.send, plan && eng.checkPlan(state, nodeContent, plan).ok ? 'false' : 'true', `${id}: Send is live only when the engine says the plan stands`);
+        compared += 1;
+        await closeSheet(page);
+      }
+      ok(compared >= 2, 'setup: two stops compared');
+    });
+    await test(`MER-163 (b024) ${label}: nothing offsite, no console error`, async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+    await page.close();
+  }
+
+  // MER-182 (M4h play problem 15): what the player agreed with a partner on an open sheet (a qirad, the partners' stake) stays with that agent when the
+  // sheet is cancelled, reopened, opened for another stop or the page is reloaded. On 28100a06 every sheet opened on "Your own money" with the wage
+  // (Samir 7, Mariam 8) because the draft lived only in the page; the terms are now kept on the agent's record (engine/agents.js `terms`).
+  {
+    const base = afterTrip();
+    base.agents.samir.hired = true; base.agents.mariam.hired = true;
+    const stops = ['alexandria', 'damascus', 'qus', 'aleppo'].filter(id => opens(base, id)).slice(0, 2);
+    ok(stops.length === 2, `setup: two roads are open this season: ${stops}`);
+    const { page, consoleErrors } = await open(FRAMES[0]);
+    await loadSave(page, base, '#map');
+    const openSheet = async (stop, agent) => {
+      await page.click(`#stop-${stop}, .dot[data-stop="${stop}"]`);
+      await page.click('#btn-outfit');
+      await page.waitForFunction(() => document.getElementById('panel-outfit')?.open);
+      await pressChange(page, '#change-who'); await page.waitForSelector(`#agent-${agent}`);
+      await page.click(`#agent-${agent}`);
+      await page.$eval('#outfit-lead, #outfit-why', () => 0).catch(() => 0);
+      if (await page.$('#change-contract')) await pressChange(page, '#change-contract');
+      await page.waitForSelector('#contract-qirad');
+    };
+    const seen = () => page.evaluate(() => ({ qirad: document.getElementById('contract-qirad').getAttribute('aria-checked'), own: document.getElementById('contract-own').getAttribute('aria-checked'),
+      partners: document.getElementById('step-partners')?.getAttribute('aria-valuenow') ?? null }));
+    for (const agent of ['samir', 'mariam']) {
+      let agreed = null;
+      await test(`MER-182 ${agent}: a qirad and a changed stake, agreed on an open sheet, are the agent's when the sheet is cancelled`, async () => {
+        await openSheet(stops[0], agent);
+        eq((await seen()).own, 'true', 'a sheet with nothing agreed opens on the house\'s own money');
+        await page.click('#contract-qirad');
+        await page.waitForSelector('#step-partners');
+        const before = Number((await seen()).partners);
+        await page.$eval('#step-partners-plus', e => e.scrollIntoView({ block: 'center' })); await page.click('#step-partners-plus');
+        agreed = Number((await seen()).partners);
+        ok(agreed > before, `setup: the stake moved from ${before} to ${agreed}`);
+        await closeSheet(page);
+        eq((await engineState(page)).agents[agent].terms, { contract: 'qirad', partners: agreed }, 'the terms are on the agent\'s record');
+      });
+      for (const [what, again] of [['reopened for the same road', () => openSheet(stops[0], agent)], ['opened for another road', () => openSheet(stops[1], agent)]]) {
+        await test(`MER-182 ${agent}: the sheet ${what} opens on the qirad and the stake that was agreed`, async () => {
+          await again();
+          eq(await seen(), { qirad: 'true', own: 'false', partners: String(agreed) });
+          await closeSheet(page);
+        });
+      }
+      await test(`MER-182 ${agent}: the agreement is saved, so a page reload keeps it`, async () => {
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await openSheet(stops[0], agent);
+        eq(await seen(), { qirad: 'true', own: 'false', partners: String(agreed) });
+        await closeSheet(page);
+      });
+    }
+    await test('MER-182: the player can take the agreement back: pressing the house\'s own money keeps that instead', async () => {
+      await openSheet(stops[0], 'samir');
+      await page.click('#contract-own');
+      await closeSheet(page);
+      eq((await engineState(page)).agents.samir.terms, { contract: 'own' });
+      await openSheet(stops[1], 'samir');
+      eq((await seen()).own, 'true');
+      await closeSheet(page);
+      eq((await engineState(page)).agents.mariam.terms.contract, 'qirad', 'the other agent\'s agreement is untouched');
+    });
+    await test('MER-182: a save written with terms loads in the page as it was and a save without them loads too', async () => {
+      const without = structuredClone(base); delete without.agents.samir.terms;
+      await loadSave(page, without, '#map');
+      eq((await engineState(page)).agents.samir.terms ?? null, null);
+      await openSheet(stops[0], 'samir');
+      eq((await seen()).own, 'true');
+      await closeSheet(page);
+    });
+    await test('MER-182: nothing offsite, no console error', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+    await page.close();
+  }
+}
+
 // the whole suite runs them last; with the shortcut set they run alone, before anything else
 if (ONLY) {
-  try { await mer147(); } finally { await browser.close(); server.close(); }
+  try { await mer147(); await mer163(); } finally { await browser.close(); server.close(); }
   await done();
   process.exit(process.exitCode ?? 0);
 }
@@ -1264,6 +1477,11 @@ try {
           eq(await page.$eval('.account', d => d.open), false, 'the account is folded shut on the first return of a game');
           ok((await page.$eval('.account summary', e => e.textContent)) === 'Show the account');
           await page.click('.account summary');
+          // MER-180: on a wide frame the unfolded account is readable and the return's choices stand beside it
+          if (!page.viewport().isMobile && page.viewport().width >= 701 && await page.$('.sheet .choices')) {
+            await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'));
+            readableOk(await accountReadable(page), `MER-180 return at ${page.viewport().width}`);
+          }
           const rows = await page.$$eval('.account tr', trs => trs.map(t => t.textContent));
           ok(rows.length >= 3 && rows.some(r => r.includes('Profit') || r.includes('Back home')), rows.join(' | '));
           // MER-119: the rows a child reads add up. Each sum row shows its dinars, and the ones before the last come to the last,
@@ -1863,48 +2081,6 @@ try {
       });
       await closeSheet();
     });
-    await test('MER-122: Change on Where keeps the cargo the new stop still trades, and drops the rest', async () => {
-      const g = await engineState(page);
-      const view0 = await page.evaluate(() => window.__merchant.view);
-      const trades = id => Object.keys(nodeContent.stops.find(x => x.id === id).sells ?? {});
-      const roadOpen = id => { const r = eng.routeFor(g, nodeContent, id); return !!r && r.route.legs[0].opens.includes(view0.season); };
-      await openSheet();
-      await pressChange(page, '#change-carry'); await page.waitForSelector('#step-cargo-linen-plus');
-      await page.click('#step-cargo-linen-plus'); await page.click('#step-cargo-linen-plus');
-      const goods = await page.$eval('#outfit-total', e => e.textContent.replace(/^In all: /, '').replace(/ and [\d,]+ dinars?\.$/, '').replace(/\.$/, ''));
-      ok(/linen/.test(goods), `setup: linen is in the cargo: ${goods}`);
-      const [keeps, drops] = [['qus', trades('qus').includes('linen') && roadOpen('qus')], ['samarkand', !trades('samarkand').includes('linen') && roadOpen('samarkand')]];
-      ok(keeps[1] && drops[1], `setup: Qus trades linen and Samarkand does not, and both roads are open: ${keeps}, ${drops}`);
-      await pressChange(page, '#change-where');
-      await page.waitForFunction(() => !document.getElementById('panel-outfit'));
-      await page.click('#stop-qus, .dot[data-stop="qus"]');
-      await page.click('#btn-outfit');
-      await page.waitForFunction(() => document.getElementById('panel-outfit')?.open);
-      // what Qus still trades of the cargo set for Damascus stays, load for load; the rest (what only Damascus trades) is dropped
-      const kept = Object.fromEntries(Object.entries(cargoOfLine(goods, nodeContent)).filter(([g]) => trades('qus').includes(g)));
-      const keptLine = await page.$eval('#summary-carry', e => e.textContent);
-      ok(Object.keys(kept).includes('linen') && Object.keys(kept).length < Object.keys(cargoOfLine(goods, nodeContent)).length, `setup: Qus keeps some of the cargo and drops some: ${JSON.stringify(kept)}`);
-      eq(cargoOfLine(keptLine, nodeContent), kept, 'Qus: the cargo set for Damascus that Qus trades is still on the sheet');
-      await closeSheet();
-      // a draft is used once: the next sheet for Qus is the engine's own again
-      await page.click('#btn-outfit');
-      await page.waitForFunction(() => document.getElementById('panel-outfit')?.open);
-      ok(await page.$eval('#summary-carry', (e, k) => e.textContent !== k, keptLine), 'the kept cargo was used once; the next sheet for Qus is the engine\'s own');
-      await closeSheet();
-      // Samarkand trades no linen: the loads are dropped and the engine's own plain plan stands
-      await openSheet();
-      await pressChange(page, '#change-carry'); await page.waitForSelector('#step-cargo-linen-plus');
-      await page.click('#step-cargo-linen-plus');
-      await pressChange(page, '#change-where');
-      await page.waitForFunction(() => !document.getElementById('panel-outfit'));
-      await page.click('#stop-samarkand, .dot[data-stop="samarkand"]');
-      await page.click('#btn-outfit');
-      await page.waitForFunction(() => document.getElementById('panel-outfit')?.open);
-      ok(!/linen/.test(await page.$eval('#summary-carry', e => e.textContent)), `Samarkand: no linen goes: ${await page.$eval('#summary-carry', e => e.textContent)}`);
-      await closeSheet();
-      await page.click('#stop-damascus, .dot[data-stop="damascus"]');   // the map keeps the stop selected, and the cases after this one are about Damascus
-      eq(await page.$eval('#board-title', e => e.textContent), 'Prices in Damascus');
-    });
     await test('MER-122: an empty Best known trades list says why, in the house\'s terms: nobody free, too little money, no news, nothing pays', async () => {
       const got = await page.evaluate(async () => {
         const { noTradesWhy } = await import('./js/ui/screens/map.js');
@@ -1920,7 +2096,8 @@ try {
       });
       eq(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.id])), { nobody: 'nobody', money: 'money', news: 'news', pays: 'pays' });
       eq(new Set(Object.values(got).map(v => v.text)).size, 4, 'four different lines');
-      ok(/^Nobody is free/.test(got.nobody.text) && /too little money for even one load \(\d+ dinars?\)/.test(got.money.text) && /no news yet/.test(got.news.text) && /no trade pays/.test(got.pays.text), JSON.stringify(got));
+      ok(/^Nobody is free/.test(got.nobody.text) && /too little money for even one load \(\d+ dinars?\)/.test(got.money.text) && /no news yet/.test(got.news.text) && /no trade the house can make pays/.test(got.pays.text), JSON.stringify(got));
+      ok(!/\b(own|owned|held|hold|stock|warehouse|goods you)\b/i.test(got.pays.text), `MER-178: the no-trade line says no word about goods the house owns: ${got.pays.text}`);
     });
 
     await test('MER-113b: Nothing does not promise money home when a purse is set; with no purse it says the goods come home as money', async () => {
@@ -2028,7 +2205,7 @@ try {
       const money0 = await moneyOf(page);
       ok(shown > 100, `the bought linen is in the number: ${shown}`);
       const later = await page.$$eval('#outfit-costs .cost-later', ps => ps.map(p => p.textContent));
-      ok(later.some(t => /wage, [\d,]+ dinars a season for \w+ seasons?[^,]*, is paid when the trip comes home: about [\d,]+ dinars/.test(t)), `what comes later is listed apart: ${JSON.stringify(later)}`);
+      ok(later.some(t => /wage is [\d,]+ dinars a season for \w+ seasons?[^.]*\. The house pays it when the trip comes home, about [\d,]+ dinars in all\./.test(t)), `what comes later is listed apart: ${JSON.stringify(later)}`);
       await page.click('#outfit-send');
       await page.waitForFunction(() => !document.getElementById('panel-outfit'));
       eq(money0 - await moneyOf(page), shown, 'the number shown is the number taken, to the dinar');
@@ -2210,7 +2387,9 @@ try {
     await reduceMotion(page);
     await start(page, how === 'pointer' ? 'pointer' : 'keys');
     let model = eng.newGame(nodeContent, { seed: SEED, length: 'acts', house: 'spice' });
-    const state = () => engineState(page);
+    // MER-182: a card that agrees a contract has the page keep it on the agent (`terms`, engine/agents.js); this walk never builds those
+    // terms in Node, and the cancelled-sheet cases in mer163 check them, so the comparison leaves them out
+    const state = async () => { const s = await engineState(page); for (const a of Object.values(s.agents ?? {})) delete a.terms; return s; };
     // the engine's side of a season: the first choice that is open to the player, the first
     // expedition sent on the engine's own plan, every other paper set aside, then End the season
     const nodeSeason = s => {
@@ -2306,6 +2485,9 @@ try {
     // the end: phase recall hands over to the ending's first page (MER-84), and the saved game is the engine's
     await page.waitForSelector('#ending-next');
     eq(await state(), JSON.parse(JSON.stringify(model)), `${how}: the game at the plague notice`);
+    // the walk's model never builds the kept terms; the ending cases compare the whole state, so the model takes the page's (MER-182)
+    const kept = await engineState(page);
+    for (const [id, a] of Object.entries(kept.agents ?? {})) if (a.terms) model.agents[id].terms = a.terms;
     return { seasonsSeen, interludes, reloaded, model };
   };
 
@@ -3231,6 +3413,16 @@ try {
           eq(await page.$eval('details.account', d => d.open), !open0);
           eq((await doneIds(page)).length, 0);
         });
+        // MER-188 (M4h play 2, problem 23): the line says what Enter will do next
+        await test('the account line reads "Hide the account" while the account is open and "Show the account" when it is shut', async () => {
+          const say = async want => { await page.waitForFunction(w => document.querySelector('details.account summary').textContent === w, { timeout: 2000 }, want).catch(() => {}); return page.$eval('details.account summary', e => e.textContent); };
+          const open = await page.$eval('details.account', d => d.open);
+          eq(await say(open ? 'Hide the account' : 'Show the account'), open ? 'Hide the account' : 'Show the account', 'at the start');
+          await page.keyboard.press('Enter');
+          eq(await say(open ? 'Show the account' : 'Hide the account'), open ? 'Show the account' : 'Hide the account', 'after Enter');
+          await page.keyboard.press('Enter');
+          eq(await say(open ? 'Hide the account' : 'Show the account'), open ? 'Hide the account' : 'Show the account', 'after a second Enter');
+        });
         await test('keyboard, finding 8: no offsite request, no console error', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
         await page.close();
       }
@@ -3466,6 +3658,76 @@ try {
     await page.close();
   }
 
+  // ---- MER-172: a trip lost inside the years pass. The state is played in Node on cairo with every road at risk 0.5 and a whole loss at the jump
+  // (the engine finds the seed: the first whose jump loses a trip and puts its paper on the desk); the page between acts points to the paper, and
+  // the first desk after it shows the lost paper with the account, as a loss on the season desk does.
+  {
+    const lossy = await loadContent('cairo', { fs: await import('node:fs/promises') });
+    for (const r of lossy.routes) for (const l of r.legs) l.risk = 0.5;
+    lossy.city.jump = { ...(lossy.city.jump ?? {}), wholeLoss: 1, survivesWhole: 1 };
+    const cLoss = eng.validateContent(lossy);
+    const find = seed => {
+      let g = eng.newGame(cLoss, { seed, length: 'acts', house: 'spice' });
+      for (let guard = 0; guard < 40 && !g.log.some(e => e.kind === 'jump'); guard++) {
+        for (const p of g.desk) {
+          if (p.state !== 'open') continue;
+          const c = nodeChoices(g, cLoss, p.id).find(x => { try { eng.choose(g, cLoss, p.id, x.id); return true; } catch { return false; } });
+          g = eng.choose(g, cLoss, p.id, c.id);
+          if (c.ui === 'outfit-first') { const plan = sheetPlan(g, cLoss, 'damascus'); if (plan) g = eng.outfit(g, cLoss, plan); }
+        }
+        const plan = !g.expeditions.length && g.agents.yusuf.hired && g.agents.yusuf.where === cLoss.city.home && eng.suggestPlan(g, cLoss, 'damascus');
+        if (plan) g = eng.outfit(g, cLoss, plan);
+        g = eng.endSeason(g, cLoss);
+      }
+      const j = g.log.find(e => e.kind === 'jump');
+      return j?.settled.some(x => x.result === 'lost' && x.paper) && g.phase === 'interlude' ? g : null;
+    };
+    let g = null;
+    for (let seed = 1; seed <= 80 && !g; seed++) g = find(seed);
+    const { page, consoleErrors } = await open(FRAMES[0]);
+    await test('MER-172: a trip lost in the years pass is named on the page between acts, which points to its paper; the desk after shows the account', async () => {
+      ok(g, 'no seed in 80 lost a trip at the jump with its paper on the desk, or this case checks nothing');
+      const line = g.log.find(e => e.kind === 'jump').settled.find(x => x.result === 'lost' && x.paper);
+      await page.goto(GAME, { waitUntil: 'load' });
+      await page.evaluate((st, v) => { localStorage.clear(); localStorage.setItem('merchant-save', JSON.stringify({ ...st, __v: v })); }, JSON.parse(JSON.stringify(g)), SAVE_VERSION);
+      await page.goto(GAME + '#desk', { waitUntil: 'load' });
+      await page.waitForSelector('#btn-open-house');
+      eq(await page.$eval(`#paper-${line.expedition}`, e => e.textContent), 'A paper on the desk tells what went out and what was lost.', 'the page points to the paper');
+      const paper = g.desk.find(p => p.kind === 'lost');
+      eq(paper.data.lines.map(r => r.label).slice(0, 1), ['Sent out']);
+      // the paper itself, on the desk the player opens next
+      await page.click('#btn-open-house');
+      await page.waitForSelector('.sheet');
+      // the lost paper may lie lower in the stack: raise papers by their edges until it is the open sheet (at most the desk's six)
+      for (let i = 0; i < 6 && !(await page.$('.paper.kind-lost')); i++) {
+        const edge = await page.$('button.edge');
+        if (!edge) break;
+        await edge.click();
+        await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'));
+      }
+      const shown = await page.evaluate(() => [...document.querySelectorAll('.paper.kind-lost .accounts-table th, .paper.kind-lost .accounts-table td')].map(e => e.textContent.trim()));
+      ok(shown.includes('Sent out') && shown.includes('Lost') && shown.includes('Came back'), `the lost paper's account is on the desk: ${JSON.stringify(shown)}`);
+      eq(await page.$eval('.paper.kind-lost details.account', d => d.open), false, 'MER-177: the loss paper\'s account is folded under "Show the account" like a return\'s, so its question stays in view');
+      // MER-177: the loss paper's sum rows carry their dinars in the last column, and the last one, "In dinars", is the paper's own figure for the ledger
+      const sums = await page.evaluate(() => [...document.querySelectorAll('.paper.kind-lost .accounts-table tr.sum')].map(r => [r.querySelector('th').textContent.trim(), r.querySelector('td.amount').textContent.trim()]));
+      ok(sums.length >= 2 && sums[0][0] === 'Lost' && sums.at(-1)[0] === 'In dinars', `the sum rows: ${JSON.stringify(sums)}`);
+      const figure = text => (/^[\u2212-]/.test(text) ? -1 : 1) * Number(text.replace(/[^\d]/g, ''));
+      eq(figure(sums.at(-1)[1]), paper.data.houseChange, 'In dinars on the page is the engine\'s figure');
+      eq(sums.slice(0, -1).reduce((n, [, a]) => n + figure(a), 0), figure(sums.at(-1)[1]), 'the rows above it add up to it, on the page');
+    });
+    // MER-180: the same loss paper at the three wide frames, its account unfolded
+    for (const f of FRAMES.filter(f => !f.mobile)) {
+      await test(`MER-180 (${f.name}): the loss paper's unfolded account is readable: headline in view, four rows, the choices beside it`, async () => {
+        await page.setViewport({ width: f.width, height: f.height, deviceScaleFactor: 1 });
+        if (!(await page.$eval('.paper.kind-lost details.account', d => d.open))) await page.click('.paper.kind-lost details.account summary');
+        await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'));
+        readableOk(await accountReadable(page), `${f.name}`);
+      });
+    }
+    await test('MER-172: no console error, nothing offsite', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
+    await page.close();
+  }
+
   // ---- MER-77: the desk reads a card's filled words (view().cards) and opens the outfit sheet from an
   // `outfit` effect. No cairo card carries slots or the effect yet (MER-75 is writing them), so two
   // cards of the test's own go into the page's `followups.json` request and into the Node content, and
@@ -3668,7 +3930,9 @@ try {
       eq(await page.$eval('.sheet .ask-title', e => e.textContent), ret.desk[0].data.ask.title);
       eq(await page.$('#btn-next'), null, 'the paper does not offer Next while it asks');
       const after = await page.$eval('.sheet', e => [...e.children].map(c => c.className).join(' '));
-      ok(after.indexOf('account') < after.indexOf('ask'), after);
+      // MER-180: the question and its choices are one box, .paper-foot, after the account
+      ok(after.indexOf('account') < after.indexOf('paper-foot'), after);
+      eq(await page.$eval('.sheet > .paper-foot', e => [...e.children].map(c => c.className.split(' ')[0]).filter(c => c !== 'foot-more')), ['ask', 'choices'], 'the foot holds the question, then the choices (and, hidden until the foot cannot show them all, the line that says there are more, MER-190)');
     });
     // MER-122 (play a062, b070): from the second return on the desk used to open the account and scroll the stack down to the bonus choice, so the
     // focused headline sat above the top of the sheet (y=-292). The earlier return the desk counts is the same entry logged twice.
@@ -3720,7 +3984,17 @@ try {
     });
 
     const lost = lossSave();
+    // MER-190: a cause with no picture of its own (the river, robbers) has no picture slot, not an empty box; the sea's and the desert's have theirs
+    await test('a loss whose cause has no picture has no picture slot, and one that has a picture keeps it before the title', async () => {
+      await load(lost);
+      eq(await page.$('.picture-slot'), null, 'no picture named: no slot');
+      const withPic = JSON.parse(JSON.stringify(lost)); withPic.desk[0].data.picture = 'storm-sea'; withPic.desk[0].data.eventWords = 'A storm at sea';
+      await load(withPic);
+      eq(await page.$eval('.picture-slot', e => e.dataset.picture), 'storm-sea');
+      eq(await page.$eval('.picture-slot figcaption', e => e.textContent), 'A storm at sea');
+    });
     await test('a loss is a full sheet: its picture slot before the title, the account, and the choice', async () => {
+      const lost = JSON.parse(JSON.stringify(lossSave())); lost.desk[0].data.picture = 'storm-sea'; lost.desk[0].data.eventWords = 'A storm at sea';
       await load(lost);
       eq(await page.$eval('.sheet', e => e.dataset.kind), 'lost');
       const order = await page.$eval('.sheet', e => [...e.children].map(c => c.className.split(' ')[0]));
@@ -3847,6 +4121,30 @@ try {
       eq(got.trust, 'Ali trusts the house less.');
       eq(got.said, 'The house is open.');
       eq(got.plain, 'Nothing changed at once.');
+    });
+    await test('MER-176: an answer that changes the trip is said at once, in bold, like house money: goods first, then the purse, in the agent\'s name', async () => {
+      const got = await page.evaluate(async () => {
+        const { happened, tripLine, seenEffects, back } = await import('./js/ui/screens/paper.js');
+        const c = { agents: [{ id: 'ali', name: 'Ali' }], goods: [{ id: 'sugar', name: 'Sugar' }], cards: [{ id: 'k', note: null, sources: [] }] };
+        const sale = [{ trip: { cargo: 'sugar', by: -2 } }, { trip: { purse: 110 } }], cost = [{ trip: { purse: -5 } }];
+        const node = back({ content: c }, { id: 'p1', kind: 'card', ref: 'k' }, { now: `${tripLine(c, sale, 'Ali')} Nikos buys at once.`, bold: tripLine(c, sale, 'Ali'), fresh: [], onNext() {} });
+        const title = node.querySelector('.sheet-title');
+        return {
+          line: tripLine(c, sale, 'Ali'), result: happened(c, sale, null, { result: 'Nikos buys at once.', tripWho: 'Ali' }),
+          cost: happened(c, cost, null, { tripWho: 'Ali' }), nobody: tripLine(c, cost), none: tripLine(c, [{ money: 5 }], 'Ali'),
+          seen: seenEffects(c, sale, 'Ali').map(e => [e.kind, e.cost]), house: happened(c, [{ money: 20 }]),
+          bold: title.querySelector('strong')?.textContent, plain: title.textContent,
+        };
+      });
+      eq(got.line, '\u22122 loads of sugar, +110 in Ali\'s purse.');
+      eq(got.result, '\u22122 loads of sugar, +110 in Ali\'s purse. Nikos buys at once.', 'never "Nothing changed at once"');
+      eq(got.cost, '\u22125 in Ali\'s purse.');
+      eq(got.nobody, '\u22125 in the party\'s purse.', 'no name: the party');
+      eq(got.none, null, 'house money is not a trip line');
+      eq(got.seen, [['loss', '\u22122 loads of sugar'], ['gain', '+110 in Ali\'s purse']], 'the choice\'s own line shows it as money is shown');
+      eq(got.house, 'You received 20 dinars.', 'house money is as it was');
+      eq(got.bold, '\u22122 loads of sugar, +110 in Ali\'s purse.', 'the change is in bold');
+      eq(got.plain, '\u22122 loads of sugar, +110 in Ali\'s purse. Nikos buys at once.');
     });
     await test('MER-99, MER-122: a drop in a group\'s standing never runs into a bare good one; the verb agrees with the group', async () => {
       const got = await page.evaluate(async () => {
@@ -4684,14 +4982,40 @@ try {
           return rows.map(r => ({ house: r.querySelector('input').value, src: r.querySelector('img.seal')?.getAttribute('src') ?? null, plain: !!r.querySelector('.seal-plain'), ok: !!r.querySelector('img.seal')?.naturalWidth }));
         });
         eq(got.map(x => x.house), nodeContent.houses.map(x => x.id), 'one row for each house');
-        for (const x of got) { ok(x.src && x.ok && !x.plain, `${x.house}: seal ${x.src}, loaded ${x.ok}, plain disc ${x.plain}`); ok(/assets\/art\/seal-[1-8]\.webp$/.test(x.src), `${x.house}: ${x.src}`); }
+        for (const x of got) { ok(x.src && x.ok && !x.plain, `${x.house}: seal ${x.src}, loaded ${x.ok}, plain disc ${x.plain}`); ok(x.src === `assets/art/seal-house-${x.house}.webp`, `${x.house}: the house's own seal, not an agent's: ${x.src}`); }
         eq(new Set(got.map(x => x.src)).size, got.length, 'each house has its own seal');
         // the manifest says each seal is final: a placeholder seal is not worn by a house
         const manifest = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'art', 'manifest.json'), 'utf8'));
         for (const x of got) eq(manifest.assets.find(a => `assets/art/${a.file}` === x.src)?.final, true, `${x.house}'s seal is a final picture`);
+        // MER-167: a sender who is no agent wears the mark that fits; anyone else keeps the disc
+        const marks = await page.evaluate(async () => {
+          const { markOf, senderOf } = await import('./js/ui/screens/paper.js');
+          const f = name => markOf({ name });
+          return { clerk: f('Bishr, your clerk'), clerk2: f('Old Sabir, the clerk'), broker: f('Nabil, the broker'), broker2: f('A broker at Pera'), neighbour: f('Hajar, a neighbour'),
+            sultan: f('A clerk of the sultan'), merchant: f('Isaac, a trader'),
+            news: senderOf({}, { kind: 'news' }).seal, accounts: senderOf({}, { kind: 'accounts' }).seal };
+        });
+        eq(marks, { clerk: 'mark-clerk', clerk2: 'mark-clerk', broker: 'mark-broker', broker2: 'mark-broker', neighbour: 'mark-neighbour', sultan: null, merchant: null, news: 'mark-broker', accounts: 'mark-accounts' }, 'who wears which mark');
         // a paper from someone with no seal keeps the disc
         const plain = await page.evaluate(async () => { const { seal } = await import('./js/ui/screens/paper.js'); return seal({ art: new Map() }, null).className; });
         ok(/seal-plain/.test(plain), `a sender with no seal: ${plain}`);
+      });
+      // MER-167: a real clerk's, broker's and neighbour's paper on the desk each show their own mark, and a merchant's paper keeps the disc
+      await test('MER-167: a clerk\'s, a broker\'s and a neighbour\'s paper each show their mark; a trader\'s keeps the plain disc', async () => {
+        const base = eng.newGame(nodeContent, { seed: SEED, length: 'acts', house: 'spice' });
+        const wants = [['muhtasib-visit', 'mark-clerk'], ['broker-bales', 'mark-broker'], ['hajar-pilgrim', 'mark-neighbour'], ['yusuf-offer', null]];
+        const trader = nodeContent.cards.find(c => /a trader|a merchant/.test(c.from?.name ?? '') && !c.from.seal);
+        wants[3][0] = trader.id;
+        for (const [ref, mark] of wants) {
+          ok(nodeContent.cards.some(c => c.id === ref), `${ref} is a card`);
+          const st = structuredClone(base); st.desk = [{ id: 'p9-0', state: 'open', kind: 'card', ref }];
+          await page.goto(GAME, { waitUntil: 'load' });
+          await page.evaluate((x, v) => { localStorage.clear(); localStorage.setItem('merchant-save', JSON.stringify({ ...x, __v: v })); }, JSON.parse(JSON.stringify(st)), SAVE_VERSION);
+          await page.goto(GAME + '#desk', { waitUntil: 'load' });
+          await page.waitForSelector('.sheet .sheet-head');
+          const got = await page.$eval('.sheet .sheet-head', e => ({ src: e.querySelector('img.seal')?.getAttribute('src') ?? null, plain: !!e.querySelector('.seal-plain'), sender: e.querySelector('.sender').textContent }));
+          if (mark) eq(got.src, `assets/art/${mark}.webp`, `${ref} (${got.sender}) shows ${mark}`); else ok(got.plain && !got.src, `${ref} (${got.sender}) keeps the plain disc: ${JSON.stringify(got)}`);
+        }
       });
       await test('MER-132: nothing offsite, no console error', async () => { eq(page.__blocked, []); eq(consoleErrors, []); });
       await page.close();
@@ -5225,6 +5549,7 @@ try {
   }
 
   await mer147();
+  await mer163();
 
 
 

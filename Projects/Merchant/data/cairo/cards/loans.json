@@ -16,7 +16,7 @@
       {
         "id": "lend",
         "label": "Lend him the money",
-        "hint": "It costs 5 now and pays 4 in two seasons. Ships are often late. Some never come.",
+        "hint": "You lend 5 now. In two seasons 4 come back, and Farid asks you about the rest. Ships are often late. Some never come.",
         "requires": {
           "money": {
             "gte": 5
@@ -95,7 +95,7 @@
       {
         "id": "lend",
         "label": "Lend him 7 dinars",
-        "hint": "It costs 7 dinars now and 4 come back in three seasons. He may not repay it all. He will remember.",
+        "hint": "You lend 7 dinars now. In three seasons 4 come back, for Murad repays what he can. He will remember.",
         "requires": {
           "money": {
             "gte": 7
@@ -366,7 +366,7 @@
       "seal": null
     },
     "title": "A share paid on paper",
-    "body": "A trading house at Quseir offers you a share of its trade. It will pay you on paper, a written promise to pay later, not in coin. Many houses do this, and it is slow.",
+    "body": "A trading house at Quseir offers you a share of its trade. It will pay you on paper, a written promise to pay later, not in coin.",
     "when": {
       "road": [
         "quseir"
@@ -458,7 +458,7 @@
     "sources": [
       {
         "src": "bauden-2009b",
-        "at": "p. 168"
+        "at": "pp. 168 to 169"
       }
     ]
   },
@@ -672,7 +672,7 @@
     "sources": [
       {
         "src": "sastri-1939",
-        "at": "p. 168 (Wassaf, in Elliot and Dowson, The History of India as Told by Its Own Historians, vol. 3, p. 33)"
+        "at": "p. 166, note 16 (Wassaf, in Elliot and Dowson, The History of India as Told by Its Own Historians, vol. 3, p. 33)"
       }
     ]
   },
@@ -786,7 +786,7 @@
         ]
       }
     ],
-    "note": "In 1324 Mansa Musa ran out of gold and borrowed from Cairo merchants on his word. They told al-Umari that they made 700 dinars of profit for every 300 lent, and that Musa paid them.",
+    "note": "Mansa Musa ran out of gold on his pilgrimage. Back in Cairo he borrowed from merchants on his guarantee. Ibn Amir Hajib told al-Umari they made 700 dinars of profit on 300 lent. Musa paid them later.",
     "unlocks": [
       "term-pilgrimage",
       "term-dinar",
@@ -812,8 +812,19 @@
     "title": "Pay when the goods sell",
     "body": "An Egyptian dealer wants to buy gold from your house. He promises to pay when his own goods are sold.",
     "when": {
-      "stock": "gold",
-      "gte": 1
+      "any": [
+        {
+          "stock": "gold",
+          "gte": 1
+        },
+        {
+          "road": [
+            "tuat",
+            "walata",
+            "gao"
+          ]
+        }
+      ]
     },
     "weight": 3,
     "repeat": false,
@@ -911,9 +922,31 @@
           "stock": "gold",
           "gte": 1
         }
+      },
+      {
+        "id": "wait",
+        "label": "Tell him your gold is still on the road",
+        "hint": "It costs nothing now. He buys elsewhere, and partners think less of a house with no gold in hand.",
+        "now": [
+          {
+            "flag": "alexandria-gold-wait",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
       }
     ],
-    "note": "Gold and silver sold in Egypt were often paid for late. Treaties in 1238, 1254, 1290, 1302 and 1345 ordered buyers to pay at once.",
+    "note": "Gold and silver sold in Egypt were sometimes paid for late. Treaties of 1238 and 1254 told the mint to pay at once. Treaties of 1290, 1302 and 1345 told private buyers to pay without delay.",
     "unlocks": [
       "term-dinar",
       "good-gold",
@@ -1050,10 +1083,20 @@
       "seal": null
     },
     "title": "A debt on every pack animal",
-    "body": "A man of Tabriz has won a claim of 4,000 bezants against the Venetians there. Until it is paid, each Venetian owes him 4 bezants a load.",
+    "body": "A man of Tabriz has won a claim of 4,000 bezants against the Venetians there. Until it is paid, each Venetian owes him 4 bezants on every load. A Venetian partner asks your house to share the cost.",
     "when": {
-      "road": [
-        "tabriz"
+      "all": [
+        {
+          "year": [
+            1328,
+            1335
+          ]
+        },
+        {
+          "road": [
+            "tabriz"
+          ]
+        }
       ]
     },
     "weight": 3,
@@ -1088,7 +1131,7 @@
       {
         "id": "refuse",
         "label": "Refuse",
-        "hint": "It costs nothing now and 4 dinars in two seasons, the animal tax. Partners think you stubborn.",
+        "hint": "It costs nothing now and 4 dinars in two seasons, the share your Venetian partner then asks of you. Partners respect a house that will not be pushed.",
         "requires": {
           "money": {
             "gte": 4
@@ -1142,7 +1185,7 @@
         ]
       }
     ],
-    "note": "About 1328 to 1336 a man of Tabriz won 4,000 bezants from the Venetians there. Until it was paid, each Venetian owed him 4 bezants on every pack animal.",
+    "note": "In the years after 1328, a man of Tabriz won 4,000 bezants from the Venetians there. Until it was paid, each Venetian owed him 4 bezants on every pack animal, coming and going. The exact year is not known.",
     "unlocks": [
       "term-load",
       "term-dinar",
@@ -1152,6 +1195,242 @@
       {
         "src": "heyd-1886",
         "at": "vol. 2, p. 128"
+      }
+    ]
+  },
+  {
+    "id": "venice-galley-hope",
+    "group": "loans",
+    "kind": "trade",
+    "from": {
+      "name": "Luca, a Venetian",
+      "role": "Venice",
+      "seal": null
+    },
+    "title": "A hope of galleys",
+    "body": "Luca says the doge asked the pope in 1327 for leave to send ships to Egypt. He does not know if it was granted. He asks you to hold your goods in case those ships come, which would pay well.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1335,
+            1336
+          ]
+        },
+        {
+          "road": [
+            "venice"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "hold",
+        "label": "Hold your goods for the galleys",
+        "hint": "It costs nothing now. If no galleys come, the trip comes home late, and partners lose patience.",
+        "now": [
+          {
+            "flag": "venice-galleys-awaited",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "sell",
+        "label": "Sell three loads of sugar now",
+        "hint": "You sell 3 loads of sugar for 150 dinars, less than the usual 68 each. The money goes into the trip, and partners like a sure sale.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -3
+            }
+          },
+          {
+            "trip": {
+              "purse": 150
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "half",
+        "label": "Sell one load and hold the rest",
+        "hint": "You sell 1 load of sugar for 50 dinars. The rest waits, and foreign houses think you wise.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "sugar",
+              "by": -1
+            }
+          },
+          {
+            "trip": {
+              "purse": 50
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "In 1327 the doge asked Pope John XXII for leave to send thirty galleys and ten cargo ships to Egypt. Heyd finds no proof that it was granted, so the game does not say.",
+    "unlocks": [
+      "place-venice",
+      "person-venetians",
+      "term-dinar",
+      "term-load",
+      "term-ships"
+    ],
+    "sources": [
+      {
+        "src": "heyd-1886",
+        "at": "vol. 2, pp. 43 to 44"
+      }
+    ]
+  },
+  {
+    "id": "jeddah-poor-ship",
+    "group": "loans",
+    "kind": "trade",
+    "from": {
+      "name": "Tariq, a shipowner",
+      "role": "Jeddah",
+      "seal": null
+    },
+    "title": "A cheap ship for Quseir",
+    "body": "Tariq has a ship bound for Quseir. The ship is old and sits low in the water. He asks less for a place than the other owners do.",
+    "when": {
+      "all": [
+        {
+          "year": [
+            1328,
+            1347
+          ]
+        },
+        {
+          "road": [
+            "jeddah"
+          ]
+        }
+      ]
+    },
+    "weight": 3,
+    "repeat": false,
+    "choices": [
+      {
+        "id": "book",
+        "label": "Book a place on the cheap ship",
+        "hint": "It costs nothing now. The goods ride on an old ship, and your people are uneasy.",
+        "now": [
+          {
+            "flag": "jeddah-cheap-ship",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "agents",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "better",
+        "label": "Pay for a better ship",
+        "hint": "It costs 1 load of copper, paid to the better owner. Your people feel safe, and partners hear of it.",
+        "now": [
+          {
+            "trip": {
+              "cargo": "copper",
+              "by": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "look",
+        "label": "Go aboard and look at the ship first",
+        "hint": "It costs nothing now. You see the ship, and Tariq takes it as an insult.",
+        "now": [
+          {
+            "flag": "jeddah-ship-inspected",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "note": "A ship bound from Jeddah for Quseir foundered at sea, and about seventy of the pilgrims aboard were drowned. Ibn Battuta had gone aboard to look at it and did not like its state. The owner here is invented.",
+    "unlocks": [
+      "place-jeddah",
+      "person-ibn-battuta",
+      "term-load"
+    ],
+    "sources": [
+      {
+        "src": "ibn-battuta-1958",
+        "at": "vol. 2, p. 413 (the ship that foundered)"
       }
     ]
   }

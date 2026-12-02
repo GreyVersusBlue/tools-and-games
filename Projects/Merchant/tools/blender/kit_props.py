@@ -600,7 +600,8 @@ def letter_packet(name="Letter", w=0.11, d=0.045, salt=90, thread=(0.30, 0.20, 0
 # seal devices: eight simple marks of geometry and plants (no letters, no
 # animals, no faces), for the agents' seals and the stamps on paper
 # --------------------------------------------------------------------------
-DEVICES = ("star", "knot", "palm", "dots", "crescent", "lozenge", "wheel", "rosette")
+# batch 5, request 18: seal 5 is now "leaves" (the old "crescent" read as a C with a dot)
+DEVICES = ("star", "knot", "palm", "dots", "leaves", "lozenge", "wheel", "rosette")
 
 
 def device(name, kind, size, relief, mat, z0=0.0):
@@ -667,6 +668,22 @@ def device(name, kind, size, relief, mat, z0=0.0):
         parts.append(ob)
         return ob
 
+    def leaf(x, y, L, W, ang):
+        """A pointed leaf (batch 5): a raised vesica, both ends sharp, its
+        long axis at `ang`, centred on (x, y)."""
+        ca, sa = math.cos(ang), math.sin(ang)
+        pts = []
+        n = 10
+        for i in range(n + 1):
+            t = i / n
+            u, v = (t - 0.5) * L, 0.5 * W * math.sin(math.pi * t) ** 0.75
+            pts.append((x + u * ca - v * sa, y + u * sa + v * ca))
+        for i in range(n - 1, 0, -1):
+            t = i / n
+            u, v = (t - 0.5) * L, -0.5 * W * math.sin(math.pi * t) ** 0.75
+            pts.append((x + u * ca - v * sa, y + u * sa + v * ca))
+        return poly(pts)
+
     circ = lambda r, n, a0=0.0: [(r * math.cos(a0 + 2 * math.pi * i / n), r * math.sin(a0 + 2 * math.pi * i / n))
                                  for i in range(n)]
     if kind == "star":
@@ -722,6 +739,112 @@ def device(name, kind, size, relief, mat, z0=0.0):
             a = math.pi / 2 + i * math.pi / 4
             blob(0.40 * math.cos(a), 0.40 * math.sin(a), 0.28, 0.12, a)
         blob(0, 0, 0.14, 0.14)
+    # ---- batch 5: seal 5 redrawn, three house seals, four marks ----------
+    elif kind == "leaves":
+        # request 18: plainly leaves. Seven separate pointed leaves round a
+        # wide arc open at the top, like the two branches of a laurel: each
+        # leaf leans out from the arc and points up toward the gap. No stem
+        # joins them and nothing sits in the middle. (A first try with six
+        # small leaves on a shallow arc read like a smile at 48 px.)
+        n, R, L, W = 7, 0.50, 0.46, 0.21
+        for i in range(n):
+            a = math.radians(150 + 240 * i / (n - 1))
+            px, py = R * math.cos(a), R * math.sin(a) - 0.04
+            # tangent pointing up the arc toward the gap at the top
+            if math.sin(a) < -0.999:                      # the bottom leaf
+                dx, dy = 0.0, -1.0
+                leaf(px, py - 0.06, L * 0.9, W, math.pi / 2)
+                continue
+            left = math.cos(a) < 0
+            tx, ty = (math.sin(a), -math.cos(a)) if left else (-math.sin(a), math.cos(a))
+            nx, ny = math.cos(a), math.sin(a)
+            k = math.radians(32)
+            ax, ay = tx * math.cos(k) + nx * math.sin(k), ty * math.cos(k) + ny * math.sin(k)
+            leaf(px + ax * L * 0.28, py + ay * L * 0.28, L, W, math.atan2(ay, ax))
+    elif kind == "pepper_vine":
+        # house of spice: a curving vine stem with three leaves and a hanging
+        # cluster of round berries, as on a pepper vine
+        stem = [(-0.62 + 1.2 * t, -0.50 + 1.05 * t + 0.22 * math.sin(t * math.pi)) for t in [i / 16 for i in range(17)]]
+        tube(stem, lw * 0.85)
+        for t, side in ((0.22, 1), (0.50, -1), (0.80, 1)):
+            bx, by = stem[int(t * 16)]
+            leaf(bx - side * 0.14, by + side * 0.14, 0.42, 0.20, math.radians(125 if side > 0 else -55))
+        cx, cy = stem[10][0] + 0.12, stem[10][1] - 0.32
+        for row, k in enumerate((3, 3, 2, 1)):
+            for j in range(k):
+                blob(cx + (j - (k - 1) / 2) * 0.14 + 0.03 * row, cy - row * 0.13, 0.072, 0.072)
+        tube([stem[10], (cx, cy + 0.08)], lw * 0.55)
+    elif kind == "weave":
+        # house of cloth: three bands each way woven over and under inside a
+        # square border, like a swatch of cloth
+        tube([(-0.58, -0.58), (0.58, -0.58), (0.58, 0.58), (-0.58, 0.58)], lw * 0.8, True)
+        cs = (-0.30, 0.0, 0.30)
+        n = 30
+        for k, c in enumerate(cs):
+            u = [-0.50 + 1.0 * i / n for i in range(n + 1)]
+            zh = [0.07 * math.cos(math.pi * (q / 0.30 + k)) for q in u]
+            tube([(q, c) for q in u], lw * 1.25, False, zh)
+            tube([(c, q) for q in u], lw * 1.25, False, [-z for z in zh])
+    elif kind == "sprout":
+        # house of the newcomer: a seed with a young shoot and two first
+        # leaves opening from it
+        blob(0.0, -0.52, 0.24, 0.15)
+        tube([(0.0, -0.40), (0.02, -0.18), (0.0, 0.05)], lw * 0.9)
+        leaf(-0.27, 0.22, 0.56, 0.26, math.radians(140))
+        leaf(0.27, 0.22, 0.56, 0.26, math.radians(40))
+        blob(0.0, 0.10, 0.07, 0.09)
+    elif kind == "pen_inkwell":
+        # the clerk: a reed pen laid across a squat inkwell
+        poly([(0.08 + 0.36 * math.cos(2 * math.pi * i / 28), -0.30 + 0.32 * math.sin(2 * math.pi * i / 28))
+              for i in range(28)])                                   # the round pot
+        poly([(-0.06, -0.02), (0.22, -0.02), (0.18, 0.12), (-0.02, 0.12)])   # its neck
+        tube([(-0.08, 0.14), (0.24, 0.14)], lw * 1.0)                 # the lip
+        tube([(-0.62, -0.56), (0.66, 0.66)], lw * 0.95)              # the reed
+        poly([(0.60, 0.60), (0.84, 0.82), (0.70, 0.56)])             # its cut nib
+        tube([(-0.42, -0.375), (-0.36, -0.32)], lw * 1.35)           # a node on the reed
+    elif kind == "balance":
+        # the broker: a balance with two pans hanging from a beam
+        tube([(0.0, -0.66), (0.0, 0.52)], lw * 0.9)
+        poly([(-0.30, -0.80), (0.30, -0.80), (0.16, -0.66), (-0.16, -0.66)])
+        tube([(-0.64, 0.42), (0.64, 0.42)], lw * 0.9)
+        blob(0.0, 0.56, 0.08, 0.08)
+        for sx in (-1, 1):
+            ex = sx * 0.64
+            tube([(ex, 0.42), (ex - 0.20, -0.10)], lw * 0.45)
+            tube([(ex, 0.42), (ex + 0.20, -0.10)], lw * 0.45)
+            poly([(ex + 0.25 * math.cos(t), -0.10 - 0.14 * math.sin(t))
+                  for t in [math.pi * i / 14 for i in range(15)]])
+    elif kind == "lattice_door":
+        # the neighbour: a door under a pointed arch, its upper panel a lattice
+        left = [(-0.42, -0.76), (-0.42, 0.20)]
+        for i in range(1, 12):
+            t = i / 12
+            left.append((-0.42 + 0.42 * math.sin(t * math.pi / 2), 0.20 + 0.58 * (1 - math.cos(t * math.pi / 2)) ** 0.8))
+        right = [(-x, y) for (x, y) in reversed(left)]
+        tube(left + [(0.0, 0.80)] + right, lw * 0.9, True)
+        tube([(-0.42, -0.10), (0.42, -0.10)], lw * 0.7)               # the rail under the lattice
+        x0, x1, y0, y1 = -0.34, 0.34, -0.03, 0.40
+        ym = (y0 + y1) / 2
+        for k in range(-4, 5):
+            c = k * 0.17
+            for sgn in (1, -1):
+                pts = []
+                for q in range(81):
+                    xq = x0 + (x1 - x0) * q / 80
+                    yq = sgn * (xq - c) + ym
+                    if y0 <= yq <= y1:
+                        pts.append((xq, yq))
+                if len(pts) >= 2 and abs(pts[-1][0] - pts[0][0]) > 0.04:
+                    tube([pts[0], pts[-1]], lw * 0.45)
+        blob(0.24, -0.40, 0.05, 0.05)                                # the latch
+    elif kind == "open_book":
+        # the accounts: a ledger lying open, its pages ruled, nothing written
+        for sx in (-1, 1):
+            tube([(sx * 0.04, -0.46), (sx * 0.74, -0.36), (sx * 0.74, 0.50), (sx * 0.04, 0.40)], lw * 0.8, True)
+            for k in range(4):
+                yy = 0.24 - k * 0.17
+                tube([(sx * 0.16, yy - 0.012), (sx * 0.62, yy + 0.016)], lw * 0.4)
+        tube([(0.0, -0.52), (0.0, 0.44)], lw * 0.9)
     else:
         raise ValueError(kind)
     # relief: tubes and blobs flattened to the relief height, prisms set to it
@@ -740,9 +863,16 @@ def device(name, kind, size, relief, mat, z0=0.0):
     return g
 
 
-def clay_seal(name, kind, r=0.017, salt=0):
+HOUSE_DEVICES = {"seal-house-spice": "pepper_vine", "seal-house-cloth": "weave", "seal-house-newcomer": "sprout"}
+MARK_DEVICES = {"mark-clerk": "pen_inkwell", "mark-broker": "balance", "mark-neighbour": "lattice_door",
+                "mark-accounts": "open_book"}
+
+
+def clay_seal(name, kind, r=0.017, salt=0, beads=0):
     """A pressed clay seal: a small domed lump squashed flat, its rim
-    pushed out unevenly by the stamp, with the device raised on its face."""
+    pushed out unevenly by the stamp, with the device raised on its face.
+    beads > 0 sets that many small raised beads round the face inside the
+    rim (batch 5: the house seals carry this ring; the agents' do not)."""
     mat = C.M("clay", colour=(0.30, 0.19, 0.13))
     h = 0.0042
     prof = [(0.0, 0.0), (r * 0.92, 0.0), (r * 1.02, h * 0.35), (r * 1.0, h * 0.72), (r * 0.9, h * 0.95),
@@ -751,8 +881,45 @@ def clay_seal(name, kind, r=0.017, salt=0):
     C.subsurf(body, 2)
     rim = C.lathe(name + "_rim", [(r * 0.80, h - 0.0002), (r * 0.82, h + 0.0004), (r * 0.86, h + 0.0004),
                                   (r * 0.88, h - 0.0003)], 64, mat, True, jitter=0.01, salt=salt + 1)
-    dv = device(name + "_dev", kind, r * 0.74, 0.0010, mat, z0=h + 0.00025)
-    return group(name, [body, rim, dv])
+    parts = [body, rim]
+    if beads:
+        # the device shrinks a little to leave room for the ring
+        dv = device(name + "_dev", kind, r * 0.58, 0.0010, mat, z0=h + 0.00025)
+        for i in range(beads):
+            a = 2 * math.pi * i / beads
+            bm = bmesh.new()
+            bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=6, radius=1.0)
+            bd = C.from_bmesh("%s_bead%d" % (name, i), bm, mat, True)
+            bd.scale = (r * 0.05, r * 0.05, 0.0006)
+            bd.location = (r * 0.69 * math.cos(a), r * 0.69 * math.sin(a), h + 0.0001)
+            parts.append(bd)
+    else:
+        dv = device(name + "_dev", kind, r * 0.74, 0.0010, mat, z0=h + 0.00025)
+    parts.append(dv)
+    return group(name, parts)
+
+
+def ink_strokes(name, strokes, mat, z=0.0):
+    """Soft, unreadable pen strokes lying flat (batch 5): each stroke is a
+    centre line [(x, y), ...] in metres and a width; the ribbon tapers to
+    nothing at both ends and its width wavers, like a reed pen running dry.
+    No letter shapes: callers pass gentle waves, never loops or turns."""
+    verts, faces = [], []
+    for k, (pts, w) in enumerate(strokes):
+        n = len(pts)
+        o = len(verts)
+        for i, (x, y) in enumerate(pts):
+            a, b = pts[max(0, i - 1)], pts[min(n - 1, i + 1)]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            L = math.hypot(dx, dy) or 1.0
+            nx, ny = -dy / L, dx / L
+            t = i / (n - 1)
+            ww = w * (math.sin(math.pi * t) ** 0.45) * (0.8 + 0.2 * math.sin(i * 1.7 + k))
+            verts += [(x + nx * ww / 2, y + ny * ww / 2, z), (x - nx * ww / 2, y - ny * ww / 2, z)]
+            if i:
+                q = o + 2 * (i - 1)
+                faces.append((q, q + 2, q + 3, q + 1))
+    return C.mesh_object(name, verts, faces, mat)
 
 
 def prayer_beads(name="Beads", n=33, r_loop=0.035, salt=95):

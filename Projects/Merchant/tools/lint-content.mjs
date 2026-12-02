@@ -333,6 +333,7 @@ export function choiceVector(choice) {
     else if ('stock' in e) add(`stock:${e.stock}`, e.by);
     else if ('rep' in e) add(`rep:${e.rep}`, e.by);
     else if ('trust' in e) add(`trust:${e.trust}`, e.by);
+    else if ('trip' in e) add(e.trip.purse !== undefined ? 'trip:purse' : `trip:${e.trip.cargo}`, e.trip.purse ?? e.trip.by);   // MER-168a: a road card's change to the trip is an axis of its own
     else if ('loan' in e) { add('money', e.loan.principal); add(`debt:${e.loan.from}`, -e.loan.principal); }
   };
   for (const e of choice.now ?? []) one(e);

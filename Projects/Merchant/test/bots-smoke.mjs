@@ -331,16 +331,19 @@ test('smoke: the table prints the score quantiles, the parts and the ranks reach
 const withScore = (bot, scores) => doctored(r => { r.results[bot].forEach((g, i) => { g.score = scores[i % scores.length]; }); });
 const rowOf = (c, start) => c.rows.find(x => x.name.startsWith(start));
 
-test('score check: careful\'s median in "A respected house" passes, one point under 80 and 120 or over are breaches', () => {
-  ok(rowOf(withScore('careful', [80]), 'careful: median score ends in').ok);
-  ok(rowOf(withScore('careful', [119]), 'careful: median score ends in').ok);
-  ok(!rowOf(withScore('careful', [79]), 'careful: median score ends in').ok);
-  ok(!rowOf(withScore('careful', [120]), 'careful: median score ends in').ok);
+// the rank cuts come from the content, not from a copy of them here (MER-171 moved them and these cases stood on 80 and 120)
+const [, , RESPECTED, GREAT] = content.city.score.ranks.map(r => r.from);
+
+test('score check: careful\'s median in "A respected house" passes, one point under its cut and the next cut or over are breaches', () => {
+  ok(rowOf(withScore('careful', [RESPECTED]), 'careful: median score ends in').ok);
+  ok(rowOf(withScore('careful', [GREAT - 1]), 'careful: median score ends in').ok);
+  ok(!rowOf(withScore('careful', [RESPECTED - 1]), 'careful: median score ends in').ok);
+  ok(!rowOf(withScore('careful', [GREAT]), 'careful: median score ends in').ok);
 });
 
-test('score check: random\'s median under 80 passes and at 80 is a breach', () => {
-  ok(rowOf(withScore('random', [79]), 'random: median score').ok);
-  ok(!rowOf(withScore('random', [80]), 'random: median score').ok);
+test('score check: random\'s median under that cut passes and at it is a breach', () => {
+  ok(rowOf(withScore('random', [RESPECTED - 1]), 'random: median score').ok);
+  ok(!rowOf(withScore('random', [RESPECTED]), 'random: median score').ok);
 });
 
 test('score check: no game in the top rank is a breach, and so is more than one game in a hundred', () => {
@@ -489,5 +492,15 @@ test('check: first no better than careful is a breach of its row, and a run with
   eq(row(check({ ...res, content })), undefined, 'the four sensible and random bots alone are not judged against first');
 });
 const quantileOf = xs => { const a = [...xs].sort((x, y) => x - y), i = (a.length - 1) / 2; return (a[Math.floor(i)] + a[Math.ceil(i)]) / 2; };
+
+// MER-168c: worthOf reads the `trip` effect: a purse at face value, loads at the home price of the good (the choice is read without the paper)
+test('smoke: worthOf reads a trip effect, a purse in money and loads at the home price', () => {
+  const st = newGame(content, { seed: 5, length: 'acts', house: content.houses[0].id });
+  const w = effects => worthOf(st, content, { id: 'x', now: effects }, 1);
+  eq([w([{ trip: { purse: 12 } }]).net, w([{ trip: { purse: -5 } }]).outlay], [12, 5], 'purse');
+  const one = w([{ stock: 'wool', by: 1 }]).net;
+  ok(one > 0, 'wool has a home price');
+  eq([w([{ trip: { cargo: 'wool', by: 3 } }]).net, w([{ trip: { cargo: 'wool', by: -2 } }]).outlay], [3 * one, 2 * one], 'cargo');
+});
 
 await done();

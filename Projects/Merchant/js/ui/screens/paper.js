@@ -3,6 +3,7 @@
 // "Can the player afford it" is asked of the engine itself, by trying `choose` on a copy.
 import { h, qs } from '../dom.js';
 import * as engine from '../../engine/index.js';
+import { newsTooOld } from '../../engine/routes.js';
 
 export const num = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 export const dinars = n => `${num(n)} ${Math.abs(n) === 1 ? 'dinar' : 'dinars'}`;
@@ -15,9 +16,23 @@ const goodName = (content, id) => (content.goods ?? []).find(g => g.id === id)?.
 /** The effects of a choice that the player can see on its button: money and goods. Each is
     { kind: 'gain' | 'loss', cost: '-20 dinars', said: 'You paid 20 dinars.' }. Effects that
     change trust, standing, flags or the notebook are not numbers on a button (DESIGN 1). */
-export function seenEffects(content, effects) {
+export function seenEffects(content, effects, who = null) {
   const out = [];
   for (const e of effects ?? []) {
+    if (e?.trip && typeof e.trip === 'object') {
+      // MER-176: an answer that changes the trip is said like house money, in the party's own words: "-2 loads of sugar", "+110 in Ali's purse"
+      const t = e.trip, own = who ? `${who}'s` : 'the party\'s';
+      if (typeof t.purse === 'number' && t.purse !== 0) {
+        const gain = t.purse > 0;
+        out.push({ kind: gain ? 'gain' : 'loss', trip: true, cost: `${gain ? '+' : SIGN_MINUS}${num(Math.abs(t.purse))} in ${own} purse`,
+          said: `${gain ? '+' : SIGN_MINUS}${num(Math.abs(t.purse))} in ${own} purse.` });
+      } else if (typeof t.cargo === 'string' && typeof t.by === 'number' && t.by !== 0) {
+        const gain = t.by > 0, name = goodName(content, t.cargo);
+        out.push({ kind: gain ? 'gain' : 'loss', trip: true, cost: `${gain ? '+' : SIGN_MINUS}${loads(Math.abs(t.by))} of ${name}`,
+          said: `${gain ? '+' : SIGN_MINUS}${loads(Math.abs(t.by))} of ${name}.` });
+      }
+      continue;
+    }
     if (typeof e.money === 'number' && e.money !== 0) {
       const gain = e.money > 0;
       out.push({ kind: gain ? 'gain' : 'loss', cost: `${gain ? '+' : SIGN_MINUS}${dinars(Math.abs(e.money))}`,
@@ -35,6 +50,12 @@ const REP_WORDS = { partners: 'your partners', agents: 'your agents', court: 'th
 /** Whether a group's name takes "think" or "thinks" (MER-122: "The court think better of the house"). */
 const REP_SINGULAR = new Set(['court']);
 
+/** The line an answer that changes the trip opens its result with, or null: "−2 loads of sugar, +110 in Ali's purse." (MER-176) */
+export function tripLine(content, effects, who = null) {
+  const bits = seenEffects(content, effects, who).filter(s => s.trip).map(s => s.cost);
+  return bits.length ? `${bits.join(', ')}.` : null;
+}
+
 /** Sentences for "what happened now": money and goods first, then whose trust or standing moved
     (`app` is optional; with it a reputation also says where it stands now, in the engine's words from
     view()), else the plain line when nothing a player can see changed. `agent` is the paper's own agent:
@@ -42,8 +63,9 @@ const REP_SINGULAR = new Set(['court']);
     in one result are added into one net line, so a result never says "think less" and "speak well" of the
     same group back to back, and the verb agrees with the group ("The court thinks", "Your agents think"). `result` is the choice's own sentence, when its card wrote one: it is said
     after the numbers, and then "Nothing changed at once." is never printed. */
-export function happened(content, effects, app = null, { agent = null, result = null } = {}) {
-  const parts = seenEffects(content, effects).map(s => s.said);
+export function happened(content, effects, app = null, { agent = null, result = null, tripWho = null } = {}) {
+  const seen = seenEffects(content, effects, tripWho), line = tripLine(content, effects, tripWho);
+  const parts = [...(line ? [line] : []), ...seen.filter(s => !s.trip).map(s => s.said)];
   const view = app?.view?.();
   const net = new Map();   // "trust:ali" or "rep:partners" -> { kind, id, by }, in the order first seen
   for (const e of effects ?? []) {
@@ -90,7 +112,7 @@ export function priceLine(app) {
   const here = prices[home]?.[good], there = prices[stopId]?.[good];
   const parts = [];
   if (here?.p != null) parts.push(`${stopName(content, home)} pays ${num(here.p)} a load of ${name}.`);
-  if (there?.p != null) {
+  if (there?.p != null && !newsTooOld(state, content, there.at)) {   // news from before the years passed, or over twelve seasons old, is no help (MER-164)
     const ago = there.age === 0 ? 'this season' : there.ageWords.replace(/ old$/, ' ago');
     parts.push(`${stop.name} paid ${num(there.p)}, ${ago}.`);
   }
@@ -183,6 +205,12 @@ export function whyNot(cond, state, content) {
   return null;
 }
 
+/** The name of the agent whose trip a paper's choices change (its `expedition`), or null: the words of a trip line, "in Ali's purse" (MER-176). */
+export function tripWho(app, paper) {
+  const x = paper?.expedition && app.state.expeditions.find(e => e.id === paper.expedition);
+  return x ? ((app.content.agents ?? []).find(a => a.id === x.agent)?.name ?? null) : null;
+}
+
 /** The choices of an open paper with their availability. The engine says whether a choice can
     be made by being asked to make it on a copy of the state. When it cannot, `why` is the
     engine's own refusal in words when it gave one ("Ali has retired and cannot be hired again"),
@@ -199,7 +227,7 @@ export function choicesOf(app, paper) {
       why = (refusal && `${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}${/[.!?]$/.test(refusal) ? '' : '.'}`)
         || whyNot(c.requires, state, content) || 'Not open to you now.';
     }
-    return { ...c, label: filled[c.id]?.label ?? c.label, hint: filled[c.id]?.hint ?? c.hint, available, why, seen: seenEffects(content, c.now), prices: c.ui === 'outfit-first' ? priceLine(app) : null };
+    return { ...c, label: filled[c.id]?.label ?? c.label, hint: filled[c.id]?.hint ?? c.hint, available, why, seen: seenEffects(content, c.now, tripWho(app, paper)), prices: c.ui === 'outfit-first' ? priceLine(app) : null };
   });
 }
 
@@ -302,14 +330,27 @@ export function unsoldLine(d, content = null) {
   return `${cap(what)} ${one ? 'is' : 'are'} in the warehouse, worth about ${worth} at ${place}'s price.`;
 }
 
-/** Who a paper is from: the agent's seal on a return or a loss, a plain mark on the rest. */
+/** The mark of a sender who is no agent (MER-167, art batch 5), told by the words of the `from` name, since a card's role is its place.
+    The clerk ("Bishr, your clerk", "Old Sabir, the clerk"), a broker ("Nabil, the broker", "A broker at Pera") and a neighbour ("Hajar, a neighbour")
+    each have a mark. Anyone else (a merchant, an official, "A clerk of the sultan") keeps the plain disc. */
+export function markOf(from) {
+  const name = from?.name ?? '';
+  if (/\b(your|the) clerk\b/i.test(name)) return 'mark-clerk';
+  if (/\bbrokers?\b/i.test(name)) return 'mark-broker';
+  if (/\bneighbou?rs?\b/i.test(name)) return 'mark-neighbour';
+  return null;
+}
+
+/** Who a paper is from: the agent's seal on a return or a loss; the Accounts paper, the price letters and the clerk, a broker or a neighbour
+    each with their mark; a plain disc on the rest. */
 export function senderOf(content, paper) {
   const agent = paper.agent && (content.agents ?? []).find(a => a.id === paper.agent);
   if (agent && paper.kind === 'letter') return { name: agent.name, role: 'Word from the road', seal: agent.seal };
   if (agent && paper.kind !== 'notice') return { name: agent.name, role: paper.kind === 'lost' ? 'Bad news from the road' : 'Home from the road', seal: agent.seal };
-  if (paper.kind === 'news') return { name: 'Price letters', role: 'Cairo', seal: null };
-  if (paper.kind === 'accounts') return { name: 'Your clerk', role: 'The house, Cairo', seal: null };
-  return sourceOf(content, paper).from ?? null;
+  if (paper.kind === 'news') return { name: 'Price letters', role: 'Cairo', seal: 'mark-broker' };
+  if (paper.kind === 'accounts') return { name: 'Your clerk', role: 'The house, Cairo', seal: 'mark-accounts' };
+  const from = sourceOf(content, paper).from ?? null;
+  return from && !from.seal ? { ...from, seal: markOf(from) } : from;
 }
 
 /** What a letter says about itself, from the engine's view (DESIGN 4.5): where and when it was
@@ -384,11 +425,11 @@ export function front(app, paper, { onChoose, locked }) {
 
 /** The back of an answered paper: what happened now, the note, new notebook entries, Next,
     and last the source line (DESIGN 4.4.2). `now` is the sentence, `fresh` the entry titles. */
-export function back(app, paper, { now, fresh, onNext }) {
+export function back(app, paper, { now, fresh, onNext, bold = null }) {
   const s = sourceOf(app.content, paper);
   const titleId = `paper-${paper.id}-back`;
   return h('article', { class: `paper sheet back kind-${paper.kind}`, dataset: { paper: paper.id, kind: paper.kind, face: 'back' }, 'aria-labelledby': titleId },
-    h('h2', { class: 'sheet-title', id: titleId, tabindex: '-1' }, now),
+    h('h2', { class: 'sheet-title', id: titleId, tabindex: '-1' }, ...(bold && now.startsWith(bold) ? [h('strong', { class: 'trip-change' }, bold), now.slice(bold.length)] : [now])),
     s.note ? h('div', { class: 'note' }, h('h3', null, 'What really happened'), h('p', null, s.note)) : null,
     fresh.length ? h('p', { class: 'fresh' }, 'New in your notebook: ', fresh.join(', '), '.') : null,
     h('button', { class: 'button next', type: 'button', id: 'btn-next', onclick: onNext }, 'Next'),
@@ -451,6 +492,7 @@ function causeLine(i, content) {
 function pictureSlot(app, paper) {
   const named = paper?.data?.picture ? app.art.get(paper.data.picture) : null;
   const asset = named ?? app.art.get('lost');
+  if (!asset) return null;   // MER-190: a cause with no picture has no slot, not an empty box
   const words = named && paper?.data?.eventWords ? paper.data.eventWords : null;
   return h('figure', { class: 'picture-slot', dataset: { slot: 'lost', ...(named ? { picture: paper.data.picture } : {}) } },
     h('div', { class: 'picture-frame', 'aria-hidden': 'true' }, asset ? h('img', { src: `assets/art/${asset.file}`, alt: '', decoding: 'async' }) : null),
@@ -516,17 +558,32 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
   const titleId = `paper-${paper.id}-title`;
   const d = paper.data ?? {};
   const body = [];
-  let asking = false;
+  let asking = false, footSign = null;
   if (paper.kind === 'return' || paper.kind === 'lost') {
     if (d.route && paper.kind === 'return') body.push(h('p', { class: 'route' }, d.route));
     const rows = paper.kind === 'return' ? (d.account ?? []) : (d.lines ?? []);
     if (rows.length) {
       // a return's rows that are sums (an `amount`, no `detail`) show it in a last column, so what a child reads adds up to the
       // Profit row to the dinar (MER-119); the road's detail rows say what happened, and their money is inside the next sum
-      const table = h('table', { class: 'accounts-table' }, h('tbody', null, rows.map(r => paper.kind === 'return' ? sumRow(r) : row(r.label, r.text))));
-      body.push(paper.kind === 'return'
-        ? h('details', { class: 'account' }, h('summary', null, 'Show the account'), table)
-        : table);
+      const table = h('table', { class: 'accounts-table' }, h('tbody', null, rows.map(r => paper.kind === 'return' || rows.some(q => Number.isFinite(q.amount)) ? sumRow(r) : row(r.label, r.text))));
+      // a loss paper's account is as long as a return's now that it adds up (MER-177: sent out, what the trip did, lost, the wage, the figure), so it folds the same way and the paper's question stays in view (MER-122)
+      // MER-188 (problems 4 and 23): the summary says what pressing it will do, and an open account with rows below its box says how many
+      const summary = h('summary', null, 'Show the account'), rowsBox = h('div', { class: 'account-rows' }, table);
+      const more = h('p', { class: 'account-more', hidden: true });
+      const details = h('details', { class: 'account' }, summary, rowsBox, more);
+      const tell = () => {
+        summary.textContent = details.open ? 'Hide the account' : 'Show the account';
+        if (!details.open) { more.hidden = true; return; }
+        const foot = rowsBox.getBoundingClientRect().bottom;
+        const n = [...table.rows].filter(r => r.getBoundingClientRect().bottom > foot + 2).length;
+        details.style.setProperty('--gutter', `${rowsBox.offsetWidth - rowsBox.clientWidth}px`);   // MER-190: the line ends at the amounts' right edge, not at the scrollbar's
+        more.hidden = n === 0;
+        more.textContent = n === 1 ? '1 more row below' : `${n} more rows below`;
+      };
+      details.addEventListener('toggle', () => { tell(); requestAnimationFrame(tell); });
+      rowsBox.addEventListener('scroll', tell, { passive: true });
+      if (typeof ResizeObserver === 'function') new ResizeObserver(tell).observe(rowsBox);
+      body.push(details);
     }
     // DESIGN 2.1 rules 3 and 4: the paper ends by asking, when returns.json has an entry for the trip
     const choices = choicesOf(app, paper);
@@ -534,10 +591,13 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
       asking = true;
       const asked = askTitle(content, paper);
       const askId = `paper-${paper.id}-ask`;
-      body.push(h('div', { class: 'ask', id: askId },
+      // MER-180: the question and its choices are one box, so that a wide frame with the account unfolded can lay it beside the account (it is display: contents elsewhere)
+      const footMore = h('p', { class: 'foot-more', hidden: true }, 'More choices below');
+      body.push(h('div', { class: 'paper-foot', dataset: { foot: '1' } }, h('div', { class: 'ask', id: askId },
         asked ? h('h3', { class: 'ask-title' }, asked) : null,
         d.ask?.body ? h('p', { class: 'sheet-body' }, d.ask.body) : null),
-      choiceList(choices, { titleId: asked ? askId : titleId, paper, onChoose, locked }));
+      choiceList(choices, { titleId: asked ? askId : titleId, paper, onChoose, locked }), footMore));
+      footSign = footMore;
     }
   } else if (paper.kind === 'news') {
     if (paper.line) body.push(h('p', { class: 'sheet-body' }, paper.line));
@@ -572,6 +632,19 @@ export function record(app, paper, { onDone, open, onChoose = () => {}, locked =
   // MER-122: the desk scrolls a raised paper's stack down to its first choice (revealChoice), and on a short frame that leaves the headline
   // above the top (play a062, b070: y=-292). A record opens on its headline, whatever else is cut: this runs after the desk's own pass and
   // again when the sheet's rise ends, which is the desk's second pass.
+  // MER-190: where the frame is too short for every choice the foot scrolls (its own box, or the stack's), and a line under the last visible choice says there are more
+  const watched = new Set();
+  const tellFoot = () => {
+    if (!footSign) return;
+    if (!sheet.isConnected) { for (const a of watched) a.removeEventListener('scroll', tellFoot); watched.clear(); removeEventListener('resize', tellFoot); return; }
+    let sc = footSign.parentElement; while (sc && sc !== document.body && !(/auto|scroll/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight + 1)) sc = sc.parentElement;
+    const last = sheet.querySelector('.choices .choice:last-of-type'), box = sc?.getBoundingClientRect();
+    footSign.hidden = !(sc && sc !== document.body && last && sc.scrollHeight > sc.clientHeight + 1 && last.getBoundingClientRect().bottom > box.bottom + 1);
+    for (let a = footSign.parentElement; a && a !== document.body; a = a.parentElement) if (!watched.has(a) && /auto|scroll/.test(getComputedStyle(a).overflowY)) { watched.add(a); a.addEventListener('scroll', tellFoot, { passive: true }); }
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(tellFoot).observe(sheet);
+  addEventListener('resize', tellFoot);
+  requestAnimationFrame(() => requestAnimationFrame(tellFoot));
   const headline = () => keepHeadline(sheet);
   queueMicrotask(() => {
     if (!sheet.isConnected) return;
