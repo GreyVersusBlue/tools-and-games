@@ -5,13 +5,13 @@ import fs from 'node:fs/promises';
 import { test, eq, ok, throws, done } from './lib.mjs';
 import { loadContent } from '../js/data.js';
 import { validateContent } from '../js/engine/content.js';
-import { holds, tripOf, tripLeaf } from '../js/engine/conditions.js';
+import { holds, tripOf, tripLeaf, thereStops } from '../js/engine/conditions.js';
 import { apply } from '../js/engine/effects.js';
 import { lintContent, tripFailures } from '../tools/lint-content.mjs';
 import { destinations, risk, accountItem, repSentence, estimate, askOf } from '../js/engine/routes.js';
 import { moneyTrail, jumpWords, trailJumpWords, seasonLines, whereIsExpedition, whereIsAgent, wherePlace } from '../js/ui/screens/ledger.js';
 import { whyLine, whyOf } from '../js/engine/routes.js';
-import { trail } from '../js/engine/turn.js';
+import { trail, steps } from '../js/engine/turn.js';
 import { newGame, openSeason, endSeason, choose, paperChoices, outfit, view, sellHomeQuote, suggestPlan, canEndSeason, recall } from '../js/engine/index.js';
 import { seasonIndex } from '../js/engine/calendar.js';
 import { cityOf } from '../js/engine/state.js';
@@ -914,6 +914,67 @@ test('MER-177: whyOf names the cause behind the why sentence, so a card that bla
   const short = whyOf(s, calm, x, { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } });
   eq([short.cause, short.side], ['news', 'home'], 'a gap in what the goods counted for at home is the home price, which the agent did not set');
   eq(short.text, whyLine(s, calm, x, { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } }), 'the sentence is the one whyLine gives');
+});
+
+// ---- MER-191 (M4h play 2 problems 5 and 16): a road card is dealt only where the party is, and an errand card only while its agent can take it
+// 'There' is read as the two ends of the leg the party is on (`thereStops`): the stop it stands at (arrived, or leaving this season) and the stop that leg ends at (it rides
+// to it). A stop on a later leg is two legs or more ahead. The real Cairo cards and the real road to Aden are used, with every other card taken out of the deck, so a
+// card is dealt exactly when the rule lets it be, and the same case fails on merchant 71d61b9d (where every stop of the road ahead counted).
+// Aden's road, leg by leg: 0 Cairo to Qus, 1 Qus to Aydhab, 2 Aydhab to Jeddah, 3 Jeddah to Aden, 4 Aden to Jeddah, 5 Jeddah to Aydhab, 6 Aydhab to Qus, 7 Qus to Cairo.
+const only = ids => variant(CAIRO, x => { x.cards = x.cards.filter(k => ids.includes(k.id)); });
+/** Ali out on the road to Aden on leg `leg`, in a season of 1329 (the year Jeddah's guide is dealt from), and the draw run with only `ids` in the deck. */
+function aliAt(ids, leg, seed, route = 'cairo-aden') {
+  const c = only(ids);
+  let s = newGame(CAIRO, { seed, length: 'full', house: 'cloth' });   // the deck is cut after the opening is dealt, which needs the whole deck
+  s.agents.ali.hired = true;
+  s = outfit(s, CAIRO, { agent: 'ali', route, cargo: { linen: 4 }, purse: 0, contract: 'own', sell: ['linen'], buy: [] });
+  s = { ...s, t: 20, desk: [], done: [] };
+  Object.assign(s.expeditions[0], { leg, status: 'out' });
+  steps.drawCards(s, c);
+  return { s, refs: s.desk.filter(p => p.kind === 'card').map(p => p.ref) };
+}
+const dealtOn = (id, leg, seeds = [1, 2, 3, 4, 5, 6]) => seeds.filter(seed => aliAt([id], leg, seed).refs.includes(id)).length;
+test('MER-191 problem 5: thereStops is the two ends of the leg the party is on, never Cairo, and none for a trip that is home', () => {
+  const x = leg => ({ route: 'cairo-aden', leg, status: 'out', agent: 'ali', left: 1 });
+  eq([0, 1, 3, 4, 7].map(l => [...thereStops(CAIRO, x(l))]), [['qus'], ['qus', 'aydhab'], ['jeddah', 'aden'], ['aden', 'jeddah'], ['qus']]);
+  eq([...thereStops(CAIRO, { ...x(8), status: 'home' })], [], 'home: nowhere');
+  eq([...thereStops(CAIRO, { ...x(1), status: 'waiting' })], ['qus', 'aydhab'], 'waiting at Qus is on the leg that leaves it');
+});
+test("MER-191 problem 5, Jeddah's guide (a pool card): not dealt to Ali on the Nile by Cairo, or at Qus; dealt when he leaves Aydhab for Jeddah and while he is at Jeddah", () => {
+  const id = 'jeddah-forty-days';
+  eq([0, 1].map(leg => dealtOn(id, leg)), [0, 0], 'Jeddah is two legs or more ahead of the Nile and of Qus');
+  eq([2, 3].map(leg => dealtOn(id, leg)), [6, 6], 'the leg that ends at Jeddah, and the leg that leaves it');
+  eq([4, 5, 6].map(leg => dealtOn(id, leg)), [6, 6, 0], 'on the way home it is there at Jeddah (legs 4 and 5) and gone once he is on the leg from Aydhab to Qus');
+  const { s } = aliAt([id], 0, 1);
+  eq([s.expeditions[0].roadCard, s.desk.filter(p => p.expedition).length], [undefined, 0], 'no paper carries the trip, and the trip keeps its claim on a card');
+});
+test("MER-191 problem 5, Aden's tanks (a slot card): not dealt in the first season of the nine, dealt when Ali sets out from Jeddah for Aden", () => {
+  const id = 'aden-water-cut';
+  eq([0, 1, 2].map(leg => dealtOn(id, leg)), [0, 0, 0], 'the first season and the next two');
+  eq(dealtOn(id, 3), 6, 'Aden is the end of the leg he is on');
+  const { s } = aliAt([id], 3, 1);
+  eq([s.expeditions[0].roadCard, s.desk.filter(p => p.expedition === s.expeditions[0].id).length], [id, 1], 'the slot card carries the trip and the trip remembers it');
+  eq(dealtOn(id, 5), 0, 'and it is not dealt on the way home, after Aden was left');
+});
+test("MER-191 problem 16, the tolls on the Nile: not dealt once Ali has passed Qus (legs 2 to 4); dealt on the way up to Qus", () => {
+  const id = 'qus-nile-tolls';
+  eq([2, 3, 4].map(leg => dealtOn(id, leg)), [0, 0, 0], 'Ali is beyond Qus on Aydhab, Jeddah and Aden legs');
+  eq([0, 1].map(leg => dealtOn(id, leg)), [6, 6], 'the leg that ends at Qus, and the one that leaves it');
+});
+test("MER-191 problem 16, Rizq's job for Yusuf: a card for a ready agent is closed once the player has sent him out, and the choice is refused", () => {
+  const c = only(['yusuf-carries-cloth']);
+  let s = newGame(CAIRO, { seed: 1, length: 'full', house: 'cloth' });
+  s.agents.yusuf.hired = true; s.notebook.push('term-load');
+  s = { ...s, t: 20, desk: [], done: [] };
+  steps.drawCards(s, c);
+  const p = s.desk.find(q => q.kind === 'card');
+  ok(p && p.ref === 'yusuf-carries-cloth', 'the job is dealt while Yusuf is at home with goods to sell');
+  eq(paperChoices(s, c, p.id).map(k => k.id), ['his-fee', 'split', 'keep'], 'and answerable');
+  const sent = outfit(s, CAIRO, { agent: 'yusuf', route: 'cairo-constantinople', cargo: { linen: 4 }, purse: 0, contract: 'own', sell: ['linen'], buy: [] });
+  eq(paperChoices(sent, c, p.id).map(k => k.id).at(-1), 'leave', 'Yusuf has gone to Constantinople in the same season: the job can only be left');
+  throws(() => choose(sent, c, p.id, 'his-fee'), /was for an agent who is no longer here/);
+  const left = choose(sent, c, p.id, 'leave');
+  eq([left.money, left.agents.yusuf.trust], [sent.money, sent.agents.yusuf.trust], 'left: no fee, no trust moved');
 });
 
 // ---- MER-192 (M4h play 2 problems 8, 12, 19, 20)

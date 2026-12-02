@@ -7,7 +7,7 @@
 //   close: move, risk, tolls, drift, fireDue, advance, (jump), end, then open
 // Expeditions and the jump are routes.js, letters from the road letters.js, markets market.js.
 import { playedSeasons, seasonIndex, seasonName, year, actOf, actPosition, isLastSeason } from './calendar.js';
-import { holds, describeTrips, tripLeaf, roadLists, isFar, holdsAhead, changesTrip } from './conditions.js';
+import { holds, describeTrips, tripLeaf, roadLists, isFar, holdsThere, thereStops, changesTrip, tripOf } from './conditions.js';
 import { apply, applyAll, check } from './effects.js';
 import { find, addPaper, deskFull, cityOf, MAX_PAPERS } from './state.js';
 import { weighted } from './rng.js';
@@ -159,16 +159,19 @@ function drawCards(s, content) {
       holds(c.when, s, content));
   };
   let drawn = 0, extra = 0;
-  // MER-176 (DECISIONS 2026-11-30): a road card fits a trip when a stop its `road` leaf names is one the party has not yet passed (counting the leg
-  // it is on), and at most one road card is dealt for one trip in a season, from the slot or the pool (`carried`; the other waits).
+  // MER-191 (M4h play 2 problem 5), over MER-176's rule: a road card fits a trip only when the party is THERE, at a stop its `road` leaf names or on the
+  // leg that ends at one (`thereStops`); a stop two legs or more ahead is not there, so the card waits for the season the party gets to it.
+  // At most one road card is dealt for one trip in a season, from the slot or the pool (`carried`; the other waits).
   const carried = new Set(), isRoad = c => roadLists(c.when).length > 0;
-  const fitsTrip = (c, x) => !carried.has(x.id) && holdsAhead(c.when, s, content, x);
+  // `holdsThere` alone would let a card whose `when` is `any: [stock, road]` fit a trip through its stock branch; a trip is carried only where a stop of the card's road leaves is there
+  const stopsOf = c => roadLists(c.when).flat();
+  const fitsTrip = (c, x) => !carried.has(x.id) && holdsThere(c.when, s, content, x) && stopsOf(c).some(id => thereStops(content, x).has(id));
   const tripFor = c => s.expeditions.find(x => x.status !== 'home' && fitsTrip(c, x));
   // a road card no trip fits is left out, unless its `when` holds without any road (a card that is also dealt in a season with no trip out)
-  const roadFits = c => !isRoad(c) || !!tripFor(c) || holdsAhead(c.when, s, content, null);
+  const roadFits = c => !isRoad(c) || !!tripFor(c) || holdsThere(c.when, s, content, null);
   // The road slot (MER-168a, MER-176): a trip on a far road is dealt one road card at its first opening, ahead of the pool and outside
   // POOL_WITH_TRIP. One card for one trip, ever (`x.roadCard`), one card a season (a second far trip waits for the next opening), never past
-  // MAX_PAPERS. The card names a stop still ahead and has an open choice that changes the trip (`changesTrip`); with none, no slot card this season.
+  // MAX_PAPERS. The card names a stop the party is at and has an open choice that changes the trip (`changesTrip`); with none, no slot card this season.
   // It is chosen as the pool chooses and carries the trip (`expedition`). The season's own target is unchanged, as with the closing slot below.
   if (!deskFull(s)) {
     const trips = s.expeditions.filter(x => x.status !== 'home' && !x.roadCard && isFar(content, x));
@@ -312,11 +315,23 @@ const listOf = (content, p) => letters.gateBonus(p, (p.kind === 'return' || p.ki
 /** The effects of a choice as `choose` applies them. A letter's go through the road it was written on. */
 const nowOf = (s, p, choice) => (p.kind === 'letter' ? letters.reachable(s, p, choice.now) : choice.now);
 
+/** An errand card (MER-191, M4h play 2 problem 16): a card whose `when` binds it to an agent who is `ready` (at home, to be sent) tells of a job for that
+    agent, so it can be answered only while he is still ready. Once the player has sent him out, or let him go, in the same season, the job has no one to
+    take it (a draper's job for a house agent, answered and paid after the agent had sailed in the same season) and every choice is closed, so the paper is left. Only a paper of a card is
+    read (the draw tests a card before it is a paper, and then the agent is ready by the card's own `when`). Other trip states are not an errand: they tell of a
+    trip already out or home, and a card about one stays answerable after it moves (`describeTrips` fills its words from the state the agent is in now). */
+function errandStands(s, content, p) {
+  if (p.kind !== 'card' || !p.ref) return true;
+  const leaf = tripLeaf(definition(content, p).when);
+  return !leaf || leaf.is !== 'ready' || !!tripOf(s, content, leaf.agent, 'ready');
+}
+
 /** A choice is open when its `requires` holds and its `now` applies on a copy of the state without being refused
     (an outfit for an agent who cannot be sent, a card or good that does not exist). `choose` refuses exactly what this
     reports closed, so a screen can offer what is open and the season cannot be left with nothing to answer. */
 function isOpen(s, content, p, choice) {
   if (!holds(choice.requires, s, content)) return false;
+  if (!errandStands(s, content, p)) return false;
   // on the copy throughout: letters.reachable logs a dropped order on the state it is given
   const trial = clone(s);
   try { applyAll(trial, content, nowOf(trial, p, choice), { agent: p.agent, expedition: p.expedition, strict: true }); return true; }
@@ -362,6 +377,7 @@ export function choose(state, content, paperId, choiceId) {
     const via = { from: `${paper.kind === 'return' || paper.kind === 'lost' ? (paper.data?.entry ?? paper.ref) : card.id}/${choice.id}`, card: (paper.kind === 'return' || paper.kind === 'lost' ? paper.data?.ask?.title : (seen?.title ?? card.title)) ?? null, choice: (seen?.choices[choice.id]?.label ?? choice.label) ?? null };
     title = via.card;
     if (!holds(choice.requires, s, content)) throw new Error(`choose: "${choice.label}" is not available`);
+    if (!errandStands(s, content, paper)) throw new Error(`choose: "${choice.label}" is not available: the job on card "${card.id}" was for an agent who is no longer here to take it`);
     const ctx = { agent: paper.agent, expedition: paper.expedition, road: paper.kind === 'card' ? { title: seen?.title ?? card.title ?? null, name: card.from?.name ?? null, role: card.from?.role ?? null } : null };
     const nowCtx = { ...ctx, strict: true };   // a choice's `now` takes only money the house holds (MER-141)
     const refuse = e => new Error(`choose: "${choice.label}" on card "${card.id}" is refused: ${e.message}`);

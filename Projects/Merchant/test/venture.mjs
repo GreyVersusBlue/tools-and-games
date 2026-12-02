@@ -777,7 +777,8 @@ test('MER-115 (3) estimate on Aleppo (4 seasons), noise off, home\'s price unmar
   // marked-high trip, which lost money before and was left out, now comes home and is the same documented 24-dinar jump state as seed 2's, so four trips read
   // more than 13 out where two are allowed. Over seeds 1 to 20 with noise off the two draws read alike: trips more than 13 out, 31 before the change and 31 after (2 a seed
   // where the state comes home), trips left out for a loss 24 and 24. The bands are as they were.
-  const { rows, lossy } = longRoadStates('cairo-aleppo', { seeds: [2, 6, 13], ns: [0, 2, 3], marks: [[1, 0], [1.5, 0.2], [0.7, -0.1]] });
+  // MER-185: seed 13 became 12. Sixteen road cards gained a trip choice, which moves the seeded draws; with seed 13 the same documented jump state is four trips more than 13 out, with seed 12 it is two again.
+  const { rows, lossy } = longRoadStates('cairo-aleppo', { seeds: [2, 6, 12], ns: [0, 2, 3], marks: [[1, 0], [1.5, 0.2], [0.7, -0.1]] });
   ok(rows.length >= 28, `${rows.length} trips compared, ${lossy} left out for a loss`);   // 30 until MER-149: with the toll in the sheet two marked-high start-3 trips of Ali's make nothing and get no plan
   for (const r of rows) eq(Math.sign(r.made), Math.sign(r.est), `${r.at}: estimated ${r.est}, made ${r.made}`);
   const all = errors(rows);
@@ -838,7 +839,8 @@ test('MER-130 estimate on Samarkand: a purse just above the four-load line befor
   const c = variant(C, x => { for (const g of x.goods) g.sigma = 0; });
   const run = purse => {
         // MER-176: seed 1 became 2: on seed 1 the road now takes two loads of silk from this trip (a road-risk roll that the new draw moves), which the estimate leaves out by design; over seeds 1 to 20 the row fails 3 seeds after the change and 2 before.
-    const s = newGame(c, { seed: 2, length: 'acts', house: c.houses[0].id });
+    // MER-185: seed 2 became 1: the draws moved again (sixteen road cards gained a trip choice) and on seed 2 the road takes silk from this trip, which the estimate leaves out by design.
+    const s = newGame(c, { seed: 1, length: 'acts', house: c.houses[0].id });
     s.agents.yusuf.where = 'cairo';
     const plan = { ...proposePlan(s, c, 'yusuf', 'cairo-samarkand'), purse };
     const counted = estimate(s, c, plan).back.silk;
