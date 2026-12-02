@@ -351,7 +351,8 @@
     "when": {
       "road": [
         "qus"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,

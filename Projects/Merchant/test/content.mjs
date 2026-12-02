@@ -230,6 +230,13 @@ test('validate: the { notebook: id } leaf and lte on money and out (MER-02) are 
     eq(problemsOf(variant(c => { c.notebook = entries; c.cards[0].when = when; })), [], JSON.stringify(when));
   }
 });
+test('validate: a road leaf may say which way, out or home, and nothing else (MER-195)', () => {
+  for (const way of ['out', 'home']) eq(problemsOf(variant(c => { c.cards[0].when = { road: ['hilltown'], way }; })), [], way);
+  for (const when of [{ road: ['hilltown'], way: 'back' }, { road: ['hilltown'], way: 1 }, { road: ['hilltown'], way: ['out'] }, { notebook: 'testport', way: 'out' }]) {
+    ok(problemsOf(variant(c => { c.cards[0].when = when; })).length > 0, JSON.stringify(when));
+  }
+  eq(problemsOf(variant(c => { c.cards[0].when = { all: [{ season: ['spring'] }, { road: ['hilltown'], way: 'out' }] }; })), [], 'inside all');
+});
 test('validate: a road leaf names stops, and a typo is an error (MER-157)', () => {
   for (const when of [{ road: ['hilltown'] }, { road: ['saltmarsh', 'hilltown'] }]) eq(problemsOf(variant(c => { c.cards[0].when = when; })), [], JSON.stringify(when));
   for (const when of [{ road: ['hiltown'] }, { road: 'hilltown' }, { road: [] }, { road: [4] }, { road: ['hilltown'], gte: 1 }, { roads: ['hilltown'] }]) {
