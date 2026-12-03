@@ -437,6 +437,7 @@ export function createMap(app, nav) {
     if (small()) { placeSmall(pairs, { clip, walls, dots, taken: taken.slice(), centre }); return; }
     const squeezed = [], chosen = [];   // MER-145: the captions that found no clear place; MER-147: every caption's place, for the second pass
     // MER-181: `fixed` are the places a first pass chose; the second pass puts each caption back on its own, because the labels were placed round exactly those
+    let ignoreCount = true;     // MER-203: Cairo's name may lie where a stack's number is (the number moves off it after); set false if some number cannot be moved clear
     const banned = new Map();   // MER-203: token index -> the sides of its caption that are not tried (see `solve`)
     const placeCaptions = (fixed = null) => tokens.forEach((t, i) => {
       const cap = qs('.token-label', t);
@@ -562,7 +563,7 @@ export function createMap(app, nav) {
           // MER-203: only Cairo's name ignores a stack's number (it was an obstacle to it, since MER-145: Cairo's name, which must stay by its own dot, found no place beside a stack's
           // number and stood over Alexandria's dot, which lost its own name). The number moves off any label once the labels are final (moveCounts, below), so it is still never under one
           // where a place is clear; every other name keeps the rule, or Damascus's moved onto the piece.
-          if (!badge && !keep && taken.some(q => q.badge && hits(r, q))) continue;   // MER-145: a stack's number is never under a label, in any tier (the contrast case read paper on paper)
+          if (!badge && !(keep && ignoreCount) && taken.some(q => q.badge && hits(r, q))) continue;   // MER-145: a stack's number is never under a label, in any tier (the contrast case read paper on paper)
           // a side that must cover dots covers the cheapest: a dot costs more the further it is from the label's own (a far dot under a name reads as that
           // name's stop: Tuat's under Cairo's label, c007); counted for the sort only when dots may be covered
           const hitDots = dots.filter(o => o.el !== m.p.dot && hits(r, o.r)), under = hitDots.length ? hitDots.reduce((n, o) => n + 1 + Math.hypot((o.r.left + o.r.right) / 2 - m.at.x, (o.r.top + o.r.bottom) / 2 - m.at.y) / 30, 0) : 0;
@@ -645,6 +646,7 @@ export function createMap(app, nav) {
       const lone = hr && dots.some(o => o.el !== house.p.dot && away(hr, { x: (o.r.left + o.r.right) / 2, y: (o.r.top + o.r.bottom) / 2 }) <= away(hr, house.at)) ? 1 : 0;
       return { sq, at, score: hiddenNames * 10 + lone };
     };
+    const all = () => {
     let tried = solve();
     if (tried.sq.length && tried.score >= 10) {
       let best = { score: tried.score, bans: new Map() };
@@ -656,7 +658,10 @@ export function createMap(app, nav) {
       }
       if (tried.score > best.score) { banned.clear(); for (const [i, v] of best.bans) banned.set(i, v); solve(); }
     }
-    moveCounts();
+    };
+    all(); moveCounts();
+    // a number that no place round its piece leaves clear of every name would be under one (the contrast case): then Cairo's name keeps the old rule and the whole placing is done again
+    if (tokens.some(t => Number(t.dataset.count) > 1 && placed.some(q => hits(qs('.token-count', t).getBoundingClientRect(), q)))) { ignoreCount = false; banned.clear(); all(); moveCounts(); }
     /** MER-203: a stack's number sits at its piece's top right (css). Where a final label or caption lies on it, it takes the first of the places round its piece, from the top right by
         twelve directions at three distances, that is inside the picture and clear of every dot, label and caption (as on a phone, MER-181); where there is none it stays. */
     function moveCounts() {
@@ -667,16 +672,15 @@ export function createMap(app, nav) {
         const own = nb.getBoundingClientRect(), bw = own.width, bh = own.height;
         if (!clear.some(q => hits(own, q))) return;
         const r = pieces[i], cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx0 = own.left + bw / 2 - cx, dy0 = own.top + bh / 2 - cy;
-        // the cost of a place: a label or caption on it counts 1, a stop's dot 3, a place outside the picture is never taken; the first place of the least cost wins, and the number
-        // stays where it is unless that is dearer than the best (a crowd round Cairo at 1366 leaves no wholly clear place)
+        // the first place round the piece with no label, caption or dot on it takes the number; where there is none it stays at its own place
         const clearNoDots = taken.filter(q => !q.piece && !q.badge);
         const cost2 = b => clearNoDots.reduce((n, q) => n + (hits(b, q) ? 1 : 0), 0) + dots.reduce((n, d) => n + (hits(b, d.r) ? 3 : 0), 0);
-        let best = null, bestCost = cost2(own);
-        for (const R of [18, 26, 34, 42, 52, 62]) for (const deg of [-45, -15, -75, 15, -105, 45, -135, 75, -165, 105, 135, 165, -30, -60, 0, -90, 30, 60, 90, 120, 150, 180, -120, -150]) {
+        let best = null;
+        scan: for (const R of [18, 26, 34, 42, 52, 62]) for (const deg of [-45, -15, -75, 15, -105, 45, -135, 75, -165, 105, 135, 165, -30, -60, 0, -90, 30, 60, 90, 120, 150, 180, -120, -150]) {
           const x = cx + R * Math.cos(deg * Math.PI / 180), y = cy + R * Math.sin(deg * Math.PI / 180), b = { left: x - bw / 2, right: x + bw / 2, top: y - bh / 2, bottom: y + bh / 2 };
           if (!inside(b, clip)) continue;
           const c = cost2(b);
-          if (c < bestCost) { bestCost = c; best = { x, y }; if (!c) break; }
+          if (!c) { best = { x, y }; break scan; }   // only a wholly clear place: a number moved to one that is merely less crowded still lay under a name (the contrast case)
         }
         if (best) { t.style.setProperty('--nx', `${Math.round(best.x - cx - dx0)}px`); t.style.setProperty('--ny', `${Math.round(best.y - cy - dy0)}px`); }
       });
