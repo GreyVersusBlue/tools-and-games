@@ -326,7 +326,7 @@ function returnSeason(s, id) {
 
 /** True if the expedition was wholly lost: the closing's `risk` step logs `lost` (ref the expedition), and the act jump writes
     a `settled` line with `result: 'lost'`. A part loss logs neither, the party is still on the road. */
-function wasLost(s, id) {
+export function wasLost(s, id) {
   return s.log.some(e => (e.kind === 'lost' && e.ref === id) || (e.kind === 'jump' && (e.settled ?? []).some(l => l.expedition === id && l.result === 'lost')));
 }
 
