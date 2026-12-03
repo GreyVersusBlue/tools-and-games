@@ -1110,4 +1110,45 @@ test('MER-192 problem 11: a lost trip\'s paper shows what its letters moved and 
   ok(found, 'no whole loss in forty seeds');
 });
 
+// ---- MER-204 (M4i play problem 3): "Raiders on the Aydhab road" offered an escort for goods lost with the caravan, a season after the trip was wholly lost
+// The state: a road card dealt to Mira on the first leg (Harbour to Hilltown, risk 0); its answer queues three things for two seasons on, a follow-up card and a money charge (both about
+// the trip) and a flag (not about it); the second leg takes everything (risk 0.95, whole loss), in the same closing the items come due, after the loss and before them.
+const followCard = { id: 'follow-up', group: 'followups', kind: 'trade', from: { name: 'A carter', role: 'Road' }, title: 'Raiders on the road', body: 'A carter writes of raiders.', weight: 0, repeat: false,
+  choices: [{ id: 'escort', label: 'Hire an escort', now: [{ money: -8 }] }, { id: 'wait', label: 'Wait', now: [] }], note: 'An invented card for testing.', sources: [{ src: 'testport-fiction' }] };
+const escortCard = charge => ({ id: 'road-escort', group: 'road-escort', kind: 'world', from: { name: 'A carter', role: 'Road' }, title: 'Camels for the desert', body: 'A carter offers camels.', when: { road: ['hilltown'] }, weight: 1000, repeat: false,
+  choices: [{ id: 'hire', label: 'Hire them', now: [{ trip: { purse: -5 } }], later: [{ in: 6, card: 'follow-up' }, { in: 6, do: [{ money: -charge }] }, { in: 6, do: [{ flag: 'raid-noted', set: 'now' }] }] }, { id: 'none', label: 'Say nothing', now: [] }],
+  note: 'An invented card for testing.', sources: [{ src: 'testport-fiction' }] });
+const raided = (charge, risk) => variant(withCards(escortCard(charge), followCard), x => {
+  x.routes.find(r => r.id === WOOL.route).legs.forEach((l, i) => { l.risk = i === 0 ? 0 : risk; });
+  x.city.jump = { wholeLoss: 1, survivesWhole: 1 };
+});
+const playRaided = (c, seed) => {
+  let s = outfit(game(c, { seed }), c, { ...WOOL, purse: 40 }), dealt = false;
+  for (let i = 0; i < 8 && s.phase !== 'recall' && s.phase !== 'ended'; i++) {
+    s = step(s, c);
+    dealt = dealt || s.desk.some(p => p.ref === 'follow-up');
+  }
+  return { s, dealt };
+};
+test('MER-204 (1) a follow-up card and a money charge queued by a trip\'s card are dropped and logged once that trip was wholly lost; a flag effect still fires', () => {
+  const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].find(sd => {
+    const r = playRaided(raided(3, 0.95), sd);
+    return r.s.log.some(e => e.kind === 'lost') && r.s.log.some(e => e.kind === 'card' && e.ref === 'road-escort' && e.choice === 'hire');
+  });
+  ok(seed, 'no seed dealt the road card, had it answered and lost the trip whole');
+  const lost = playRaided(raided(3, 0.95), seed), noMoney = playRaided(raided(0, 0.95), seed);
+  ok(lost.s.log.some(e => e.kind === 'lost'), 'the trip was lost');
+  ok(!lost.dealt, 'the follow-up card was never dealt');
+  const gone = lost.s.log.filter(e => e.kind === 'dropped' && /was about .*trip, which was lost/.test(e.reason));
+  eq(gone.length, 2, 'the card and the charge are each dropped and logged once: ' + JSON.stringify(gone));
+  ok(gone.every(e => e.ref === 'road-escort/hire'), 'the log names the choice that queued them');
+  eq(lost.s.queue.filter(q => q.expedition).length, 0, 'nothing of the trip is left in the queue');
+  eq(lost.s.money, noMoney.s.money, 'the house\'s money is what it is when the charge is nothing');
+  ok(lost.s.flags['raid-noted'] !== undefined, 'the flag, which is not about the trip, was set: ' + JSON.stringify(lost.s.flags));
+  // the same road, never lost: the card is dealt and the charge paid, so the guard is not what stopped them
+  const safe = playRaided(raided(3, 0), seed), safeFree = playRaided(raided(0, 0), seed);
+  ok(safe.dealt, 'on a road that is not lost the follow-up card is dealt');
+  ok(safe.s.money < safeFree.s.money, 'and its charge is paid: ' + safe.s.money + ' against ' + safeFree.s.money);
+});
+
 done();

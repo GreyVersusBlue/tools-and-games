@@ -254,6 +254,15 @@ function reserve(s, content, due) {
   return trips + (due.some(q => !slotsOf(q) && routes.accountItem(s, content, q)) ? 1 : 0);
 }
 
+/** A queued item that speaks for a trip already wholly lost (MER-204, M4i play problem 3: "Raiders on the Aydhab road" offered an escort for goods lost with the
+    caravan, a season after it was lost). It came from a card or a letter answered while the trip was out (the return and loss papers are answered after it, and what they
+    queue is the house's own), and it deals a card or moves money, goods or the trip. An item that only moves a reputation, a flag or an agent's trust is not about the
+    trip and still fires, as does anything queued by a trip that was only partly lost. */
+function aboutLostTrip(s, q) {
+  if (!q.expedition || q.paper === 'return' || q.paper === 'lost' || !letters.wasLost(s, q.expedition)) return false;
+  return !!q.card || (q.do ?? []).some(e => e && typeof e === 'object' && ['card', 'money', 'stock', 'trip', 'order'].some(k => k in e));
+}
+
 /** Queue items due by the next played season fire in order of `at`. An item due in a gap
     between acts (ARCHITECTURE 4.7) fires with the first item of the next played season, at
     the end of the last season before the gap, with its own `at`: the jump does not settle it.
@@ -263,7 +272,13 @@ function reserve(s, content, due) {
 function fireDue(s, content) {
   const played = playedSeasons(content.calendar, s.length);
   const upTo = played[Math.min(s.t + 1, played.length - 1)];
-  const due = s.queue.filter(q => q.at <= upTo).sort((a, b) => a.at - b.at);
+  const all = s.queue.filter(q => q.at <= upTo).sort((a, b) => a.at - b.at);
+  const due = [];
+  for (const q of all) {
+    if (!aboutLostTrip(s, q)) { due.push(q); continue; }
+    const name = (content.agents ?? []).find(a => a.id === q.agent)?.name ?? q.agent;
+    s.log.push({ at: seasonIndex(s, content), kind: 'dropped', ref: q.from ?? q.card ?? null, reason: `what ${q.viaCard ? `"${q.viaCard}"` : 'an earlier answer'} left for later was about ${name ? `${name}'s` : 'a'} trip, which was lost, so it was left out` });
+  }
   const held = [], accounts = [];
   const room = reserve(s, content, due);
   for (const q of due) {
@@ -280,7 +295,7 @@ function fireDue(s, content) {
       s.log.push({ at: seasonIndex(s, content), kind: 'dropped', ref: q.from ?? q.card ?? null, reason: e.message });
     }
   }
-  s.queue = [...s.queue.filter(q => q.at > upTo), ...held];
+  s.queue = [...s.queue.filter(q => q.at > upTo), ...held];   // (an item dropped above is gone with the rest of those due)
   routes.foldAccounts(s, content, accounts);
 }
 
@@ -404,7 +419,7 @@ export function choose(state, content, paperId, choiceId) {
       s.queue.push({
         at: idx + l.in, do: structuredClone(l.do ?? []), ...(l.card ? { card: l.card } : {}),
         from: via.from, ...(via.card ? { viaCard: via.card } : {}), ...(via.choice ? { viaChoice: via.choice } : {}),
-        ...(paper.agent ? { agent: paper.agent } : {}), ...(paper.expedition ? { expedition: paper.expedition } : {}),
+        ...(paper.agent ? { agent: paper.agent } : {}), ...(paper.expedition ? { expedition: paper.expedition } : {}), paper: paper.kind,
       });
     }
     for (const e of card.unlocks ?? []) if (!s.notebook.includes(e)) s.notebook.push(e);
