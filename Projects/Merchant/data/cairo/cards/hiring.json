@@ -604,11 +604,34 @@
     "when": {
       "road": [
         "aydhab"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
     "choices": [
+      {
+        "id": "later",
+        "label": "Say you will hire next year",
+        "hint": "It costs nothing. Fuad finds another customer.",
+        "now": [
+          {
+            "flag": "fuad-put-off",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
       {
         "id": "extra",
         "label": "Hire two camels and add a thank-you",
@@ -645,15 +668,12 @@
       {
         "id": "plain",
         "label": "Hire two camels, nothing more",
-        "hint": "It costs 5 dinars now. Fuad is paid and no more.",
-        "requires": {
-          "money": {
-            "gte": 5
-          }
-        },
+        "hint": "It costs 5 dinars out of the trip's purse. Fuad is paid and no more.",
         "now": [
           {
-            "money": -5
+            "trip": {
+              "purse": -5
+            }
           },
           {
             "flag": "fuad-paid-plain",
@@ -664,28 +684,6 @@
           {
             "in": 2,
             "card": "qus-raiders"
-          }
-        ]
-      },
-      {
-        "id": "later",
-        "label": "Say you will hire next year",
-        "hint": "It costs nothing. Fuad finds another customer.",
-        "now": [
-          {
-            "flag": "fuad-put-off",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": -1
-              }
-            ]
           }
         ]
       }
@@ -724,7 +722,8 @@
         {
           "road": [
             "gao"
-          ]
+          ],
+          "way": "home"
         }
       ]
     },
@@ -838,7 +837,8 @@
     "when": {
       "road": [
         "walata"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
@@ -952,7 +952,8 @@
         {
           "road": [
             "walata"
-          ]
+          ],
+          "way": "out"
         }
       ]
     },
@@ -1178,23 +1179,43 @@
     "when": {
       "road": [
         "constantinople"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
     "choices": [
       {
-        "id": "his",
-        "label": "Hire him at his rate",
-        "hint": "It costs 4 dinars now. The sale is steady, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 4
-          }
-        },
+        "id": "self",
+        "label": "Sell the goods yourself",
+        "hint": "It costs nothing. The sale is slow, and foreign houses wonder.",
         "now": [
           {
-            "money": -4
+            "flag": "pera-sold-self",
+            "set": "now"
+          }
+        ],
+        "later": [
+          {
+            "in": 3,
+            "do": [
+              {
+                "rep": "foreign",
+                "by": -1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "his",
+        "label": "Hire him at his rate",
+        "hint": "It costs 4 dinars out of the trip's purse. The sale is steady, and partners hear of it.",
+        "now": [
+          {
+            "trip": {
+              "purse": -4
+            }
           }
         ],
         "later": [
@@ -1229,28 +1250,6 @@
             "do": [
               {
                 "rep": "partners",
-                "by": -1
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "self",
-        "label": "Sell the goods yourself",
-        "hint": "It costs nothing. The sale is slow, and foreign houses wonder.",
-        "now": [
-          {
-            "flag": "pera-sold-self",
-            "set": "now"
-          }
-        ],
-        "later": [
-          {
-            "in": 3,
-            "do": [
-              {
-                "rep": "foreign",
                 "by": -1
               }
             ]

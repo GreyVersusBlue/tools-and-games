@@ -5,13 +5,13 @@ import fs from 'node:fs/promises';
 import { test, eq, ok, throws, done } from './lib.mjs';
 import { loadContent } from '../js/data.js';
 import { validateContent } from '../js/engine/content.js';
-import { holds, tripOf, tripLeaf } from '../js/engine/conditions.js';
+import { holds, tripOf, tripLeaf, thereStops, holdsThere } from '../js/engine/conditions.js';
 import { apply } from '../js/engine/effects.js';
 import { lintContent, tripFailures } from '../tools/lint-content.mjs';
 import { destinations, risk, accountItem, repSentence, estimate, askOf } from '../js/engine/routes.js';
 import { moneyTrail, jumpWords, trailJumpWords, seasonLines, whereIsExpedition, whereIsAgent, wherePlace } from '../js/ui/screens/ledger.js';
 import { whyLine, whyOf } from '../js/engine/routes.js';
-import { trail } from '../js/engine/turn.js';
+import { trail, steps } from '../js/engine/turn.js';
 import { newGame, openSeason, endSeason, choose, paperChoices, outfit, view, sellHomeQuote, suggestPlan, canEndSeason, recall } from '../js/engine/index.js';
 import { seasonIndex } from '../js/engine/calendar.js';
 import { cityOf } from '../js/engine/state.js';
@@ -480,7 +480,7 @@ test('MER-119 (2) a trip settled by quotes says so, and does not say the party w
   const j = jumpedTrip((l, s, c) => l.quoted && / at home, /.test(l.why ?? ''), { hopedHigh: true });
   ok(j, 'no calendar had a quoted trip whose why names a home price');
   const d = j.paper.data;
-  ok(/^The years passed before Mira was home, so salt was counted at \d+( a load)? at home, (not|more than|less than) the \d+( a load)? we hoped for\.$/.test(d.why), d.why);
+  ok(/^The years passed before Mira was home, so salt was counted at \d+( a load)? at home, (not|more than|less than) the \d+( a load)? we hoped for\.( The first load stood at \d+; the broker's cut and the price falling load by load took the rest\.)?$/.test(d.why), d.why);
   ok(!/by the time|was back/.test(d.why), d.why);
   eq(j.line.why, d.why);
 });
@@ -690,7 +690,7 @@ test('MER-160 (4) a return that counted loads below the price hoped says the loa
   const r = { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } };
   const s = { market: {}, known: {}, stock: {}, t: 0, log: [] };
   const quoted = whyLine(s, calm, x, { ...r, jump: { quoted: true, at: 3 } });
-  eq(quoted, 'The years passed before Mira was home, so salt was counted at 61 a load at home, not the 90 a load we hoped for.');
+  eq(quoted, 'The years passed before Mira was home, so salt was counted at 61 a load at home, not the 90 a load we hoped for. The first load stood at 90; the broker\'s cut and the price falling load by load took the rest.', 'MER-192: and the sentence says what one load stood at, so 61 is not read against the price of a load');
   const home = whyLine(s, calm, x, r);
   ok(/counted at 61 a load/.test(home) || /61/.test(home), home);
   for (const w of [quoted, home]) { const m = w.match(/(\d+)[^\d]+(?:less than|not|more than) the (\d+)/); ok(!m || m[1] !== m[2], `a sentence that compares ${m?.[1]} with ${m?.[2]}: ${w}`); }
@@ -914,6 +914,241 @@ test('MER-177: whyOf names the cause behind the why sentence, so a card that bla
   const short = whyOf(s, calm, x, { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } });
   eq([short.cause, short.side], ['news', 'home'], 'a gap in what the goods counted for at home is the home price, which the agent did not set');
   eq(short.text, whyLine(s, calm, x, { houseNet: 55, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 305 } }), 'the sentence is the one whyLine gives');
+});
+
+// ---- MER-191 (M4h play 2 problems 5 and 16): a road card is dealt only where the party is, and an errand card only while its agent can take it
+// 'There' is read as the two ends of the leg the party is on (`thereStops`): the stop it stands at (arrived, or leaving this season) and the stop that leg ends at (it rides
+// to it). A stop on a later leg is two legs or more ahead. The real Cairo cards and the real road to Aden are used, with every other card taken out of the deck, so a
+// card is dealt exactly when the rule lets it be, and the same case fails on merchant 71d61b9d (where every stop of the road ahead counted).
+// Aden's road, leg by leg: 0 Cairo to Qus, 1 Qus to Aydhab, 2 Aydhab to Jeddah, 3 Jeddah to Aden, 4 Aden to Jeddah, 5 Jeddah to Aydhab, 6 Aydhab to Qus, 7 Qus to Cairo.
+const only = ids => variant(CAIRO, x => { x.cards = x.cards.filter(k => ids.includes(k.id)); });
+/** Ali out on the road to Aden on leg `leg`, in a season of 1329 (the year Jeddah's guide is dealt from), and the draw run with only `ids` in the deck. */
+function aliAt(ids, leg, seed, route = 'cairo-aden') {
+  const c = only(ids);
+  let s = newGame(CAIRO, { seed, length: 'full', house: 'cloth' });   // the deck is cut after the opening is dealt, which needs the whole deck
+  s.agents.ali.hired = true;
+  s = outfit(s, CAIRO, { agent: 'ali', route, cargo: { linen: 4 }, purse: 0, contract: 'own', sell: ['linen'], buy: [] });
+  s = { ...s, t: 20, desk: [], done: [] };
+  Object.assign(s.expeditions[0], { leg, status: 'out' });
+  steps.drawCards(s, c);
+  return { s, refs: s.desk.filter(p => p.kind === 'card').map(p => p.ref) };
+}
+const dealtOn = (id, leg, seeds = [1, 2, 3, 4, 5, 6]) => seeds.filter(seed => aliAt([id], leg, seed).refs.includes(id)).length;
+test('MER-191 problem 5: thereStops is the two ends of the leg the party is on, never Cairo, and none for a trip that is home', () => {
+  const x = leg => ({ route: 'cairo-aden', leg, status: 'out', agent: 'ali', left: 1 });
+  eq([0, 1, 3, 4, 7].map(l => [...thereStops(CAIRO, x(l))]), [['qus'], ['qus', 'aydhab'], ['jeddah', 'aden'], ['aden', 'jeddah'], ['qus']]);
+  eq([...thereStops(CAIRO, { ...x(8), status: 'home' })], [], 'home: nowhere');
+  eq([...thereStops(CAIRO, { ...x(1), status: 'waiting' })], ['qus', 'aydhab'], 'waiting at Qus is on the leg that leaves it');
+});
+test("MER-191 problem 5, Jeddah's guide (a pool card): not dealt to Ali on the Nile by Cairo, or at Qus; dealt when he leaves Aydhab for Jeddah and while he is at Jeddah", () => {
+  const id = 'jeddah-forty-days';
+  eq([0, 1].map(leg => dealtOn(id, leg)), [0, 0], 'Jeddah is two legs or more ahead of the Nile and of Qus');
+  eq([2, 3].map(leg => dealtOn(id, leg)), [6, 6], 'the leg that ends at Jeddah, and the leg that leaves it');
+  eq([4, 5, 6].map(leg => dealtOn(id, leg)), [6, 6, 0], 'on the way home it is there at Jeddah (legs 4 and 5) and gone once he is on the leg from Aydhab to Qus');
+  const { s } = aliAt([id], 0, 1);
+  eq([s.expeditions[0].roadCard, s.desk.filter(p => p.expedition).length], [undefined, 0], 'no paper carries the trip, and the trip keeps its claim on a card');
+});
+test("MER-191 problem 5, Aden's tanks (a slot card): not dealt in the first season of the nine, dealt when Ali sets out from Jeddah for Aden", () => {
+  const id = 'aden-water-cut';
+  eq([0, 1, 2].map(leg => dealtOn(id, leg)), [0, 0, 0], 'the first season and the next two');
+  eq(dealtOn(id, 3), 6, 'Aden is the end of the leg he is on');
+  const { s } = aliAt([id], 3, 1);
+  eq([s.expeditions[0].roadCard, s.desk.filter(p => p.expedition === s.expeditions[0].id).length], [id, 1], 'the slot card carries the trip and the trip remembers it');
+  eq(dealtOn(id, 5), 0, 'and it is not dealt on the way home, after Aden was left');
+});
+test("MER-191 problem 16, the tolls on the Nile: not dealt once Ali has passed Qus (legs 2 to 4); dealt on the way up to Qus", () => {
+  const id = 'qus-nile-tolls';
+  eq([2, 3, 4].map(leg => dealtOn(id, leg)), [0, 0, 0], 'Ali is beyond Qus on Aydhab, Jeddah and Aden legs');
+  eq([0, 1].map(leg => dealtOn(id, leg)), [6, 6], 'the leg that ends at Qus, and the one that leaves it');
+});
+
+// ---- MER-195 (M4i): a road card can say which way; `way: 'out'` is read as x.leg <= outEnd(route), no `way` is either way
+test("MER-195: the tolls on the Nile are for the way out; on legs 6 and 7 (home through Qus) Ali is dealt none, and on legs 0 and 1 he can be", () => {
+  const id = 'qus-nile-tolls';
+  eq([6, 7].map(leg => dealtOn(id, leg)), [0, 0], 'Aydhab to Qus and Qus to Cairo are the way home, where no toll is asked of the boat going up');
+  eq([0, 1].map(leg => dealtOn(id, leg)), [6, 6], 'the way out is unchanged');
+});
+test('MER-195: a road leaf with `way` reads the trip it is asked of; with none it reads both ways, and a bad way throws', () => {
+  const x = leg => ({ route: 'cairo-aden', leg, status: 'out', agent: 'ali', left: 1 });
+  const s = newGame(CAIRO, { seed: 1, length: 'full', house: 'cloth' });
+  const read = (when, leg) => holdsThere(when, s, CAIRO, x(leg));
+  for (const leg of [0, 1, 6, 7]) ok(read({ road: ['qus'] }, leg), `no way: leg ${leg}`);
+  eq([0, 1, 6, 7].map(leg => read({ road: ['qus'], way: 'out' }, leg)), [true, true, false, false], 'out');
+  eq([0, 1, 6, 7].map(leg => read({ road: ['qus'], way: 'home' }, leg)), [false, false, true, true], 'home');
+  eq([3, 4].map(leg => read({ road: ['aden'], way: 'out' }, leg)), [true, false], 'the far leg is the last of the way out: leg 3 ends at Aden, leg 4 leaves it');
+  eq(holdsThere({ all: [{ season: ['spring', 'summer', 'autumn', 'winter'] }, { road: ['qus'], way: 'home' }] }, s, CAIRO, x(7)), true, 'inside all');
+  throws(() => read({ road: ['qus'], way: 'back' }, 0), /way/);
+  throws(() => holds({ stock: 'wool', gte: 1, way: 'out' }, s, CAIRO), /unknown key "way"/);
+});
+test("MER-195: the global road leaf (no trip) with a way holds only for a trip on that way", () => {
+  const s = newGame(CAIRO, { seed: 1, length: 'full', house: 'cloth' });
+  s.expeditions = [{ id: 'e1', route: 'cairo-aden', leg: 6, status: 'out', agent: 'ali', left: 1, cargo: {} }];
+  eq([undefined, 'out', 'home'].map(way => holds({ road: ['qus'], ...(way && { way }) }, s, CAIRO)), [true, false, true]);
+  s.expeditions[0].leg = 1;
+  eq([undefined, 'out', 'home'].map(way => holds({ road: ['qus'], ...(way && { way }) }, s, CAIRO)), [true, true, false]);
+});
+test("MER-191 problem 16, Rizq's job for Yusuf: a card for a ready agent is closed once the player has sent him out, and the choice is refused", () => {
+  const c = only(['yusuf-carries-cloth']);
+  let s = newGame(CAIRO, { seed: 1, length: 'full', house: 'cloth' });
+  s.agents.yusuf.hired = true; s.notebook.push('term-load');
+  s = { ...s, t: 20, desk: [], done: [] };
+  steps.drawCards(s, c);
+  const p = s.desk.find(q => q.kind === 'card');
+  ok(p && p.ref === 'yusuf-carries-cloth', 'the job is dealt while Yusuf is at home with goods to sell');
+  eq(paperChoices(s, c, p.id).map(k => k.id), ['his-fee', 'split', 'keep'], 'and answerable');
+  const sent = outfit(s, CAIRO, { agent: 'yusuf', route: 'cairo-constantinople', cargo: { linen: 4 }, purse: 0, contract: 'own', sell: ['linen'], buy: [] });
+  eq(paperChoices(sent, c, p.id).map(k => k.id).at(-1), 'leave', 'Yusuf has gone to Constantinople in the same season: the job can only be left');
+  throws(() => choose(sent, c, p.id, 'his-fee'), /was for an agent who is no longer here/);
+  const left = choose(sent, c, p.id, 'leave');
+  eq([left.money, left.agents.yusuf.trust], [sent.money, sent.agents.yusuf.trust], 'left: no fee, no trust moved');
+});
+
+// ---- MER-200 (M4i): the other road cards whose words say one way carry `way`
+test("MER-200: Fuad's camels (out): 'Goods go from Qus over the desert to the port of Aydhab' is dealt on the legs up to Aydhab and not on the way home (legs 5 and 6)", () => {
+  const id = 'qus-camel-hire';
+  eq([1, 2].map(leg => dealtOn(id, leg)), [6, 6], 'Qus to Aydhab, and Aydhab to Jeddah, which leaves the port');
+  eq([5, 6].map(leg => dealtOn(id, leg)), [0, 0], 'Jeddah to Aydhab and Aydhab to Qus: the goods are not going to Aydhab');
+});
+test("MER-200: Tariq's ship (home): 'A ship bound for Quseir' is dealt at Jeddah on the way home (legs 4 and 5) and not on the way out (legs 2 and 3)", () => {
+  const id = 'jeddah-poor-ship';
+  eq([4, 5].map(leg => dealtOn(id, leg)), [6, 6], 'the leg that ends at Jeddah on the way home, and the one that leaves it');
+  eq([2, 3].map(leg => dealtOn(id, leg)), [0, 0], 'a ship bound for Quseir is not offered to a party still going out');
+});
+
+// ---- MER-192 (M4h play 2 problems 8, 12, 19, 20)
+
+test('MER-192 problem 12: the Years pass names every line between the money that came home and what the house made, and the money\'s own change', () => {
+  const qirad = noToll(variant(salty, x => { x.city.contracts = { qirad: { agentShare: [1, 3] } }; }));
+  let seen = 0;
+  for (const end of [1, 2, 3, 4, 5]) for (const seed of [7, 1, 2, 3]) {
+    const c = withActEnd(qirad, end);
+    let s = outfit(game(c, { length: 'acts', seed }), c, { ...SALTED, contract: 'qirad', partners: 100, purse: 100 });
+    for (let i = 0; i < 20 && s.phase !== 'interlude' && s.phase !== 'recall'; i++) s = step(s, c);
+    if (s.phase !== 'interlude') continue;
+    const v = view(s, c).interlude, line = v.settled.find(l => l.result === 'home'), jump = s.log.findLast(e => e.kind === 'jump');
+    if (!line) continue;
+    const sum = o => Object.values(o).reduce((n, k) => n + k, 0), { ins, outs } = line.made;
+    eq(sum(ins) - sum(outs), line.houseNet, `end ${end} seed ${seed}: the lines come to what the house made, to the dinar`);
+    eq(ins.purse - outs.partners - outs.agent - outs.wage, line.cash, `end ${end} seed ${seed}: and the money's own change is the purse in and the shares and wage out`);
+    eq(line.cash, jump.trips, `end ${end} seed ${seed}: which is all the trips did to the house's money`);
+    const trip = v.paragraphs.find(p => p.id === `worth-trip-${line.expedition}`), money = v.paragraphs.find(p => p.id === 'worth-money');
+    ok(trip, 'a paragraph for the trip');
+    for (const n of [ins.purse, ins.goods, outs.stake, outs.partners, outs.agent].filter(Boolean)) ok(trip.text.includes(String(n)), `"${trip.text}" names ${n}`);
+    ok(/partners' share/.test(trip.text) && (!outs.agent || /Mira's share/.test(trip.text)), trip.text);
+    ok(trip.text.startsWith(line.houseNet >= 0 ? `Mira's trip made ${line.houseNet} coins` : `Mira's trip lost ${-line.houseNet} coins`), trip.text);
+    ok(money && money.text.includes(`from ${jump.moneyBefore} coins to ${s.money} coins`) && money.text.includes(`the trips −${-jump.trips}`), money?.text);
+    eq(jump.moneyBefore + jump.change, s.money, 'the money before and the change are the money after');
+    seen++;
+  }
+  ok(seen >= 4, `${seen} jumps compared`);
+});
+
+test('MER-192 problem 8: a return\'s reason names what choices on the road took when that is the largest part of the shortfall, and a bigger loss still wins', () => {
+  const x = { id: 'x1', agent: 'mira', route: 'harbour-hilltown', hope: { net: 200, home: { salt: 90 }, sell: { wool: 49, salt: 64 }, homeValue: { salt: 450 }, homeLoads: { salt: 5 }, ageWords: 'a season old', tolls: 0 },
+    book: { tolls: 0, sold: [], bought: [], seen: [], lost: {}, orders: [], road: [{ good: 'wool', by: -1 }, { good: 'salt', by: -1 }, { purse: -9 }] }, cargo: { salt: 5 }, contract: { kind: 'own' } };
+  const s = { market: {}, known: {}, stock: {}, t: 0, log: [] };
+  // A3 of the play: 35 under, and the reason said tolls while a load of linen (49) and a load of sugar (64) had been given away and 9 dinars had left the purse
+  const r = { houseNet: 200 - 122, goodsBack: { salt: 5 }, homePrice: { salt: 90 }, cargoParts: { salt: 450 } };
+  const why = whyOf(s, calm, x, r);
+  eq(why.cause, 'road');
+  eq(why.text, 'Choices made on the road cost the house 122 coins: the party gave up 1 load of wool, 1 load of salt and 9 coins.');
+  // a sale a card made is its loads less its money: 3 loads of wool at 49 sold for 20 is 127 under what they were worth
+  const sale = structuredClone(x); sale.book.road = [{ good: 'wool', by: -3, purse: 20, paired: true }];
+  eq(whyOf(s, calm, sale, { ...r, houseNet: 200 - 127 }).cause, 'road');
+  eq(whyOf(s, calm, sale, { ...r, houseNet: 200 - 127 }).text, 'Choices made on the road cost the house 127 coins: the party sold 3 loads of wool for 20 coins.');
+  // the road's cards are not the largest part when robbers took more: 5 loads of salt at the 64 the sheet hoped for is 320 against the cards' 122
+  const robbed = structuredClone(x); robbed.book.lost = { salt: 5 };
+  eq(whyOf(s, calm, robbed, { ...r, houseNet: 200 - 122 - 320 }).cause, 'loss', 'robbers took 320, the cards 122');
+  // and a trip the cards did not touch keeps the cause it had
+  const plain = structuredClone(x); plain.book.road = [];
+  eq(whyOf(s, calm, plain, { ...r, houseNet: 200 - 122 }).cause, 'prices', 'with no card on the road the shortfall is still just "prices", as it was');
+});
+
+test('MER-192 problem 19: "A partnership usually ran for a year" is said only on a qirad trip, on the short return and the long one', () => {
+  const trip = over => ({ agent: 'ali', to: 'damascus', good: 'pepper', seasons: 3, from: 'cairo', ...over });
+  const say = (id, over) => askOf(CAIRO, CAIRO.returns.find(e => e.id === id), trip(over)).ask.body;
+  for (const id of ['return-out-again', 'return-long-trip']) {
+    ok(/A partnership usually ran for a year/.test(say(id, { contract: 'qirad', seasons: 6 })), `${id}: a qirad trip has partners`);
+    ok(!/partnership/.test(say(id, { contract: 'own', seasons: 6 })), `${id}: a wage trip has none: ${say(id, { contract: 'own', seasons: 6 })}`);
+    ok(!/partnership/.test(say(id, { seasons: 6 })), `${id}: a trip that names no contract says nothing of one`);
+    ok(!/  |\[|\]/.test(say(id, { contract: 'own' })) && !/  |\[|\]/.test(say(id, { contract: 'qirad' })), `${id}: no stray spaces or brackets`);
+  }
+  eq(say('return-out-again', { contract: 'own', seasons: 3 }), 'Ali is home from Damascus after three seasons. Will you send Ali out again?');
+  eq(say('return-long-trip', { contract: 'own', seasons: 6 }), 'Ali is home from Damascus after six seasons. That is a long time on the road. Ali looks tired.');
+  // and the paper a played trip makes carries its contract, so the real return says the same
+  const c = noToll(variant(salty, x => { x.city.contracts = { qirad: { agentShare: [1, 3] } }; }));
+  const own = playedReturn(c, WOOL), qirad = playedReturn(c, { ...SALTED, contract: 'qirad', partners: 100, purse: 100 });
+  ok(own && qirad, 'both trips came home');
+  ok(!/partnership/.test(own.ask?.body ?? ''), own.ask?.body);
+  eq(own.trip.contract, 'own'); eq(qirad.trip.contract, 'qirad');
+});
+/** The return paper's data for a plan played to its return, or null. */
+function playedReturn(c, plan, seed = 7) {
+  let s = outfit(game(c, { seed }), c, plan);
+  for (let i = 0; i < 20 && s.phase !== 'recall' && s.phase !== 'ended'; i++) { s = step(s, c); const p = s.desk.find(q => q.kind === 'return'); if (p) return p.data; }
+  return null;
+}
+
+test('MER-192 problem 11: a lost trip\'s paper shows what its letters moved and counts it in "Over the whole trip", as the Years pass line does', () => {
+  const c = variant(calm, x => { x.routes.find(r => r.id === WOOL.route).legs.forEach((l, i) => { l.risk = [0, 0.95][i] ?? 0.95; }); x.city.jump = { wholeLoss: 1, survivesWhole: 1 }; x.city.contracts = { qirad: { agentShare: [1, 3] } }; });
+  let found = 0;
+  for (let seed = 1; seed <= 40 && !found; seed++) {
+    let s = outfit(game(c, { seed }), c, { ...WOOL, purse: 40, cargo: { wool: 8 } });
+    s.expeditions[0].book.letters = [{ ref: 'a-letter', title: 'A toll', at: 'hilltown', money: -25 }];
+    for (let i = 0; i < 12 && s.phase !== 'recall' && !s.desk.some(p => p.kind === 'lost'); i++) s = step(s, c);
+    const d = s.desk.find(p => p.kind === 'lost')?.data;
+    if (!d || !d.whole) continue;
+    found++;
+    const row = d.lines.find(l => l.label === 'Letter');
+    ok(row && row.detail && row.amount === -25 && /Mira's letter from Hilltown, "A toll": the house paid 25 coins/.test(row.text), JSON.stringify(row));
+    const over = d.lines.find(l => l.label === 'Over the whole trip').text;
+    ok(/and its letters cost 25 coins/.test(over), over);
+    const put = +over.match(/put in (\d+)/)[1], wage = +(over.match(/paid (\d+) coins in wages/)?.[1] ?? 0), cost = +over.match(/cost it (\d+)/)[1];
+    eq(cost, put + wage + 25, 'what the trip cost is what was put in, the wages and the letters');
+    eq(sumRows(d).reduce((a, l) => a + l.amount, 0), inDinars(d), 'the sums that are not detail still add up: the letter row is detail');
+  }
+  ok(found, 'no whole loss in forty seeds');
+});
+
+// ---- MER-204 (M4i play problem 3): "Raiders on the Aydhab road" offered an escort for goods lost with the caravan, a season after the trip was wholly lost
+// The state: a road card dealt to Mira on the first leg (Harbour to Hilltown, risk 0); its answer queues three things for two seasons on, a follow-up card and a money charge (both about
+// the trip) and a flag (not about it); the second leg takes everything (risk 0.95, whole loss), in the same closing the items come due, after the loss and before them.
+const followCard = { id: 'follow-up', group: 'followups', kind: 'trade', from: { name: 'A carter', role: 'Road' }, title: 'Raiders on the road', body: 'A carter writes of raiders.', weight: 0, repeat: false,
+  choices: [{ id: 'escort', label: 'Hire an escort', now: [{ money: -8 }] }, { id: 'wait', label: 'Wait', now: [] }], note: 'An invented card for testing.', sources: [{ src: 'testport-fiction' }] };
+const escortCard = charge => ({ id: 'road-escort', group: 'road-escort', kind: 'world', from: { name: 'A carter', role: 'Road' }, title: 'Camels for the desert', body: 'A carter offers camels.', when: { road: ['hilltown'] }, weight: 1000, repeat: false,
+  choices: [{ id: 'hire', label: 'Hire them', now: [{ trip: { purse: -5 } }], later: [{ in: 6, card: 'follow-up' }, { in: 6, do: [{ money: -charge }] }, { in: 6, do: [{ flag: 'raid-noted', set: 'now' }] }] }, { id: 'none', label: 'Say nothing', now: [] }],
+  note: 'An invented card for testing.', sources: [{ src: 'testport-fiction' }] });
+const raided = (charge, risk) => variant(withCards(escortCard(charge), followCard), x => {
+  x.routes.find(r => r.id === WOOL.route).legs.forEach((l, i) => { l.risk = i === 0 ? 0 : risk; });
+  x.city.jump = { wholeLoss: 1, survivesWhole: 1 };
+});
+const playRaided = (c, seed) => {
+  let s = outfit(game(c, { seed }), c, { ...WOOL, purse: 40 }), dealt = false;
+  for (let i = 0; i < 8 && s.phase !== 'recall' && s.phase !== 'ended'; i++) {
+    s = step(s, c);
+    dealt = dealt || s.desk.some(p => p.ref === 'follow-up');
+  }
+  return { s, dealt };
+};
+test('MER-204 (1) a follow-up card and a money charge queued by a trip\'s card are dropped and logged once that trip was wholly lost; a flag effect still fires', () => {
+  const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].find(sd => {
+    const r = playRaided(raided(3, 0.95), sd);
+    return r.s.log.some(e => e.kind === 'lost') && r.s.log.some(e => e.kind === 'card' && e.ref === 'road-escort' && e.choice === 'hire');
+  });
+  ok(seed, 'no seed dealt the road card, had it answered and lost the trip whole');
+  const lost = playRaided(raided(3, 0.95), seed), noMoney = playRaided(raided(0, 0.95), seed);
+  ok(lost.s.log.some(e => e.kind === 'lost'), 'the trip was lost');
+  ok(!lost.dealt, 'the follow-up card was never dealt');
+  const gone = lost.s.log.filter(e => e.kind === 'dropped' && /was about .*trip, which was lost/.test(e.reason));
+  eq(gone.length, 2, 'the card and the charge are each dropped and logged once: ' + JSON.stringify(gone));
+  ok(gone.every(e => e.ref === 'road-escort/hire'), 'the log names the choice that queued them');
+  eq(lost.s.queue.filter(q => q.expedition).length, 0, 'nothing of the trip is left in the queue');
+  eq(lost.s.money, noMoney.s.money, 'the house\'s money is what it is when the charge is nothing');
+  ok(lost.s.flags['raid-noted'] !== undefined, 'the flag, which is not about the trip, was set: ' + JSON.stringify(lost.s.flags));
+  // the same road, never lost: the card is dealt and the charge paid, so the guard is not what stopped them
+  const safe = playRaided(raided(3, 0), seed), safeFree = playRaided(raided(0, 0), seed);
+  ok(safe.dealt, 'on a road that is not lost the follow-up card is dealt');
+  ok(safe.s.money < safeFree.s.money, 'and its charge is paid: ' + safe.s.money + ' against ' + safeFree.s.money);
 });
 
 done();

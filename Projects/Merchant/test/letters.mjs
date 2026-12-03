@@ -18,7 +18,7 @@ import { validateContent } from '../js/engine/content.js';
 import { holds } from '../js/engine/conditions.js';
 import { seasonIndex } from '../js/engine/calendar.js';
 import { lagOf, writeSeason, truePrice } from '../js/engine/market.js';
-import { LETTER_CHANCE, MAX_HOLD, letters, CLAIMS, repeatsRecent, claimsHold, BROKER_MIN, BROKER_MAX, BROKER_SHOWN } from '../js/engine/letters.js';
+import { LETTER_CHANCE, MAX_HOLD, letters, CLAIMS, saysSold, repeatsRecent, claimsHold, BROKER_MIN, BROKER_MAX, BROKER_SHOWN } from '../js/engine/letters.js';
 import { MAX_PAPERS, addPaper } from '../js/engine/state.js';
 import { MAX_WAIT, pickEntry } from '../js/engine/routes.js';
 import { next as dice } from '../js/engine/rng.js';
@@ -154,7 +154,7 @@ test('(1) a report written on the way home reaches the desk after the expedition
   eq(states.at(-1).log.filter(e => e.kind === 'letter' && e.ref === 'salt-report').length, 1, 'delivered once');
   eq(salt(states.at(-1)) - salt(control.at(-1)), 3, 'answering it and the seasons after do not apply it again');
 });
-test('(1) a letter in the post when its expedition is lost is delivered, a report\'s happened applies, and a question\'s answer is logged as dropped', () => {
+test('(1, MER-201) a letter in the post when its expedition is wholly lost is dropped and logged: its report applies nothing, its question never reaches the desk', () => {
   const lossy = c => variant(trek(c, { risk: { 2: 1 } }), x => { x.city.jump = { wholeLoss: 1 }; });   // the third leg is lost; a letter written at s2 takes two seasons
   const rep = writing(lossy(calm), report('r1', at('s2')));
   // MER-78: the seed must also be one where the third leg is lost (a risk of 1 is clamped to 0.95, and a draw moved by the new deal rode it safely)
@@ -163,19 +163,37 @@ test('(1) a letter in the post when its expedition is lost is delivered, a repor
   const w = lost.findIndex(s => posted(s, 'r1'));
   eq(lost[w + 1].expeditions, [], 'the expedition is lost in the season the letter was written, before it arrives');
   ok(lost[w + 1].log.some(e => e.kind === 'lost'), 'logged as lost');
-  ok(posted(lost[w + 1], 'r1'), 'the letter is still in the house\'s post');
-  const got = lost.findIndex(s => s.desk.some(p => p.ref === 'r1'));
-  ok(got > w + 1, 'it reaches the desk after the loss');
-  eq(salt(lost[got]) - salt(control[got]), 3, 'the happened effect applies');
+  ok(!posted(lost[w + 1], 'r1'), 'the opening after the loss has already put it out of the post');
+  ok(!lost.some(s => s.desk.some(p => p.ref === 'r1')), 'it never reaches the desk');
+  const gone = drops(lost.at(-1), 'r1');
+  eq(gone.length, 1, 'the log says it was dropped, once');
+  ok(/trip was lost/.test(gone[0].reason), gone[0].reason);
+  eq(salt(lost.at(-1)) - salt(control.at(-1)), 0, 'its happened effect did not apply');
   const ask = writing(lossy(calm), question('q1', at('s2')));
   const seedQ = seedFor(ask, st => everPosted(st, 'q1') && st[st.findIndex(s => posted(s, 'q1')) + 1]?.expeditions.length === 0, { n: 7 });   // MER-78: and the third leg is lost, as above
   const q = play(ask, seedQ, { choices: { q1: 'home' }, n: 7 });
-  const arrived = q.findIndex(s => s.desk.some(p => p.ref === 'q1'));
-  ok(arrived > 0 && q[arrived].expeditions.length === 0, 'the question reaches the desk of a house whose expedition is gone');
-  const d = drops(q[arrived + 1], 'order:q1');
-  eq(d.length, 1, 'answering it logs the order as dropped');
-  eq(d[0].at, arrived, 'in the season it was answered');
-  eq(q[arrived + 1].log.filter(e => e.kind === 'card' && e.ref === 'q1').length, 1, 'the answer still counts at the desk');
+  ok(!q.some(s => s.desk.some(p => p.ref === 'q1')), 'a question from the lost trip is never put to the player');
+  eq(drops(q.at(-1), 'q1').length, 1, 'and its drop is logged');
+});
+test('(1, MER-201) a lost trip\'s letter that would pay the house\'s money is not read: no dinars leave the purse for a party that is gone', () => {
+  const lossy = c => variant(trek(c, { risk: { 2: 1 } }), x => { x.city.jump = { wholeLoss: 1 }; });
+  const fee = writing(lossy(calm), report('fee', at('s2'), { happened: [{ money: -20 }] }));
+  const same = writing(lossy(calm), report('fee', at('s2'), { happened: [] }));
+  const seed = seedFor(fee, st => everPosted(st, 'fee') && st[st.findIndex(s => posted(s, 'fee')) + 1]?.expeditions.length === 0, { n: 6 });
+  const a = play(fee, seed, { n: 6 }), b = play(same, seed, { n: 6 });
+  ok(!a.some(s => s.desk.some(p => p.ref === 'fee')), 'never on the desk');
+  eq(a.at(-1).money, b.at(-1).money, 'the house\'s money is the same as when the letter carries no money');
+});
+test('(1, MER-201) a trip settled lost at the act jump leaves no letter behind: a report in the post is dropped, none is read after the years pass', () => {
+  const lossy = variant(trek(calm, { end: 10, risk: { 3: 1 } }), x => { x.city.jump = { wholeLoss: 1 }; });
+  const c = writing(lossy, report('r1', at('s1'), { happened: [{ money: -20 }] }));
+  const opts = { plan: { length: 'acts' }, n: 6 };
+  const hit = st => st.some(s => s.phase === 'interlude' && s.log.some(e => e.kind === 'jump' && e.settled.some(l => l.result === 'lost')));
+  const seed = seedFor(c, hit, opts);
+  const states = play(c, seed, opts);
+  ok(hit(states), 'the jump settled the trip lost');
+  ok(states.every(s => !s.desk.some(p => p.ref === 'r1' && p.reached > 6)), 'no letter of it is read after the jump');
+  ok(states.at(-1).post.every(p => p.expedition !== states.at(-1).log.find(e => e.kind === 'jump').settled[0].expedition), 'none of its letters is left in the post');
 });
 test('(1, MER-123) a letter in the post when the act jump settles its expedition is dropped and logged, not delivered years late', () => {
   const c = writing(trek(calm, { end: 10 }), report('r1', at('s1')));
@@ -834,7 +852,7 @@ test('(MER-123) a letter that says the agent sold is written only by an expediti
     ok(wrote({ cargo: { salt: 2 } }).length > 5, 'with salt: written');
   } finally { delete CLAIMS.r1; }
   ok(claimsHold({ id: 'no-claim' }, { cargo: {} }), 'a letter with no claim is not held back');
-  eq(CLAIMS, {}, 'the table is empty until the routes and venture pins are moved: see the comment on CLAIMS');
+  eq(CLAIMS, {}, 'the table stays empty: the letters that say "I sold" are read off the letters themselves (saysSold, MER-192)');
 });
 
 test('(MER-123) a letter is not written when a card or letter with the same note reached the desk in the last two seasons', () => {
@@ -1355,5 +1373,121 @@ test('(MER-166) only a report may say withHim', () => {
   ok(/only a report has "withHim"/.test(bad(x => { x.letters[0].withHim = true; }) ?? ''), 'a question may not');
 });
 
+// ---- MER-192 (M4h play 2 problem 11): every coin a letter pays or brings is true to its words, on the ledger, and on its trip's account
+// The four letters the play names, on the real Cairo content: toll-at-aydhab ("I paid 60 of your money" at Aydhab while the purse held 7), alexandria-twenty-in-a-hundred
+// (40, and "they took nothing on goods going out" from a party that was going out), qus-camels (25) and alexandria-genoese-buyer (+30 for goods "sold" that never
+// left the cargo). Ali is sent to Aydhab by calm roads with linen and 100 to spend; three seasons on, the letter is put in the post by hand with the season it reaches.
+const calmCairo = variant(CAIRO, x => { for (const r of x.routes) for (const l of r.legs) l.risk = 0; });
+const ALI = { agent: 'ali', route: 'cairo-aydhab', cargo: { linen: 6 }, purse: 100, contract: 'own', sell: ['linen'], buy: ['pepper'] };
+/** Answers every open paper with the first choice the house can take (a card the house cannot answer is left). */
+function answerAll(s, c) {
+  for (let again = true; again;) {
+    again = false;
+    for (const p of s.desk) {
+      if (p.state !== 'open') continue;
+      const ch = paperChoices(s, c, p.id).find(x => { try { choose(s, c, p.id, x.id); return true; } catch { return false; } });
+      if (ch) { s = choose(s, c, p.id, ch.id); again = true; break; }   // an answer may put a follow-up on the desk: look again
+    }
+  }
+  return s;
+}
+const stepCairo = s => (s.phase === 'interlude' ? openSeason(s, calmCairo) : endSeason(answerAll(s, calmCairo), calmCairo));
+/** A state at an opening with Ali out, the desk and the post empty, and `id` due to arrive now. `money` is what the house holds. */
+function aliOut(id, { money = 400, cargo = ALI.cargo, later = 0 } = {}) {
+  let s = answerAll(newGame(calmCairo, { seed: 3, length: 'full', house: 'spice' }), calmCairo);
+  s = outfit(s, calmCairo, { ...ALI, cargo });
+  for (let i = 0; i < 3; i++) s = stepCairo(s);
+  s.desk = []; s.money = money;
+  const x = s.expeditions[0], stop = { 'toll-at-aydhab': 'aydhab', 'alexandria-twenty-in-a-hundred': 'alexandria', 'qus-camels': 'qus', 'alexandria-genoese-buyer': 'alexandria' }[id];
+  s.post = [{ id, kind: 'report', expedition: x.id, agent: 'ali', stop, standing: true, written: idx(s, calmCairo) - 1 + later, lag: 1, arrive: idx(s, calmCairo) + later }];   // `later`: it arrives at the next opening, by the real endSeason
+  return s;
+}
+const bookOf = (s, id) => (s.expeditions[0].book.letters ?? []).filter(e => !id || e.ref === id);
+
+for (const [id, fee] of [['toll-at-aydhab', 60], ['alexandria-twenty-in-a-hundred', 40], ['qus-camels', 25]]) {
+  test(`(MER-192, 1) ${id}: "I paid ${fee} of your money" is read only by a house that holds ${fee}; then it is on the Accounts paper, the ledger and the trip's book`, () => {
+    const letter = CAIRO.letters.find(l => l.id === id);
+    ok(letter.body.includes(`${fee} of your money`), `the letter says what it paid: ${letter.body}`);
+    const poor = aliOut(id, { money: 7 });
+    letters(poor, calmCairo);
+    eq([poor.money, poor.desk.some(p => p.ref === id), poor.post.length, bookOf(poor, id).length], [7, false, 0, 0], 'a purse of 7 cannot have been asked for 60: nothing moves, nothing is said, and the post is not left holding it');
+    ok(poor.log.some(e => e.kind === 'dropped' && e.ref === id && /held 7/.test(e.reason)), 'and the log says why');
+    const s = aliOut(id, { money: 400 });
+    const w = s.log.length;
+    letters(s, calmCairo);
+    eq(s.money, 400 - fee, 'the house paid what the letter says');
+    ok(s.desk.some(p => p.ref === id), 'the letter is on the desk');
+    eq(bookOf(s, id).map(e => [e.ref, e.money]), [[id, -fee]], 'and the trip\'s book has it');
+    const acc = s.desk.find(p => p.kind === 'accounts');
+    ok(acc?.items.some(i => i.changes[0] === `−${fee} dinars`), 'the Accounts paper has the line');
+    const line = s.log.slice(w).find(e => e.kind === 'worth' && e.cause === 'letter');
+    ok(line && line.change === -fee && line.text.includes(letter.title), `the ledger names the letter: ${JSON.stringify(line)}`);
+  });
+}
+
+test('(MER-192, 1) alexandria-twenty-in-a-hundred no longer says the customs took nothing on goods going out, from a party that paid them', () => {
+  const body = CAIRO.letters.find(l => l.id === 'alexandria-twenty-in-a-hundred').body;
+  ok(!/going out/.test(body), body);
+  ok(/took 20 in every hundred/.test(body) && /40 of your money/.test(body), body);
+});
+
+test('(MER-192, 1) alexandria-genoese-buyer: "I sold him some of my goods for 30" takes the loads from the cargo, and the house is sent the 30', () => {
+  const s = aliOut('alexandria-genoese-buyer');
+  const carried = { ...s.expeditions[0].cargo };
+  letters(s, calmCairo);
+  const x = s.expeditions[0], e = bookOf(s, 'alexandria-genoese-buyer')[0];
+  eq(s.money, 430, 'the 30 came in');
+  ok(e && e.money === 30 && carried[e.good] >= e.q && e.q >= 1, JSON.stringify(e));
+  eq(x.cargo[e.good] ?? 0, carried[e.good] - e.q, 'and the loads it sold left the cargo');
+  ok(s.desk.find(p => p.kind === 'accounts').items[0].text.includes(`${e.q} load`), s.desk.find(p => p.kind === 'accounts').items[0].text);
+  // a party with nothing left to sell cannot have the letter read: it is dropped and logged, and no money moves
+  const empty = aliOut('alexandria-genoese-buyer');
+  empty.expeditions[0].cargo = {};
+  const money = empty.money;
+  letters(empty, calmCairo);
+  eq([empty.money, empty.desk.some(p => p.ref === 'alexandria-genoese-buyer'), empty.post.length], [money, false, 0], 'nothing moved, nothing said');
+  ok(empty.log.some(l => l.kind === 'dropped' && l.ref === 'alexandria-genoese-buyer' && /none left to sell/.test(l.reason)), 'and the log says why');
+});
+
+test('(MER-192, 1) a trip\'s letters are rows of its return account, so the account adds up to the profit and A5\'s -3 shows the -63 it was', () => {
+  for (const [id, money] of [['toll-at-aydhab', -60], ['alexandria-genoese-buyer', 30]]) {
+    let s = stepCairo(aliOut(id, { later: 1 }));   // the letter arrives at the opening the real endSeason makes
+    ok(bookOf(s, id).some(e => e.money === money), `${id}: booked on arrival`);
+    const natural = bookOf(s).reduce((n, e) => n + e.money, 0);   // the game's own letters in these seasons count too
+    for (let i = 0; i < 16 && !s.desk.some(p => p.kind === 'return'); i++) s = stepCairo(s);
+    const d = s.desk.find(p => p.kind === 'return')?.data;
+    ok(d, `${id}: Ali came home`);
+    const rows = d.account.filter(r => r.label === 'Letter');
+    ok(rows.some(r => r.amount === money), `${id}: a Letter row of ${money}: ${JSON.stringify(rows)}`);
+    eq(rows.reduce((n, r) => n + r.amount, 0), natural, `${id}: the rows are the book's letters`);
+    const sum = d.account.filter(r => Number.isFinite(r.amount) && !r.detail && r.label !== 'Profit' && r.label !== 'Loss').reduce((n, r) => n + r.amount, 0);
+    eq(sum, d.houseNet, `${id}: the rows with an amount add up to the profit`);
+    const without = sum - natural;
+    ok(without - d.houseNet === -natural, `${id}: the profit is the trip's own result (${without}) and the letters' (${natural})`);
+    ok(rows.every(r => /Ali's letter from/.test(r.text)), rows.map(r => r.text).join(' | '));
+  }
+});
+
+test('(MER-192, 1) the letters that say the agent sold are found by their words and money, are the four the play names, and are written only by a party with goods', () => {
+  const sold = CAIRO.letters.filter(saysSold).map(l => l.id).sort();
+  eq(sold, ['alexandria-galleys-back', 'alexandria-genoese-buyer', 'constantinople-sacks', 'walata-early-sale']);
+  for (const l of CAIRO.letters.filter(saysSold)) ok(claimsHold(l, { cargo: { linen: 2 } }) && !claimsHold(l, { cargo: {} }), `${l.id}: held back from a party with no goods`);
+  ok(claimsHold(CAIRO.letters.find(l => l.id === 'damascus-early-caravan'), { cargo: {} }), 'a letter that saved money without selling is not held back');
+});
+
+test('(MER-192, 5) a broker\'s words name the usual price their percentage is of, and it is the price the house would get for one load, in every state', () => {
+  for (const id of ['return-sell-pepper', 'return-sell-silk', 'return-sell-sugar', 'return-sell-linen']) for (const f of [0.55, 1, 1.7]) {
+    const b = brokerPaper(id, f), body = b.p.data.ask.body, said = /less than the usual price in Cairo, which is (\d+) a load\./.exec(body);
+    ok(said, `${id} at ${f}: ${body}`);
+    eq(Number(said[1]), b.price, `${id} at ${f}: the words give the price the percentage is of`);
+    eq(body.match(/in every hundred/g).length, 1, 'one sentence of it, however often the paper is fitted again');
+  }
+  // fitted again after the price moved (a sale on the desk), the sentence is replaced and not added to
+  const b = brokerPaper('return-sell-pepper', 1);
+  b.s.market.cairo.pepper.f = 1.4;
+  reopen(b.s, CAIRO);
+  const again = b.s.desk.find(q => q === q && q.kind === 'return').data.ask.body;
+  eq((again.match(/which is \d+ a load/g) ?? []).length, 1, again);
+});
 
 await done();

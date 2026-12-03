@@ -979,32 +979,6 @@
     "repeat": false,
     "choices": [
       {
-        "id": "weigh",
-        "label": "Weigh them on scales",
-        "hint": "It costs 1 dinar now, for the slow count. The coins are fair, and partners hear of it.",
-        "requires": {
-          "money": {
-            "gte": 1
-          }
-        },
-        "now": [
-          {
-            "money": -1
-          }
-        ],
-        "later": [
-          {
-            "in": 2,
-            "do": [
-              {
-                "rep": "partners",
-                "by": 1
-              }
-            ]
-          }
-        ]
-      },
-      {
         "id": "count",
         "label": "Count them",
         "hint": "It costs nothing now and 4 dinars in two seasons, for short coins. Your people like the speed.",
@@ -1054,6 +1028,29 @@
             "do": [
               {
                 "rep": "foreign",
+                "by": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "weigh",
+        "label": "Weigh them on scales",
+        "hint": "It costs 1 dinar out of the trip's purse, for the slow count. The coins are fair, and partners hear of it.",
+        "now": [
+          {
+            "trip": {
+              "purse": -1
+            }
+          }
+        ],
+        "later": [
+          {
+            "in": 2,
+            "do": [
+              {
+                "rep": "partners",
                 "by": 1
               }
             ]
@@ -1220,7 +1217,8 @@
         {
           "road": [
             "venice"
-          ]
+          ],
+          "way": "out"
         }
       ]
     },
@@ -1345,7 +1343,8 @@
         {
           "road": [
             "jeddah"
-          ]
+          ],
+          "way": "home"
         }
       ]
     },

@@ -639,7 +639,7 @@
     "id": "return-out-again",
     "paper": "return",
     "title": "Out again, or rest?",
-    "body": "{agent} is home from {to} after {seasons}. A partnership usually ran for a year and was renewed if both sides liked it. Will you send {agent} out again?",
+    "body": "{agent} is home from {to} after {seasons}. [qirad: A partnership usually ran for a year and was renewed if both sides liked it.] Will you send {agent} out again?",
     "choices": [
       {
         "id": "again",
@@ -683,7 +683,7 @@
       }
     },
     "title": "A long way home",
-    "body": "{agent} is home from {to} after {seasons}. That is a long time on the road. {agent} looks tired. A partnership usually ran for a year, and this one ran much longer.",
+    "body": "{agent} is home from {to} after {seasons}. That is a long time on the road. {agent} looks tired.[qirad: A partnership usually ran for a year, and this one ran much longer.]",
     "choices": [
       {
         "id": "again",

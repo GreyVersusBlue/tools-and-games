@@ -113,6 +113,8 @@ export function createMap(app, nav) {
     h('button', { class: 'button', type: 'button', id: 'map-desk-top', onclick: () => leave() }, 'Back to the desk'));
 
   const boardTitle = h('h2', { class: 'board-title', id: 'board-title', tabindex: '-1' });
+  // MER-193 (M4h play 2 problem 17, c070-three-next): a phone hides the captions, and nothing said who was in the "3". Under the phone's map a line names each stack's parties.
+  const stackKey = h('p', { class: 'map-stacks', id: 'map-stacks', hidden: true });
   const list = h('div', { class: 'stoplist', id: 'stoplist', role: 'listbox', tabindex: '0', 'aria-label': 'Stops',
     onkeydown: e => listKey(e),
     // MER-131: a press focuses the list, and the focus handler used to scroll the lit row to the top, which moved the row from under the
@@ -125,7 +127,7 @@ export function createMap(app, nav) {
   const outfitBtn = h('button', { class: 'button primary', type: 'button', id: 'btn-outfit', 'aria-describedby': 'outfit-open-reason', onclick: () => pressOutfit() });
   const board = h('aside', { class: 'board', id: 'board', 'aria-label': 'Prices and stops' },
     toast,
-    h('div', { class: 'board-body', id: 'board-body' }, boardTitle, list, pricesBtn, pricesBox),
+    h('div', { class: 'board-body', id: 'board-body' }, stackKey, boardTitle, list, pricesBtn, pricesBox),
     h('div', { class: 'board-actions' }, reason, outfitBtn,
       h('button', { class: 'button', type: 'button', id: 'map-desk', onclick: () => leave() }, 'Back to the desk')));
   const el = h('main', { class: 'map-screen', id: 'screen-map' }, bar, stage, board);
@@ -299,19 +301,41 @@ export function createMap(app, nav) {
       const a = pos[g.leg.from], b = pos[g.leg.to], dx = (b.x - a.x) * wide, dy = (b.y - a.y) * tall, len = Math.hypot(dx, dy) || 1, d = Math.min(size / 2 + 6, len * 0.35);
       return { x: px.x + dx / len * d, y: px.y + dy / len * d };
     };
-    let stacks = [...groups.values()].map(g => ({ ...g, ...place(g), start: g.frac === 0, parts: [g] }));
+    // MER-193 (M4h play 2 problem 17, c031-map3, c070-three-next, b052-sent): the rule. Parties share one piece only when each of them, drawn alone at its own place,
+    // would have its piece touch every other's: their pieces' centres less than one piece's width apart on screen. That is parties at one stop (whatever road each
+    // is about to take, when the stop's dot leaves them no room apart) or so close that two pieces would lie on each other. A stack is never built by chaining: a
+    // merged pair was compared again from its middle, so a third party a piece's width from that middle joined it though it was two widths from the first.
+    let stacks = [...groups.values()].map(g => { const one = { ...g, ...place(g), start: g.frac === 0 }; return { ...one, parts: [one] }; });
+    const touch = (a, b) => a.parts.every(p => b.parts.every(q => { const pa = where(p), pb = where(q); return Math.hypot(pa.x - pb.x, pa.y - pb.y) < size; }));
     if (wide && tall) {
       for (let merged = true; merged;) {
         merged = false;
         outer: for (let i = 0; i < stacks.length; i++) for (let j = i + 1; j < stacks.length; j++) {
           const a = stacks[i], b = stacks[j];
-          const pa = where(a), pb = where(b);
-          if (Math.hypot(pa.x - pb.x, pa.y - pb.y) >= size) continue;
+          if (!touch(a, b)) continue;
           const n = a.parts.length + b.parts.length, wa = a.parts.length / n;
           stacks.splice(j, 1);
           stacks[i] = { ...a, list: [...a.list, ...b.list], parts: [...a.parts, ...b.parts], x: a.x * wa + b.x * (1 - wa), y: a.y * wa + b.y * (1 - wa), start: a.start && b.start };
           merged = true; break outer;
         }
+      }
+    }
+    // MER-193: two pieces that may not share (their parties do not all touch) can still lie closer than a piece's width, and a smudge of two is what MER-145
+    // forbids. Each such pair is pushed apart along the line between them, each half the shortfall, until no two are closer than a piece's width (a few
+    // passes; a pair at one point parts sideways). A piece so moved is at most about half a piece from its trip's own place.
+    if (wide && tall) {
+      for (let pass = 0; pass < 12; pass++) {
+        let moved = false;
+        for (let i = 0; i < stacks.length; i++) for (let j = i + 1; j < stacks.length; j++) {
+          const a = stacks[i], b = stacks[j], pa = where(a), pb = where(b);
+          let dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy);
+          if (d >= size - 0.5) continue;
+          if (d < 0.01) { dx = 1; dy = 0; d = 1; }
+          const push = (size - d) / 2 + 0.5, ux = dx / d * push, uy = dy / d * push;
+          a.x -= ux / wide; a.y -= uy / tall; b.x += ux / wide; b.y += uy / tall;
+          moved = true;
+        }
+        if (!moved) break;
       }
     }
     for (const g of stacks) {
@@ -332,6 +356,10 @@ export function createMap(app, nav) {
         caption));
     }
     layer.replaceChildren(...out);
+    const both = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+    const keyed = stacks.filter(g => g.list.length > 1).map(g => `The ${g.list.length} on the map: ${both(g.list.map(e => content.agents.find(ag => ag.id === e.agent)?.name ?? 'an agent'))}.`);
+    stackKey.textContent = keyed.join(' ');
+    stackKey.hidden = !small() || !keyed.length;
     placeLabels(pairs);
   }
 
@@ -409,6 +437,8 @@ export function createMap(app, nav) {
     if (small()) { placeSmall(pairs, { clip, walls, dots, taken: taken.slice(), centre }); return; }
     const squeezed = [], chosen = [];   // MER-145: the captions that found no clear place; MER-147: every caption's place, for the second pass
     // MER-181: `fixed` are the places a first pass chose; the second pass puts each caption back on its own, because the labels were placed round exactly those
+    let ignoreCount = true;     // MER-203: Cairo's name may lie where a stack's number is (the number moves off it after); set false if some number cannot be moved clear
+    const banned = new Map();   // MER-203: token index -> the sides of its caption that are not tried (see `solve`)
     const placeCaptions = (fixed = null) => tokens.forEach((t, i) => {
       const cap = qs('.token-label', t);
       if (!cap.offsetWidth) return;                      // this frame shows no captions
@@ -428,6 +458,7 @@ export function createMap(app, nav) {
         at('right-top', pr.right + g, pr.top); at('right-bottom', pr.right + g, pr.bottom - hgt);
         at('left-top', pr.left - w - g, pr.top); at('left-bottom', pr.left - w - g, pr.bottom - hgt);
       }
+      if (banned.has(i)) { const left = Object.keys(sides).filter(n => !banned.get(i).has(n)); if (left.length) for (const n of banned.get(i)) delete sides[n]; }
       const box = s => ({ left: s.left, right: s.left + w, top: s.top, bottom: s.top + hgt });
       const others = taken.filter(q => !(q.piece && q.left === pr.left && q.top === pr.top) && q.owner !== i);
       // the leader of a place: from the piece's centre to the nearest point of the caption, as a line of points four px apart
@@ -507,7 +538,16 @@ export function createMap(app, nav) {
           { dots: false, cover: 'any' }, { dots: false, cover: 'any', badge: true }, { dots: true, cover: 'any', badge: true }]
         : [{ dots: false, cover: 'all' }, { dots: false, cover: 'core' }, { dots: false, cover: 'pieces' }, { dots: true, cover: 'pieces' }];   // a stop's label never lies over a caption: it is hidden first (the dot keeps the name)
       const mid = q => { const k = (q.right - q.left) / 4; return { left: q.left + k, right: q.right - k, top: q.top + k, bottom: q.bottom - k }; };
+      // MER-193: the tiers that cover nothing, or only a piece's edge, are tried first with that rule; then every tier without it, as before (MER-181: a stop a
+      // trip stands on never loses its name; MER-147: a strict place that covered a stack would win over a free one that is a little nearer another dot)
+      // The rule is the house's and its near neighbours' (a dot within MAX_AWAY of the house's): every party leaves from the house, so its pieces crowd there and
+      // that is where the play saw names swap; elsewhere a label keeps its old places (map-labels-trips: applied to every label it moved Aleppo's, by a chain)
+      const houseDot = dots.find(o => o.el.classList.contains('home')), hc = houseDot && { x: (houseDot.r.left + houseDot.r.right) / 2, y: (houseDot.r.top + houseDot.r.bottom) / 2 };
+      const nearHouse = keep || (hc && Math.hypot(hc.x - m.at.x, hc.y - m.at.y) <= MAX_AWAY);
+      for (const strict of nearHouse ? [true, false] : [false]) {
+      if (won) break;
       for (const { dots: overDots, cover, reach = 1, badge = false } of tiers) {
+        if (strict && (overDots || (cover !== 'all' && cover !== 'core'))) continue;
         let fewest = Infinity, near = Infinity;      // a tier that may cover dots takes the cheapest side, not the first
         const nearness = r => anchor ? Math.hypot((r.left + r.right - anchor.left - anchor.right) / 2, (r.top + r.bottom - anchor.top - anchor.bottom) / 2) : 0;
         for (const t of tries) {
@@ -515,8 +555,15 @@ export function createMap(app, nav) {
           const r = { left, top, right: left + m.w, bottom: top + m.h };
           if (!inside(r, clip) || walls.some(w => hits(r, w)) || placed.some(q => hits(r, q))) continue;
           if (away(r, m.at) > MAX_AWAY * reach) continue;
+          // MER-193 (M4h play 2 problem 7, b026-sent, a047-con-sent; play 3 b006-map, a051-sent): with two parties on Cairo at 1366 "Cairo" stood 14 px from
+          // Alexandria's dot and 20 from its own, so it read as Alexandria's name. As on a phone (placeSmall), a place is taken only if the label's own dot is the
+          // nearest dot to it, in a first pass over every tier (`strict`)
+          if (strict && dots.some(o => o.el !== m.p.dot && away(r, { x: (o.r.left + o.r.right) / 2, y: (o.r.top + o.r.bottom) / 2 }) <= away(r, m.at))) continue;
           if (taken.some(q => q.lead && hits(r, q))) continue;   // a caption's leader is never under a label, in any tier: the label is hidden first
-          if (!badge && taken.some(q => q.badge && hits(r, q))) continue;   // MER-145: a stack's number is never under a label, in any tier (the contrast case read paper on paper)
+          // MER-203: only Cairo's name ignores a stack's number (it was an obstacle to it, since MER-145: Cairo's name, which must stay by its own dot, found no place beside a stack's
+          // number and stood over Alexandria's dot, which lost its own name). The number moves off any label once the labels are final (moveCounts, below), so it is still never under one
+          // where a place is clear; every other name keeps the rule, or Damascus's moved onto the piece.
+          if (!badge && !(keep && ignoreCount) && taken.some(q => q.badge && hits(r, q))) continue;   // MER-145: a stack's number is never under a label, in any tier (the contrast case read paper on paper)
           // a side that must cover dots covers the cheapest: a dot costs more the further it is from the label's own (a far dot under a name reads as that
           // name's stop: Tuat's under Cairo's label, c007); counted for the sort only when dots may be covered
           const hitDots = dots.filter(o => o.el !== m.p.dot && hits(r, o.r)), under = hitDots.length ? hitDots.reduce((n, o) => n + 1 + Math.hypot((o.r.left + o.r.right) / 2 - m.at.x, (o.r.top + o.r.bottom) / 2 - m.at.y) / 30, 0) : 0;
@@ -527,6 +574,7 @@ export function createMap(app, nav) {
           if (!overDots ? d < near : under < fewest || (under === fewest && d < near)) { fewest = under; near = d; won = { t, r }; }
         }
         if (won) break;
+      }
       }
       show(m, won);
     };
@@ -556,7 +604,7 @@ export function createMap(app, nav) {
       m.rest = el.hidden ? null : { ...placed[placed.length - 1], t: { dx: Number(el.style.getPropertyValue('--dx')), dy: Number(el.style.getPropertyValue('--dy')), ax: parseFloat(el.style.getPropertyValue('--ax')) / 100, ay: parseFloat(el.style.getPropertyValue('--ay')) / 100 } };
       if (m.rest) { delete m.rest.el; m.rest.dots = dots.some(o => o.el !== m.p.dot && hits(m.rest, o.r)); }
     }
-    let reservedNow = [];
+    let reservedNow = [], again = new Set();   // `again`: labels that choose again though their resting place is free (the ring below)
     const stays = (m, a) => inside(a, clip) && !walls.some(w => hits(a, w)) && !placed.some(q => hits(a, q)) && !taken.some(q => hits(a, q)) && (a.dots || !dots.some(o => o.el !== m.p.dot && hits(a, o.r)));
     // `first` are the labels that an earlier try left without a place: they choose before the others that must move
     const layout = (anchored, first = []) => {
@@ -565,7 +613,7 @@ export function createMap(app, nav) {
       // the house's label chooses before the others keep theirs, as it always has (it is never hidden, and no token may lie on it: the others yield to it)
       const house = marks.filter(m => m.p.rank === 0), others = marks.filter(m => m.p.rank !== 0);
       for (const m of house) { if (anchored && m.rest && stays(m, m.rest)) show(m, { t: m.rest.t, r: m.rest }); else placeLabel(m, anchored ? m.rest : null); }
-      for (const m of others) { if (anchored && m.rest && stays(m, m.rest)) show(m, { t: m.rest.t, r: m.rest }); else moving.push(m); }
+      for (const m of others) { if (anchored && m.rest && stays(m, m.rest) && !again.has(m)) show(m, { t: m.rest.t, r: m.rest }); else moving.push(m); }
       moving.sort((a, b) => first.includes(b) - first.includes(a));
       for (const m of moving) placeLabel(m, anchored ? m.rest : null);
       return marks.filter(m => m.p.label.hidden);
@@ -575,11 +623,68 @@ export function createMap(app, nav) {
       let lost = layout(true);
       // a label with no place left (the labels that moved took its places) goes first in the next try; three tries, then the old way if it hides fewer
       for (let i = 0, tried = new Set(); lost.length && i < 3 && !lost.every(m => tried.has(m)); i++) { lost.forEach(m => tried.add(m)); lost = layout(true, [...tried]); }
+      // MER-193: before the old way, the labels near the lost ones choose again round them, each the nearest free place to its own, a wider ring each time
+      // (as placeSmall does): Cairo's name, kept nearest its own dot, took Qus's resting place at 1366, and the old way then moved eight names with nothing on theirs
+      for (const ring of lost.length ? [70, 140] : []) {
+        again = new Set(marks.filter(m => m.rest && lost.some(q => q !== m && Math.hypot(q.at.x - m.at.x, q.at.y - m.at.y) <= ring)));
+        const tried = layout(true, [...lost]);
+        again = new Set();
+        if (!tried.length) { lost = tried; break; }
+      }
       if (lost.length) { const was = lost.length, anchoredHidden = lost; if (layout(false).length >= was) layout(true, [...anchoredHidden]); }
       squeezed.length = 0; chosen.length = 0; placeCaptions(fixed);
     };
-    run([]);
-    if (squeezed.length) { const first = chosen.map(q => ({ ...q })); run(first.flatMap(q => [{ ...q.r, piece: false, owner: q.i }, ...q.lead.map(b => ({ ...b, piece: false, owner: q.i, lead: true }))]), first); }
+    // MER-203 (M4i play problem 2): a stack's caption is 300 px wide and, in the crowd round Cairo, the place that "covers least" can be one the labels' resting places are on;
+    // the labels then yield to it and one loses its name (Alexandria's at 1920, Aydhab's at 1366). Where a label is lost, the caption's chosen side is struck off and the
+    // placing is done again, up to eight times, keeping the try that hides fewest names (then the one that leaves Cairo's name by its own dot).
+    const solve = () => {
+      run([]);
+      const sq = [...squeezed], at = chosen.map(q => ({ i: q.i, name: q.name }));
+      if (squeezed.length) { const first = chosen.map(q => ({ ...q })); run(first.flatMap(q => [{ ...q.r, piece: false, owner: q.i }, ...q.lead.map(b => ({ ...b, piece: false, owner: q.i, lead: true }))]), first); }
+      const hiddenNames = marks.filter(m => m.p.label.hidden).length;
+      const house = marks.find(m => m.p.label.dataset.keep), hr = house && !house.p.label.hidden && house.p.label.getBoundingClientRect();
+      const lone = hr && dots.some(o => o.el !== house.p.dot && away(hr, { x: (o.r.left + o.r.right) / 2, y: (o.r.top + o.r.bottom) / 2 }) <= away(hr, house.at)) ? 1 : 0;
+      return { sq, at, score: hiddenNames * 10 + lone };
+    };
+    const all = () => {
+    let tried = solve();
+    if (tried.sq.length && tried.score >= 10) {
+      let best = { score: tried.score, bans: new Map() };
+      for (let n = 0; n < 8 && tried.score >= 10; n++) {
+        for (const q of tried.at) if (tried.sq.includes(q.i)) banned.set(q.i, new Set([...(banned.get(q.i) ?? []), q.name]));
+        tried = solve();
+        if (tried.score < best.score) best = { score: tried.score, bans: new Map([...banned].map(([i, v]) => [i, new Set(v)])) };
+        if (!tried.sq.length) break;
+      }
+      if (tried.score > best.score) { banned.clear(); for (const [i, v] of best.bans) banned.set(i, v); solve(); }
+    }
+    };
+    all(); moveCounts();
+    // a number that no place round its piece leaves clear of every name would be under one (the contrast case): then Cairo's name keeps the old rule and the whole placing is done again
+    if (tokens.some(t => Number(t.dataset.count) > 1 && placed.some(q => hits(qs('.token-count', t).getBoundingClientRect(), q)))) { ignoreCount = false; banned.clear(); all(); moveCounts(); }
+    /** MER-203: a stack's number sits at its piece's top right (css). Where a final label or caption lies on it, it takes the first of the places round its piece, from the top right by
+        twelve directions at three distances, that is inside the picture and clear of every dot, label and caption (as on a phone, MER-181); where there is none it stays. */
+    function moveCounts() {
+      const clear = [...taken.filter(q => !q.piece && !q.badge), ...dots.map(d => d.r)];
+      tokens.forEach((t, i) => {
+        if (Number(t.dataset.count) < 2) return;
+        const nb = qs('.token-count', t); t.style.removeProperty('--nx'); t.style.removeProperty('--ny');
+        const own = nb.getBoundingClientRect(), bw = own.width, bh = own.height;
+        if (!clear.some(q => hits(own, q))) return;
+        const r = pieces[i], cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx0 = own.left + bw / 2 - cx, dy0 = own.top + bh / 2 - cy;
+        // the first place round the piece with no label, caption or dot on it takes the number; where there is none it stays at its own place
+        const clearNoDots = taken.filter(q => !q.piece && !q.badge);
+        const cost2 = b => clearNoDots.reduce((n, q) => n + (hits(b, q) ? 1 : 0), 0) + dots.reduce((n, d) => n + (hits(b, d.r) ? 3 : 0), 0);
+        let best = null;
+        scan: for (const R of [18, 26, 34, 42, 52, 62]) for (const deg of [-45, -15, -75, 15, -105, 45, -135, 75, -165, 105, 135, 165, -30, -60, 0, -90, 30, 60, 90, 120, 150, 180, -120, -150]) {
+          const x = cx + R * Math.cos(deg * Math.PI / 180), y = cy + R * Math.sin(deg * Math.PI / 180), b = { left: x - bw / 2, right: x + bw / 2, top: y - bh / 2, bottom: y + bh / 2 };
+          if (!inside(b, clip)) continue;
+          const c = cost2(b);
+          if (!c) { best = { x, y }; break scan; }   // only a wholly clear place: a number moved to one that is merely less crowded still lay under a name (the contrast case)
+        }
+        if (best) { t.style.setProperty('--nx', `${Math.round(best.x - cx - dx0)}px`); t.style.setProperty('--ny', `${Math.round(best.y - cy - dy0)}px`); }
+      });
+    }
   }
 
   /** MER-181 (M4h play problem 9): on a phone the picture is 390 px wide and carries fifteen names. The greedy placing above left "Hormuz" on
@@ -598,6 +703,12 @@ export function createMap(app, nav) {
     for (const p of pairs) { p.label.hidden = false; p.lead.hidden = true; }
     const sampleLine = (from, to) => { const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 4)); return Array.from({ length: n + 1 }, (_, j) => ({ x: from.x + (to.x - from.x) * j / n, y: from.y + (to.y - from.y) * j / n })); };
     const pin = (pt, r, g = 0) => pt.x > r.left - g && pt.x < r.right + g && pt.y > r.top - g && pt.y < r.bottom + g;
+    // MER-193 (M4h play 2 problem 7, c015-map1, c031-map3, c055-map, c065-three; play 3 c012-sent, z3-whole): "Tabriz" lay on the wooden frame 45 px from its dot with no
+    // line, nearer Famagusta's name than its own dot. A label whose box is not wholly on the map's own face (mapEdge, the picture's inner wall, moved and scaled with
+    // the picture) is tied to its dot by a line, as a far one is; the line's cost keeps a place on the face first wherever one is free.
+    const ir = img.getBoundingClientRect(), edge = mapEdge();
+    const onFace = (x, y) => { const px = (x - ir.left) / ir.width * 100, py = (y - ir.top) / ir.height * 100; return py >= edge.top && py <= edge.bottom && px >= edge.left(py) && px <= edge.right(py); };
+    const onMap = r => !ir.width || [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].every(([x, y]) => onFace(x, y));
     /** every place a label may take, with what it costs; `withPieces`: whether the pieces and numbers count (not for the places at rest) */
     const candidates = (m, withPieces) => {
       const list = [], seen = new Set(), reachMax = m.p.rank === 0 ? FAR * 1.6 : FAR - 10;
@@ -613,7 +724,7 @@ export function createMap(app, nav) {
         if (reach > reachMax) return;
         const reads = centres.every(o => o.d.el === m.p.dot || away(r, o) > reach + 1);
         let line = null;
-        if (!reads || reach > MAX_AWAY) {
+        if (!reads || reach > MAX_AWAY || !onMap(r)) {
           const to = { x: Math.max(r.left, Math.min(m.at.x, r.right)), y: Math.max(r.top, Math.min(m.at.y, r.bottom)) };
           const pts = sampleLine(m.at, to).filter(pt => Math.hypot(pt.x - m.at.x, pt.y - m.at.y) > 9);
           if (pts.some(pt => centres.some(o => o.d.el !== m.p.dot && pin(pt, o.d.r, 1)))) return;
@@ -707,6 +818,26 @@ export function createMap(app, nav) {
       if (c.line) {
         const len = Math.hypot(c.line.to.x - c.line.from.x, c.line.to.y - c.line.from.y);
         lead.style.width = `${len}px`; lead.style.transform = `scale(calc(1 / var(--k, 1))) rotate(${Math.atan2(c.line.to.y - c.line.from.y, c.line.to.x - c.line.from.x)}rad)`; lead.hidden = false;
+      }
+    }
+    // MER-193: a name or a name's line may lie on a stack's number (the house's name as its last resort; a line is not kept off numbers), and then the number
+    // read paper on paper (a "4" at 1:1). Such a number takes the first place round its piece that is inside the picture and clear of every dot, name and line.
+    // (a name's line back to its dot is paper-coloured too: map-names at 390 had Famagusta's line across a "4")
+    const names = [...marks.filter(m => !m.p.label.hidden).map(m => m.p.label), ...marks.filter(m => !m.p.lead.hidden).map(m => m.p.lead)].map(e => e.getBoundingClientRect());
+    for (const t of qsa('.token', layer)) {
+      const nb = qs('.token-count', t);
+      if (!nb) continue;
+      const b0 = nb.getBoundingClientRect();
+      if (!names.some(q => hits(b0, q))) continue;
+      const pr = qs('.token-piece', t).getBoundingClientRect(), cx = pr.left + pr.width / 2, cy = pr.top + pr.height / 2, bw = b0.width, bh = b0.height;
+      const nx = parseFloat(t.style.getPropertyValue('--nx')) || 0, ny = parseFloat(t.style.getPropertyValue('--ny')) || 0;
+      const was = { x: b0.left + bw / 2, y: b0.top + bh / 2 };
+      // (a crowd may leave no such place: then one that lies on a dot but under no name, as a number that reads beats a dot that shows)
+      outer: for (const overDots of [false, true]) for (const R of [18, 26, 34, 42, 52]) for (let deg = -180; deg < 180; deg += 15) {
+        const x = cx + R * Math.cos(deg * Math.PI / 180), y = cy + R * Math.sin(deg * Math.PI / 180), b = { left: x - bw / 2, right: x + bw / 2, top: y - bh / 2, bottom: y + bh / 2 };
+        if (!inside(b, clip) || (!overDots && dots.some(d => hits(b, d.r))) || names.some(q => hits(b, q))) continue;
+        t.style.setProperty('--nx', `${Math.round(nx + x - was.x)}px`); t.style.setProperty('--ny', `${Math.round(ny + y - was.y)}px`);
+        break outer;
       }
     }
   }

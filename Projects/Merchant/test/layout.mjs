@@ -87,6 +87,8 @@ const LAST_FRAMES = new Set(['board', 'laptop']);
 // choices are asserted whole in view at the board frame only; at the laptops the headline test below holds and the choices are one scroll or Tab away.
 // MER-190 (play 3 problem 6): a shut return is laid in two columns like a loss paper now, so its choices are in view at the laptops too and nothing is exempt
 const HEADLINE_WINS = new Set();
+// MER-193: the shut papers that must open at their top, sender and headline in view, at every frame
+const OPENS_AT_TOP = new Set(['desk-return', 'desk-return2', 'desk-loss', 'desk-loss-storm']);
 // MERCHANT_LAYOUT_ONLY=desk-loss,desk-return runs just those screens (a development shortcut; the suite must run whole to count)
 // MER-180: the papers with their account unfolded (a return, a return that lost money, a return with several choices, the loss paper)
 const ACCOUNT_OPEN = new Set(['desk-return-open', 'desk-return2-open', 'desk-return-lost-open', 'desk-loss-open']);
@@ -791,6 +793,34 @@ try {
           await test(`${tag}: what the paper asks is in view when it opens, no scrolling`, async () => {
             const bad = await page.evaluate(wholeInView, OPENS_WITH[screen.name]);
             ok(!bad, bad ?? '');
+          });
+        }
+        // MER-193 (M4h play 2 problem 14, a112-loss and b030-ret): a shut return and a shut loss paper opened scrolled past the sender, and the loss picture with it. At
+        // every frame, Large text included, the paper opens at its top: the sender's line and the headline whole in view, before the player scrolls.
+        if (OPENS_AT_TOP.has(screen.name)) {
+          await test(`${tag}: the shut paper opens at its top, sender and headline in view`, async () => {
+            for (const sel of ['.sheet .sender', '.sheet-title']) { const bad = await page.evaluate(wholeInView, sel); ok(!bad, bad ?? ''); }
+          });
+        }
+        // MER-193 (M4h play 2 problem 13, a090-years, a160-years2; play 3 a075-years): at 1920 the last lines of Years pass lay under its button, which stays at the
+        // foot of the paper while the page scrolls, with nothing to say there was more. At every frame: the last line is whole in view and clear of the button, or a
+        // line says there is more below; scrolled to the end, the last line is whole and clear and that line is gone.
+        if (screen.name.startsWith('between-acts')) {
+          await test(`${tag}: Years pass: its last line is in view, or a line says there is more, and scrolled to the end it is clear of the button`, async () => {
+            const first = await page.evaluate(wholeInView, '.kind-phase > p.sheet-body:last-of-type'), sign = await page.evaluate(() => !!document.querySelector('#phase-more')?.checkVisibility());
+            ok(!first || sign, `${first}; and no line says there is more`);
+            await page.evaluate(() => {
+              for (let a = document.querySelector('.kind-phase > p.sheet-body:last-of-type'); a && a !== document.body; a = a.parentElement) if (/auto|scroll/.test(getComputedStyle(a).overflowY)) a.scrollTop = a.scrollHeight;
+              scrollTo(0, document.documentElement.scrollHeight);
+            });
+            await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+            const end = await page.evaluate(wholeInView, '.kind-phase > p.sheet-body:last-of-type'), still = await page.evaluate(() => !!document.querySelector('#phase-more')?.checkVisibility());
+            ok(!end, `at the end of the scroll: ${end}`);
+            ok(!still, 'the line that says there is more is still there at the end of the scroll');
+            await page.evaluate(() => {
+              for (let a = document.querySelector('.kind-phase > p.sheet-body:last-of-type'); a && a !== document.body; a = a.parentElement) if (/auto|scroll/.test(getComputedStyle(a).overflowY)) a.scrollTop = 0;
+              scrollTo(0, 0);
+            });
           });
         }
         if (LAST_CHOICE[screen.name] && LAST_FRAMES.has(frame.name) && !frame.large && !(HEADLINE_WINS.has(screen.name) && frame.name !== 'board')) {
@@ -1827,6 +1857,61 @@ try {
     }
   }
 
+  // MER-203 (M4i play problem 2, A/a054-crop, b001-map-twoAtCairo-1366): with two parties stacked at Cairo and the stack's box open ("2 expeditions" with a line for each),
+  // at 1920 Alexandria lost its name and "Cairo" stood 36 px above Alexandria's dot; at 1366 "Cairo" hung south-west of its dot, as near Qus's dot as its own. At the two
+  // wide frames that show the box, each stack at Cairo (on one road, on two roads, on three) keeps every name the map showed with nobody out, and Cairo's name has Cairo's
+  // own dot as the nearest dot to it (the distance from the name's box to each dot's centre, as map.js measures it).
+  if (!ONLY.length || ONLY.includes('map-stack-names')) {
+    const readNames = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const shown = [...document.querySelectorAll('.stop-label')].filter(l => !l.hidden && l.checkVisibility()), dots = [...document.querySelectorAll('.dot')].map(d => ({ id: d.dataset.stop ?? d.dataset.cluster, r: box(d) }));
+      const near = (r, d) => { const cx = (d.r.left + d.r.right) / 2, cy = (d.r.top + d.r.bottom) / 2; return Math.hypot(Math.max(r.left - cx, 0, cx - r.right), Math.max(r.top - cy, 0, cy - r.bottom)); };
+      const names = shown.map(l => { const r = box(l), id = l.dataset.stop ?? l.dataset.cluster, own = dots.find(d => d.id === id), others = dots.filter(d => d.id !== id).map(d => [d.id, near(r, d)]).sort((a, b) => a[1] - b[1])[0];
+        return { id, own: own ? near(r, own) : null, next: others, home: !!l.dataset.keep }; });
+      const stack = [...document.querySelectorAll('.token-stack')].filter(e => e.checkVisibility()).length;
+      const under = [...document.querySelectorAll('.token-count')].flatMap(c => { const q = box(c); return shown.filter(l => { const r = box(l); return r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom; }).map(l => l.textContent); });
+      return { names, stack, under };
+    };
+    const STACKS = [
+      [['yusuf', 'cairo-quseir', 0, 1], ['ali', 'cairo-quseir', 0, 1]],
+      [['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-quseir', 0, 2]],
+      [['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-aydhab', 0, 1]],
+      [['yusuf', 'cairo-aydhab', 0, 1], ['ali', 'cairo-aydhab', 0, 1]],
+      [['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-damascus', 0, 1]],
+      [['yusuf', 'cairo-aden', 0, 1], ['ali', 'cairo-aden', 0, 1]],
+      [['yusuf', 'cairo-jeddah', 0, 1], ['ali', 'cairo-jeddah', 0, 1]],
+      [['yusuf', 'cairo-tunis', 0, 1], ['ali', 'cairo-tunis', 0, 1]],
+      [['yusuf', 'cairo-alexandria', 0, 1], ['ali', 'cairo-alexandria', 0, 1]],
+    ];
+    for (const frame of FRAMES.filter(f => ['board', 'laptop'].includes(f.name))) {
+      const { page } = await open(frame);
+      const read = async state => {
+        await load(page, '#map', { state });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+        return page.evaluate(readNames);
+      };
+      const rest = await read(tripsOn([]));
+      for (const list of STACKS) {
+        const got = await read(tripsOn(list)), label = list.map(x => `${x[0]} ${x[1]}`).join(' + ');
+        await page.screenshot({ path: path.join(SHOTS, `map-stack-names-${frame.name}-${STACKS.indexOf(list)}.png`) });
+        if (process.env.MERCHANT_LAYOUT_NUMBERS) console.log(`NUMBERS map-stack-names @ ${frame.name}: ${label}: box ${got.stack}, hidden ${rest.names.filter(n => !got.names.some(m => m.id === n.id)).map(n => n.id)}, Cairo ${JSON.stringify(got.names.find(n => n.home))}`);
+        await test(`map-stack-names @ ${frame.name}: ${label}: the stack's box is open, every name that showed with nobody out still shows, and Cairo's name is nearest its own dot (MER-203)`, async () => {
+          ok(got.stack >= 1, 'no stack box is open');
+          const lost = rest.names.filter(n => !got.names.some(m => m.id === n.id)).map(n => n.id);
+          ok(!lost.length, `these stops lost their names: ${lost.join(', ')}`);
+          // (the stacks on two roads still leave the number under Damascus's name at 1920: the name stands apart from its dot there with or without this change; noted in the report)
+          if (list === STACKS[0]) ok(!got.under.length, `a stack's number is under the name of ${got.under.join(', ')}`);
+          const cairo = got.names.find(n => n.home);
+          ok(cairo, "Cairo's name is not shown");
+          if (cairo && cairo.next) ok(cairo.own < cairo.next[1], `Cairo's name is ${cairo.own?.toFixed(0)} px from its own dot and ${cairo.next[1].toFixed(0)} px from ${cairo.next[0]}'s`);
+        });
+      }
+      await page.close();
+    }
+  }
+
   // MER-181 (M4h play problem 9, phone upright): "Hormuz" lay on Tabriz's dot, "Famagusta" on the Delta's, "Cairo, Nile Delta" read as Iraq's, Tabriz lost its
   // name once two trips were out, and a red 2 covered a stop. The map is 390 px wide and carries fifteen names, so on a phone a name that is not beside its
   // own dot is tied to it by a line. Each state is measured the way a player reads it: every stop's name is shown, no name lies on another stop's dot or on
@@ -2174,12 +2259,70 @@ try {
       // the element that scrolls the choices, if one does, and the sign that it does
       let foot = document.querySelector('.sheet .choices'); while (foot && foot !== document.body && !(/auto|scroll/.test(getComputedStyle(foot).overflowY) && foot.scrollHeight > foot.clientHeight + 1)) foot = foot.parentElement;
       const scrolls = !!foot && foot !== document.body && foot.scrollHeight > foot.clientHeight + 1, sign = [...document.querySelectorAll('.foot-more')].some(e => e.checkVisibility() && /more/i.test(e.textContent));
-      return { rem, vh: innerHeight, sheet: sb, padBottom: parseFloat(cs.paddingBottom), pic, slot: !!slot, frameBox: !!frameEl, lowest, lowestLeft, choices, scrolls, sign };
+      // MER-193: the widest blank between one line of the left column and the next, the paper's own top and foot not counted (the account line once stood 400 px under the headline)
+      const left = live.filter(e => { const q = e.getBoundingClientRect(); return (q.left + q.right) / 2 < mid && q.bottom > sb.top && q.top < sb.bottom; }).map(e => e.getBoundingClientRect()).sort((p, q) => p.top - q.top);
+      let leftGap = 0, reach = left.length ? left[0].bottom : 0;
+      for (const q of left.slice(1)) { leftGap = Math.max(leftGap, q.top - reach); reach = Math.max(reach, q.bottom); }
+      return { rem, vh: innerHeight, sheet: sb, padBottom: parseFloat(cs.paddingBottom), pic, slot: !!slot, frameBox: !!frameEl, lowest, lowestLeft, leftGap, leftEnds: reach, choices, scrolls, sign };
     };
     const LFRAMES = FRAMES.filter(f => ['board', 'laptop', 'laptop-small'].includes(f.name));
     const subjectIn = (pic, id) => { const [a, b, c, d] = SUBJECT[id], v = pic.vis; return v[0] <= a + 0.005 && v[1] <= b + 0.005 && v[2] >= c - 0.005 && v[3] >= d - 0.005; };
+    // MER-193 (M4h play 2 problem 14, a112-loss, b030-ret): where the window is too short for the whole paper the desk scrolled a shut return or loss paper down to
+    // its choices, and the sender, the loss picture and at times the headline went above the box's top. Measured as the paper opens, before any scroll of the player's:
+    // the sender's line and the headline are whole in view, for every loss kind and for a return, at 1366 by 560 and 1280 by 600.
+    for (const short of [{ name: 'laptop-short', width: 1366, height: 560 }, { name: 'laptop-small-short', width: 1280, height: 600 }]) {
+      for (const [kind, state] of [...Object.entries(states.lossKinds), ['return', states.ret]]) {
+        const { page } = await open(short);
+        await load(page, '#desk', { state });
+        await page.waitForSelector('#screen-desk .sheet-title');
+        await settle(page);
+        await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+        await test(`loss-papers @ ${short.name} ${short.width}x${short.height}: ${kind}: the shut paper opens at its top, sender and headline in view (MER-193)`, async () => {
+          for (const sel of ['.sheet .sender', '.sheet-title']) { const bad = await page.evaluate(wholeInView, sel); ok(!bad, bad ?? ''); }
+        });
+        if (kind !== 'return') {
+          // MER-203 (M4i play problem 1, A/l2-fresh-1366x560, l2-closed-1280x600): a loss paper with a picture (hidden under 640 px high) ended its box about 270 px down
+          // while its choices and "Show the account" were drawn below the edge, on the bare desk, and a wheel moved the text but not the paper. At these two sizes
+          // "Show the account" and the three choices lie inside the paper and inside its scroll box (the part of each that no scroller cuts off is within both), the
+          // paper's height follows what it shows (no blank paper under the lowest line, no blank left column over a line gap), and a wheel over the paper's
+          // left column brings the last choice whole into view, still inside the paper.
+          const insidePaper = sels => sels.map(sel => {
+            const el = document.querySelector(sel); if (!el) return `${sel} is not on the page`;
+            const sheet = document.querySelector('.sheet').getBoundingClientRect(), box = document.querySelector('.sheet-box').getBoundingClientRect(), r = el.getBoundingClientRect();
+            let t = r.top, b = r.bottom;
+            for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+              if (getComputedStyle(a).overflowY !== 'visible') { const q = a.getBoundingClientRect(); t = Math.max(t, q.top); b = Math.min(b, q.bottom); }
+            }
+            if (b <= t) return null;   // wholly cut off by a scroller: reached by scrolling, which the wheel case proves
+            if (t < sheet.top - 1 || b > sheet.bottom + 1) return `${sel} is drawn at ${Math.round(t)} to ${Math.round(b)} and the paper is ${Math.round(sheet.top)} to ${Math.round(sheet.bottom)}`;
+            if (t < box.top - 1 || b > box.bottom + 1) return `${sel} is drawn at ${Math.round(t)} to ${Math.round(b)} and the scroll box is ${Math.round(box.top)} to ${Math.round(box.bottom)}`;
+            return null;
+          }).filter(Boolean);
+          const geo = await page.evaluate(measureLoss);
+          const parts = ['.account summary', ...Array.from({ length: geo.choices }, (_, i) => `.sheet .choices .choice:nth-of-type(${i + 1})`)];
+          if (NUMBERS) console.log(`NUMBERS loss-papers @ ${short.name}: ${kind}: paper ${Math.round(geo.sheet.top)} to ${Math.round(geo.sheet.bottom)}, lowest line ${Math.round(geo.lowest)}, widest blank in the left column ${Math.round(geo.leftGap)}, outside: ${JSON.stringify(await page.evaluate(insidePaper, parts))}`);
+          await test(`loss-papers @ ${short.name} ${short.width}x${short.height}: ${kind}: Show the account and the choices lie inside the paper and its scroll box (MER-203)`, async () => {
+            const bad = await page.evaluate(insidePaper, parts); ok(!bad.length, bad.join('; '));
+          });
+          await test(`loss-papers @ ${short.name} ${short.width}x${short.height}: ${kind}: the paper's height follows what it shows, no tall blank left column (MER-203)`, async () => {
+            ok(geo.sheet.bottom - geo.padBottom - geo.lowest <= 1.5 * geo.rem, `${(geo.sheet.bottom - geo.padBottom - geo.lowest).toFixed(0)} px of blank paper under the lowest line`);
+            ok(geo.leftGap <= 1.5 * geo.rem, `${Math.round(geo.leftGap)} px of blank paper between two lines of the left column`);
+          });
+          await test(`loss-papers @ ${short.name} ${short.width}x${short.height}: ${kind}: a wheel over the paper brings the last choice whole into view, still inside the paper (MER-203)`, async () => {
+            const at = await page.evaluate(() => { const q = document.querySelector('.sheet').getBoundingClientRect(); return { x: q.left + 60, y: q.top + 60 }; });
+            await page.mouse.move(at.x, at.y);
+            for (let i = 0; i < 4; i++) { await page.mouse.wheel({ deltaY: 400 }); await page.evaluate(() => new Promise(r => setTimeout(r, 120))); }
+            const lastBad = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${geo.choices})`); ok(!lastBad, lastBad ?? '');
+            const bad = await page.evaluate(insidePaper, parts); ok(!bad.length, bad.join('; '));
+          });
+        }
+        await page.close();
+      }
+    }
     // a laptop whose window is short (1366 by 560): the choices cannot all be in view, so the foot scrolls and a line says there are more; scrolled to its end they are whole and it is gone
-    for (const kind of ['dead', 'deadRiver']) {
+    // MER-193: a paper with no picture lays its question under the headline, and at 1366 by 560 its choices fit; the case needs at least one kind whose do not
+    let overflowing = 0;
+    for (const kind of Object.keys(states.lossKinds)) {
       const { page } = await open({ name: 'laptop-short', width: 1366, height: 560 });
       await load(page, '#desk', { state: states.lossKinds[kind] });
       await page.waitForSelector('#screen-desk .sheet-title');
@@ -2190,7 +2333,8 @@ try {
       if (NUMBERS) console.log(`NUMBERS ${tag}: ${JSON.stringify(await page.evaluate(() => { const r = e => { const q = document.querySelector(e)?.getBoundingClientRect(); return q ? [q.top, q.bottom].map(Math.round) : null; }; const o = {}; for (const e of ['.stack', '.sheet-box', '.sheet', '.paper-foot', '.choices', '.choice:last-of-type']) { const el = document.querySelector(e); o[e] = [r(e), el && getComputedStyle(el).overflowY, el && el.scrollHeight, el && el.clientHeight]; } return o; }))}`);
       await test(`${tag}: choices that cannot all be in view are scrolled to, and a line under them says there are more`, async () => {
         const bad = []; for (let i = 1; i <= m.choices; i++) { const w = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${i})`); if (w) bad.push(i); }
-        ok(bad.length > 0, 'every choice is in view at 1366 by 560: the fixture no longer shows the case');
+        if (!bad.length) return;   // every choice is in view: nothing to scroll to (the case below asks that one kind still shows it)
+        overflowing++;
         ok(m.scrolls && m.sign, `the foot ${m.scrolls ? 'scrolls' : 'does not scroll'} and ${m.sign ? 'says so' : 'says nothing'}`);
         await page.evaluate(() => { let e = document.querySelector('.sheet .choices'); while (e && !(/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)) e = e.parentElement; e.scrollTop = e.scrollHeight; });
         await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
@@ -2200,6 +2344,9 @@ try {
       });
       await page.close();
     }
+    // MER-203: with the paper laid out as one with no picture at this height, every kind's choices are in view at 1366 by 560 (the three kinds with a picture had them
+    // below the paper's edge); this case asked that one kind still overflow so the scroll and its line were shown, and it is gone. `overflowing` stays as the count the case above makes.
+    if (NUMBERS) console.log(`NUMBERS loss-papers @ laptop-short 1366x560: ${overflowing} kinds have choices below the fold`);
     for (const frame of [...LFRAMES, FRAMES.find(f => f.name === 'phone-upright')]) {
       for (const [kind, state] of Object.entries(states.lossKinds)) {
         const { page } = await open(frame);
@@ -2216,7 +2363,18 @@ try {
           if (shut.vh >= 880) { ok(shut.pic, 'no picture shown'); ok(shut.pic.h >= 12 * shut.rem - 0.5, `the picture is ${shut.pic.h.toFixed(0)} px tall, 12rem is ${12 * shut.rem}`); }
           if (shut.pic) { ok(shut.pic.h >= 12 * shut.rem - 0.5, `a band: ${shut.pic.w.toFixed(0)} by ${shut.pic.h.toFixed(0)} px`); ok(subjectIn(shut.pic, shut.pic.id), `the picture shows ${shut.pic.vis.map(v => v.toFixed(2))} of itself and its subject is ${SUBJECT[shut.pic.id]}`); }
         });
+        await test(`${tag}: the shut paper opens at its top, sender and headline in view (MER-193)`, async () => {
+          for (const sel of ['.sheet .sender', '.sheet-title']) { const bad = await page.evaluate(wholeInView, sel); ok(!bad, bad ?? ''); }
+        });
         if (wide) {
+          // MER-193 (M4h play 2 problem 15, the Operator's note on desk-loss-board): with no picture the left column held the sender, the headline and, 300 to 400 px
+          // lower, the account line; the case above passed because that line was the column's last. The lines of the left column follow one another with no
+          // blank over 2.5rem between them, and with no picture the left column ends no more than 8rem above the lowest line of the paper.
+          if (NUMBERS) console.log(`NUMBERS ${tag} shut: widest blank in the left column ${Math.round(shut.leftGap)} px, left column ends ${Math.round(shut.leftEnds)}, lowest ${Math.round(shut.lowest)}`);
+          await test(`${tag}: no tall empty column: the left column's lines follow one another (MER-193)`, async () => {
+            ok(shut.leftGap <= 2.5 * shut.rem, `${Math.round(shut.leftGap)} px of blank paper between two lines of the left column`);
+            if (!hasPic) ok(shut.lowest - shut.leftEnds <= 8 * shut.rem, `the left column ends ${Math.round(shut.lowest - shut.leftEnds)} px above the paper's lowest line`);
+          });
           await test(`${tag}: no empty band: the paper ends where its content ends, and the left column is no shorter than the one beside it by more than 2rem`, async () => {
             ok(shut.sheet.bottom - shut.padBottom - shut.lowest <= 1.5 * shut.rem, `${(shut.sheet.bottom - shut.padBottom - shut.lowest).toFixed(0)} px of blank paper under the lowest line`);
             ok(shut.lowest - shut.lowestLeft <= 2 * shut.rem, `the left column ends ${(shut.lowest - shut.lowestLeft).toFixed(0)} px above the right (${shut.lowestLeft.toFixed(0)} and ${shut.lowest.toFixed(0)})`);

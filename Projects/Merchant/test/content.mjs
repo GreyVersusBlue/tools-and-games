@@ -230,6 +230,13 @@ test('validate: the { notebook: id } leaf and lte on money and out (MER-02) are 
     eq(problemsOf(variant(c => { c.notebook = entries; c.cards[0].when = when; })), [], JSON.stringify(when));
   }
 });
+test('validate: a road leaf may say which way, out or home, and nothing else (MER-195)', () => {
+  for (const way of ['out', 'home']) eq(problemsOf(variant(c => { c.cards[0].when = { road: ['hilltown'], way }; })), [], way);
+  for (const when of [{ road: ['hilltown'], way: 'back' }, { road: ['hilltown'], way: 1 }, { road: ['hilltown'], way: ['out'] }, { notebook: 'testport', way: 'out' }]) {
+    ok(problemsOf(variant(c => { c.cards[0].when = when; })).length > 0, JSON.stringify(when));
+  }
+  eq(problemsOf(variant(c => { c.cards[0].when = { all: [{ season: ['spring'] }, { road: ['hilltown'], way: 'out' }] }; })), [], 'inside all');
+});
 test('validate: a road leaf names stops, and a typo is an error (MER-157)', () => {
   for (const when of [{ road: ['hilltown'] }, { road: ['saltmarsh', 'hilltown'] }]) eq(problemsOf(variant(c => { c.cards[0].when = when; })), [], JSON.stringify(when));
   for (const when of [{ road: ['hiltown'] }, { road: 'hilltown' }, { road: [] }, { road: [4] }, { road: ['hilltown'], gte: 1 }, { roads: ['hilltown'] }]) {
@@ -810,6 +817,42 @@ test('MER-189 (M4h play 2 problem 9): a hint that says coin comes out of the tri
   eq(bad, [], 'a choice names coin from the trip and takes none');
   const both = cardOf(cairo, 'aden-water-cut').choices.find(c => c.id === 'both');
   ok(!/coin/i.test(`${both.label} ${both.hint}`), 'aden-water-cut asks for cloth only, as its effect takes: ' + both.hint);
+});
+
+test('MER-185: 16 more road cards change the trip: the choice that does says what it takes from the trip, and a free choice (when the card has one) comes first and costs standing', () => {
+  const CONVERTED = { 'famagusta-florentine-petition': 'join', 'galata-the-franks': 'greek', 'famagusta-greek-go-between': 'find', 'tunis-oil-barrels': 'new', 'damascus-pilgrim-caravan': 'with', 'hormuz-water-price': 'pay', 'qus-camel-hire': 'plain', 'pera-broker-fee': 'his', 'pera-gold-perpers': 'weigh', 'aleppo-army-carts': 'coast', 'qus-nile-tolls': 'each', 'alexandria-mint-fees': 'mint', 'famagusta-customs-names': 'pisan', 'tunis-christian-duty': 'standard', 'qatya-passports': 'wait', 'damascus-bedouin-guards': 'tribute' };
+  const bad = [];
+  for (const [id, choiceId] of Object.entries(CONVERTED)) {
+    const card = cardOf(cairo, id), ch = card.choices.find(x => x.id === choiceId);
+    const purse = (ch.now ?? []).find(e => e.trip && 'purse' in e.trip)?.trip.purse;
+    if (!(purse < 0)) bad.push(`${id}/${choiceId}: no trip purse effect that takes coin`);
+    else if (!new RegExp(`\\b${-purse} dinars?\\b[^.]*out of the trip's purse`).test(ch.hint)) bad.push(`${id}/${choiceId}: the hint does not say ${-purse} dinars out of the trip's purse: ${ch.hint}`);
+    if ((ch.now ?? []).some(e => 'money' in e)) bad.push(`${id}/${choiceId}: still takes house money`);
+    const free = card.choices.find(x => !(x.now ?? []).some(e => 'money' in e || e.trip) && !x.requires && !(x.later ?? []).some(l => (l.do ?? []).some(e => 'money' in e)));
+    if (free) {
+      if (card.choices[0] !== free) bad.push(`${id}: the free choice "${free.id}" is not first`);
+      const standing = [...(free.now ?? []), ...(free.later ?? []).flatMap(l => l.do ?? [])].some(e => e.rep && e.by < 0);
+      if (!standing) bad.push(`${id}/${free.id}: a free choice costs no standing`);
+    } else if (card.choices[0] === ch) bad.push(`${id}: a choice that needs the party's purse is first, and the first choice must be one the house can always take`);
+  }
+  eq(bad, [], 'a converted card breaks a rule');
+});
+
+test('MER-197 (M4h play 2 problem 18): a standing hint says who thinks better or less of the house, and says it the way its effect goes', () => {
+  const bad = [];
+  for (const entry of [...cairo.cards, ...(cairo.letters ?? [])]) for (const ch of entry.choices ?? []) {
+    const hint = ch.hint ?? '', at = `${entry.id}/${ch.id}`;
+    // "agents lose 1 standing" read as if the house lost it: the words name the group's opinion instead
+    if (/\b(gains?|loses?) \d+ standing/i.test(hint)) bad.push(`${at}: says standing as a number: ${hint}`);
+    const better = /\bthinks? better\b/i.test(hint), less = /\bthinks? less\b/i.test(hint);
+    if (!better && !less) continue;
+    const reps = [...(ch.now ?? []), ...(ch.later ?? []).flatMap(l => l.do ?? [])].filter(e => e.rep && typeof e.by === 'number');
+    if (better && !reps.some(e => e.by > 0)) bad.push(`${at}: says "better" and no standing goes up: ${hint}`);
+    if (less && !reps.some(e => e.by < 0)) bad.push(`${at}: says "less" and no standing goes down: ${hint}`);
+  }
+  eq(bad, [], 'a standing hint reads the wrong way round');
+  const hide = cardOf(cairo, 'jeddah-silver-in-flour').choices.find(c => c.id === 'hide');
+  ok(/your agents think less of the house/.test(hide.hint), hide.hint);
 });
 
 await done();

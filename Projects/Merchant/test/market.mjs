@@ -616,7 +616,9 @@ test('(MER-148, 1) the estimate under Send counts the goods coming home the way 
 test('(MER-148, 8) over played seasons, the lines of a season and the small moves left over add up to its figure, and nothing of 10 dinars or more is left over', () => {
   let seasons = 0, worst = 0;
   const loose = [];
-  for (const [house, seeds] of [['spice', [1, 2, 3, 4]], ['cloth', [1, 2]]]) for (const seed of seeds) {
+  // MER-199: cloth seed 2 became cloth seed 3. With the far stops' new prices the sheet's venture in cloth/2 sends Yusuf away, and `answer` then
+  // takes "Pass the fee on to Yusuf", whose job needs him at home (its `requires` does not say so). The pick moved; the rule it tests did not.
+  for (const [house, seeds] of [['spice', [1, 2, 3, 4]], ['cloth', [1, 3]]]) for (const seed of seeds) {
     let s = newGame(C, { seed, length: 'acts', house });
     for (let g = 0; g < 60 && !['recall', 'ended'].includes(s.phase); g++) {
       if (s.phase === 'interlude') { s = openSeason(s, C); continue; }

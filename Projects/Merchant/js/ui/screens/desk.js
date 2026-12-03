@@ -5,7 +5,7 @@
 import { h, qs, qsa } from '../dom.js';
 import * as engine from '../../engine/index.js';
 import { leftHow } from '../../engine/agents.js';
-import { front, back, record, edge, paperTitle, happened, tripLine, tripWho, num, dinars, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
+import { front, back, record, edge, paperTitle, happened, tripLine, tripWho, num, dinars, commaSigned, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
 
 const WORDS = ['one', 'two', 'three', 'four'];
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
@@ -299,6 +299,25 @@ export function createDesk(app) {
     return `${away} ${things.length ? things.join(' and ') : 'nothing'}.`;
   };
 
+  /** MER-193 (M4h play 2 problem 13, a090-years and a160-years2; play 3 a075-years): the Years pass button stays at the foot of the paper while the
+      page scrolls under it, and at 1920 the last two lines ("rose in price", "The house carries") lay under it with nothing to say so. The button
+      and a line over it share one sticky foot; the line shows while any text of the paper is still below the foot's top, and goes at the end. */
+  function phaseFoot(button) {
+    const more = h('p', { class: 'phase-more', id: 'phase-more', hidden: true }, 'More below: scroll to read to the end.');
+    const foot = h('div', { class: 'phase-foot' }, more, button);
+    const tell = () => {
+      if (!foot.isConnected) { document.removeEventListener('scroll', tell, true); removeEventListener('resize', tell); return; }
+      const sheet = foot.closest('.sheet'), lines = sheet ? [...sheet.children].filter(e => e !== foot) : [];
+      const top = (more.hidden ? button : more).getBoundingClientRect().top;
+      more.hidden = !lines.some(e => e.getBoundingClientRect().bottom > top + 1);
+    };
+    document.addEventListener('scroll', tell, { capture: true, passive: true });
+    addEventListener('resize', tell);
+    if (typeof ResizeObserver === 'function') requestAnimationFrame(() => { const s = foot.closest('.sheet'); if (s) new ResizeObserver(tell).observe(s); });
+    requestAnimationFrame(() => requestAnimationFrame(tell));
+    return foot;
+  }
+
   function phasePage(phase) {
     const v = app.view();
     const wrap = (title, ...rest) => h('article', { class: 'paper sheet front kind-phase', dataset: { phase, face: 'front' }, 'aria-labelledby': 'phase-title' },
@@ -308,7 +327,7 @@ export function createDesk(app) {
       return wrap('Years pass',
         gap ? h('p', { class: 'span', id: 'interlude-span' }, `${gap.from} to ${gap.to}`) : null,
         ...(gap?.settled ?? []).flatMap(x => [
-          h('p', { class: 'sheet-body', dataset: { settled: x.expedition, result: x.result } }, x.text),
+          h('p', { class: 'sheet-body', dataset: { settled: x.expedition, result: x.result } }, commaSigned(x.text)),
           ...(cargoLine(x.cargo) ? [h('p', { class: 'sheet-body', id: `cargo-${x.expedition}` }, cargoLine(x.cargo))] : []),
           ...(backLine(x) ? [h('p', { class: 'sheet-body', id: `back-${x.expedition}` }, backLine(x))] : []),
           // a loss the years took has its own paper on the desk, with what went out, what was lost and the money (MER-172); the line says so only when the paper is there
@@ -321,10 +340,10 @@ export function createDesk(app) {
           const name = content.agents.find(a => a.id === g.id)?.name ?? g.id;
           return h('p', { class: 'sheet-body', dataset: { left: leftHow(app.state, g.id) ?? '' } }, `${name} ${leftHow(app.state, g.id) === 'retired' ? 'has retired' : 'has gone to work for another house'}.`);
         }),
-        ...(gap?.paragraphs ?? []).map(p => h('p', { class: 'sheet-body' }, p.text)),
-        h('p', { class: 'sheet-body' }, `The house carries ${dinars(gap?.money ?? app.state.money)} into the next years.`),
-        h('button', { class: 'button next', type: 'button', id: 'btn-open-house', onclick: () => { app.act(s => engine.openSeason(s, content)); seasonKey = null; draw({ focus: 'season' }); } },
-          `Open the house in ${cap(v.season)} ${v.year}`));
+        ...(gap?.paragraphs ?? []).map(p => h('p', { class: 'sheet-body' }, commaSigned(p.text))),
+        h('p', { class: 'sheet-body', id: 'interlude-carries' }, `The house carries ${dinars(gap?.money ?? app.state.money)} into the next years.`),
+        phaseFoot(h('button', { class: 'button next', type: 'button', id: 'btn-open-house', onclick: () => { app.act(s => engine.openSeason(s, content)); seasonKey = null; draw({ focus: 'season' }); } },
+          `Open the house in ${cap(v.season)} ${v.year}`)));
     }
     // phase recall or ended: the router sends the player to the ending, so this page shows only for a moment
     return wrap('The last season is over',

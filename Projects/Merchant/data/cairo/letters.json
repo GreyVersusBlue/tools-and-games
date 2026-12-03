@@ -2040,7 +2040,7 @@
       "role": "On the road"
     },
     "title": "The customs men count",
-    "body": "I am at Alexandria. The customs men, who tax goods that come in, took 20 in every hundred of mine. They took nothing on goods going out. I paid 40 of your money, and they gave me a paper to show it.",
+    "body": "I am at Alexandria. The customs men tax goods that come in, and they took 20 in every hundred of mine. I paid 40 of your money, and they gave me a paper to show it.",
     "when": {
       "at": "alexandria"
     },
