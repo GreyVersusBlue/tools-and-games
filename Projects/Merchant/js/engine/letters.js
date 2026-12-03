@@ -314,7 +314,7 @@ function limitBroker(s, p) {
 }
 
 /** The season the expedition's trip came home and its return paper was made, or null while it is on the road or if it was
-    lost (a loss has its own paper, and a letter from a lost expedition is kept, DECISIONS 2026-11-17 12:10). Read from the log:
+    lost (a loss has its own paper, and a letter still in the post when its trip is wholly lost is dropped, MER-201). Read from the log:
     a return step writes `return` (ref the expedition), the act jump writes `settled` lines with `result: 'home'`. */
 function returnSeason(s, id) {
   for (const e of s.log) {
