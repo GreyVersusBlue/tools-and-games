@@ -595,7 +595,8 @@
         {
           "road": [
             "famagusta"
-          ]
+          ],
+          "way": "out"
         }
       ]
     },

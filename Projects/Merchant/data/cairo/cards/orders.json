@@ -1505,7 +1505,8 @@
       "road": [
         "quseir",
         "aydhab"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
@@ -1961,7 +1962,8 @@
         {
           "road": [
             "walata"
-          ]
+          ],
+          "way": "out"
         }
       ]
     },
@@ -2081,7 +2083,8 @@
     "when": {
       "road": [
         "tuat"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
@@ -2779,7 +2782,8 @@
         {
           "road": [
             "venice"
-          ]
+          ],
+          "way": "out"
         }
       ]
     },
@@ -2904,7 +2908,8 @@
         {
           "road": [
             "venice"
-          ]
+          ],
+          "way": "out"
         }
       ]
     },

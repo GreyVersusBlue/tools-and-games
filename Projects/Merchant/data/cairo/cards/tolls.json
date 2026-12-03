@@ -1484,7 +1484,8 @@
     "when": {
       "road": [
         "tunis"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
