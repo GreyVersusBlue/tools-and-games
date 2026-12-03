@@ -604,7 +604,8 @@
     "when": {
       "road": [
         "aydhab"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
@@ -721,7 +722,8 @@
         {
           "road": [
             "gao"
-          ]
+          ],
+          "way": "home"
         }
       ]
     },
@@ -835,7 +837,8 @@
     "when": {
       "road": [
         "walata"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
@@ -949,7 +952,8 @@
         {
           "road": [
             "walata"
-          ]
+          ],
+          "way": "out"
         }
       ]
     },
@@ -1175,7 +1179,8 @@
     "when": {
       "road": [
         "constantinople"
-      ]
+      ],
+      "way": "out"
     },
     "weight": 3,
     "repeat": false,
