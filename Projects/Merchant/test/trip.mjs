@@ -1003,6 +1003,18 @@ test("MER-191 problem 16, Rizq's job for Yusuf: a card for a ready agent is clos
   eq([left.money, left.agents.yusuf.trust], [sent.money, sent.agents.yusuf.trust], 'left: no fee, no trust moved');
 });
 
+// ---- MER-200 (M4i): the other road cards whose words say one way carry `way`
+test("MER-200: Fuad's camels (out): 'Goods go from Qus over the desert to the port of Aydhab' is dealt on the legs up to Aydhab and not on the way home (legs 5 and 6)", () => {
+  const id = 'qus-camel-hire';
+  eq([1, 2].map(leg => dealtOn(id, leg)), [6, 6], 'Qus to Aydhab, and Aydhab to Jeddah, which leaves the port');
+  eq([5, 6].map(leg => dealtOn(id, leg)), [0, 0], 'Jeddah to Aydhab and Aydhab to Qus: the goods are not going to Aydhab');
+});
+test("MER-200: Tariq's ship (home): 'A ship bound for Quseir' is dealt at Jeddah on the way home (legs 4 and 5) and not on the way out (legs 2 and 3)", () => {
+  const id = 'jeddah-poor-ship';
+  eq([4, 5].map(leg => dealtOn(id, leg)), [6, 6], 'the leg that ends at Jeddah on the way home, and the one that leaves it');
+  eq([2, 3].map(leg => dealtOn(id, leg)), [0, 0], 'a ship bound for Quseir is not offered to a party still going out');
+});
+
 // ---- MER-192 (M4h play 2 problems 8, 12, 19, 20)
 
 test('MER-192 problem 12: the Years pass names every line between the money that came home and what the house made, and the money\'s own change', () => {
