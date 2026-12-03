@@ -722,7 +722,18 @@ dialog.book .panel-actions { flex: none; }
        rows are as they were, all sized to their content */
     @media (max-height: 640px) {
       .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) .picture-slot { display: none; }   /* (as specific as the display: flex above) */
-      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) { grid-template-rows: auto auto auto auto auto; }
+      /* MER-203 (M4i play problem 1, 1366 by 560 and 1280 by 600): with the picture gone the paper is laid as one that never had it (the rules for the paper with no picture
+         below, the same lines for this selector): the question under the headline, the choices alone on the right, the paper no taller than its content and scrolling
+         itself where its box is too short, so "Show the account" and every choice stay on the paper and a wheel moves all of it. Before, the foot and the account were
+         drawn past the paper's edge on the bare desk. */
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) { grid-template-rows: auto auto auto auto auto; grid-template-columns: minmax(0, 1fr) minmax(15rem, 28rem); overflow-y: auto; }
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) > .paper-foot { display: contents; overflow: visible; max-height: none; }
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) > .sheet-head { grid-row: 1; }
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) > .sheet-title { grid-row: 2; }
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) .ask { grid-column: 1; grid-row: 3; margin-top: 0; }
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) > .account { grid-row: 4; }
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) .choices { grid-column: 2; grid-row: 1 / -1; align-self: start; }
+      .sheet.kind-lost:has(.picture-slot):not(:has(.account[open])) .foot-more { grid-column: 2; grid-row: 5; align-self: end; }
     }
     .sheet.kind-lost:has(.account[open]) .picture-slot { display: none; }
     /* MER-193 (M4h play 2 problem 15, the Operator's note on desk-loss-board): a shut loss paper with no picture had only the sender, the headline and the account line

@@ -1857,6 +1857,61 @@ try {
     }
   }
 
+  // MER-203 (M4i play problem 2, A/a054-crop, b001-map-twoAtCairo-1366): with two parties stacked at Cairo and the stack's box open ("2 expeditions" with a line for each),
+  // at 1920 Alexandria lost its name and "Cairo" stood 36 px above Alexandria's dot; at 1366 "Cairo" hung south-west of its dot, as near Qus's dot as its own. At the two
+  // wide frames that show the box, each stack at Cairo (on one road, on two roads, on three) keeps every name the map showed with nobody out, and Cairo's name has Cairo's
+  // own dot as the nearest dot to it (the distance from the name's box to each dot's centre, as map.js measures it).
+  if (!ONLY.length || ONLY.includes('map-stack-names')) {
+    const readNames = () => {
+      const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const shown = [...document.querySelectorAll('.stop-label')].filter(l => !l.hidden && l.checkVisibility()), dots = [...document.querySelectorAll('.dot')].map(d => ({ id: d.dataset.stop ?? d.dataset.cluster, r: box(d) }));
+      const near = (r, d) => { const cx = (d.r.left + d.r.right) / 2, cy = (d.r.top + d.r.bottom) / 2; return Math.hypot(Math.max(r.left - cx, 0, cx - r.right), Math.max(r.top - cy, 0, cy - r.bottom)); };
+      const names = shown.map(l => { const r = box(l), id = l.dataset.stop ?? l.dataset.cluster, own = dots.find(d => d.id === id), others = dots.filter(d => d.id !== id).map(d => [d.id, near(r, d)]).sort((a, b) => a[1] - b[1])[0];
+        return { id, own: own ? near(r, own) : null, next: others, home: !!l.dataset.keep }; });
+      const stack = [...document.querySelectorAll('.token-stack')].filter(e => e.checkVisibility()).length;
+      const under = [...document.querySelectorAll('.token-count')].flatMap(c => { const q = box(c); return shown.filter(l => { const r = box(l); return r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom; }).map(l => l.textContent); });
+      return { names, stack, under };
+    };
+    const STACKS = [
+      [['yusuf', 'cairo-quseir', 0, 1], ['ali', 'cairo-quseir', 0, 1]],
+      [['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-quseir', 0, 2]],
+      [['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-aydhab', 0, 1]],
+      [['yusuf', 'cairo-aydhab', 0, 1], ['ali', 'cairo-aydhab', 0, 1]],
+      [['yusuf', 'cairo-damascus', 0, 1], ['ali', 'cairo-damascus', 0, 1]],
+      [['yusuf', 'cairo-aden', 0, 1], ['ali', 'cairo-aden', 0, 1]],
+      [['yusuf', 'cairo-jeddah', 0, 1], ['ali', 'cairo-jeddah', 0, 1]],
+      [['yusuf', 'cairo-tunis', 0, 1], ['ali', 'cairo-tunis', 0, 1]],
+      [['yusuf', 'cairo-alexandria', 0, 1], ['ali', 'cairo-alexandria', 0, 1]],
+    ];
+    for (const frame of FRAMES.filter(f => ['board', 'laptop'].includes(f.name))) {
+      const { page } = await open(frame);
+      const read = async state => {
+        await load(page, '#map', { state });
+        await page.waitForSelector('#screen-map[data-ready]');
+        await page.waitForFunction(() => document.querySelector('.stop-label'));
+        await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+        return page.evaluate(readNames);
+      };
+      const rest = await read(tripsOn([]));
+      for (const list of STACKS) {
+        const got = await read(tripsOn(list)), label = list.map(x => `${x[0]} ${x[1]}`).join(' + ');
+        await page.screenshot({ path: path.join(SHOTS, `map-stack-names-${frame.name}-${STACKS.indexOf(list)}.png`) });
+        if (process.env.MERCHANT_LAYOUT_NUMBERS) console.log(`NUMBERS map-stack-names @ ${frame.name}: ${label}: box ${got.stack}, hidden ${rest.names.filter(n => !got.names.some(m => m.id === n.id)).map(n => n.id)}, Cairo ${JSON.stringify(got.names.find(n => n.home))}`);
+        await test(`map-stack-names @ ${frame.name}: ${label}: the stack's box is open, every name that showed with nobody out still shows, and Cairo's name is nearest its own dot (MER-203)`, async () => {
+          ok(got.stack >= 1, 'no stack box is open');
+          const lost = rest.names.filter(n => !got.names.some(m => m.id === n.id)).map(n => n.id);
+          ok(!lost.length, `these stops lost their names: ${lost.join(', ')}`);
+          // (the stacks on two roads still leave the number under Damascus's name at 1920: the name stands apart from its dot there with or without this change; noted in the report)
+          if (list === STACKS[0]) ok(!got.under.length, `a stack's number is under the name of ${got.under.join(', ')}`);
+          const cairo = got.names.find(n => n.home);
+          ok(cairo, "Cairo's name is not shown");
+          if (cairo && cairo.next) ok(cairo.own < cairo.next[1], `Cairo's name is ${cairo.own?.toFixed(0)} px from its own dot and ${cairo.next[1].toFixed(0)} px from ${cairo.next[0]}'s`);
+        });
+      }
+      await page.close();
+    }
+  }
+
   // MER-181 (M4h play problem 9, phone upright): "Hormuz" lay on Tabriz's dot, "Famagusta" on the Delta's, "Cairo, Nile Delta" read as Iraq's, Tabriz lost its
   // name once two trips were out, and a red 2 covered a stop. The map is 390 px wide and carries fifteen names, so on a phone a name that is not beside its
   // own dot is tied to it by a line. Each state is measured the way a player reads it: every stop's name is shown, no name lies on another stop's dot or on
@@ -2225,6 +2280,42 @@ try {
         await test(`loss-papers @ ${short.name} ${short.width}x${short.height}: ${kind}: the shut paper opens at its top, sender and headline in view (MER-193)`, async () => {
           for (const sel of ['.sheet .sender', '.sheet-title']) { const bad = await page.evaluate(wholeInView, sel); ok(!bad, bad ?? ''); }
         });
+        if (kind !== 'return') {
+          // MER-203 (M4i play problem 1, A/l2-fresh-1366x560, l2-closed-1280x600): a loss paper with a picture (hidden under 640 px high) ended its box about 270 px down
+          // while its choices and "Show the account" were drawn below the edge, on the bare desk, and a wheel moved the text but not the paper. At these two sizes
+          // "Show the account" and the three choices lie inside the paper and inside its scroll box (the part of each that no scroller cuts off is within both), the
+          // paper's height follows what it shows (no blank paper under the lowest line, no blank left column over a line gap), and a wheel over the paper's
+          // left column brings the last choice whole into view, still inside the paper.
+          const insidePaper = sels => sels.map(sel => {
+            const el = document.querySelector(sel); if (!el) return `${sel} is not on the page`;
+            const sheet = document.querySelector('.sheet').getBoundingClientRect(), box = document.querySelector('.sheet-box').getBoundingClientRect(), r = el.getBoundingClientRect();
+            let t = r.top, b = r.bottom;
+            for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+              if (getComputedStyle(a).overflowY !== 'visible') { const q = a.getBoundingClientRect(); t = Math.max(t, q.top); b = Math.min(b, q.bottom); }
+            }
+            if (b <= t) return null;   // wholly cut off by a scroller: reached by scrolling, which the wheel case proves
+            if (t < sheet.top - 1 || b > sheet.bottom + 1) return `${sel} is drawn at ${Math.round(t)} to ${Math.round(b)} and the paper is ${Math.round(sheet.top)} to ${Math.round(sheet.bottom)}`;
+            if (t < box.top - 1 || b > box.bottom + 1) return `${sel} is drawn at ${Math.round(t)} to ${Math.round(b)} and the scroll box is ${Math.round(box.top)} to ${Math.round(box.bottom)}`;
+            return null;
+          }).filter(Boolean);
+          const geo = await page.evaluate(measureLoss);
+          const parts = ['.account summary', ...Array.from({ length: geo.choices }, (_, i) => `.sheet .choices .choice:nth-of-type(${i + 1})`)];
+          if (NUMBERS) console.log(`NUMBERS loss-papers @ ${short.name}: ${kind}: paper ${Math.round(geo.sheet.top)} to ${Math.round(geo.sheet.bottom)}, lowest line ${Math.round(geo.lowest)}, widest blank in the left column ${Math.round(geo.leftGap)}, outside: ${JSON.stringify(await page.evaluate(insidePaper, parts))}`);
+          await test(`loss-papers @ ${short.name} ${short.width}x${short.height}: ${kind}: Show the account and the choices lie inside the paper and its scroll box (MER-203)`, async () => {
+            const bad = await page.evaluate(insidePaper, parts); ok(!bad.length, bad.join('; '));
+          });
+          await test(`loss-papers @ ${short.name} ${short.width}x${short.height}: ${kind}: the paper's height follows what it shows, no tall blank left column (MER-203)`, async () => {
+            ok(geo.sheet.bottom - geo.padBottom - geo.lowest <= 1.5 * geo.rem, `${(geo.sheet.bottom - geo.padBottom - geo.lowest).toFixed(0)} px of blank paper under the lowest line`);
+            ok(geo.leftGap <= 1.5 * geo.rem, `${Math.round(geo.leftGap)} px of blank paper between two lines of the left column`);
+          });
+          await test(`loss-papers @ ${short.name} ${short.width}x${short.height}: ${kind}: a wheel over the paper brings the last choice whole into view, still inside the paper (MER-203)`, async () => {
+            const at = await page.evaluate(() => { const q = document.querySelector('.sheet').getBoundingClientRect(); return { x: q.left + 60, y: q.top + 60 }; });
+            await page.mouse.move(at.x, at.y);
+            for (let i = 0; i < 4; i++) { await page.mouse.wheel({ deltaY: 400 }); await page.evaluate(() => new Promise(r => setTimeout(r, 120))); }
+            const lastBad = await page.evaluate(wholeInView, `.sheet .choices .choice:nth-of-type(${geo.choices})`); ok(!lastBad, lastBad ?? '');
+            const bad = await page.evaluate(insidePaper, parts); ok(!bad.length, bad.join('; '));
+          });
+        }
         await page.close();
       }
     }
@@ -2253,7 +2344,9 @@ try {
       });
       await page.close();
     }
-    await test('loss-papers @ laptop-short 1366x560: at least one kind of loss paper still has choices below the fold there, so the case above shows the scroll and its line', async () => { ok(overflowing > 0, 'every choice of every kind is in view at 1366 by 560: the fixture no longer shows the case'); });
+    // MER-203: with the paper laid out as one with no picture at this height, every kind's choices are in view at 1366 by 560 (the three kinds with a picture had them
+    // below the paper's edge); this case asked that one kind still overflow so the scroll and its line were shown, and it is gone. `overflowing` stays as the count the case above makes.
+    if (NUMBERS) console.log(`NUMBERS loss-papers @ laptop-short 1366x560: ${overflowing} kinds have choices below the fold`);
     for (const frame of [...LFRAMES, FRAMES.find(f => f.name === 'phone-upright')]) {
       for (const [kind, state] of Object.entries(states.lossKinds)) {
         const { page } = await open(frame);
