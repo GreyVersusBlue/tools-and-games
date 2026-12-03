@@ -396,11 +396,11 @@
   },
   "sells": {
    "pepper": {
-    "base": 86,
+    "base": 87,
     "depth": 23
    },
    "porcelain": {
-    "base": 68,
+    "base": 69,
     "depth": 15
    },
    "linen": {
@@ -408,11 +408,11 @@
     "depth": 30
    },
    "sugar": {
-    "base": 39,
+    "base": 40,
     "depth": 30
    },
    "incense": {
-    "base": 52,
+    "base": 53,
     "depth": 23
    }
   },
@@ -438,11 +438,11 @@
   },
   "sells": {
    "pepper": {
-    "base": 81,
+    "base": 82,
     "depth": 45
    },
    "porcelain": {
-    "base": 64,
+    "base": 65,
     "depth": 30
    },
    "glass": {
@@ -490,11 +490,11 @@
   },
   "sells": {
    "pepper": {
-    "base": 81,
+    "base": 82,
     "depth": 45
    },
    "porcelain": {
-    "base": 64,
+    "base": 65,
     "depth": 30
    },
    "glass": {
@@ -542,11 +542,11 @@
   },
   "sells": {
    "pepper": {
-    "base": 77,
+    "base": 78,
     "depth": 45
    },
    "porcelain": {
-    "base": 63,
+    "base": 64,
     "depth": 30
    },
    "glass": {
@@ -562,7 +562,7 @@
     "depth": 60
    },
    "incense": {
-    "base": 39,
+    "base": 40,
     "depth": 45
    },
    "copper": {
@@ -593,7 +593,7 @@
   },
   "sells": {
    "pepper": {
-    "base": 67,
+    "base": 68,
     "depth": 45
    },
    "salt": {
@@ -601,7 +601,7 @@
     "depth": 60
    },
    "porcelain": {
-    "base": 55,
+    "base": 56,
     "depth": 30
    },
    "glass": {
@@ -617,7 +617,7 @@
     "depth": 60
    },
    "incense": {
-    "base": 38,
+    "base": 39,
     "depth": 45
    },
    "copper": {
@@ -649,11 +649,11 @@
   },
   "sells": {
    "pepper": {
-    "base": 53,
+    "base": 54,
     "depth": 45
    },
    "porcelain": {
-    "base": 53,
+    "base": 54,
     "depth": 30
    },
    "copper": {
@@ -680,11 +680,11 @@
   },
   "sells": {
    "pepper": {
-    "base": 73,
+    "base": 74,
     "depth": 45
    },
    "porcelain": {
-    "base": 57,
+    "base": 58,
     "depth": 30
    },
    "sugar": {
@@ -692,7 +692,7 @@
     "depth": 60
    },
    "incense": {
-    "base": 36,
+    "base": 37,
     "depth": 45
    },
    "copper": {
@@ -912,7 +912,7 @@
   },
   "sells": {
    "gold": {
-    "base": 54,
+    "base": 50,
     "depth": 16
    },
    "salt": {
@@ -939,7 +939,7 @@
   },
   "sells": {
    "gold": {
-    "base": 46,
+    "base": 43,
     "depth": 16
    },
    "salt": {
@@ -966,7 +966,7 @@
   },
   "sells": {
    "gold": {
-    "base": 41,
+    "base": 38,
     "depth": 16
    },
    "salt": {
