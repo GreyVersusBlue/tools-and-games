@@ -27,8 +27,10 @@
 // post and is delivered at the opening after the jump (4.7, `deliver`), so a report only needs
 // the game's rule.
 //
-// A letter about a trip never reaches the desk after that trip's return paper (MER-118): see `deliver`. Lost expeditions are
-// exempt, their letters are kept (DECISIONS 2026-11-17 12:10).
+// A letter about a trip never reaches the desk after that trip's return paper (MER-118): see `deliver`. A letter still in the
+// post when its trip is wholly lost, in a closing or settled lost at the act jump, is dropped and logged (MER-201): the lost paper
+// is the account of that trip, and a letter that spoke for a party already gone would pay or charge the house for it.
+// (This replaces the 2026-11-17 12:10 rule that kept such letters.)
 import { seasonIndex, playedSeasons } from './calendar.js';
 import { holds, placeOf, mainGoodOf } from './conditions.js';
 import { applyAll } from './effects.js';
@@ -322,6 +324,12 @@ function returnSeason(s, id) {
   return null;
 }
 
+/** True if the expedition was wholly lost: the closing's `risk` step logs `lost` (ref the expedition), and the act jump writes
+    a `settled` line with `result: 'lost'`. A part loss logs neither, the party is still on the road. */
+function wasLost(s, id) {
+  return s.log.some(e => (e.kind === 'lost' && e.ref === id) || (e.kind === 'jump' && (e.settled ?? []).some(l => l.expedition === id && l.result === 'lost')));
+}
+
 /** The loads a letter that sold goods took from the party (MER-192): the good it carries most of, as many loads as its money buys at the price of the stop it was
     written at (at least one, at most what it carries). Takes them out of the cargo and returns { good, q }; null when the party carries nothing. */
 function soldLoads(s, content, x, p, letter) {
@@ -345,6 +353,10 @@ function deliver(s, content, idx) {
   for (const p of s.post) {
     if (actEnd(s, content, p.written) < idx) {                       // written in an act that has ended: it would reach the desk years late
       s.log.push({ at: idx, kind: 'dropped', ref: p.id, reason: `the letter "${p.id}" was written in an act that ended before it could arrive, so it was left out` });
+      continue;
+    }
+    if (wasLost(s, p.expedition)) {                                  // the party is gone: no letter speaks for it, and none moves the house's money (MER-201)
+      s.log.push({ at: idx, kind: 'dropped', ref: p.id, reason: `the letter "${p.id}" was still on its way when ${agentOf(content, p.agent)?.name ?? p.agent}'s trip was lost, so it was left out` });
       continue;
     }
     const home = returnSeason(s, p.expedition);

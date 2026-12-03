@@ -154,7 +154,7 @@ test('(1) a report written on the way home reaches the desk after the expedition
   eq(states.at(-1).log.filter(e => e.kind === 'letter' && e.ref === 'salt-report').length, 1, 'delivered once');
   eq(salt(states.at(-1)) - salt(control.at(-1)), 3, 'answering it and the seasons after do not apply it again');
 });
-test('(1) a letter in the post when its expedition is lost is delivered, a report\'s happened applies, and a question\'s answer is logged as dropped', () => {
+test('(1, MER-201) a letter in the post when its expedition is wholly lost is dropped and logged: its report applies nothing, its question never reaches the desk', () => {
   const lossy = c => variant(trek(c, { risk: { 2: 1 } }), x => { x.city.jump = { wholeLoss: 1 }; });   // the third leg is lost; a letter written at s2 takes two seasons
   const rep = writing(lossy(calm), report('r1', at('s2')));
   // MER-78: the seed must also be one where the third leg is lost (a risk of 1 is clamped to 0.95, and a draw moved by the new deal rode it safely)
@@ -163,19 +163,37 @@ test('(1) a letter in the post when its expedition is lost is delivered, a repor
   const w = lost.findIndex(s => posted(s, 'r1'));
   eq(lost[w + 1].expeditions, [], 'the expedition is lost in the season the letter was written, before it arrives');
   ok(lost[w + 1].log.some(e => e.kind === 'lost'), 'logged as lost');
-  ok(posted(lost[w + 1], 'r1'), 'the letter is still in the house\'s post');
-  const got = lost.findIndex(s => s.desk.some(p => p.ref === 'r1'));
-  ok(got > w + 1, 'it reaches the desk after the loss');
-  eq(salt(lost[got]) - salt(control[got]), 3, 'the happened effect applies');
+  ok(!posted(lost[w + 1], 'r1'), 'the opening after the loss has already put it out of the post');
+  ok(!lost.some(s => s.desk.some(p => p.ref === 'r1')), 'it never reaches the desk');
+  const gone = drops(lost.at(-1), 'r1');
+  eq(gone.length, 1, 'the log says it was dropped, once');
+  ok(/trip was lost/.test(gone[0].reason), gone[0].reason);
+  eq(salt(lost.at(-1)) - salt(control.at(-1)), 0, 'its happened effect did not apply');
   const ask = writing(lossy(calm), question('q1', at('s2')));
   const seedQ = seedFor(ask, st => everPosted(st, 'q1') && st[st.findIndex(s => posted(s, 'q1')) + 1]?.expeditions.length === 0, { n: 7 });   // MER-78: and the third leg is lost, as above
   const q = play(ask, seedQ, { choices: { q1: 'home' }, n: 7 });
-  const arrived = q.findIndex(s => s.desk.some(p => p.ref === 'q1'));
-  ok(arrived > 0 && q[arrived].expeditions.length === 0, 'the question reaches the desk of a house whose expedition is gone');
-  const d = drops(q[arrived + 1], 'order:q1');
-  eq(d.length, 1, 'answering it logs the order as dropped');
-  eq(d[0].at, arrived, 'in the season it was answered');
-  eq(q[arrived + 1].log.filter(e => e.kind === 'card' && e.ref === 'q1').length, 1, 'the answer still counts at the desk');
+  ok(!q.some(s => s.desk.some(p => p.ref === 'q1')), 'a question from the lost trip is never put to the player');
+  eq(drops(q.at(-1), 'q1').length, 1, 'and its drop is logged');
+});
+test('(1, MER-201) a lost trip\'s letter that would pay the house\'s money is not read: no dinars leave the purse for a party that is gone', () => {
+  const lossy = c => variant(trek(c, { risk: { 2: 1 } }), x => { x.city.jump = { wholeLoss: 1 }; });
+  const fee = writing(lossy(calm), report('fee', at('s2'), { happened: [{ money: -20 }] }));
+  const same = writing(lossy(calm), report('fee', at('s2'), { happened: [] }));
+  const seed = seedFor(fee, st => everPosted(st, 'fee') && st[st.findIndex(s => posted(s, 'fee')) + 1]?.expeditions.length === 0, { n: 6 });
+  const a = play(fee, seed, { n: 6 }), b = play(same, seed, { n: 6 });
+  ok(!a.some(s => s.desk.some(p => p.ref === 'fee')), 'never on the desk');
+  eq(a.at(-1).money, b.at(-1).money, 'the house\'s money is the same as when the letter carries no money');
+});
+test('(1, MER-201) a trip settled lost at the act jump leaves no letter behind: a report in the post is dropped, none is read after the years pass', () => {
+  const lossy = variant(trek(calm, { end: 10, risk: { 3: 1 } }), x => { x.city.jump = { wholeLoss: 1 }; });
+  const c = writing(lossy, report('r1', at('s1'), { happened: [{ money: -20 }] }));
+  const opts = { plan: { length: 'acts' }, n: 6 };
+  const hit = st => st.some(s => s.phase === 'interlude' && s.log.some(e => e.kind === 'jump' && e.settled.some(l => l.result === 'lost')));
+  const seed = seedFor(c, hit, opts);
+  const states = play(c, seed, opts);
+  ok(hit(states), 'the jump settled the trip lost');
+  ok(states.every(s => !s.desk.some(p => p.ref === 'r1' && p.reached > 6)), 'no letter of it is read after the jump');
+  ok(states.at(-1).post.every(p => p.expedition !== states.at(-1).log.find(e => e.kind === 'jump').settled[0].expedition), 'none of its letters is left in the post');
 });
 test('(1, MER-123) a letter in the post when the act jump settles its expedition is dropped and logged, not delivered years late', () => {
   const c = writing(trek(calm, { end: 10 }), report('r1', at('s1')));
