@@ -3740,6 +3740,22 @@ try {
       const hist = lines.findIndex(l => !l.settled && !l.left && !l.id);
       ok(hist > lines.findIndex(l => l.left) && hist > lines.findIndex(l => l.id === 'interlude-trips') && lines.findIndex(l => l.id === 'interlude-trips') > lines.findIndex(l => l.settled !== null), `order: trips, money, who left, then history (${JSON.stringify(lines.map(l => l.id || l.settled || l.left || 'h'))})`);
     });
+    // MER-203 (M4i play problem 5, A/a041-years-end-1920: "the trips +2365"): the engine words the money line with a signed figure that has no comma, and the page prints
+    // every figure of four digits or more with the game's comma. The jump's entry is given the play's figures (816 to 3,181, the trips 2,365) and the page is read.
+    await test('MER-203: the Years pass prints its signed money figures with the comma (+2,365), as every other figure of the game', async () => {
+      const big = JSON.parse(JSON.stringify(g)), e2 = big.log.find(e => e.kind === 'jump');
+      Object.assign(e2, { moneyBefore: 816, money: 3181, trips: 2365, loansPaid: 0, change: 2365 });
+      await page.goto(GAME, { waitUntil: 'load' });
+      await page.evaluate((st, v) => { localStorage.clear(); localStorage.setItem('merchant-save', JSON.stringify({ ...st, __v: v })); }, big, SAVE_VERSION);
+      await page.goto(GAME + '#desk', { waitUntil: 'load' });
+      await page.waitForSelector('#btn-open-house');
+      const lines = await page.$$eval('.kind-phase .sheet-body', ps => ps.map(p => p.textContent.replace(/\s+/g, ' ').trim()));
+      const money = lines.find(t => t.startsWith("The house's money went from"));
+      ok(money, `no money line on the page: ${JSON.stringify(lines)}`);
+      ok(/the trips \+2,365/.test(money) && /816 dinars to 3,181 dinars/.test(money), `the money line reads: ${money}`);
+      const bare = lines.filter(t => /[+\u2212]\d{4,}/.test(t));
+      ok(!bare.length, `a signed figure of four digits has no comma: ${bare.join(' | ')}`);
+    });
     // MER-125 (1): the page names what came back, beside what the trip carried out (a090: "It carried 3 loads of pepper" and no word of the silk)
     await test('MER-124: each settled trip that came home names what it brought back and the seasons it was away, beside what it carried out', async () => {
       const homes = entry.settled.filter(x => x.result === 'home' && x.back);
@@ -3798,8 +3814,12 @@ try {
       await page.click('#btn-open-house');
       await page.waitForSelector('.sheet');
       // the lost paper may lie lower in the stack: raise papers by their edges until it is the open sheet (at most the desk's six)
+      // MER-203: by its own edge. The loop took the first edge each time, which with the lost paper third of four (MER-199 and MER-200 changed the draw) swapped the same two
+      // papers back and forth and never raised it: the paper was on the desk all along (the page's own state lists it)
+      const lostId = await page.evaluate(() => window.__merchant.state.desk.find(p => p.kind === 'lost')?.id ?? null);
+      ok(lostId, 'the lost paper is on the desk (the page\'s own state)');
       for (let i = 0; i < 6 && !(await page.$('.paper.kind-lost')); i++) {
-        const edge = await page.$('button.edge');
+        const edge = await page.$(`button.edge[data-paper="${lostId}"]`);
         if (!edge) break;
         await edge.click();
         await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'));

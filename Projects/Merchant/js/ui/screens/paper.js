@@ -6,6 +6,8 @@ import * as engine from '../../engine/index.js';
 import { newsTooOld } from '../../engine/routes.js';
 
 export const num = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+/** The engine writes a signed figure in its own words ("the trips +2365", worth.js signed) with no comma; the screen puts the game's comma in every figure of four digits or more that follows a sign (MER-203). Years are never signed, so they stay as they are. */
+export const commaSigned = text => String(text).replace(/([+−])(\d{4,})/g, (_, sign, n) => sign + num(n));
 export const dinars = n => `${num(n)} ${Math.abs(n) === 1 ? 'dinar' : 'dinars'}`;
 const loads = n => `${num(n)} ${Math.abs(n) === 1 ? 'load' : 'loads'}`;
 const SIGN_MINUS = '−';

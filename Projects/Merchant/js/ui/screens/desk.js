@@ -5,7 +5,7 @@
 import { h, qs, qsa } from '../dom.js';
 import * as engine from '../../engine/index.js';
 import { leftHow } from '../../engine/agents.js';
-import { front, back, record, edge, paperTitle, happened, tripLine, tripWho, num, dinars, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
+import { front, back, record, edge, paperTitle, happened, tripLine, tripWho, num, dinars, commaSigned, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
 
 const WORDS = ['one', 'two', 'three', 'four'];
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
@@ -327,7 +327,7 @@ export function createDesk(app) {
       return wrap('Years pass',
         gap ? h('p', { class: 'span', id: 'interlude-span' }, `${gap.from} to ${gap.to}`) : null,
         ...(gap?.settled ?? []).flatMap(x => [
-          h('p', { class: 'sheet-body', dataset: { settled: x.expedition, result: x.result } }, x.text),
+          h('p', { class: 'sheet-body', dataset: { settled: x.expedition, result: x.result } }, commaSigned(x.text)),
           ...(cargoLine(x.cargo) ? [h('p', { class: 'sheet-body', id: `cargo-${x.expedition}` }, cargoLine(x.cargo))] : []),
           ...(backLine(x) ? [h('p', { class: 'sheet-body', id: `back-${x.expedition}` }, backLine(x))] : []),
           // a loss the years took has its own paper on the desk, with what went out, what was lost and the money (MER-172); the line says so only when the paper is there
@@ -340,7 +340,7 @@ export function createDesk(app) {
           const name = content.agents.find(a => a.id === g.id)?.name ?? g.id;
           return h('p', { class: 'sheet-body', dataset: { left: leftHow(app.state, g.id) ?? '' } }, `${name} ${leftHow(app.state, g.id) === 'retired' ? 'has retired' : 'has gone to work for another house'}.`);
         }),
-        ...(gap?.paragraphs ?? []).map(p => h('p', { class: 'sheet-body' }, p.text)),
+        ...(gap?.paragraphs ?? []).map(p => h('p', { class: 'sheet-body' }, commaSigned(p.text))),
         h('p', { class: 'sheet-body', id: 'interlude-carries' }, `The house carries ${dinars(gap?.money ?? app.state.money)} into the next years.`),
         phaseFoot(h('button', { class: 'button next', type: 'button', id: 'btn-open-house', onclick: () => { app.act(s => engine.openSeason(s, content)); seasonKey = null; draw({ focus: 'season' }); } },
           `Open the house in ${cap(v.season)} ${v.year}`)));
