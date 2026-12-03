@@ -254,7 +254,7 @@ function reserve(s, content, due) {
   return trips + (due.some(q => !slotsOf(q) && routes.accountItem(s, content, q)) ? 1 : 0);
 }
 
-/** A queued item that speaks for a trip already wholly lost (MER-204, M4i play problem 3: "Raiders on the Aydhab road" offered an escort for goods lost with the
+/** A queued item that speaks for a trip already wholly lost (MER-204, M4i play problem 3: "Raiders on the road" offered an escort for goods lost with the
     caravan, a season after it was lost). It came from a card or a letter answered while the trip was out (the return and loss papers are answered after it, and what they
     queue is the house's own), and it deals a card or moves money, goods or the trip. An item that only moves a reputation, a flag or an agent's trust is not about the
     trip and still fires, as does anything queued by a trip that was only partly lost. */
