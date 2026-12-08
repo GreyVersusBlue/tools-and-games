@@ -1,0 +1,65 @@
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from kit import *
+PREVIEW = "--preview" in sys.argv
+reset(res=(1600, 900), samples=110)
+world_hdri("school_quad", 1.4, rot=150)
+W, D, H = 10.0, 6.6, 3.4
+floor = tex_mat("VCTCaf", "vct_caf.png", scale=1.22, rough=0.2, rough_png="vct_caf_rough.png", rough_mul=0.45, coat=0.6)
+wall = pbr("concrete_block_wall", 1.6, tint=(0.88, 0.78, 0.55), tint_mix=0.5, bump=0.6, name="CafBlock")
+ceil = tex_mat("Ceil", "ceiling_tile.png", scale=1.2, rough=0.9, bump_png="ceiling_tile_bump.png", bump=0.15)
+room_shell(W, D, H, floor, wall, ceil, right_holes=[(1.2, 3.4, 1.0, 2.6), (4.0, 6.0, 1.0, 2.6)], left_holes=[])
+baseboards(W, D)
+fluorescent_grid(W, D, H, nx=3, ny=3, energy=60, y0=0.0)
+cam = camera((-0.5, -1.7, 1.6), (0.3, D, 1.25), lens=20)
+# windows on the right wall + the sill squirrel
+for i, y in enumerate((2.3, 5.0)):
+    window(f"Win{i}", 2.2 if i == 0 else 2.0, 1.6, (W / 2, y, 1.0), -90, mullions=(2, 2))
+sun("Sun", (55, 0, 75), energy=2.5)
+sq = cutout("Squirrel", "squirrel-1.png", 0.26, (W / 2 - 0.12, 5.35, 1.0))
+tag("squirrel_caf", sq, overlay=True)
+# serving line on the back wall
+steel = M()["brushed"]
+box("Counter", (4.6, 0.75, 0.86), (0.6, D - 1.3, 0), steel, bevel=0.01)
+box("CounterTop", (4.7, 0.8, 0.04), (0.6, D - 1.3, 0.86), flat("CounterSteel", (0.75, 0.75, 0.75), rough=0.2, metal=1.0))
+box("Rail", (4.6, 0.3, 0.03), (0.6, D - 1.85, 0.82), steel)
+for sx in (-1.6, -0.5, 0.6, 1.7, 2.8):
+    box("Pan", (0.5, 0.32, 0.02), (sx, D - 1.3, 0.93), flat("PanSteel", (0.6, 0.6, 0.6), rough=0.15, metal=1.0))
+box("FoodA", (0.46, 0.28, 0.02), (-1.6, D - 1.3, 0.935), flat("Tots", (0.75, 0.48, 0.18), rough=0.6))
+box("FoodB", (0.46, 0.28, 0.02), (-0.5, D - 1.3, 0.935), flat("Corn", (0.95, 0.75, 0.15), rough=0.4))
+box("FoodC", (0.46, 0.28, 0.02), (0.6, D - 1.3, 0.935), flat("Meat", (0.35, 0.18, 0.1), rough=0.5))
+box("FoodD", (0.46, 0.28, 0.02), (1.7, D - 1.3, 0.935), flat("Pudding", (0.4, 0.22, 0.1), rough=0.3))
+gl = box("Sneeze", (4.4, 0.01, 0.45), (0.6, D - 1.62, 1.3), flat("SneezeGlass", (0.95, 0.97, 0.98), rough=0.0, transmission=1.0, ior=1.3), rot=(-15, 0, 0)); gl.visible_shadow = False
+for sx in (-1.5, 0.6, 2.7): cyl("SneezePost", 0.015, 0.5, (sx, D - 1.55, 0.94), steel)
+box("BackCounter", (4.6, 0.6, 0.9), (0.6, D - 0.3, 0), steel)
+box("Hood", (4.8, 0.9, 0.5), (0.6, D - 0.45, 2.5), steel)
+area("HoodLight", (0.6, D - 1.0, 2.45), (3.5, 0.4), 120, (1, 0.92, 0.8))
+for i, x in enumerate((-1.0, 0.0, 1.8)):
+    cyl(f"Pot{i}", 0.18, 0.28, (x, D - 0.3, 0.9), flat("PanSteel", (0.6, 0.6, 0.6), rough=0.15, metal=1.0))
+dot = cutout("Dottie", "dottie-2.png", 1.1, (-0.7, D - 0.8, 0.6))
+tag("dottie", dot)
+# menu chalkboard
+mb = chalkboard("Menu", 2.0, 1.25, (-3.4, D, 1.55), 0, img="menu_chalk.png")
+tag("menu", mb)
+picture("BannerCaf", "spirit_banner.png", 2.4, 0.53, (2.9, D - 0.005, 2.55), 0, frame=0)
+# vending machine (right side, against right wall near back)
+vm = vending("Vend", (W / 2 - 0.5, 7.0, 0), -90)
+vm.location = (W / 2 - 0.45, 6.05, 0); vm.rotation_euler[2] = math.radians(-90)
+tag("vending", vm)
+# tables
+t1 = cafe_table("T1", (-1.7, 2.3, 0), 0, L=2.6)
+t2 = cafe_table("T2", (2.1, 2.2, 0), 0, L=2.6)
+cafe_table("T3", (-2.6, 4.0, 0), 0, L=2.2)
+cafe_table("T4", (3.0, 3.9, 0), 0, L=2.2)
+tr = lunch_tray("Tray", (-1.4, 2.25, 0.751), 8)
+tag("tray", tr)
+mk = milk_carton("Milk", (-0.8, 2.15, 0.751), -20, s=1.3)
+tag("milk", mk)
+lunch_tray("Tray2", (3.3, 3.9, 0.751), -12)
+tag("trash", trash_can("TrashCaf", (0.35, 0.95, 0)))
+trash_can("TrashCaf2", (-4.3, 5.2, 0))
+# exit door (left wall, near camera)
+ex = door("DoorExitW", "", (-W / 2, 0.9, 0), 90, w=1.7, double=True, plate=False)
+tag("exit_west", ex)
+exit_sign("ExitCaf", (-W / 2 + 0.01, 0.9, 2.45), 90)
+wall_clock("ClockCaf", (-W / 2, 3.5, 2.6), 90)
+render("cafeteria", preview=PREVIEW)
