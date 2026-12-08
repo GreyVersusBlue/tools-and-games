@@ -1,0 +1,27 @@
+/* Photo rooms: a rendered background with each clickable prop laid over it as a cut-out
+   taken from the same render, so a prop is invisible until it is hovered or focused. */
+.gm-photo{background:#000}
+.gm-photo .gm-bg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.gm-photo.over{cursor:pointer}
+.gm-cut{position:absolute;transform:none;padding:0;border:0;background:none;filter:none;pointer-events:none;font-size:0}
+.gm-cut img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none}
+.gm-cut:hover,.gm-cut:focus-visible{transform:none;filter:none}
+.gm-cut.hot,.gm-cut:focus-visible{filter:brightness(1.22) drop-shadow(0 0 .2cqw #fffbe6) drop-shadow(0 0 .9cqw rgba(255,214,110,.95));z-index:3}
+.gm-cut:focus-visible{outline:none}
+.gm-cut.gm-flee{animation:gmFleeCut .7s ease-in forwards !important}
+@keyframes gmFleeCut{to{transform:translate(160%,-260%) rotate(25deg);opacity:0}}
+.gm-cut.gm-shake{animation:gmShakeCut .4s}
+@keyframes gmShakeCut{25%{transform:translateX(-.4cqw)}75%{transform:translateX(.4cqw)}}
+/* exits and off-camera props */
+.gm-nav{width:4.4cqw;height:4.4cqw;border-radius:50%;background:rgba(10,24,48,.55);border:.2cqw solid rgba(255,236,180,.85);color:#ffe9b0;
+  font:700 3.2cqw/1 "Barlow",sans-serif;display:grid;place-items:center;filter:none;transform:translate(-50%,-50%);backdrop-filter:blur(3px)}
+.gm-nav.l{left:3.4%}.gm-nav.r{left:96.6%}
+.gm-nav span{margin-top:-.4cqw}
+.gm-nav:hover,.gm-nav:focus-visible{transform:translate(-50%,-50%) scale(1.1);background:rgba(10,24,48,.8);filter:none}
+/* photo portraits in the dialogue box */
+.gm-por.photo{background:linear-gradient(#2b4a72,#14243c) !important}
+.gm-por.photo img{width:100%;height:100%;object-fit:cover;object-position:50% 12%}
+/* the torch overlay reads better a little softer over a real render */
+.gm-photo .gm-torch{background:radial-gradient(circle 17cqw at var(--mx,30%) var(--my,50%),transparent 0,rgba(0,0,0,.25) 55%,rgba(0,0,0,.9) 100%)}
+.gm-inv button img{width:100%;height:100%;object-fit:contain;display:block}
+footer .foot-links{margin-left:auto;white-space:nowrap}footer .foot-links a{color:inherit}
