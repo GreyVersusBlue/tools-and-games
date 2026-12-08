@@ -55,6 +55,8 @@ const KNOWN = new Set([
   'schedule-visualizer-2', 'merchant',
   // 2026-11-24 (TG-106): the five that had only the board's own card.
   'bell-to-bell', 'sports-bar-sim', 'anathema-archive', 'campaigns', 'characters',
+  // 2026-12-08: Bruiser's Bone Hunt (preview cropped from the West Hall render).
+  'bruisers-bone',
 ]);
 
 const OUTPUTS = [
