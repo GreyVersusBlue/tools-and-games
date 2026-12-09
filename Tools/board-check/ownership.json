@@ -35,6 +35,9 @@
     "Corner & Kettle": {
       "owns": ["Projects/coffee_shop_sim.html", "Projects/corner-and-kettle/"]
     },
+    "Bruiser's Bone Hunt": {
+      "owns": ["Projects/bruisers-bone/"]
+    },
     "Daredevil": {
       "owns": ["Projects/daredevil/", "Projects/daredevil_r4.html"]
     },

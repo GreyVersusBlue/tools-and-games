@@ -1,0 +1,60 @@
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from kit import *
+PREVIEW = "--preview" in sys.argv
+reset(res=(1600, 900), samples=110)
+world_hdri("school_quad", 1.2, rot=300)
+W, D, H = 6.5, 5.0, 2.8
+floor = tex_mat("VCTNurse", "vct_nurse.png", scale=1.22, rough=0.2, rough_png="vct_nurse_rough.png", rough_mul=0.45, coat=0.5)
+wall = pbr("painted_plaster_wall", 2.0, tint=(0.82, 0.92, 0.9), tint_mix=0.3, name="NurseWall")
+ceil = tex_mat("Ceil", "ceiling_tile.png", scale=1.2, rough=0.9, bump_png="ceiling_tile_bump.png", bump=0.15)
+room_shell(W, D, H, floor, wall, ceil, right_holes=[(2.6, 4.0, 1.0, 2.2)])
+baseboards(W, D)
+fluorescent_grid(W, D, H, nx=2, ny=2, energy=38, y0=0.0)
+cam = camera((0.0, -1.6, 1.55), (0.0, D, 1.1), lens=20)
+window("WinN", 1.4, 1.2, (W / 2, 3.3, 1.0), -90, mullions=(2, 1))
+# desk + Kay
+table("NDesk", 1.5, 0.7, 0.75, (-1.7, 2.6, 0), 15, top=flat("NDeskTop", (0.85, 0.85, 0.82), rough=0.3))
+box("NDeskFront", (1.45, 0.03, 0.7), (-1.7, 2.27, 0.03), flat("NDeskPanel", (0.6, 0.72, 0.7), rough=0.4), rot=(0, 0, 15))
+ky = cutout("Kay", "kay-1.png", 1.05, (-1.85, 3.1, 0.62))
+tag("kay", ky)
+monitor("NMon", (-1.3, 2.75, 0.75), 200)
+bb = G("Bandages", (-2.25, 2.45, 0.75), 20)
+box("BB_box", (0.2, 0.08, 0.13), (0, 0, 0), flat("BandGreen", (0.12, 0.5, 0.3), rough=0.4), parent=bb)
+plane("BB_lab", 0.2, 0.128, (0, -0.0405, 0.065), image_mat(os.path.join(TEX, "bandage_box.png"), alpha=False), parent=bb)
+tag("bandages", bb)
+# ice pack on the side table
+table("NSide", 0.6, 0.45, 0.7, (0.35, 2.0, 0), -10, top=flat("NDeskTop", (0.85, 0.85, 0.82), rough=0.3))
+ip = G("IcePack", (0.35, 1.95, 0.7), 25)
+box("IP_b", (0.2, 0.14, 0.03), (0, 0, 0), flat("IceBlue", (0.25, 0.55, 0.9), rough=0.2, coat=0.6), bevel=0.012, parent=ip)
+p = plane("IP_lab", 0.12, 0.08, (0, 0, 0.031), image_mat(os.path.join(TEX, "ice_label.png"), alpha=False), parent=ip); p.rotation_euler[0] = 0
+tag("ice_pack", ip)
+mb = import_ph("medical_box", (0.5, 2.15, 0.7), rot=-20, width=0.25)
+# skeleton on a stand
+SKEL = os.path.join(PEOPLE, "skeleton-1.png")
+if os.path.exists(SKEL):
+    sk = cutout("Skeleton", SKEL, 1.32, (2.45, 2.15, 0.42))
+    stand = G("SkStand", (2.45, 2.1, 0))
+    cyl("SkPole", 0.015, 1.7, (0, 0, 0), M()["chrome"], parent=stand)
+    for a in range(5): box("SkFoot", (0.3, 0.03, 0.03), (0, 0, 0.02), M()["chrome"], rot=(0, 0, a * 72), parent=stand)
+    tag("skeleton", sk, stand)
+# eye chart on back wall
+ec = picture("EyeChart", "eye_chart.png", 0.4, 1.0, (2.1, D - 0.005, 1.95), 0, frame=0.015, frame_mat=flat("FrameBlack", (0.03, 0.03, 0.03), rough=0.4))
+tag("eye_chart", ec)
+picture("Hands", "handwash.png", 0.4, 0.52, (-0.6, D - 0.005, 1.55), 0, frame=0)
+# cot along right wall
+ct = G("Cot", (2.4, 1.8, 0), -90)
+fr = flat("CotFrame", (0.6, 0.62, 0.64), rough=0.3, metal=0.9)
+box("Cot_pad", (1.9, 0.72, 0.1), (0, 0, 0.5), flat("CotVinyl", (0.18, 0.42, 0.42), rough=0.35, coat=0.3), bevel=0.03, parent=ct)
+box("Cot_paper", (1.6, 0.55, 0.004), (0.1, 0, 0.6), flat("CotPaper", (0.95, 0.95, 0.93), rough=0.8), parent=ct)
+box("Cot_pillow", (0.4, 0.55, 0.1), (-0.7, 0, 0.6), flat("Pillow", (0.92, 0.92, 0.9), rough=0.8), bevel=0.04, parent=ct)
+for sx in (-1, 1):
+    for sy in (-1, 1): box("Cot_leg", (0.04, 0.04, 0.5), (sx * 0.88, sy * 0.32, 0), fr, parent=ct)
+tag("cot", ct)
+box("Cab", (1.6, 0.45, 0.9), (-1.6, D - 0.23, 0), flat("NCab", (0.92, 0.92, 0.9), rough=0.3))
+box("CabTop", (1.65, 0.5, 0.03), (-1.6, D - 0.25, 0.9), flat("NDeskTop", (0.85, 0.85, 0.82), rough=0.3))
+box("UpCab", (1.6, 0.35, 0.7), (-1.6, D - 0.18, 1.6), flat("NCab", (0.92, 0.92, 0.9), rough=0.3))
+import_ph("wheelchair_01", (-2.6, 4.0, 0), rot=60, height=0.95)
+ex = door("DoorNExit", "", (-W / 2, 0.8, 0), 90, plate=False)
+tag("exit_east", ex)
+wall_clock("ClockN", (0.6, D, 2.3), 0)
+render("nurse", preview=PREVIEW)
