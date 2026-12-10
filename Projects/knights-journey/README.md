@@ -1,0 +1,37 @@
+# Knight's Journey
+
+A choose-your-own-adventure for 7th graders: a twelve-year-old arrives at
+Blackthorn Castle and works toward knighthood. 72 scenes, 20 endings, 40 props
+to collect. Devon's story; the prose is canon and is not edited here.
+
+## Where things live
+
+| File | What it is |
+|---|---|
+| `js/story.js` | **Generated.** The story and props, exported from the canon repo (below). Never edit by hand. |
+| `js/engine.js` | The rules with no DOM: begin, choose, undo, props, endings, `repair`. |
+| `js/main.js` | The page. Save key `knights-journey-save` through `assets/js/gvb-save.js`; never change the key (#36). |
+| `js/art.js` | **Generated** by `tools/art-manifest.mjs`: which pictures exist under `art/`. |
+| `art/scenes/`, `art/props/`, `art/ui/` | The Blender renders, as WebP. Empty slots show a drawn placeholder. |
+| `ART.md` | The art brief for the Windows Blender session. |
+| `test/smoke.mjs` | Story graph, props and rules. In Site CI. |
+
+## Changing the story
+
+The canon is the separate local repo `~/projects/knights-journey` on Huginn
+(scenes as Markdown, the branch table, `game/props.json`). Edit there, then:
+
+```
+cd ~/projects/knights-journey
+python3 -I tools/export_story.py <this folder>/js/story.js
+node <this folder>/test/smoke.mjs
+```
+
+The exporter refuses to write if any scene's choices disagree with the branch
+table, so a broken link cannot reach the game.
+
+## Adding art
+
+Drop renders into `art/` under the names `ART.md` gives, then run
+`node tools/art-manifest.mjs`. It rewrites `js/art.js`, prints how many slots
+are still empty, and fails on a file name the game does not expect.

@@ -1,0 +1,186 @@
+@font-face{font-family:"Alegreya";font-weight:400;font-display:swap;src:url(../fonts/alegreya-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Alegreya";font-weight:400;font-style:italic;font-display:swap;src:url(../fonts/alegreya-latin-400-italic.woff2) format("woff2")}
+@font-face{font-family:"Alegreya SC";font-weight:400;font-display:swap;src:url(../fonts/alegreya-sc-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Grenze Gotisch";font-weight:700;font-display:swap;src:url(../fonts/grenze-gotisch-latin-700-normal.woff2) format("woff2")}
+
+:root{
+  --night:#1c140e; --wood:#2b1f16; --wood-2:#3a2a1d;
+  --vellum:#f3e8d0; --vellum-2:#e8d8b6; --ink:#2a1d14; --ink-soft:#5a4634;
+  --gold:#d9b26a; --gold-deep:#a8823f; --seal:#7a2a1f; --seal-hi:#9d3a2c;
+  --stables:#5d6b3a; --kitchen:#9a5b22; --messenger:#2f4f6b; --castle:#5b4a6b;
+  --radius:10px; --shadow:0 10px 30px rgba(0,0,0,.45);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; min-height:100vh; color:var(--vellum);
+  font:400 1.125rem/1.6 "Alegreya",Georgia,serif;
+  background:
+    radial-gradient(120% 80% at 50% 0%, #3b2a1c 0%, transparent 60%),
+    repeating-linear-gradient(92deg, rgba(255,255,255,.015) 0 2px, transparent 2px 7px),
+    var(--night);
+}
+button{font:inherit;color:inherit;cursor:pointer}
+.skip{position:absolute;left:-999px;top:0;background:var(--gold);color:var(--ink);padding:.5rem 1rem;z-index:10}
+.skip:focus{left:1rem}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+
+/* ---------- top bar ---------- */
+.bar{
+  position:sticky; top:0; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:.75rem;
+  padding:.5rem max(1rem, env(safe-area-inset-left)); background:rgba(28,20,14,.92);
+  border-bottom:1px solid rgba(217,178,106,.25); backdrop-filter:blur(6px);
+}
+.brand{white-space:nowrap;background:none;border:0;padding:.25rem 0;font:700 1.6rem/1 "Grenze Gotisch",serif;color:var(--gold);letter-spacing:.01em}
+.tools{display:flex;gap:.4rem;align-items:center}
+.tool{
+  display:inline-flex;align-items:center;gap:.35rem;padding:.4rem .7rem;border-radius:999px;
+  background:var(--wood-2);border:1px solid rgba(217,178,106,.3);color:var(--vellum);
+  font:400 .95rem/1 "Alegreya SC",serif;text-decoration:none;
+}
+.tool:hover{border-color:var(--gold)}
+.tool .count{color:var(--gold);font-variant-numeric:tabular-nums}
+.icon{display:inline-block;width:1.15rem;height:1.15rem}
+.icon svg{width:100%;height:100%;fill:var(--gold);stroke:var(--gold);stroke-width:1.4}
+.icon img{width:100%;height:100%;object-fit:contain}
+@media (max-width:520px){ .tool .label{display:none} .brand{font-size:1.3rem} }
+
+/* ---------- layout ---------- */
+main{max-width:46rem;margin:0 auto;padding:1.25rem 1rem 4rem}
+main:focus{outline:none}
+.screen[hidden]{display:none}
+
+/* ---------- art ---------- */
+.art{
+  margin:0; aspect-ratio:16/9; border-radius:var(--radius); overflow:hidden; position:relative;
+  box-shadow:var(--shadow); border:1px solid rgba(217,178,106,.35); background:var(--wood);
+}
+.art img{width:100%;height:100%;object-fit:cover;display:block}
+.placeholder{
+  display:grid; place-items:center; align-content:center; gap:.5rem; text-align:center;
+  background:
+    radial-gradient(90% 70% at 50% 40%, rgba(243,232,208,.18), transparent 70%),
+    linear-gradient(160deg, var(--tint, var(--castle)), #1a120c 85%);
+}
+.tint-stables{--tint:var(--stables)} .tint-kitchen{--tint:var(--kitchen)}
+.tint-messenger{--tint:var(--messenger)} .tint-castle{--tint:var(--castle)}
+.ph-mark{width:min(38%,12rem);fill:rgba(243,232,208,.22)}
+.ph-mark .door{fill:rgba(28,20,14,.55)}
+.placeholder figcaption{font:700 clamp(1.3rem,4.5vw,2.2rem)/1.1 "Grenze Gotisch",serif;color:rgba(243,232,208,.85);padding:0 1rem;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+
+/* ---------- title ---------- */
+.game-title{font:700 clamp(2.6rem,10vw,4.2rem)/1 "Grenze Gotisch",serif;color:var(--gold);text-align:center;margin:1.5rem 0 .5rem;text-shadow:0 3px 12px rgba(0,0,0,.6)}
+.lede{max-width:36rem;margin:.75rem auto;text-align:center;color:var(--vellum-2)}
+.lede.small{font-size:1rem;color:#cbb994}
+.lede b{color:var(--gold)}
+.title-actions{display:flex;flex-direction:column;align-items:center;gap:.75rem;margin-top:1.5rem}
+
+/* ---------- buttons ---------- */
+.btn{
+  min-width:16rem;padding:.8rem 1.4rem;border-radius:999px;border:1px solid var(--gold-deep);
+  background:var(--wood-2);color:var(--vellum);font:400 1.1rem/1.2 "Alegreya SC",serif;
+}
+.btn:hover{border-color:var(--gold)}
+.btn.primary{background:linear-gradient(180deg,var(--seal-hi),var(--seal));border-color:var(--gold);color:#fff3dc}
+.link{background:none;border:0;padding:.25rem 0;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px;font-size:1rem}
+.link[hidden]{display:none}
+.link.danger{color:#b4553f}
+
+/* ---------- the leaf ---------- */
+.leaf{
+  margin-top:-1.25rem; position:relative; padding:2rem clamp(1.1rem,4vw,2.5rem) 1.5rem;
+  background:
+    radial-gradient(130% 90% at 50% 0%, rgba(255,255,255,.35), transparent 60%),
+    linear-gradient(180deg,var(--vellum),var(--vellum-2));
+  color:var(--ink); border-radius:var(--radius); box-shadow:var(--shadow);
+}
+.eyebrow{margin:0;font:400 .95rem/1 "Alegreya SC",serif;letter-spacing:.08em;color:var(--seal)}
+.scene-title{margin:.3rem 0 1rem;font:700 clamp(1.9rem,6vw,2.6rem)/1.05 "Grenze Gotisch",serif;color:var(--ink)}
+.scene-title:focus{outline:none}
+.prose p{margin:0 0 1em}
+.prose p:first-child::first-letter{
+  float:left;font:700 3.4em/.8 "Grenze Gotisch",serif;color:var(--seal);padding:.08em .08em 0 0;
+}
+.prompt{margin:1.5rem 0 .6rem;font-style:italic;color:var(--ink-soft)}
+.prompt:empty{display:none}
+.choices{display:flex;flex-direction:column;gap:.65rem}
+.choice{
+  position:relative;text-align:left;padding:.9rem 1rem .9rem 3.1rem;border-radius:8px;
+  border:1px solid #c9b088;background:#fbf4e3;color:var(--ink);line-height:1.35;
+  box-shadow:0 2px 0 #c9b088;transition:transform .08s ease, box-shadow .08s ease;
+}
+.choice::before{
+  content:"";position:absolute;left:.85rem;top:50%;width:1.5rem;height:1.5rem;margin-top:-.75rem;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,var(--seal-hi),var(--seal) 60%,#561c14);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.12);
+}
+.choice:hover{border-color:var(--seal);transform:translateY(-1px);box-shadow:0 3px 0 var(--seal)}
+.choice:active{transform:translateY(1px);box-shadow:0 1px 0 var(--seal)}
+.choices.at-end{align-items:center}
+.scene-foot{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:1.4rem;padding-top:.8rem;border-top:1px solid #d3bf98;font-size:.9rem;color:var(--ink-soft)}
+
+/* ---------- found prop ---------- */
+.found{
+  display:flex;gap:1rem;align-items:center;margin:1.2rem 0;padding:.8rem;border-radius:8px;
+  background:rgba(122,42,31,.07);border:1px dashed rgba(122,42,31,.45);
+}
+.found[hidden]{display:none}
+.found p{margin:0}
+.found-k{font:400 .85rem/1 "Alegreya SC",serif;letter-spacing:.06em;color:var(--seal)}
+.found-name{font:700 1.35rem/1.15 "Grenze Gotisch",serif;margin:.2rem 0 !important}
+.found-line{font-style:italic;font-size:1rem;color:var(--ink-soft)}
+.prop-art{
+  flex:none;width:5.5rem;aspect-ratio:1;margin:0;border-radius:8px;overflow:hidden;
+  background:radial-gradient(circle at 50% 40%,#fffaf0,#e6d4ae);border:1px solid #c9b088;
+  display:grid;place-items:center;
+}
+.prop-art img{width:100%;height:100%;object-fit:contain}
+.prop-art.placeholder .ph-mark{width:62%;max-width:7rem;fill:rgba(90,70,52,.28)}
+.prop-art.placeholder .ph-mark .door{fill:rgba(243,232,208,.9)}
+.prop-art.placeholder figcaption{display:none}
+.prop-art.unknown span{font:700 2.2rem/1 "Grenze Gotisch",serif;color:#b9a17a}
+
+/* ---------- ending ---------- */
+.ending{text-align:center;margin:1.6rem 0 .5rem;padding:1.2rem 1rem;border-top:2px solid var(--seal);border-bottom:2px solid var(--seal)}
+.ending[hidden]{display:none}
+.the-end{margin:0;font:400 1rem/1 "Alegreya SC",serif;letter-spacing:.2em;color:var(--seal)}
+.ending-name{margin:.4rem 0;font:700 clamp(2rem,7vw,2.8rem)/1.05 "Grenze Gotisch",serif}
+.ending-meta{margin:0;font-size:1rem;color:var(--ink-soft)}
+
+/* ---------- dialogs ---------- */
+.sheet{
+  width:min(44rem,calc(100vw - 2rem));max-height:calc(100vh - 3rem);padding:1.2rem 1.4rem 1.4rem;border:0;border-radius:var(--radius);
+  background:linear-gradient(180deg,var(--vellum),var(--vellum-2));color:var(--ink);box-shadow:var(--shadow);
+}
+.sheet::backdrop{background:rgba(10,6,3,.7)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center}
+.sheet h2{margin:0;font:700 2rem/1 "Grenze Gotisch",serif}
+.close{background:none;border:0;font-size:2rem;line-height:1;color:var(--ink-soft);padding:0 .25rem}
+.sheet-sub{margin:.4rem 0 1rem;color:var(--ink-soft)}
+.grid{list-style:none;margin:0;padding:0;display:grid;gap:.7rem}
+.grid.props{grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr))}
+.grid.props li{padding:.6rem;border-radius:8px;background:#fbf4e3;border:1px solid #d8c39c;text-align:center}
+.grid.props .prop-art{width:100%;margin-bottom:.4rem}
+.grid.props p{margin:0}
+.p-name{font:700 1.1rem/1.15 "Grenze Gotisch",serif}
+.p-line{font-size:.85rem;line-height:1.35;color:var(--ink-soft);margin-top:.25rem !important}
+.grid.props li.missing{opacity:.6}
+.grid.endings{grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));counter-reset:e}
+.grid.endings li{counter-increment:e;display:flex;flex-direction:column;gap:.1rem;padding:.6rem .7rem .6rem 2.4rem;border-radius:8px;background:#fbf4e3;border:1px solid #d8c39c;position:relative}
+.grid.endings li::before{content:counter(e);position:absolute;left:.6rem;top:.55rem;width:1.35rem;height:1.35rem;border-radius:50%;display:grid;place-items:center;font-size:.8rem;color:#fff3dc;background:var(--seal)}
+.grid.endings li.missing::before{background:#b9a17a}
+.e-name{font:700 1.15rem/1.1 "Grenze Gotisch",serif}
+.e-scene{font-size:.85rem;color:var(--ink-soft)}
+.grid.endings li.missing{opacity:.6}
+.sheet-foot{margin-top:1rem;text-align:right}
+
+/* ---------- toast ---------- */
+.toast{
+  position:fixed;left:50%;bottom:max(1.2rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;
+  padding:.7rem 1.2rem;border-radius:999px;background:var(--seal);color:#fff3dc;border:1px solid var(--gold);
+  box-shadow:var(--shadow);font:400 1rem/1.2 "Alegreya SC",serif;max-width:calc(100vw - 2rem);text-align:center;
+}
+.toast[hidden]{display:none}
+
+@media (prefers-reduced-motion:reduce){ .choice{transition:none} }

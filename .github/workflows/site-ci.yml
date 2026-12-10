@@ -228,6 +228,13 @@ jobs:
               node test/journey.mjs
               node test/layout.mjs
 
+          # The story graph (every choice lands, every scene reachable, an ending
+          # reachable from everywhere), the props, and the save's repair.
+          - name: Knight's Journey
+            dir: Projects/knights-journey
+            commands: |
+              node test/smoke.mjs
+
           # desktop-input.mjs fails on the first line of a touch or gamepad
           # scheme (#629): that scheme is Q40, Devon's call. gltf-loader.mjs
           # parses a hand-built GLB in Chromium through board-check's harness,

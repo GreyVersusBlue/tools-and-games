@@ -291,7 +291,7 @@ express. `clear()` exists for a "wipe" control that shouldn't have to build
 
 ## Who uses it
 
-One adopter for four sessions, then eleven in the space of one round, and five
+One adopter for four sessions, then eleven in the space of one round, and six
 more since. Every hook below exists because a real adopter needed it;
 none were added speculatively.
 
@@ -313,9 +313,10 @@ none were added speculatively.
 | **Signal City** | `signal_city_v1` | Saves stars and best points per level and the unlock list, nothing mid-run: a level is three minutes and replayable. `repair` clamps stars to 3, floors bad numbers at 0 and drops null level records (#539) |
 | **Orbital** | `orbital_progress_v2` | Adopted on 2026-10-07 (#925), keeping the key the game always had (#36). One slot, Export and Import on the sector map; a save from before it loads key for key and the stored format gained `"__v":2` |
 | **Merchant** | `merchant-save`, `merchant-settings` | Adopted on 2026-11-17 from its first build. Two slots: the game (version 1) and the settings, whose `game` name differs so a settings export cannot import as a game. `repair` runs against the loaded content and drops ids the current data no longer has (agents, goods, stops, cards on the desk, queued follow-ups), refuses a save from another city or an unknown length, and caps the desk at five papers |
+| **Knight's Journey** | `knights-journey-save` | Adopted on 2026-12-10 from its first build. One slot, version 1. `repair` (in `js/engine.js`) drops scene, prop and ending ids the generated story no longer has, so re-exporting the story can never strand a save |
 | **Castle Conundrum** (moved out 2026-09-15, #491; vendored fork) | `castleConundrumSave_v1` | `repair` builds its id catalog from the game's own data files (`mystery.json`, `quest.json`) rather than a list kept beside them, so the ids a save may carry cannot drift from the ids the game renders (#413). The schema was written in full one phase before most of it is used, so no later phase adds a field |
 
-Fifteen of those sixteen are still in this repo; Castle Conundrum left on
+Sixteen of those seventeen are still in this repo; Castle Conundrum left on
 2026-09-15 with a vendored copy of the module (#491). Its row stays because
 what it taught this module did not leave with it.
 

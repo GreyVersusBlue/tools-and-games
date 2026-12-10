@@ -38,6 +38,9 @@
     "Bruiser's Bone Hunt": {
       "owns": ["Projects/bruisers-bone/"]
     },
+    "Knight's Journey": {
+      "owns": ["Projects/knights-journey/"]
+    },
     "Daredevil": {
       "owns": ["Projects/daredevil/", "Projects/daredevil_r4.html"]
     },
