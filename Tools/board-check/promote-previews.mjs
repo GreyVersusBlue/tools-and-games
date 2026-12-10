@@ -57,6 +57,8 @@ const KNOWN = new Set([
   'bell-to-bell', 'sports-bar-sim', 'anathema-archive', 'campaigns', 'characters',
   // 2026-12-08: Bruiser's Bone Hunt (preview cropped from the West Hall render).
   'bruisers-bone',
+  // 2026-12-10: Knight's Journey (preview from the game page; placeholder art until the Blender set lands).
+  'knights-journey',
 ]);
 
 const OUTPUTS = [

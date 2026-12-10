@@ -1,0 +1,89 @@
+// smoke.mjs — Knight's Journey's story graph and rules, in plain Node.
+//
+//   node Projects/knights-journey/test/smoke.mjs
+//
+// Exits non-zero on the first failed section's end, with every failure listed.
+import { STORY } from "../js/story.js";
+import { freshState, repair, begin, choose, undo, endingIds } from "../js/engine.js";
+
+let failures = 0, passes = 0;
+const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
+
+const ids = Object.keys(STORY.scenes);
+const S = STORY.scenes;
+
+// ---- graph ----
+ok(S[STORY.start], "start scene exists");
+for (const id of ids) {
+  const s = S[id];
+  ok(Array.isArray(s.text) && s.text.length > 0, `${id} has text`);
+  if (s.ending) {
+    ok(!s.choices, `${id} is an ending and has no choices`);
+  } else {
+    ok(Array.isArray(s.choices) && s.choices.length > 0, `${id} is not an ending, so it has choices`);
+    for (const c of s.choices ?? []) ok(S[c.to], `${id} choice "${c.text}" leads to a real scene (${c.to})`);
+  }
+}
+// everything reachable from the start
+const seen = new Set([STORY.start]);
+const queue = [STORY.start];
+while (queue.length) {
+  for (const c of S[queue.shift()].choices ?? []) if (!seen.has(c.to)) { seen.add(c.to); queue.push(c.to); }
+}
+for (const id of ids) ok(seen.has(id), `${id} is reachable from the start`);
+// from every scene, some ending is reachable (no trap loops)
+const canEnd = new Set(ids.filter(id => S[id].ending));
+let grew = true;
+while (grew) {
+  grew = false;
+  for (const id of ids) if (!canEnd.has(id) && (S[id].choices ?? []).some(c => canEnd.has(c.to))) { canEnd.add(id); grew = true; }
+}
+for (const id of ids) ok(canEnd.has(id), `an ending can be reached from ${id}`);
+ok(endingIds(STORY).length === 20, `20 endings (found ${endingIds(STORY).length})`);
+
+// ---- props ----
+const propScenes = new Set();
+for (const p of STORY.props) {
+  ok(S[p.scene]?.prop === p.id, `prop ${p.id} is placed in its scene ${p.scene}`);
+  ok(!propScenes.has(p.scene), `only one prop in ${p.scene}`);
+  propScenes.add(p.scene);
+  ok(p.name && p.line, `prop ${p.id} has a name and a line`);
+}
+for (const id of endingIds(STORY)) ok(S[id].prop, `ending ${id} has a keepsake prop`);
+
+// ---- rules ----
+const st = freshState();
+let news = begin(st, STORY);
+ok(st.current === STORY.start && st.path.length === 1, "begin puts you at the start");
+ok(news.prop?.id === S[STORY.start].prop, "the start scene's prop is announced");
+// walk B2 -> C4 -> D7 -> E8 -> F6 by choice index, following the table
+const route = ["B2", "C4", "D7", "E8", "F6"];
+for (const target of route) {
+  const i = S[st.current].choices.findIndex(c => c.to === target);
+  ok(i >= 0, `${st.current} offers a way to ${target}`);
+  news = choose(st, STORY, i);
+}
+ok(st.current === "F6", "the walk arrives at F6");
+ok(news.ending === "F6" && st.endings.includes("F6"), "arriving at an ending files it in the book");
+const propsBefore = st.props.length;
+ok(propsBefore === route.filter(r => S[r].prop).length + 1, `props picked up along the walk (${propsBefore})`);
+ok(undo(st) && st.current === "E8", "undo steps back one scene");
+ok(st.props.length === propsBefore && st.endings.includes("F6"), "undo keeps props and endings");
+news = choose(st, STORY, S.E8.choices.findIndex(c => c.to === "F6"));
+ok(news.prop === null && news.ending === null, "a second visit announces nothing new");
+let threw = false;
+try { choose(st, STORY, 0); } catch { threw = true; }
+ok(threw, "an ending has no choice 0 to take");
+
+// ---- repair ----
+const junk = repair({ current: "NOPE", path: ["B1", 7, "ZZ"], props: ["nope", STORY.props[0].id, STORY.props[0].id], endings: ["B1", "F6"], seen: "x" }, STORY);
+ok(junk.current === null && junk.path.length === 0, "repair drops an unknown current scene and its path");
+ok(junk.props.length === 1, "repair drops unknown and duplicate props");
+ok(junk.endings.length === 1 && junk.endings[0] === "F6", "repair keeps only real endings");
+ok(Array.isArray(junk.seen) && junk.seen.length === 0, "repair replaces a malformed seen list");
+const kept = repair(JSON.parse(JSON.stringify(st)), STORY);
+ok(JSON.stringify(kept) === JSON.stringify(st), "repair leaves a good save untouched");
+ok(repair(null, STORY).current === null, "repair of nothing is a fresh state");
+
+console.log(`knights-journey smoke: ${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);
