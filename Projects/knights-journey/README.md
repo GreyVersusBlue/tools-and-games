@@ -14,6 +14,7 @@ to collect. Devon's story; the prose is canon and is not edited here.
 | `js/art.js` | **Generated** by `tools/art-manifest.mjs`: which pictures exist under `art/`. |
 | `art/scenes/`, `art/props/`, `art/ui/` | The Blender renders, as WebP. Empty slots show a drawn placeholder. |
 | `ART.md` | The art brief for the Windows Blender session. |
+| `tools/blender/` | The scripts that made the renders (Blender 5.3, pinned in `common.py`) and `inputs.json` (every outside input, all Poly Haven CC0). Re-render on Windows with `render_batch1.sh` and its successors. |
 | `test/smoke.mjs` | Story graph, props and rules. In Site CI. |
 
 ## Changing the story

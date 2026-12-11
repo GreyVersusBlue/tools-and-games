@@ -1,0 +1,268 @@
+[
+ {
+  "name": "belfast_sunset_puresky",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/belfast_sunset_puresky",
+  "licence": "CC0",
+  "file": "inputs/hdri/belfast_sunset_puresky_8k.hdr",
+  "kind": "hdri",
+  "used_by": [
+   "U01"
+  ]
+ },
+ {
+  "name": "brown_leather",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/brown_leather",
+  "licence": "CC0",
+  "file": "inputs/tex/brown_leather/",
+  "kind": "texture",
+  "used_by": [
+   "S-START",
+   "U00",
+   "U01",
+   "broken-lead-rope",
+   "golden-ladle",
+   "silver-medallion",
+   "worn-travel-bag"
+  ]
+ },
+ {
+  "name": "brown_mud_02",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/brown_mud_02",
+  "licence": "CC0",
+  "file": "inputs/tex/brown_mud_02/",
+  "kind": "texture",
+  "used_by": [
+   "U01"
+  ]
+ },
+ {
+  "name": "brown_mud_dry",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/brown_mud_dry",
+  "licence": "CC0",
+  "file": "inputs/tex/brown_mud_dry/",
+  "kind": "texture",
+  "used_by": [
+   "S-B2",
+   "U01"
+  ]
+ },
+ {
+  "name": "caban",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/caban",
+  "licence": "CC0",
+  "file": "inputs/tex/caban/",
+  "kind": "texture",
+  "used_by": [
+   "S-START",
+   "U01"
+  ]
+ },
+ {
+  "name": "castle_wall_slates",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/castle_wall_slates",
+  "licence": "CC0",
+  "file": "inputs/tex/castle_wall_slates/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-B2",
+   "S-B3",
+   "S-START",
+   "U00",
+   "U01"
+  ]
+ },
+ {
+  "name": "cobblestone_large_01",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/cobblestone_large_01",
+  "licence": "CC0",
+  "file": "inputs/tex/cobblestone_large_01/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-START"
+  ]
+ },
+ {
+  "name": "dark_wood",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/dark_wood",
+  "licence": "CC0",
+  "file": "inputs/tex/dark_wood/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-B2",
+   "S-B3",
+   "S-START",
+   "U00"
+  ]
+ },
+ {
+  "name": "hessian_230",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/hessian_230",
+  "licence": "CC0",
+  "file": "inputs/tex/hessian_230/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-B2",
+   "S-B3",
+   "S-START"
+  ]
+ },
+ {
+  "name": "hessian_380",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/hessian_380",
+  "licence": "CC0",
+  "file": "inputs/tex/hessian_380/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-B2",
+   "S-START",
+   "U00"
+  ]
+ },
+ {
+  "name": "island_tree_02",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/island_tree_02",
+  "licence": "CC0",
+  "file": "inputs/models/island_tree_02/",
+  "kind": "model",
+  "used_by": [
+   "U01"
+  ]
+ },
+ {
+  "name": "kloofendal_48d_partly_cloudy_puresky",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+  "licence": "CC0",
+  "file": "inputs/hdri/kloofendal_48d_partly_cloudy_puresky_8k.hdr",
+  "kind": "hdri",
+  "used_by": [
+   "S-START"
+  ]
+ },
+ {
+  "name": "large_sandstone_blocks",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/large_sandstone_blocks",
+  "licence": "CC0",
+  "file": "inputs/tex/large_sandstone_blocks/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-B2",
+   "S-START",
+   "U00",
+   "U01"
+  ]
+ },
+ {
+  "name": "old_planks_02",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/old_planks_02",
+  "licence": "CC0",
+  "file": "inputs/tex/old_planks_02/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-B2",
+   "S-B3",
+   "S-START",
+   "U00"
+  ]
+ },
+ {
+  "name": "rough_linen",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/rough_linen",
+  "licence": "CC0",
+  "file": "inputs/tex/rough_linen/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "U00"
+  ]
+ },
+ {
+  "name": "rough_wood",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/rough_wood",
+  "licence": "CC0",
+  "file": "inputs/tex/rough_wood/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-B2",
+   "S-B3",
+   "S-START"
+  ]
+ },
+ {
+  "name": "stone_pavers",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/stone_pavers",
+  "licence": "CC0",
+  "file": "inputs/tex/stone_pavers/",
+  "kind": "texture",
+  "used_by": [
+   "S-B2",
+   "S-B3",
+   "U00"
+  ]
+ },
+ {
+  "name": "thatch_roof_angled",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/thatch_roof_angled",
+  "licence": "CC0",
+  "file": "inputs/tex/thatch_roof_angled/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-START",
+   "U01"
+  ]
+ },
+ {
+  "name": "weathered_planks",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/weathered_planks",
+  "licence": "CC0",
+  "file": "inputs/tex/weathered_planks/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-B2",
+   "S-B3",
+   "S-START",
+   "U00"
+  ]
+ },
+ {
+  "name": "wooden_gate",
+  "library": "Poly Haven",
+  "url": "https://polyhaven.com/a/wooden_gate",
+  "licence": "CC0",
+  "file": "inputs/tex/wooden_gate/",
+  "kind": "texture",
+  "used_by": [
+   "S-B1",
+   "S-START",
+   "U01"
+  ]
+ }
+]
