@@ -21,9 +21,20 @@
    "S-START",
    "U00",
    "U01",
+   "barrel-lid-shield",
    "broken-lead-rope",
+   "coded-journal",
    "golden-ladle",
+   "icon-book",
+   "icon-satchel",
+   "iron-stirrup",
+   "knights-sword",
+   "polished-blade",
+   "polished-breastplate",
+   "show-bridle",
    "silver-medallion",
+   "squires-helm",
+   "strategy-book",
    "worn-travel-bag"
   ]
  },
@@ -59,7 +70,9 @@
   "kind": "texture",
   "used_by": [
    "S-START",
-   "U01"
+   "U01",
+   "armor-polishing-cloth",
+   "embroidered-saddle-blanket"
   ]
  },
  {
@@ -75,7 +88,9 @@
    "S-B3",
    "S-START",
    "U00",
-   "U01"
+   "U01",
+   "captains-map",
+   "loose-wall-brick"
   ]
  },
  {
@@ -102,7 +117,10 @@
    "S-B2",
    "S-B3",
    "S-START",
-   "U00"
+   "U00",
+   "barrel-lid-shield",
+   "salted-pork-keg",
+   "steward-seal-stamp"
   ]
  },
  {
@@ -116,7 +134,8 @@
    "S-B1",
    "S-B2",
    "S-B3",
-   "S-START"
+   "S-START",
+   "grain-sack"
   ]
  },
  {
@@ -130,7 +149,15 @@
    "S-B1",
    "S-B2",
    "S-START",
-   "U00"
+   "U00",
+   "captured-spy-letters",
+   "dried-herb-bundle",
+   "grain-sack",
+   "miller-flour-sack",
+   "salted-meat-bundle",
+   "sealed-message-scroll",
+   "tournament-entry-scroll",
+   "village-square-torch"
   ]
  },
  {
@@ -194,7 +221,14 @@
   "kind": "texture",
   "used_by": [
    "S-B1",
-   "U00"
+   "U00",
+   "chess-piece-medallion",
+   "day-old-bread-basket",
+   "miller-flour-sack",
+   "royal-proclamation-scroll",
+   "salted-meat-bundle",
+   "strategy-book",
+   "winners-ribbon"
   ]
  },
  {
@@ -208,7 +242,13 @@
    "S-B1",
    "S-B2",
    "S-B3",
-   "S-START"
+   "S-START",
+   "day-old-bread-basket",
+   "icon-satchel",
+   "salted-pork-keg",
+   "village-square-torch",
+   "villagers-quarterstaff",
+   "wax-schedule-tablet"
   ]
  },
  {
@@ -249,7 +289,8 @@
    "S-B2",
    "S-B3",
    "S-START",
-   "U00"
+   "U00",
+   "barrel-lid-shield"
   ]
  },
  {
