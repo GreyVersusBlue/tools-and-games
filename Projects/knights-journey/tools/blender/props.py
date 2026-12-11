@@ -52,13 +52,74 @@ def _medallion():
     return ob
 
 
+def _lay(ob, rx=0.0, ry=0.0, rz=0.0):
+    """Turn a built prop and set it back down on z = 0."""
+    ob.rotation_euler = (math.radians(rx), math.radians(ry), math.radians(rz))
+    bpy.context.view_layer.update()
+    low = min(p.z for p in _world_points(ob))
+    ob.location.z -= low
+    return ob
+
+
 PROPS = {
+    # batch 1
     "worn-travel-bag": dict(build=_bag, heading=-30.0, down=24.0),
     "broken-lead-rope": dict(build=_rope, heading=-20.0, down=48.0),
     "golden-ladle": dict(build=_ladle, heading=-24.0, down=30.0),
     "silver-medallion": dict(build=_medallion, heading=-12.0, down=55.0),
+    # batch 2: paper, books, wax
+    "sealed-message-scroll": dict(exp=-1.5, build=lambda: _lay(KP.sealed_message_scroll(), rz=8), heading=-20.0, down=48.0),
+    "coded-charcoal-note": dict(exp=-1.4, build=lambda: _lay(KP.charcoal_scrap(), rz=-10), heading=-14.0, down=58.0),
+    "neighboring-castle-letter": dict(exp=-0.8, build=lambda: _lay(KP.folded_letter(), rz=12), heading=-22.0, down=50.0),
+    "captains-map": dict(exp=-0.6, build=lambda: KP.captains_map(), heading=-18.0, down=52.0),
+    "royal-proclamation-scroll": dict(exp=-0.5, 
+        build=lambda: _lay(KP.rolled_scroll("RoyalScroll", L=0.30, turns=8.0, tone=(0.50, 0.42, 0.27), tie="ribbon",
+                                            tie_col=(0.42, 0.26, 0.035), salt=141, tail=0.0, telescope=0.002,
+                                            gap=0.0016, r_core=0.008), rz=-28), heading=-24.0, down=34.0, env=True),
+    "tournament-entry-scroll": dict(exp=-0.5, 
+        build=lambda: _lay(KP.rolled_scroll("EntryScroll", L=0.30, turns=9.0, tone=(0.46, 0.38, 0.24), tie="cord",
+                                            tie_col=(0.10, 0.26, 0.08), seal_r=0.016, salt=151, tail=0.035,
+                                            telescope=0.006, gap=0.0015, r_core=0.005), rz=-24),
+        heading=-24.0, down=36.0),
+    "coded-journal": dict(exp=0.0, build=lambda: _lay(KP.coded_journal(), rz=18), heading=-26.0, down=40.0),
+    "strategy-book": dict(exp=-0.1, build=lambda: _lay(KP.strategy_book(), rz=20), heading=-26.0, down=36.0, env=True),
+    "wax-schedule-tablet": dict(exp=-0.2, build=lambda: _lay(KP.wax_schedule_tablet(), rz=10), heading=-18.0, down=48.0),
+    "captured-spy-letters": dict(exp=-0.9, build=lambda: _lay(KP.captured_spy_letters(), rz=14), heading=-22.0, down=44.0),
+    # batch 2: cloth, food, containers
+    "salted-pork-keg": dict(build=lambda: KP.salted_pork_keg(), heading=-26.0, down=30.0),
+    "loose-wall-brick": dict(build=lambda: _lay(KP.loose_wall_brick(), rz=22), heading=-28.0, down=30.0),
+    "salted-meat-bundle": dict(exp=-0.7, build=lambda: KP.salted_meat_bundle(), heading=-24.0, down=26.0),
+    "armor-polishing-cloth": dict(exp=-0.3, build=lambda: _lay(KP.armor_polishing_cloth(), rz=14), heading=-20.0, down=46.0),
+    "day-old-bread-basket": dict(exp=-0.5, build=lambda: KP.day_old_bread_basket(), heading=-22.0, down=38.0),
+    "dried-herb-bundle": dict(exp=-0.4, build=lambda: _lay(KP.dried_herb_bundle(), rz=-30), heading=-18.0, down=48.0),
+    "miller-flour-sack": dict(exp=-0.8, build=lambda: KP.miller_flour_sack(), heading=-24.0, down=22.0),
+    "grain-sack": dict(exp=-0.4, build=lambda: KP.grain_sack(), heading=-24.0, down=22.0),
+    "embroidered-saddle-blanket": dict(exp=-0.5, build=lambda: _lay(KP.embroidered_saddle_blanket(), rz=16), heading=-24.0,
+                                       down=38.0),
+    "winners-ribbon": dict(exp=-0.6, build=lambda: _lay(KP.winners_ribbon(), rz=6), heading=-10.0, down=60.0),
+    # batch 2: metal, wood, leather
+    "show-bridle": dict(build=lambda: KP.show_bridle(), heading=-14.0, down=52.0, env=True),
+    "iron-stirrup": dict(build=lambda: KP.iron_stirrup(), heading=-32.0, down=22.0, env=True),
+    "squires-helm": dict(build=lambda: KP.squires_helm(), heading=-34.0, down=16.0, env=True),
+    "barrel-lid-shield": dict(build=lambda: KP.barrel_lid_shield(), heading=-22.0, down=30.0, env=True),
+    "village-square-torch": dict(exp=-0.2, build=lambda: _lay(KP.village_square_torch(), rz=-40), heading=-12.0, down=44.0),
+    "steward-seal-stamp": dict(build=lambda: KP.steward_seal_stamp(), heading=-20.0, down=34.0, env=True),
+    "villagers-quarterstaff": dict(build=lambda: _lay(KP.villagers_quarterstaff(), rz=-40), heading=-10.0,
+                                   down=50.0),
+    "pewter-cider-cup": dict(build=lambda: KP.pewter_cider_cup(), heading=-28.0, down=20.0, env=True),
+    "knights-sword": dict(build=lambda: _lay(KP.arming_sword("KnightsSword", polished=False), rz=-40),
+                          heading=-10.0, down=52.0, env=True),
+    "crystal-prism-medallion": dict(build=lambda: KP.crystal_prism_medallion(), heading=-18.0, down=40.0, env=True),
+    "polished-breastplate": dict(build=lambda: KP.polished_breastplate(), heading=-26.0, down=24.0, env=True),
+    "silver-scales": dict(build=lambda: KP.silver_scales(), heading=-18.0, down=12.0, env=True),
+    "polished-blade": dict(build=lambda: _lay(KP.arming_sword("PolishedBlade", polished=True), rz=-40),
+                           heading=-10.0, down=52.0, env=True),
+    "forge-tongs": dict(build=lambda: _lay(KP.forge_tongs(), rz=-36), heading=-12.0, down=50.0, env=True),
+    "signal-lantern": dict(build=lambda: KP.signal_lantern(), heading=-26.0, down=20.0, env=True),
+    "chess-piece-medallion": dict(build=lambda: KP.chess_piece_medallion(), heading=-12.0, down=60.0, env=True),
 }
-BATCH1 = list(PROPS)
+BATCH1 = ["worn-travel-bag", "broken-lead-rope", "golden-ladle", "silver-medallion"]
+BATCH2 = [k for k in PROPS if k not in BATCH1]
 
 
 def _world_points(root):
@@ -104,8 +165,8 @@ def frame(root, heading, down):
 
 def build(pid):
     C.reset()
-    C.setup_render(C.CUTOUT_MASTER, C.CUTOUT_MASTER, transparent=True, exposure=EXPOSURE)
     P = PROPS[pid]
+    C.setup_render(C.CUTOUT_MASTER, C.CUTOUT_MASTER, transparent=True, exposure=EXPOSURE + P.get("exp", 0.0))
     root = P["build"]()
     cam = frame(root, P["heading"], P["down"])
     # soft key from the upper left of the picture, faint warm rim from behind right
@@ -136,16 +197,48 @@ def build(pid):
     ro.location = ctr + rd * size * 3.0
     ro.rotation_euler = (-rd).to_track_quat("-Z", "Y").to_euler()
     C.shadow_catcher(size * 8, 0.0)
+    if P.get("env"):
+        studio_world()
     return cam
 
 
+def studio_world(strength=0.6):
+    """For polished metal: reflections need something to show, so the room
+    fill becomes a soft gradient, warm-bright above the horizon, dark below,
+    with a pale band at the horizon (it only shows in reflections: the film
+    is transparent)."""
+    w = bpy.context.scene.world
+    nt = w.node_tree
+    bg = next(n for n in nt.nodes if n.type == "BACKGROUND")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    rp = nt.nodes.new("ShaderNodeValToRGB")
+    e = rp.color_ramp.elements
+    # a lit wooden floor, a bright band at the horizon (a window seen in the
+    # metal), a mid-grey ceiling: metal needs both dark and light to read
+    e[0].position, e[0].color = 0.40, (0.20, 0.17, 0.14, 1)
+    e[1].position, e[1].color = 1.00, (0.55, 0.53, 0.50, 1)
+    for pos, col in ((0.47, (0.24, 0.21, 0.17, 1)), (0.52, (1.0, 0.95, 0.86, 1)), (0.60, (0.30, 0.29, 0.27, 1))):
+        m = rp.color_ramp.elements.new(pos)
+        m.color = col
+    # Generated Z runs -1..1 over directions: remap to 0..1
+    mp = nt.nodes.new("ShaderNodeMapRange")
+    mp.inputs["From Min"].default_value = -1.0
+    mp.inputs["From Max"].default_value = 1.0
+    nt.links.new(sep.outputs["Z"], mp.inputs["Value"])
+    nt.links.new(mp.outputs[0], rp.inputs[0])
+    nt.links.new(rp.outputs[0], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = strength
+
+
 def main():
-    a = C.parse_args(lambda p: p.add_argument("--prop", default="all"))
-    ids = BATCH1 if a.prop == "all" else a.prop.split(",")
+    a = C.parse_args(lambda p: p.add_argument("--prop", default="batch2"))
+    ids = {"batch1": BATCH1, "batch2": BATCH2, "all": list(PROPS)}.get(a.prop) or a.prop.split(",")
     for pid in ids:
         build(pid)
         C.save_cutout(pid)
-    C.write_log("props-" + ("batch1" if a.prop == "all" else a.prop))
+    C.write_log("props-" + (a.prop if a.prop in ("batch1", "batch2", "all") else a.prop.replace(",", "+")[:60]))
 
 
 main()

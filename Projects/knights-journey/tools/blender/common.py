@@ -508,6 +508,9 @@ def apply_all(ob):
 def shadow_catcher(size=4.0, z=0.0):
     ob = box_mesh("ShadowCatcher", (size, size, 0.0001), (0, 0, z - 0.00005))
     ob.is_shadow_catcher = True
+    # never seen in metal or crystal: a catcher shows as a white floor there
+    ob.visible_glossy = False
+    ob.visible_transmission = False
     return ob
 
 
@@ -1570,6 +1573,66 @@ def _flame(colour=(1.0, 0.55, 0.18), strength=30.0):
     return m
 
 
+# ---- batch 2 additions ------------------------------------------------------
+def _bronze(tarnish=0.5):
+    """Old bronze: warm brown-gold, dark in the hollows, rubbed bright on
+    the high points."""
+    return _metal("bronze", (0.52, 0.31, 0.13), 0.34, (0.08, 0.05, 0.03), tarnish, 14.0, ao_dist=0.006)
+
+
+def _crystal(colour=(0.97, 0.98, 1.0)):
+    """Clear rock crystal for the prism: water-clear, hard, splitting light
+    into colours (dispersion)."""
+    b = _NB("crystal")
+    b.set(Base_Color=colour, Roughness=0.0, Transmission_Weight=1.0, IOR=1.544, Specular_IOR_Level=0.5)
+    try:
+        b.set(Dispersion=0.9)
+    except KeyError:
+        pass
+    return b.m
+
+
+def _horn(colour=(0.62, 0.40, 0.16)):
+    """Lantern horn: boiled and scraped thin, amber, cloudy, light glows
+    through it (glass panes are later than 1350 in a common lantern)."""
+    b = _NB("horn")
+    vec = b.coords(1.0)
+    nz = b.noise(vec, 35.0, 5, 0.6)
+    st = b.n("ShaderNodeTexWave", Scale=14.0, Distortion=4.0, Detail=3.0)
+    b.link(vec, st.inputs["Vector"])
+    f = b.math("ADD", b.math("MULTIPLY", nz.outputs["Fac"], 0.6), b.math("MULTIPLY", st.outputs["Fac"], 0.4))
+    c = b.ramp(f, tuple(x * 0.55 for x in colour), colour, 0.3, 0.75)
+    b.link(c.outputs[0], b.bsdf.inputs["Base Color"])
+    b.set(Roughness=0.35, Transmission_Weight=0.55, IOR=1.5, Subsurface_Weight=0.6,
+          Subsurface_Radius=(0.02, 0.012, 0.005), Subsurface_Scale=0.01)
+    return b.m
+
+
+def _herb(colour=(0.20, 0.24, 0.13)):
+    """Dried herbs: dusty grey-green leaves, dull, a little papery."""
+    b = _NB("herb")
+    ob = b.n("ShaderNodeObjectInfo")
+    vec = b.coords(1.0)
+    nz = b.noise(vec, 80.0, 4, 0.6)
+    c = b.ramp(ob.outputs["Random"], tuple(x * 0.7 for x in colour), tuple(min(1, x * 1.6) for x in colour), 0.0, 1.0)
+    col = b.mix(b.math("MULTIPLY", nz.outputs["Fac"], 0.35), c.outputs[0], (0.30, 0.26, 0.16))
+    b.link(col, b.bsdf.inputs["Base Color"])
+    b.set(Roughness=0.8, Subsurface_Weight=0.15, Subsurface_Radius=(0.02, 0.03, 0.01), Subsurface_Scale=0.004,
+          Specular_IOR_Level=0.3)
+    return b.m
+
+
+def _feather(colour=(0.55, 0.05, 0.04)):
+    """Dyed feathers: soft, matt, a faint silky sheen along the vanes."""
+    b = _NB("feather")
+    vec = b.coords(1.0)
+    nz = b.noise(vec, 300.0, 3, 0.5)
+    c = b.ramp(nz.outputs["Fac"], tuple(x * 0.7 for x in colour), colour, 0.3, 0.7)
+    b.link(c.outputs[0], b.bsdf.inputs["Base Color"])
+    b.set(Roughness=0.6, Sheen_Weight=0.1, Sheen_Roughness=0.5, Specular_IOR_Level=0.3)
+    return b.m
+
+
 LIBRARY = {
     # stone, earth
     "limestone": _limestone, "ashlar": _ashlar, "mortar": _mortar, "flagstone": _flagstone,
@@ -1592,6 +1655,8 @@ LIBRARY = {
     "water": _water, "glass": _glass, "bone": _bone,
     # animals, light
     "horse": _horse_coat, "horsehair": _horsehair, "flame": _flame, "dark": _dark,
+    # batch 2
+    "bronze": _bronze, "crystal": _crystal, "horn": _horn, "herb": _herb, "feather": _feather,
 }
 
 
