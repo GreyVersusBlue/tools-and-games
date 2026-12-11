@@ -5,6 +5,8 @@
 // Exits non-zero on the first failed section's end, with every failure listed.
 import { STORY } from "../js/story.js";
 import { freshState, repair, begin, choose, undo, endingIds } from "../js/engine.js";
+import { ART } from "../js/art.js";
+import { existsSync, readdirSync } from "node:fs";
 
 let failures = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
@@ -84,6 +86,15 @@ ok(Array.isArray(junk.seen) && junk.seen.length === 0, "repair replaces a malfor
 const kept = repair(JSON.parse(JSON.stringify(st)), STORY);
 ok(JSON.stringify(kept) === JSON.stringify(st), "repair leaves a good save untouched");
 ok(repair(null, STORY).current === null, "repair of nothing is a fresh state");
+
+// ---- art manifest matches the files (run tools/art-manifest.mjs after adding art) ----
+const artDir = new URL("../art/", import.meta.url);
+for (const key of ART) ok(existsSync(new URL(`${key}.webp`, artDir)), `art.js lists ${key}, and art/${key}.webp exists`);
+for (const dir of ["scenes", "props", "ui"]) {
+  const abs = new URL(`${dir}/`, artDir);
+  if (!existsSync(abs)) continue;
+  for (const f of readdirSync(abs)) if (f.endsWith(".webp")) ok(ART.has(`${dir}/${f.slice(0, -5)}`), `art/${dir}/${f} is listed in art.js`);
+}
 
 console.log(`knights-journey smoke: ${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
