@@ -70,3 +70,25 @@ def braids(salt=0):
         b.location = (X0 + 0.6 + 1.2 * round((x - X0 - 0.6) / 1.2), 1.6 - (i % 2) * 0.5, H - 0.24)
         out.append(b)
     return out
+
+
+def south_door(x=-0.8, w=1.0, h=2.0, passage=3.5):
+    """Swap the plain south wall for one with a doorway at x, and build a
+    short stone passage beyond it running south (y < Y0), its floor at 0.
+    Returns the passage's far end (where a torch round the corner sits)."""
+    bpy.data.objects.remove(bpy.data.objects["WallS"], do_unlink=True)
+    stone = C.M("limestone", scale=0.5, val=1.05)
+    x0 = X0 - 0.6
+    u = x - x0
+    for p in KA.wall_with_opening("WallS", X1 - X0 + 1.2, H, 0.6, (u - w / 2, -0.12, u + w / 2, h), stone, axis="X"):
+        p.location = (x0, Y0 - 0.3, 0)
+    # round-headed lintel over the door: a dark oak lintel is enough at this distance
+    C.box_mesh("DoorLintel", (w + 0.3, 0.62, 0.16), (x, Y0 - 0.3, h + 0.08), C.M("oak", age="dark"))
+    ya, yb = Y0 - 0.6, Y0 - 0.6 - passage
+    C.box_mesh("PassFloor", (w + 1.4, passage + 0.4, 0.2), (x, (ya + yb) / 2, -0.1), C.M("flagstone", scale=0.5, val=0.8))
+    C.box_mesh("PassCeil", (w + 1.4, passage + 0.4, 0.2), (x, (ya + yb) / 2, h + 0.35), stone)
+    C.box_mesh("PassWallW", (0.5, passage + 0.4, h + 0.5), (x - w / 2 - 0.45, (ya + yb) / 2, (h + 0.5) / 2), stone)
+    # the east side opens round a corner at the far end (where the light comes from)
+    C.box_mesh("PassWallE", (0.5, passage - 1.2, h + 0.5), (x + w / 2 + 0.45, ya - (passage - 1.2) / 2, (h + 0.5) / 2), stone)
+    C.box_mesh("PassEnd", (w + 3.0, 0.5, h + 0.5), (x + 1.0, yb - 0.25, (h + 0.5) / 2), stone)
+    return Vector((x + w / 2 + 0.9, yb + 0.6, 1.5))

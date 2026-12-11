@@ -3144,3 +3144,277 @@ def signal_lantern(name="SignalLantern", salt=411):
     li.parent = None
     parts.append(li)
     return group(name, parts)
+
+# ==========================================================================
+# REDO after the batch 2 review (2026-12-11). These replace the earlier
+# builders of the same name; the props script picks them up by name.
+# ==========================================================================
+def wax_schedule_tablet(name="WaxTablet", salt=131):
+    """A wooden two-leaf writing tablet (a diptych) lying open: two oak
+    leaves side by side, joined at the spine by leather thongs, each a frame
+    round a recess of dark wax. The wax carries only faint scratched
+    horizontal guide lines and a few short illegible strokes; no grid, no
+    ticks, no letters or symbols. A bone stylus lies beside it, its point
+    toward the tablet and a flat smoothing end. Lies on z = 0."""
+    W, D, T = 0.105, 0.135, 0.011
+    oak = C.M("oak", age="worn", scale=3.0)
+    wax = C.M("wax", colour=(0.04, 0.032, 0.02))
+    scratch = C.M("beeswax", colour=(0.30, 0.24, 0.13))
+    r = C.rng(salt)
+    parts = []
+    fr = 0.012
+    for s in (-1, 1):
+        cx = s * (W / 2 + 0.002)
+        lp = []
+        lp.append(C.box_mesh("%s_base%d" % (name, s), (W, D, T * 0.45), (cx, 0, T * 0.225), oak))
+        for k, (sx, sy, ox, oy) in enumerate(((W, fr, 0, -D / 2 + fr / 2), (W, fr, 0, D / 2 - fr / 2),
+                                              (fr, D - 2 * fr, -W / 2 + fr / 2, 0), (fr, D - 2 * fr, W / 2 - fr / 2, 0))):
+            lp.append(C.box_mesh("%s_fr%d_%d" % (name, s, k), (sx, sy, T), (cx + ox, oy, T / 2), oak))
+        for k, p in enumerate(lp):
+            C.add_mod(p, "BEVEL", width=0.0012, segments=2, limit_method="NONE")
+            C.apply_all(p)
+            displace(p, 0.0003, 0.02, salt + k + (10 if s > 0 else 0), levels=0)
+        parts += lp
+        wz = T * 0.80
+        parts.append(C.box_mesh("%s_wax%d" % (name, s), (W - 2 * fr + 0.001, D - 2 * fr + 0.001, wz - T * 0.45),
+                                (cx, 0, (wz + T * 0.45) / 2), wax))
+        x0, x1 = cx - W / 2 + fr + 0.005, cx + W / 2 - fr - 0.005
+        y0, y1 = -D / 2 + fr + 0.008, D / 2 - fr - 0.008
+        # faint ruled guide lines
+        n = 8
+        for j in range(n):
+            y = y0 + (y1 - y0) * j / (n - 1)
+            pts = [(x0 + (x1 - x0) * t, y + r.uniform(-0.0002, 0.0002), wz + 0.00006) for t in (0.0, 0.5, 1.0)]
+            parts.append(strip("%s_rule%d_%d" % (name, s, j), pts, 0.00035, 0.00005, scratch, up=(0, 0, 1), smooth=False))
+        # a few short wandering strokes on some lines: marks, not letters
+        for j in range(n - 1):
+            if r.random() < (0.75 if s < 0 else 0.35):
+                y = y0 + (y1 - y0) * (j + 0.5) / (n - 1)
+                xa = x0 + r.uniform(0.0, 0.01)
+                xb = xa + r.uniform(0.015, x1 - xa - 0.004)
+                m = 10
+                pts = [(xa + (xb - xa) * i / m, y + 0.0018 * math.sin(i * r.uniform(1.6, 2.6)) + r.uniform(-0.0006, 0.0006),
+                        wz + 0.00008) for i in range(m + 1)]
+                parts.append(strip("%s_mark%d_%d" % (name, s, j), pts, 0.0005, 0.00006, scratch, up=(0, 0, 1)))
+    # the leather thongs at the spine
+    for y in (-D / 3, D / 3):
+        parts.append(wire("%s_thong%d" % (name, int(y * 1000)), [(-0.006, y, T * 0.5), (0.0, y, T + 0.001), (0.006, y, T * 0.5)],
+                          0.0012, C.M("tack", tint=(0.30, 0.17, 0.09))))
+    # the bone stylus
+    bone = C.M("bone")
+    st = C.lathe(name + "_stylus", [(0, 0), (0.0008, 0.002), (0.0022, 0.012), (0.0026, 0.10), (0.0045, 0.104), (0.0045, 0.110),
+                                    (0, 0.111)], 16, bone, True)
+    st.rotation_euler = (math.radians(-90), 0, math.radians(8))
+    st.location = (W + 0.012, -D / 2 + 0.004, 0.0028)
+    parts.append(st)
+    return group(name, parts)
+
+
+def winners_ribbon(name="WinnersRibbon", salt=261):
+    """A victor's token of the period: a long favour of dyed silk (deep
+    blue), slightly creased, lying in a loose S on the ground, tied in a
+    simple knot round the stem of a short sprig of laurel; one end frayed
+    into loose threads, the other cut on a slant with a small tassel. No
+    rosette, no medal."""
+    silk = C.M("ribbon", colour=(0.012, 0.03, 0.17))
+    r = C.rng(salt)
+    W = 0.034
+    # the favour's path: from the knot out in an S
+    path = [(0.0, 0.0), (0.06, 0.02), (0.13, 0.055), (0.19, 0.04), (0.23, -0.01), (0.22, -0.07), (0.17, -0.11), (0.10, -0.12),
+            (0.05, -0.15), (0.04, -0.20)]
+    P = catmull([Vector((x, y, 0)) for x, y in path], 10)
+    parts = []
+    # build the ribbon as a strip that lies on the ground with soft creases
+    crease = [(P[i].x, P[i].y, 0.0012 + 0.004 * max(0.0, math.sin(i * 0.55 + 1.0)) ** 3) for i in range(len(P))]
+    tw = [0.35 * math.sin(i * 0.31) * max(0.0, math.sin(i * 0.17)) for i in range(len(P))]
+    parts.append(strip(name + "_silk", crease, W, 0.0008, silk, up=(0, 0, 1), twist=tw))
+    # the second tail from the knot, shorter, lying the other way
+    tail = [(0.0, 0.0), (-0.04, 0.02), (-0.09, 0.015), (-0.13, 0.04)]
+    T2 = [Vector((x, y, 0)) for x, y in tail]
+    T2 = catmull(T2, 10)
+    parts.append(strip(name + "_tail", [(p.x, p.y, 0.0012 + 0.002 * max(0.0, math.sin(i * 0.7)) ** 3) for i, p in enumerate(T2)],
+                       W * 0.95, 0.0008, silk, up=(0, 0, 1)))
+    # frayed end on the long tail
+    end, d = P[-1], (P[-1] - P[-2]).normalized()
+    side = Vector((-d.y, d.x, 0))
+    fr = []
+    for k in range(70):
+        o = side * r.uniform(-W / 2, W / 2)
+        ln = r.uniform(0.006, 0.022)
+        a = end + o
+        b = a + d * ln + side * r.uniform(-0.003, 0.003)
+        fr.append([(a.x, a.y, 0.0012), ((a.x + b.x) / 2, (a.y + b.y) / 2, 0.0014), (b.x, b.y, 0.0010)])
+    import kit_dressing as KD
+    parts.append(KD.strands(name + "_fray", fr, 0.00028, silk))
+    # a small tassel on the slanted short end
+    e2 = T2[-1]
+    tas = []
+    for k in range(50):
+        a = r.uniform(0, 2 * math.pi)
+        tas.append([(e2.x, e2.y, 0.004), (e2.x - 0.028 + r.uniform(-0.004, 0.004), e2.y + 0.012 * math.cos(a), 0.0012 + 0.003 * max(0, math.sin(a)))])
+    parts.append(KD.strands(name + "_tassel", tas, 0.00035, silk))
+    parts.append(C.lathe(name + "_tasselhead", [(0, 0), (0.004, 0.0), (0.0045, 0.006), (0, 0.007)], 16, silk))
+    parts[-1].rotation_euler = (0, math.radians(90), 0)
+    parts[-1].location = (e2.x - 0.004, e2.y, 0.004)
+    # the knot: a few wraps of silk round the sprig's stem
+    for k in range(3):
+        parts.append(wire("%s_wrap%d" % (name, k), [(-0.005 + 0.006 * k + 0.004 * math.cos(t) * 0.3, 0.012 + 0.016 * math.cos(t), 0.008 + 0.008 * math.sin(t))
+                                                    for t in [j / 16 * 2 * math.pi for j in range(16)]], 0.0055, silk, cyclic=True))
+    # the laurel sprig: a stem through the knot with pairs of leaves
+    leaf_m = C.M("herb", colour=(0.10, 0.17, 0.06))
+    stem = [(-0.03, 0.06, 0.004), (-0.005, 0.01, 0.006), (0.02, -0.05, 0.004), (0.035, -0.09, 0.003)]
+    parts.append(wire(name + "_stem", stem, 0.0015, C.M("bark", colour=(0.25, 0.20, 0.12))))
+    sp = catmull([Vector(p) for p in stem], 6)
+    for k in range(9):
+        i = 2 + k * (len(sp) - 4) // 9
+        p, d = sp[i], (sp[i + 1] - sp[i]).normalized()
+        for s in (-1, 1):
+            n = Vector((-d.y, d.x, 0)) * s
+            L = 0.032 - 0.0015 * abs(k - 4)
+
+            def lf(x, y, L=L):
+                t = (x + L / 2) / L
+                return (x, y * math.sin(math.pi * min(1.0, t * 1.05)), 0.0015 * math.sin(math.pi * t) + 0.003 * (y / 0.006) ** 2)
+            leaf = sheet("%s_leaf%d_%d" % (name, k, s), L, 0.012, 10, 4, leaf_m, lf, thick=0.0004)
+            ang = math.atan2((d * 0.4 + n).y, (d * 0.4 + n).x)
+            leaf.rotation_euler = (math.radians(r.uniform(-12, 12)), 0, ang)
+            leaf.location = p + (d * 0.4 + n).normalized() * (L / 2) + Vector((0, 0, 0.004))
+            parts.append(leaf)
+    return group(name, parts)
+
+
+def polished_breastplate(name="Breastplate", salt=381):
+    """A single polished steel breastplate of the rounded, globose form of
+    the 1340s, standing upright facing -Y: a deep swelling chest with a
+    clear central ridge, the neck opening scooped at the top, the arm
+    openings scooped at the sides, every edge rolled into a little tube;
+    two leather shoulder straps rising from the top corners with plain iron
+    buckles. Bright polished steel."""
+    st = C.M("steel", kind="polished")
+    nu, nv = 48, 40
+    H = 0.42
+
+    def wid(v):
+        # half-width: waist 0.16, broadest at the chest, scooped for the arms
+        base = 0.125 + 0.075 * math.sin(math.pi * min(1.0, v / 0.7) * 0.5)
+        arm = 0.07 * max(0.0, (v - 0.62) / 0.38) ** 1.4
+        return base - arm
+
+    def ztop(u):
+        return H - 0.075 * max(0.0, 1 - (u / 0.55) ** 2)
+
+    def pt(u, v):
+        w = wid(v)
+        x = u * w
+        zb = 0.05 * u * u                      # the waist edge rises toward the sides
+        z = zb + v * (ztop(u) - zb)
+        zz = z / H
+        cs = max(0.0, math.cos(0.5 * math.pi * min(1.0, abs(x) / 0.205)))
+        swell = 0.15 * cs ** 0.75 * (0.55 + 0.45 * math.sin(math.pi * min(1.0, 0.15 + zz * 0.95)))
+        ridge = 0.022 * max(0.0, 1 - abs(u) * 5.0) ** 2 * (0.25 + 0.75 * zz)
+        flare = 0.012 * max(0.0, 0.12 - zz) / 0.12
+        return (x, -(swell + ridge + flare) + 0.06, z)
+    bm = bmesh.new()
+    vs = [[bm.verts.new(pt(-1 + 2 * i / nu, j / nv)) for i in range(nu + 1)] for j in range(nv + 1)]
+    for j in range(nv):
+        for i in range(nu):
+            bm.faces.new((vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]))
+    plate = C.from_bmesh(name + "_plate", bm, st, smooth=True)
+    C.add_mod(plate, "SOLIDIFY", thickness=0.0025, offset=1.0)
+    C.subsurf(plate, 1)
+    parts = [plate]
+    # rolled edges: tubes along the boundary
+    edges = {
+        "neck": [pt(-1 + 2 * i / nu, 1.0) for i in range(nu + 1)],
+        "armL": [pt(-1.0, j / nv) for j in range(int(nv * 0.55), nv + 1)],
+        "armR": [pt(1.0, j / nv) for j in range(int(nv * 0.55), nv + 1)],
+        "waist": [pt(-1 + 2 * i / nu, 0.0) for i in range(nu + 1)],
+    }
+    for k, pts in edges.items():
+        parts.append(wire("%s_roll_%s" % (name, k), [(x, y + 0.002, z) for (x, y, z) in pts], 0.0042, st))
+    # leather straps from the top corners, rising and falling back over the shoulders
+    lea = C.M("tack", tint=(0.40, 0.22, 0.11))
+    iron = C.M("iron", kind="forged")
+    for s in (-1, 1):
+        x0, y0, z0 = pt(s * 0.92, 1.0)
+        sp = [(x0, y0 + 0.006, z0 - 0.03), (x0, y0 + 0.014, z0 + 0.012), (x0 * 1.01, y0 + 0.035, z0 + 0.016),
+              (x0 * 1.02, y0 + 0.06, z0 - 0.03), (x0 * 1.03, y0 + 0.07, z0 - 0.17)]
+        parts.append(strip("%s_strap%d" % (name, s), sp, 0.024, 0.003, lea, up=(1, 0, 0)))
+        bk = buckle("%s_buckle%d" % (name, s), w=0.03, h=0.034, r=0.0024, mat=iron)
+        bk.location = (x0, y0 - 0.002, z0 - 0.045)
+        parts.append(bk)
+        for kk in range(2):
+            rv = C.lathe("%s_rivet%d_%d" % (name, s, kk), [(0, 0), (0.004, 0), (0.003, 0.0025), (0, 0.003)], 10, st)
+            rv.rotation_euler = (math.radians(90), 0, 0)
+            rv.location = (x0 + (kk - 0.5) * 0.014, y0 - 0.003, z0 - 0.085)
+            parts.append(rv)
+    g = group(name, parts)
+    g.rotation_euler = (math.radians(-4), 0, 0)
+    return g
+
+
+def crystal_prism_medallion(name="PrismMedallion", salt=371):
+    """A round silver medallion about 4.6 cm across with a small faceted
+    rock crystal set in a raised bezel at its centre, held by four claws;
+    a ring of beading round the bezel and a plain raised rim. The crystal
+    is small and faceted so it throws hard glints. A loop at the top runs
+    onto a fine silver chain lying in a loose loop. Lies face up, loop
+    toward +Y."""
+    ag = C.M("silver", tarnish=0.35)
+    cry = C.M("crystal")
+    R, T = 0.023, 0.0028
+    parts = []
+    disc = C.lathe(name + "_disc", [(0, 0), (R * 0.98, 0), (R, T * 0.4), (R, T * 0.8), (R * 0.97, T * 1.15), (R * 0.90, T * 1.15),
+                                    (R * 0.88, T), (0, T)], 96, ag, True)
+    parts.append(disc)
+    for k in range(28):
+        a = k / 28 * 2 * math.pi
+        b = C.lathe("%s_bead%d" % (name, k), [(0, 0), (0.0008, 0.0), (0.0009, 0.0006), (0, 0.0011)], 10, ag)
+        b.location = (R * 0.62 * math.cos(a), R * 0.62 * math.sin(a), T)
+        parts.append(b)
+    # bezel cup
+    br = 0.0068
+    parts.append(C.lathe(name + "_bezel", [(0, 0), (br + 0.0012, 0), (br + 0.0010, 0.0028), (br, 0.0030), (br - 0.0004, 0.0018), (0, 0.0018)],
+                         48, ag, True))
+    parts[-1].location.z = T
+    # the faceted stone: a brilliant-style cut with few, flat facets
+    segs = 8
+    gem = C.lathe(name + "_gem", [(0, 0), (br * 0.98, 0.0035), (br * 0.98, 0.0042), (br * 0.62, 0.0062), (0, 0.0066)],
+                  segs, cry, smooth=False)
+    gem.location.z = T + 0.0002
+    gem.rotation_euler = (0, 0, math.radians(22.5))
+    parts.append(gem)
+    for k in range(4):
+        a = k / 4 * 2 * math.pi + math.radians(45)
+        cl = wire("%s_claw%d" % (name, k), [((br + 0.0008) * math.cos(a), (br + 0.0008) * math.sin(a), T + 0.0025),
+                                             ((br + 0.0004) * math.cos(a), (br + 0.0004) * math.sin(a), T + 0.0045),
+                                             ((br - 0.0012) * math.cos(a), (br - 0.0012) * math.sin(a), T + 0.0058)], 0.0007, ag)
+        parts.append(cl)
+    # loop and fine chain
+    lp = wire(name + "_loop", [(0.0035 * math.cos(t), R + 0.0035 + 0.0035 * math.sin(t), T * 0.5) for t in
+                               [j / 16 * 2 * math.pi for j in range(16)]], 0.0009, ag, cyclic=True)
+    parts.append(lp)
+    path = catmull([Vector(p) for p in ((0, R + 0.007, 0.001), (0.02, R + 0.03, 0.0008), (0.05, R + 0.03, 0.0008),
+                                         (0.065, R + 0.0, 0.0008), (0.055, -0.03, 0.0008), (0.025, -0.045, 0.0008),
+                                         (-0.015, -0.04, 0.0008), (-0.04, -0.015, 0.0008), (-0.045, 0.02, 0.0008),
+                                         (-0.025, R + 0.02, 0.0008), (0, R + 0.007, 0.001))], 12)
+    # resample into ~2.4 mm links, alternately flat and on edge
+    acc, links, last = 0.0, [], path[0]
+    pts = [path[0]]
+    for p in path[1:]:
+        acc += (p - last).length
+        last = p
+        if acc >= 0.0024:
+            pts.append(p)
+            acc = 0.0
+    for k in range(len(pts) - 1):
+        a, b = pts[k], pts[k + 1]
+        c = (a + b) / 2
+        d = (b - a).normalized()
+        side = Vector((-d.y, d.x, 0))
+        up = Vector((0, 0, 1)) if k % 2 == 0 else side
+        crossv = side if k % 2 == 0 else Vector((0, 0, 1))
+        ring = [c + d * 0.0016 * math.cos(t) + crossv * 0.0008 * math.sin(t) for t in [j / 10 * 2 * math.pi for j in range(10)]]
+        ring = [(q.x, q.y, max(0.0004, q.z) + 0.0004) for q in ring]
+        parts.append(wire("%s_link%d" % (name, k), ring, 0.00028, ag, cyclic=True, res=2))
+    return group(name, parts)
