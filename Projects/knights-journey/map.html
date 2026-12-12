@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knight's Journey: Teacher Map</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="The whole branch map of Knight's Journey for teachers: every scene, choice, prop and ending.">
+<link rel="stylesheet" href="css/map.css">
+</head>
+<body>
+<header class="top">
+  <div class="title">
+    <h1>Knight's Journey <span>Teacher Map</span></h1>
+    <p class="sub">Every scene, choice, prop and ending. Spoilers for students: this page is not linked from the game.</p>
+  </div>
+  <div class="actions">
+    <label class="toggle"><input type="checkbox" id="opt-pics" checked> Pictures</label>
+    <button type="button" id="btn-endings">Endings (20)</button>
+    <button type="button" id="btn-print">Print</button>
+    <a href="./">Play the game</a>
+  </div>
+  <ul class="legend" aria-label="Legend">
+    <li><span class="sw path-fwd"></span> choice leads forward</li>
+    <li><span class="sw path-back"></span> choice loops back</li>
+    <li><span class="sw end"></span> ending</li>
+    <li><span class="sw prop"></span> has a prop</li>
+    <li class="hint">Click a scene to read it and see the shortest route to it.</li>
+  </ul>
+</header>
+
+<main id="map" class="map" aria-label="Branch map">
+  <svg id="edges" class="edges" aria-hidden="true"></svg>
+  <div id="cols" class="cols"></div>
+</main>
+
+<aside id="panel" class="panel" hidden aria-live="polite">
+  <button type="button" class="close" id="panel-close" aria-label="Close">×</button>
+  <div id="panel-body"></div>
+</aside>
+
+<dialog id="dlg-endings" class="sheet">
+  <div class="sheet-head"><h2>The 20 endings</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
+  <p class="sheet-sub">Shortest route from the start, counted in choices. Click one to see it on the map.</p>
+  <ol id="endings-list" class="endings"></ol>
+</dialog>
+
+<script type="module" src="js/map.js"></script>
+</body>
+</html>

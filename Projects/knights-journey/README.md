@@ -15,6 +15,8 @@ to collect. Devon's story; the prose is canon and is not edited here.
 | `art/scenes/`, `art/props/`, `art/ui/` | The Blender renders, as WebP. Empty slots show a drawn placeholder. |
 | `ART.md` | The art brief for the Windows Blender session. |
 | `tools/blender/` | The scripts that made the renders (Blender 5.3, pinned in `common.py`) and `inputs.json` (every outside input, all Poly Haven CC0). Re-render on Windows with `render_batch1.sh` and its successors. |
+| `map.html` | The teacher map: every scene as a card in chapter columns, with the choices drawn between them, a reading panel, the shortest route to any scene, the 20 endings, and a print layout. Deliberately not linked from the game (spoilers); `noindex`. Route logic in `js/graph.js`. |
+| `art/thumbs/` | **Generated** 320x180 scene thumbnails for the map. Run `python3 -I tools/make-thumbs.py` after replacing any scene. |
 | `test/smoke.mjs` | Story graph, props and rules. In Site CI. |
 
 ## Changing the story
