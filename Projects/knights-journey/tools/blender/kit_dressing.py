@@ -593,3 +593,275 @@ def puddle(name="Puddle", r=0.5, salt=0, z=0.006, stretch=(1.0, 1.0)):
     ob = C.mesh_object(name, verts, faces, m, True)
     ob.visible_shadow = False
     return ob
+
+
+# --------------------------------------------------------------------------
+# BATCH 3: shelves, tables, crates, kitchen things, small table pieces
+# --------------------------------------------------------------------------
+def shelf(name="Shelf", w=1.2, h=1.7, d=0.34, n=4, salt=0, wood=None):
+    """A free-standing oak shelf unit: two uprights each side, n boards.
+    Back toward +Y; stands on z = 0, centred on x."""
+    wood = wood or C.M("oak", age="dark", scale=1.5)
+    parts = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            parts.append(C.box_mesh("%s_up%d%d" % (name, sx, sy), (0.05, 0.05, h),
+                                    (sx * (w / 2 - 0.025), sy * (d / 2 - 0.025), h / 2), wood))
+    r = C.rng(salt)
+    for k in range(n):
+        z = 0.12 + k * (h - 0.2) / max(1, n - 1)
+        b = C.box_mesh("%s_b%d" % (name, k), (w, d - 0.02, 0.028), (0, 0, z), wood)
+        b.rotation_euler = (0, r.uniform(-0.006, 0.006), 0)
+        parts.append(b)
+    return group(name, parts)
+
+
+def shelf_z(h=1.7, n=4, k=0):
+    """Top surface height of board k of a shelf()."""
+    return 0.12 + k * (h - 0.2) / max(1, n - 1) + 0.014
+
+
+def crumbs(name, center, size, n=60, kind="bread", salt=0, trail=None, z=0.0, scale=1.0):
+    """Small lumps on a floor or table: 'bread' crumbs, 'salt' grains,
+    'mortar' bits. trail = ((x0, y0), (x1, y1)) strings most of them along
+    a line (a trail leading somewhere)."""
+    r = C.rng(salt)
+    mat = {"bread": C.M("bread", colour=(0.42, 0.22, 0.08)), "salt": C.M("coarse_salt"),
+           "mortar": C.M("mortar", colour=(0.50, 0.47, 0.41))}[kind]
+    lo, hi = {"bread": (0.0015, 0.005), "salt": (0.0006, 0.0016), "mortar": (0.001, 0.006)}[kind]
+    bm = bmesh.new()
+    for k in range(n):
+        if trail and r.random() < 0.75:
+            t = r.random()
+            x = trail[0][0] + (trail[1][0] - trail[0][0]) * t + r.gauss(0, size[0] * 0.08)
+            y = trail[0][1] + (trail[1][1] - trail[0][1]) * t + r.gauss(0, size[1] * 0.08)
+        else:
+            x = center[0] + r.uniform(-size[0] / 2, size[0] / 2)
+            y = center[1] + r.uniform(-size[1] / 2, size[1] / 2)
+        s = r.uniform(lo, hi) * scale
+        if kind == "bread":
+            vs = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=s)["verts"]
+            for v in vs:
+                v.co.x *= r.uniform(0.6, 1.4)
+                v.co.z *= 0.6
+        else:
+            vs = bmesh.ops.create_cube(bm, size=s)["verts"]
+        bmesh.ops.rotate(bm, verts=vs, cent=(0, 0, 0),
+                         matrix=Matrix.Rotation(r.uniform(0, 3), 3, Vector((r.random(), r.random(), r.random())).normalized()))
+        bmesh.ops.translate(bm, verts=vs, vec=(x, y, z + s * 0.35))
+    return C.from_bmesh(name, bm, mat)
+
+
+def tally_stick(name="Tally", L=0.32, notches=19, salt=0):
+    """A squared hazel tally stick with notches cut along one edge and a
+    twist of cord round one end. Lies along X on z = 0."""
+    r = C.rng(salt)
+    wood = C.M("oak", age="new", scale=6.0)
+    bm = bmesh.new()
+    _bm_box(bm, (L, 0.016, 0.013), (0, 0, 0.0065))
+    ob = C.from_bmesh(name + "_stick", bm, wood)
+    C.bevel(ob, 0.0015)
+    parts = [ob]
+    dark = C.M("oak", age="dark", scale=6.0)
+    x = -L / 2 + 0.03
+    for k in range(notches):
+        big = (k % 5 == 4)
+        nb = bmesh.new()
+        _bm_box(nb, (0.0022, 0.006 if big else 0.004, 0.004), (0, 0, 0))
+        nk = C.from_bmesh("%s_n%d" % (name, k), nb, dark)
+        nk.location = (x, -0.008 + 0.002, 0.0125)
+        nk.rotation_euler = (0, 0, math.radians(r.uniform(-8, 8)))
+        parts.append(nk)
+        x += 0.011 + r.uniform(-0.002, 0.002) + (0.006 if big else 0)
+    # cord round one end, a short tail
+    pts = []
+    for i in range(40):
+        a = i / 40 * 4 * math.pi
+        pts.append((L / 2 - 0.03 + i * 0.0003, 0.011 * math.cos(a), 0.0065 + 0.009 * math.sin(a)))
+    pts += [(L / 2 - 0.016, -0.02, 0.002), (L / 2 + 0.01, -0.05, 0.0015)]
+    parts.append(wire(name + "_cord", pts, 0.0011, C.M("rope", colour=(0.42, 0.33, 0.20))))
+    return group(name, parts)
+
+
+def carrot(name="Carrot", L=0.15, salt=0):
+    r = C.rng(salt)
+    prof = [(0.0, 0.0), (0.004, 0.01), (0.010, 0.05), (0.014, 0.11), (0.015, L - 0.01), (0.010, L), (0.0, L)]
+    ob = C.lathe(name, prof, 16, C.M("clay", colour=(0.62, 0.20, 0.03)), True, jitter=0.06, salt=salt)
+    ob.data.materials[0].node_tree.nodes  # keep material
+    ob.rotation_euler = (0, math.radians(90), 0)
+    tops = [wire("%s_top%d" % (name, k), [(0, 0, L), (r.uniform(-0.01, 0.01), r.uniform(-0.01, 0.01), L + 0.03),
+                                          (r.uniform(-0.03, 0.03), r.uniform(-0.03, 0.03), L + r.uniform(0.05, 0.08))],
+                 0.0015, C.M("herb", colour=(0.10, 0.16, 0.05))) for k in range(4)]
+    root = group(name + "_g", [ob] + tops)
+    for t in tops:
+        t.rotation_euler = (0, math.radians(90), 0)
+    root.location.z = 0.014
+    return root
+
+
+def onion(name="Onion", R=0.035, salt=0, red=False):
+    col = (0.45, 0.10, 0.12) if red else (0.55, 0.32, 0.12)
+    prof = [(0.0, 0.0), (0.012, 0.003), (R * 0.85, R * 0.4), (R, R * 0.9), (R * 0.8, R * 1.45), (R * 0.25, R * 1.8),
+            (0.004, R * 2.1), (0.0, R * 2.15)]
+    ob = C.lathe(name, prof, 24, C.M("clay", colour=col), True, jitter=0.04, salt=salt)
+    return ob
+
+
+def turnip(name="Turnip", R=0.04, salt=0):
+    prof = [(0.0, 0.0), (0.002, 0.004), (R * 0.6, R * 0.35), (R, R * 0.9), (R * 0.9, R * 1.35), (R * 0.4, R * 1.6),
+            (0.006, R * 1.7), (0.0, R * 1.72)]
+    ob = C.lathe(name, prof, 24, C.M("clay", colour=(0.78, 0.70, 0.62)), True, jitter=0.04, salt=salt)
+    top = C.lathe(name + "_purple", [(R * 0.92, R * 1.15), (R * 0.95, R * 1.3), (R * 0.45, R * 1.6), (0.006, R * 1.72),
+                                     (0.0, R * 1.73)], 24, C.M("clay", colour=(0.36, 0.08, 0.20)), True)
+    return group(name + "_g", [ob, top])
+
+
+def cabbage_leaf(name="Leaf", s=0.08, salt=0):
+    def fn(x, y):
+        return (x, y, 0.012 * math.cos(x / s * math.pi) * math.cos(y / s * math.pi) + 0.003 * math.sin(x * 90 + salt))
+    return KP.sheet(name, s, s * 0.8, 10, 8, C.M("herb", colour=(0.20, 0.30, 0.10)), fn, thick=0.0015)
+
+
+def bone(name="Bone", L=0.16, salt=0):
+    prof = [(0.0, 0.0), (0.020, 0.004), (0.024, 0.02), (0.012, 0.04), (0.010, L - 0.04), (0.013, L - 0.02),
+            (0.021, L - 0.004), (0.0, L)]
+    ob = C.lathe(name, prof, 16, C.M("bone"), True, jitter=0.08, salt=salt)
+    ob.rotation_euler = (0, math.radians(90), 0)
+    root = group(name + "_g", [ob])
+    root.location.z = 0.02
+    return root
+
+
+def clay_jug(name="Jug", h=0.24, salt=0):
+    prof = [(0.0, 0.0), (0.05, 0.0), (0.075, 0.05), (0.08, 0.10), (0.06, 0.17), (0.035, 0.205), (0.04, h),
+            (0.034, h), (0.03, 0.21), (0.0, 0.2)]
+    body = C.lathe(name + "_body", prof, 40, C.M("glazed", colour=(0.30, 0.22, 0.12)), True, jitter=0.01, salt=salt)
+    handle = wire(name + "_h", [(0.035, 0, 0.205), (0.08, 0, 0.215), (0.095, 0, 0.16), (0.075, 0, 0.10)], 0.008,
+                  C.M("glazed", colour=(0.30, 0.22, 0.12)))
+    return group(name, [body, handle])
+
+
+def wooden_spoon(name="Spoon", L=0.28):
+    wood = C.M("oak", age="new", scale=6.0)
+    bowl = C.lathe(name + "_bowl", [(0.0, 0.0), (0.02, 0.003), (0.024, 0.008), (0.0, 0.006)], 20, wood, True)
+    bowl.scale = (1.0, 0.75, 1.0)
+    bowl.location = (L / 2 - 0.02, 0, 0)
+    haft = wire(name + "_haft", [(L / 2 - 0.045, 0, 0.007), (0, 0, 0.012), (-L / 2, 0, 0.014)], 0.005, wood,
+                taper=[1.0, 0.9, 1.1])
+    return group(name, [bowl, haft])
+
+
+def table(name="Table", L=1.8, W=0.8, H=0.76, wood=None, salt=0):
+    """A plain trestle-style table: thick scrubbed boards on two trestles."""
+    wood = wood or C.M("oak", age="worn", scale=1.2)
+    r = C.rng(salt)
+    parts = []
+    nb = 4
+    for k in range(nb):
+        y = -W / 2 + (k + 0.5) * W / nb
+        b = C.box_mesh("%s_top%d" % (name, k), (L, W / nb - 0.004, 0.05), (0, y, H - 0.025), wood)
+        b.rotation_euler = (r.uniform(-0.003, 0.003), 0, 0)
+        C.bevel(b, 0.004)
+        parts.append(b)
+    for s in (-1, 1):
+        x = s * (L / 2 - 0.25)
+        parts.append(C.box_mesh("%s_tr%d" % (name, s), (0.08, W - 0.1, 0.08), (x, 0, H - 0.09), wood))
+        for sy in (-1, 1):
+            leg = C.box_mesh("%s_leg%d%d" % (name, s, sy), (0.07, 0.07, H - 0.12), (0, 0, 0), wood)
+            leg.location = (x, sy * (W / 2 - 0.14), (H - 0.12) / 2)
+            leg.rotation_euler = (sy * math.radians(8), 0, 0)
+            parts.append(leg)
+        parts.append(C.box_mesh("%s_ft%d" % (name, s), (0.08, W - 0.05, 0.06), (x, 0, 0.03), wood))
+    parts.append(C.box_mesh(name + "_stretch", (L - 0.5, 0.06, 0.06), (0, 0, 0.25), wood))
+    return group(name, parts)
+
+
+def crate(name="Crate", size=(0.7, 0.5, 0.45), salt=0, rope=True, seal=True, wood=None):
+    """A heavy board crate with corner battens, lid nailed down, roped both
+    ways, a blob of wax on the knot. Stands on z = 0."""
+    sx, sy, sz = size
+    wood = wood or C.M("planks", kind="weathered", scale=0.4)
+    bat = C.M("oak", age="dark", scale=2.0)
+    r = C.rng(salt)
+    parts = [C.box_mesh(name + "_body", (sx - 0.02, sy - 0.02, sz - 0.02), (0, 0, sz / 2), wood)]
+    # plank seams: thin dark grooves
+    nk = 4
+    for k in range(1, nk):
+        z = sz * k / nk
+        parts.append(C.box_mesh("%s_seam%d" % (name, k), (sx - 0.015, sy - 0.015, 0.004), (0, 0, z), C.M("dark")))
+    for ex in (-1, 1):
+        for ey in (-1, 1):
+            parts.append(C.box_mesh("%s_c%d%d" % (name, ex, ey), (0.05, 0.05, sz), (ex * (sx / 2 - 0.02), ey * (sy / 2 - 0.02), sz / 2), bat))
+    for ex in (-1, 1):
+        parts.append(C.box_mesh("%s_t%d" % (name, ex), (0.05, sy, 0.03), (ex * (sx / 2 - 0.05), 0, sz + 0.005), bat))
+    if rope:
+        rm = C.M("rope", colour=(0.50, 0.40, 0.26))
+        rr = 0.008
+        for k, (ax, L1, L2) in enumerate((("x", sx, sy), ("y", sy, sx))):
+            pts = []
+            h = L1 / 2 + rr
+            for (u, z) in ((-h, 0.01), (-h, sz + rr), (h, sz + rr), (h, 0.01)):
+                pts.append((u, 0.0, z) if ax == "x" else (0.0, u, z))
+            parts.append(wire("%s_rope%d" % (name, k), pts, rr, rm, smooth=False))
+        if seal:
+            sb = KP.wax_blob(name + "_seal", 0.02, C.M("wax", colour=(0.42, 0.03, 0.025)), salt)
+            sb.location = (0, 0, sz + rr * 2)
+            parts.append(sb)
+    root = group(name, parts)
+    return root
+
+
+def inkpot_quill(name="Ink", salt=0):
+    pot = C.lathe(name + "_pot", [(0.0, 0.0), (0.028, 0.0), (0.03, 0.03), (0.018, 0.045), (0.012, 0.05), (0.009, 0.05),
+                                  (0.009, 0.044), (0.0, 0.044)], 32, C.M("glazed", colour=(0.06, 0.05, 0.04)), True)
+    ink = C.lathe(name + "_ink", [(0.0, 0.043), (0.009, 0.043), (0.0, 0.0431)], 16, C.M("ink"), False)
+    quill_pts = [(0.0, 0.0, 0.02), (0.03, 0.005, 0.12), (0.06, 0.01, 0.24)]
+    shaft = wire(name + "_shaft", quill_pts, 0.0018, C.M("bone", colour=(0.85, 0.80, 0.70)), taper=[0.8, 1.0, 0.4])
+
+    def fn(x, y):
+        t = (y + 0.075) / 0.15                       # 0 at the quill end, 1 at the tip
+        wdt = math.sin(min(1.0, t * 1.15) * math.pi) * (0.6 + 0.4 * t)
+        return (x * wdt + 0.004 * t, y, 0.003 * math.cos(y / 0.15 * math.pi))
+    vane = KP.sheet(name + "_vane", 0.022, 0.15, 4, 16, C.M("feather", colour=(0.42, 0.38, 0.31)), fn, thick=0.0006)
+    vane.location = (0.042, 0.02, 0.17)
+    vane.rotation_euler = (math.radians(-80), math.radians(14), math.radians(80))
+    return group(name, [pot, ink, shaft, vane])
+
+
+def pigeonholes(name="Pigeonholes", cols=6, rows=5, cell=0.16, depth=0.3, salt=0, fill=0.8):
+    """Wall pigeonholes of oak, most cells holding one to three rolled
+    messages. Back at y = depth/2 side, open toward -Y; stands on z = 0."""
+    wood = C.M("oak", age="dark", scale=1.5)
+    W, H = cols * cell, rows * cell
+    r = C.rng(salt)
+    parts = [C.box_mesh(name + "_back", (W, 0.02, H), (0, depth / 2, H / 2), wood)]
+    for i in range(cols + 1):
+        parts.append(C.box_mesh("%s_v%d" % (name, i), (0.018, depth, H), (-W / 2 + i * cell, 0, H / 2), wood))
+    for j in range(rows + 1):
+        parts.append(C.box_mesh("%s_h%d" % (name, j), (W, depth, 0.018), (0, 0, j * cell), wood))
+    tones = [(0.40, 0.32, 0.20), (0.34, 0.27, 0.17), (0.46, 0.38, 0.25)]
+    for i in range(cols):
+        for j in range(rows):
+            if r.random() > fill:
+                continue
+            for k in range(r.choice((1, 1, 2, 3))):
+                L = depth * r.uniform(0.75, 1.05)
+                rr = r.uniform(0.012, 0.02)
+                cx = -W / 2 + (i + 0.5) * cell + r.uniform(-cell * 0.25, cell * 0.25)
+                cz = j * cell + 0.009 + rr + k * rr * 1.6
+                sc = C.lathe("%s_s%d_%d_%d" % (name, i, j, k), [(0.0, 0.0), (rr, 0.0), (rr, L), (0.0, L)], 16,
+                             C.M("parchment", tone=r.choice(tones)), False)
+                sc.rotation_euler = (math.radians(90), 0, r.uniform(-0.05, 0.05))
+                sc.location = (cx, -depth / 2 - r.uniform(0.0, 0.05) + L, cz)
+                parts.append(sc)
+    return group(name, parts)
+
+
+def stool3(name="Stool", h=0.45, r=0.16, salt=0):
+    """A three-legged stool (alias of stool with a different seed)."""
+    return stool(name, h, r, salt)
+
+
+def hook(name="Hook"):
+    """An iron hook in a wall (wall at y = 0, out toward -Y)."""
+    return wire(name, [(0, 0.02, 0), (0, -0.06, 0), (0, -0.085, 0.02), (0, -0.075, 0.045)], 0.005, C.M("iron"))

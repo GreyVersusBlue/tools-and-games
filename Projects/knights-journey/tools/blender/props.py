@@ -110,7 +110,7 @@ PROPS = {
     "knights-sword": dict(build=lambda: _lay(KP.arming_sword("KnightsSword", polished=False), rz=-40),
                           heading=-10.0, down=52.0, env=True),
     "crystal-prism-medallion": dict(build=lambda: KP.crystal_prism_medallion(), heading=-18.0, down=40.0, env=True),
-    "polished-breastplate": dict(build=lambda: KP.polished_breastplate(), heading=-26.0, down=24.0, env=True),
+    "polished-breastplate": dict(exp=0.5, build=lambda: KP.polished_breastplate(), heading=-38.0, down=14.0, env=True),
     "silver-scales": dict(build=lambda: KP.silver_scales(), heading=-18.0, down=12.0, env=True),
     "polished-blade": dict(build=lambda: _lay(KP.arming_sword("PolishedBlade", polished=True), rz=-40),
                            heading=-10.0, down=52.0, env=True),
