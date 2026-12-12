@@ -97,8 +97,31 @@ def build_satchel():
     C.reset()
     C.setup_render(C.ICON_MASTER, C.ICON_MASTER, transparent=True, exposure=-0.5)
     bag = KP.worn_travel_bag("IconBag", strap="arched")
+    # Devon's batch 3 note: faint at 18 px. Deep chestnut leather, a low,
+    # thick strap (so the bag itself fills more of the square), a dark flap
+    # over a lighter body and an oversized pale toggle.
+    body, flap = C.M("worn_leather", tint=(0.62, 0.25, 0.07)), C.M("worn_leather", tint=(0.36, 0.13, 0.035))
+    grow = {"IconBag_strap": 0.0085, "IconBag_body": 0.003, "IconBag_toggle": 0.005, "IconBag_thong": 0.002}
+    for o in bag.children_recursive:
+        if o.type != "MESH":
+            continue
+        n = o.name
+        if n in ("IconBag_body", "IconBag_flap", "IconBag_strap") or "_tab" in n:
+            o.data.materials.clear()
+            o.data.materials.append(flap if n == "IconBag_flap" else body)
+        if n == "IconBag_toggle":
+            o.data.materials.clear()
+            o.data.materials.append(C.M("bone"))
+        if n == "IconBag_strap":
+            for v in o.data.vertices:
+                if v.co.z > 0.14:
+                    v.co.z = 0.14 + (v.co.z - 0.14) * 0.62
+        if n in grow:
+            nr = [(v.co + v.normal * grow[n]) for v in o.data.vertices]
+            for v, c in zip(o.data.vertices, nr):
+                v.co = c
     cam = ortho_frame(bag, 6.0, 0.0)
-    lights(cam, 0.36, key=1.0)
+    lights(cam, 0.36, key=1.0, matte_key=True)
     return cam
 
 

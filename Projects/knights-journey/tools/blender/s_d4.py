@@ -22,9 +22,10 @@ from mathutils import Vector
 import common as C
 import kit_dressing as KD
 import kit_props as KP
+import sc
 from sets import stables as ST
 
-EXPOSURE = 0.6
+EXPOSURE = 0.55
 CAM = (0.75, -0.55, 1.62)
 TARGET = (13.0, 0.75, 1.05)
 
@@ -65,9 +66,7 @@ def build():
     P = ST.build(open_upper=False, door_open=True)
     ST.yard_beyond()
     # upper leaves folded right back flat against the fronts
-    for k, s in enumerate(P["stalls"]):
-        s["door_up"].rotation_euler = (0, 0, math.radians(-176))
-        s["door_up"].location.y = ST.YA1 - 0.07
+    sc.rough_stalls(P, ST, high=True, upper=-172.0)
     a0, b0 = P["stalls"][0]["x"]
     heavy_bar("Bar", a0, b0, ST.YA1, 1.05)
     # the lantern on the near post and the letter pinned beside it
@@ -76,7 +75,14 @@ def build():
     hk.location = (post[0], post[1] - 0.0, 1.95)
     ln = KP.signal_lantern("Lantern")
     ln.location = (post[0], post[1] - 0.16, 1.55)
-    C.fire_light("LanternGlow", (post[0], post[1] - 0.16, 1.65), 30.0, 0.05, (1.0, 0.60, 0.28))
+    C.fire_light("LanternGlow", (post[0] - 0.1, post[1] - 0.55, 1.7), 60.0, 0.05, (1.0, 0.56, 0.24))
+    # a second lantern further down the aisle and a low one in the first stall
+    l2 = KP.signal_lantern("LanternFar")
+    l2.location = (P["stalls"][2]["x"][1], ST.YA1 - 0.24, 1.55)
+    C.fire_light("LanternFarGlow", (P["stalls"][2]["x"][1], ST.YA1 - 0.60, 1.7), 70.0, 0.05, (1.0, 0.56, 0.24))
+    for k in (0, 1, 2):
+        a, b = P["stalls"][k]["x"]
+        C.fire_light("StallWarm%d" % k, ((a + b) / 2, 3.2, 2.2), 6.0, 0.2, (1.0, 0.55, 0.25))
     pinned_letter("Letter", (post[0] + 0.0, post[1] - 0.085, 1.30))
     # coiled lead ropes on pegs along the stall fronts
     for i, x in enumerate((b0 + 0.6, b0 + 3.8, b0 + 7.0)):
@@ -94,17 +100,17 @@ def build():
                           ("TroughE2", (0.05, 0.5, 0.38), (-0.78, 0, 0.4))):
         C.box_mesh(nm, size, (tx + ctr[0], ty + ctr[1], ctr[2]), oak)
     C.box_mesh("TroughWater", (1.5, 0.4, 0.01), (tx, ty, 0.52), C.M("water"))
-    C.light("dusk", sun_turn=150.0, photo=False, elev=-1.5)     # sun just down: only the blue sky through the door
+    C.light("dusk", sun_turn=150.0, photo=False, elev=-1.5, strength=0.5)     # sun just down: only the blue sky through the door
     # the deep blue evening through the far door, as a soft panel
     L = bpy.data.lights.new("DuskDoor", "AREA")
-    L.energy, L.color, L.shape, L.size, L.size_y = 120.0, (0.45, 0.60, 1.0), "RECTANGLE", 2.2, 2.4
+    L.energy, L.color, L.shape, L.size, L.size_y = 25.0, (0.45, 0.60, 1.0), "RECTANGLE", 2.2, 2.4
     lo = bpy.data.objects.new("DuskDoor", L)
     C.link(lo)
     d0, d1, dh = ST.DOOR
     lo.location = ((d0 + d1) / 2, ST.YA0 - 0.4, 1.2)
     lo.rotation_euler = (Vector((9.0, 2.5, 1.0)) - Vector(lo.location)).to_track_quat("-Z", "Y").to_euler()
     lo.visible_camera = False
-    C.haze(0.008, (0.80, 0.82, 0.90), 0.5, box=((ST.X0 + 0.03, ST.YA0 + 0.03, 0.03), (ST.X1 - 0.03, ST.YS1 - 0.03, ST.H - 0.03)))
+    C.haze(0.006, (0.90, 0.84, 0.74), 0.5, box=((ST.X0 + 0.03, ST.YA0 + 0.03, 0.03), (ST.X1 - 0.03, ST.YS1 - 0.03, ST.H - 0.03)))
     return C.camera("normal", CAM, TARGET, focus=4.0, fstop=4.0)
 
 
