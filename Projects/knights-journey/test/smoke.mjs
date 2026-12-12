@@ -6,6 +6,7 @@
 import { STORY } from "../js/story.js";
 import { freshState, repair, begin, choose, undo, endingIds } from "../js/engine.js";
 import { ART } from "../js/art.js";
+import { shortestRoutes } from "../js/graph.js";
 import { existsSync, readdirSync } from "node:fs";
 
 let failures = 0, passes = 0;
@@ -94,6 +95,23 @@ for (const dir of ["scenes", "props", "ui"]) {
   const abs = new URL(`${dir}/`, artDir);
   if (!existsSync(abs)) continue;
   for (const f of readdirSync(abs)) if (f.endsWith(".webp")) ok(ART.has(`${dir}/${f.slice(0, -5)}`), `art/${dir}/${f} is listed in art.js`);
+}
+
+// ---- teacher map: shortest routes and thumbnails ----
+const R = shortestRoutes(STORY);
+for (const id of ids) {
+  const path = R[id]?.path;
+  ok(Array.isArray(path) && path[0] === STORY.start && path[path.length - 1] === id, `route to ${id} runs from the start to ${id}`);
+  for (let i = 1; i < (path?.length ?? 0); i++) {
+    ok((S[path[i - 1]].choices ?? []).some(c => c.to === path[i]), `route to ${id}: ${path[i - 1]} has a choice leading to ${path[i]}`);
+  }
+}
+ok(R.F6.path.length - 1 === 5, `the shortest route to F6 is 5 choices (got ${R.F6.path.length - 1})`);
+ok(R.E2.path.length - 1 === 4, `the shortest route to E2 is 4 choices (got ${R.E2.path.length - 1})`);
+for (const key of ART) {
+  if (!key.startsWith("scenes/")) continue;
+  const id = key.slice(7);
+  ok(existsSync(new URL(`thumbs/${id}.webp`, artDir)), `scene ${id} has a map thumbnail (run tools/make-thumbs.py)`);
 }
 
 console.log(`knights-journey smoke: ${passes} passed, ${failures} failed`);
