@@ -32,11 +32,15 @@ ARCH = (4.0, 6.4, 3.6)                   # west arch y0, y1, height to the crown
 def stair():
     st = C.M("ashlar")
     parts = []
-    n = 26
+    n = min(26, int(WALL_H / 0.24))
+    body = C.M("limestone", scale=0.6, val=0.95)
     for k in range(n):
         x = TOWER[0] - 0.4 - k * 0.32
         z = 0.24 * (k + 1)
-        parts.append(C.box_mesh("Step%d" % k, (0.34, 1.1, z), (x, Y1 - 0.6 - 0.55, z / 2), st))
+        parts.append(C.box_mesh("Step%d" % k, (0.32, 1.1, z - 0.06), (x, Y1 - 0.55, (z - 0.06) / 2), body))
+        tr = C.box_mesh("Tread%d" % k, (0.37, 1.18, 0.065), (x + 0.02, Y1 - 0.59, z - 0.032), st)
+        C.bevel(tr, 0.012)
+        parts.append(tr)
     return parts
 
 
