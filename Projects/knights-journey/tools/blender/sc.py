@@ -558,3 +558,474 @@ def flat_sword(name, salt=0):
     p[-1].rotation_euler = (0, math.pi / 2, 0)
     p[-1].location = (-0.26, 0, 0.014)
     return KP.group(name, p)
+
+
+def glow_mat(colour, strength=1.0):
+    """Plain flat emission of one colour (C.M("flame") turns facing surfaces
+    cream, so it can't make sky panels or blue backdrops)."""
+    key = ("_glow", tuple(round(c, 3) for c in colour), round(strength, 3))
+    if key in C._MATS:
+        return C._MATS[key]
+    m = bpy.data.materials.new("glow")
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*colour, 1)
+    em.inputs["Strength"].default_value = strength
+    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    C._MATS[key] = m
+    return m
+
+
+# --------------------------------------------------------------------------
+# batch 3 review fixes: modelled mail, cloudy skies, real cobbles, rough
+# board doors, a weapon rack, leaves
+# --------------------------------------------------------------------------
+def mesh_np(name, verts, faces, mat):
+    """Fast mesh from numpy arrays; faces all have the same corner count."""
+    import numpy as np
+    me = bpy.data.meshes.new(name)
+    n, k = faces.shape
+    me.vertices.add(len(verts))
+    me.vertices.foreach_set("co", verts.astype(np.float32).ravel())
+    me.loops.add(n * k)
+    me.loops.foreach_set("vertex_index", faces.astype(np.int32).ravel())
+    me.polygons.add(n)
+    me.polygons.foreach_set("loop_start", np.arange(0, n * k, k, dtype=np.int32))
+    me.update(calc_edges=True)
+    me.validate()
+    me.shade_smooth()
+    ob = bpy.data.objects.new(name, me)
+    C.link(ob)
+    me.materials.append(mat)
+    return ob
+
+
+def hung_hauberk(name="Hauberk", salt=0, ring=0.0078, bar_h=1.52):
+    """A mail hauberk hung flat on a cross-stand, the bar run through both
+    sleeves so they stick straight out: every ring is modelled, over a
+    padded brown lining. Front faces -Y, foot on z = 0. No head, nothing
+    above the neck but the bare post."""
+    import numpy as np
+    oak = C.M("oak", age="worn", scale=2.0)
+    parts = [C.box_mesh(name + "_footx", (0.62, 0.09, 0.07), (0, 0, 0.035), oak),
+             C.box_mesh(name + "_footy", (0.09, 0.62, 0.07), (0, 0, 0.036), oak),
+             C.box_mesh(name + "_post", (0.06, 0.06, bar_h + 0.16), (0, 0, (bar_h + 0.16) / 2), oak)]
+    bar = C.lathe(name + "_bar", [(0, -0.78), (0.022, -0.78), (0.022, 0.78), (0, 0.78)], 16, oak, True)
+    bar.rotation_euler = (0, math.pi / 2, 0)
+    bar.location = (0, 0, bar_h)
+    parts.append(bar)
+
+    def inside(u, v):
+        """u across, v down from the bar: sleeves, body, neck, hem slit."""
+        au = np.abs(u)
+        sleeve = (au < 0.62) & (v < 0.27 - 0.05 * np.clip((au - 0.25) / 0.37, 0, 1)) & (v > 0)
+        body = (au < 0.29 + 0.07 * np.clip((v - 0.45) / 0.5, 0, 1)) & (v > 0) & (v < 0.98)
+        arm = (au < 0.36) & (v < 0.27 + 0.10 * np.clip((0.36 - au) / 0.07, 0, 1)) & (v > 0)
+        neck = (u / 0.115) ** 2 + (v / 0.13) ** 2 < 1
+        slit = (au < 0.012 * (v - 0.72) / 0.1) & (v > 0.72)
+        return (sleeve | body | arm) & ~neck & ~slit
+
+    def place(u, v, side, off=0.0):
+        au = np.abs(u)
+        drop = np.clip(v / 0.12, 0, 1)
+        sag = 0.030 * np.clip((au - 0.1) / 0.5, 0, 1) ** 2
+        low = np.clip((v - 0.25) / 0.7, 0, 1)
+        fold = low * (0.030 * np.sin(u * 21 + 1.3 * v + salt) + 0.012 * np.sin(u * 47 + 2.0 + v * 3)) \
+            + 0.006 * np.sin(v * 22 + u * 9) * drop * (1 - low)
+        y = 0.026 + 0.045 * np.sqrt(drop) * np.clip(1.3 - au * 1.1, 0.2, 1) + 0.03 * low + fold + off
+        return np.stack([u, side * y, bar_h + 0.026 - v - sag], -1)
+
+    px, pz = ring * 1.46, ring * 1.12
+    nu, nv = int(1.3 / px), int(1.0 / pz)
+    jj, ii = np.meshgrid(np.arange(nu), np.arange(nv))
+    u = ((jj + 0.5 * (ii % 2)) * px - 0.65).ravel()
+    v = (ii * pz + 0.003).ravel()
+    row = ii.ravel()
+    k = inside(u, v)
+    u, v, row = u[k], v[k], row[k]
+    S, T = 10, 4                                   # ring segments, wire sides
+    th, ph = np.arange(S) / S * 2 * np.pi, np.arange(T) / T * 2 * np.pi
+    R, w = ring, ring * 0.21
+    tx = ((R + w * np.cos(ph))[None, :] * np.cos(th)[:, None]).ravel()
+    tz = ((R + w * np.cos(ph))[None, :] * np.sin(th)[:, None]).ravel()
+    ty = np.tile(w * np.sin(ph), S)
+    q = np.array([[s * T + t, ((s + 1) % S) * T + t, ((s + 1) % S) * T + (t + 1) % T, s * T + (t + 1) % T]
+                  for s in range(S) for t in range(T)])
+    steel = C.M("steel", kind="polished")
+    rng = np.random.default_rng(salt + 5)
+    for side, tag in ((-1, "front"), (1, "back")):
+        e = 0.004
+        P = place(u, v, side)
+        du = place(u + e, v, side) - P
+        dv = P - place(u, v + e, side)             # upward
+        du /= np.linalg.norm(du, axis=1, keepdims=True)
+        dv /= np.linalg.norm(dv, axis=1, keepdims=True)
+        nrm = np.cross(du, dv)
+        lean = np.where(row % 2 == 0, 0.62, -0.62) + rng.normal(0, 0.07, len(u))
+        up = dv * np.cos(lean)[:, None] + nrm * np.sin(lean)[:, None]
+        nn = nrm * np.cos(lean)[:, None] - dv * np.sin(lean)[:, None]
+        V = P[:, None, :] + du[:, None, :] * tx[None, :, None] + up[:, None, :] * tz[None, :, None] + nn[:, None, :] * ty[None, :, None]
+        F = (q[None] + (np.arange(len(u)) * S * T)[:, None, None]).reshape(-1, 4)
+        parts.append(mesh_np("%s_mail_%s" % (name, tag), V.reshape(-1, 3), F, steel))
+        # the lining just behind the rings
+        g = 0.012
+        gu, gv = np.meshgrid(np.arange(-0.65, 0.65, g), np.arange(0.0, 1.0, g))
+        keep = inside(gu + g / 2, gv + g / 2)
+        idx = np.arange(gu.size).reshape(gu.shape)
+        LV = place(gu.ravel(), gv.ravel(), side, off=-0.007)
+        a = idx[:-1, :-1][keep[:-1, :-1]]
+        n = gu.shape[1]
+        LF = np.stack([a, a + 1, a + n + 1, a + n], -1)
+        parts.append(mesh_np("%s_lining_%s" % (name, tag), LV, LF, C.M("wool", colour=(0.028, 0.022, 0.016), scale=3.0)))
+    # leather binding round the neck
+    for side in (-1, 1):
+        a = np.linspace(0.0, np.pi, 25)
+        pts = place(0.117 * np.cos(a), 0.132 * np.sin(a), side)
+        parts.append(KP.wire("%s_neck%d" % (name, side), [tuple(p) for p in pts], 0.006, C.M("tack", tint=(0.30, 0.16, 0.08))))
+    return KP.group(name, parts)
+
+
+def practice_sword(name):
+    """A wooden practice sword standing point down, hilt up, point at z=0."""
+    w = C.M("oak", age="new", scale=3.0)
+    v = [(-0.006, -0.008, 0), (0.006, -0.008, 0), (0.006, 0.008, 0), (-0.006, 0.008, 0),
+         (-0.022, -0.009, 0.08), (0.022, -0.009, 0.08), (0.022, 0.009, 0.08), (-0.022, 0.009, 0.08),
+         (-0.030, -0.011, 0.78), (0.030, -0.011, 0.78), (0.030, 0.011, 0.78), (-0.030, 0.011, 0.78)]
+    f = [(3, 2, 1, 0), (8, 9, 10, 11)] + [(a + i, a + (i + 1) % 4, a + 4 + (i + 1) % 4, a + 4 + i) for a in (0, 4) for i in range(4)]
+    p = [C.mesh_object(name + "_blade", v, f, w)]
+    g = C.box_mesh(name + "_guard", (0.24, 0.035, 0.035), (0, 0, 0.795), C.M("oak", age="dark", scale=2.0))
+    C.bevel(g, 0.008)
+    p.append(g)
+    p.append(C.lathe(name + "_grip", [(0, 0.81), (0.016, 0.81), (0.019, 0.87), (0.015, 0.95), (0, 0.95)], 14, C.M("tack", tint=(0.28, 0.15, 0.08)), True))
+    p.append(C.lathe(name + "_pommel", [(0, 0.945), (0.02, 0.95), (0.030, 0.972), (0.02, 0.995), (0, 1.0)], 18, C.M("oak", age="dark", scale=2.0), True))
+    return KP.group(name, p)
+
+
+def spear(name, L=2.2):
+    """An upright ash spear with a leaf-shaped iron head, butt at z=0."""
+    p = [KP.wire(name + "_shaft", [(0, 0, 0), (0, 0, L)], 0.015, C.M("oak", age="new", scale=2.0))]
+    b, z = 0.036, L
+    prof = [(0.012, 0.0), (0.014, 0.07), (b, 0.15), (0.026, 0.25), (0.0, 0.36)]
+    v, f = [], []
+    for (hw, dz) in prof:
+        v += [(-hw, 0, z + dz), (0, -0.008, z + dz), (hw, 0, z + dz), (0, 0.008, z + dz)]
+    for a in range(0, 4 * (len(prof) - 1), 4):
+        f += [(a + i, a + (i + 1) % 4, a + 4 + (i + 1) % 4, a + 4 + i) for i in range(4)]
+    p.append(C.mesh_object(name + "_head", v, f, C.M("steel", kind="polished")))
+    p.append(C.lathe(name + "_socket", [(0.017, L - 0.10), (0.020, L - 0.10), (0.015, L + 0.03), (0.012, L + 0.03)], 14, C.M("iron"), True))
+    return KP.group(name, p)
+
+
+def weapon_rack(name="WeaponRack", n=6, spears=3, salt=0, w=1.9):
+    """An oak rack against a wall (wall at y=0, faces -Y, centred on x=0):
+    practice swords stand hilt up behind a rail, spears at the right end."""
+    oak = C.M("oak", age="dark", scale=1.5)
+    p = []
+    for s in (-1, 1):
+        p.append(C.box_mesh("%s_up%d" % (name, s), (0.09, 0.09, 1.35), (s * w / 2, -0.10, 0.675), oak))
+        p.append(C.box_mesh("%s_ft%d" % (name, s), (0.11, 0.46, 0.08), (s * w / 2, -0.22, 0.04), oak))
+    p.append(C.box_mesh(name + "_tray", (w, 0.24, 0.06), (0, -0.28, 0.12), oak))
+    p.append(C.box_mesh(name + "_lip", (w, 0.03, 0.10), (0, -0.40, 0.16), oak))
+    p.append(C.box_mesh(name + "_rail", (w, 0.05, 0.08), (0, -0.14, 0.78), oak))
+    p.append(C.box_mesh(name + "_railT", (w, 0.05, 0.08), (0, -0.10, 1.28), oak))
+    r = C.rng(salt)
+    span = w - 0.25 - 0.16 * spears
+    for k in range(n):
+        s = practice_sword("%s_sw%d" % (name, k))
+        s.location = (-w / 2 + 0.2 + span * k / max(1, n - 1) * 0.92, -0.33, 0.15)
+        s.rotation_euler = (math.radians(-9), r.uniform(-0.03, 0.03), r.uniform(-0.12, 0.12))
+        p.append(s)
+    for k in range(spears):
+        s = spear("%s_sp%d" % (name, k), L=1.95 + 0.06 * r.uniform(-1, 1))
+        s.location = (w / 2 - 0.14 - 0.16 * k, -0.34, 0.15)
+        s.rotation_euler = (math.radians(-7.5), 0, r.uniform(-0.3, 0.3))
+        p.append(s)
+    return KP.group(name, p)
+
+
+def hung_belt(name, loc, L=0.85, tint=(0.30, 0.16, 0.08)):
+    """A leather belt hung from a peg by its iron buckle, on a wall at +Y."""
+    x, y, z = loc
+    b = KP.strip(name, [(x, y - 0.05, z - 0.05), (x + 0.005, y - 0.035, z - 0.35), (x - 0.006, y - 0.02, z - L)], 0.038, 0.004,
+                 C.M("tack", tint=tint), up=(0, 1, 0))
+    KP.wire(name + "_buckle", [(x - 0.028, y - 0.055, z - 0.055), (x + 0.028, y - 0.055, z - 0.055), (x + 0.028, y - 0.055, z + 0.005),
+                               (x - 0.028, y - 0.055, z + 0.005)], 0.004, C.M("iron"), cyclic=True)
+    return b
+
+
+def rough_boards(name, w, h, t=0.035, salt=0, straps=0, age="worn", tone=None):
+    """Riven oak boards side by side: uneven widths, heads, faces and gaps,
+    over two ledges, with long tapered wrought-iron strap hinges and
+    clenched rose nails. Same axes as KD.plank_door: hinge side at x=0,
+    outer face toward -Y, foot at z=0."""
+    r = C.rng(salt)
+    ws, x = [], 0.0
+    while x < w - 0.08:
+        bw = min(r.uniform(0.12, 0.21), w - x)
+        ws.append((x, bw))
+        x += bw
+    p = []
+    for k, (bx, bw) in enumerate(ws):
+        z0, z1 = r.uniform(0.0, 0.03), h - r.uniform(0.0, 0.035)
+        mat = C.M("oak", age="dark" if r.uniform(0, 1) < 0.35 else age, scale=round(1.0 + 0.2 * (k % 3), 1))
+        b = C.box_mesh("%s_b%d" % (name, k), (bw - r.uniform(0.006, 0.014), t, z1 - z0), (bx + bw / 2, r.uniform(-0.006, 0.006), (z0 + z1) / 2), mat)
+        C.bevel(b, 0.005)
+        KP.displace(b, 0.006, 0.18, salt=salt + k, levels=3)
+        p.append(b)
+    for z in (0.2, 0.8):
+        p.append(C.box_mesh("%s_ledge%d" % (name, int(z * 10)), (w - 0.06, 0.035, 0.13), (w / 2, t / 2 + 0.016, h * z), C.M("oak", age="dark", scale=1.5)))
+    iron = C.M("iron", kind="forged")
+    y = -t / 2 - 0.012
+    for k in range(straps):
+        z = h * (0.2 + 0.6 * k / max(1, straps - 1))
+        L = w * 0.80
+        # tapering strap ending in a spear point
+        o = [(-0.02, 0.030), (L * 0.55, 0.020), (L * 0.82, 0.014), (L * 0.86, 0.036), (L, 0.0)]
+        v = [(x, y, z + a) for x, a in o] + [(x, y, z - a) for x, a in reversed(o[:-1])]
+        n = len(v)
+        v += [(a, y + 0.012, c) for a, b_, c in v]
+        f = [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+        s = C.mesh_object("%s_strap%d" % (name, k), v, f, iron)
+        p.append(s)
+        p.append(C.lathe("%s_pin%d" % (name, k), [(0, z - 0.05), (0.014, z - 0.05), (0.014, z + 0.05), (0, z + 0.05)], 12, iron, True))
+        p[-1].location = (-0.025, y, 0)
+        for j in range(4):
+            nl = C.lathe("%s_nl%d_%d" % (name, k, j), [(0, 0), (0.011, 0), (0.006, 0.007), (0, 0.008)], 7, iron)
+            nl.rotation_euler = (math.pi / 2, 0, 0)
+            nl.location = (0.07 + j * L * 0.23, y, z + r.uniform(-0.005, 0.005))
+            p.append(nl)
+    return KP.group(name, p)
+
+
+def rough_stalls(P, ST, high=False, upper=-100.0, salt=3000):
+    """Swap the stables' smooth doors and fronts for rough board ones. With
+    high=True each front is boarded to a lintel, so every stall has a true
+    half-door: lower leaf shut, upper leaf folded back, dark stall behind."""
+    oak = C.M("oak", age="dark", scale=1.3)
+    for k, s in enumerate(P["stalls"]):
+        a, b = s["x"]
+        d0, d1 = a + 0.9, a + 2.1
+        for key in ("door_low", "door_up"):
+            drop(s[key].name)
+        for tag in "LR":
+            drop("Front%d%s" % (k, tag))
+        top = 2.42 if high else 1.3
+        for (u0, u1, tag) in ((a + 0.08, d0 - 0.05, "L"), (d1 + 0.05, b - 0.08, "R")):
+            g = rough_boards("RFront%d%s" % (k, tag), u1 - u0, top, 0.04, salt=salt + 40 * k + ord(tag))
+            g.location = (u0, ST.YA1, 0)
+        low = rough_boards("RLow%d" % k, 1.2, 1.28, 0.045, salt=salt + 40 * k + 5, straps=2)
+        low.location = (d0, ST.YA1 - 0.02, 0.0)
+        up = rough_boards("RUp%d" % k, 1.16, 1.0, 0.04, salt=salt + 40 * k + 6, straps=2)
+        up.location = (d0, ST.YA1 - 0.07, 1.38)
+        up.rotation_euler = (0, 0, math.radians(upper))
+        if high:
+            drop("FrontRail%d" % k)
+            C.box_mesh("RLintel%d" % k, (b - a, 0.16, 0.16), ((a + b) / 2, ST.YA1, 2.5), oak)
+            for x in (d0 - 0.04, d1 + 0.04):
+                C.box_mesh("RJamb%d_%d" % (k, int(x * 100)), (0.10, 0.14, 2.45), (x, ST.YA1, 1.225), oak)
+
+
+def cobble_field(name, x0, x1, y0, y1, pitch=0.13, salt=0, wet=0.3, tint=(0.30, 0.29, 0.27), seen_from=None, reach=99.0):
+    """Individually modelled cobbles: worn river stones of mixed size,
+    shape, height and colour bedded in dark earth. wet only deepens the
+    colour and adds a patchy damp sheen; it never makes a mirror."""
+    import numpy as np
+    rng = np.random.default_rng(salt)
+    nx, ny = int((x1 - x0) / pitch), int((y1 - y0) / (pitch * 0.87))
+    jj, ii = np.meshgrid(np.arange(nx), np.arange(ny))
+    cx = (x0 + (jj + 0.5 * (ii % 2) + 0.5) * pitch).ravel()
+    cy = (y0 + (ii + 0.5) * pitch * 0.87).ravel()
+    if seen_from is not None:
+        k = np.hypot(cx - seen_from[0], cy - seen_from[1]) < reach
+        cx, cy = cx[k], cy[k]
+    n = len(cx)
+    cx = cx + rng.normal(0, pitch * 0.15, n)
+    cy = cy + rng.normal(0, pitch * 0.15, n)
+    # a dome: rings of vertices, flat-topped
+    prof = [(1.0, -0.6), (1.0, 0.0), (0.86, 0.62), (0.55, 0.93)]
+    S = 10
+    th = np.arange(S) / S * 2 * np.pi
+    rx = pitch * rng.uniform(0.34, 0.66, n)
+    ry = pitch * rng.uniform(0.34, 0.56, n)
+    rot = rng.uniform(0, np.pi, n)
+    hz = rng.uniform(0.016, 0.032, n)
+    lift = rng.uniform(-0.008, 0.008, n)
+    wob = 1 + rng.normal(0, 0.07, (n, S))
+    V = np.zeros((n, S * 4 + 1, 3))
+    for j, (pr, pz) in enumerate(prof):
+        a = np.cos(th)[None] * rx[:, None] * pr * wob
+        b = np.sin(th)[None] * ry[:, None] * pr * wob
+        V[:, j * S:(j + 1) * S, 0] = cx[:, None] + a * np.cos(rot)[:, None] - b * np.sin(rot)[:, None]
+        V[:, j * S:(j + 1) * S, 1] = cy[:, None] + a * np.sin(rot)[:, None] + b * np.cos(rot)[:, None]
+        V[:, j * S:(j + 1) * S, 2] = lift[:, None] + hz[:, None] * pz
+    V[:, -1] = np.stack([cx, cy, lift + hz], -1)
+    q = []
+    for j in range(3):
+        q += [(j * S + i, j * S + (i + 1) % S, (j + 1) * S + (i + 1) % S, (j + 1) * S + i) for i in range(S)]
+    tri = [(3 * S + i, 3 * S + (i + 1) % S, 4 * S) for i in range(S)]
+    off = (np.arange(n) * (4 * S + 1))
+    Q = (np.array(q)[None] + off[:, None, None]).reshape(-1, 4)
+    T = (np.array(tri)[None] + off[:, None, None]).reshape(-1, 3)
+    m = bpy.data.materials.new(name)
+    nt = m.node_tree
+    bs = next(x for x in nt.nodes if x.type == "BSDF_PRINCIPLED")
+    N, L = nt.nodes.new, nt.links.new
+    geo, tc = N("ShaderNodeNewGeometry"), N("ShaderNodeTexCoord")
+    rp = N("ShaderNodeValToRGB")
+    rp.color_ramp.elements[0].color = (*[c * 0.45 for c in tint], 1)
+    rp.color_ramp.elements[1].color = (*[min(1, c * 1.5) for c in tint], 1)
+    e = rp.color_ramp.elements.new(0.55)
+    e.color = (tint[0] * 1.05, tint[1] * 0.92, tint[2] * 0.78, 1)
+    L(geo.outputs["Random Per Island"], rp.inputs[0])
+    nz = N("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value, nz.inputs["Detail"].default_value = 38.0, 6.0
+    L(tc.outputs["Object"], nz.inputs["Vector"])
+    mx = N("ShaderNodeMix")
+    mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+    mx.inputs[0].default_value = 0.6
+    L(rp.outputs[0], mx.inputs[6])
+    L(nz.outputs["Fac"], mx.inputs[7])
+    L(mx.outputs[2], bs.inputs["Base Color"])
+    dn = N("ShaderNodeTexNoise")
+    dn.inputs["Scale"].default_value, dn.inputs["Detail"].default_value = 0.9, 3.0
+    L(tc.outputs["Object"], dn.inputs["Vector"])
+    mr = N("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = 0.38, 0.62
+    mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = 0.78, 0.78 - 0.42 * min(1.0, wet * 2)
+    L(dn.outputs["Fac"], mr.inputs["Value"])
+    L(mr.outputs["Result"], bs.inputs["Roughness"])
+    bp = N("ShaderNodeBump")
+    bp.inputs["Strength"].default_value, bp.inputs["Distance"].default_value = 0.6, 0.004
+    L(nz.outputs["Fac"], bp.inputs["Height"])
+    L(bp.outputs["Normal"], bs.inputs["Normal"])
+    vv = V.reshape(-1, 3)
+    # quads and caps go into one mesh so each stone stays one island
+    caps = np.concatenate([T, T[:, 2:3]], axis=1)
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(len(vv))
+    me.vertices.foreach_set("co", vv.astype(np.float32).ravel())
+    loops = np.concatenate([Q.ravel(), T.ravel()]).astype(np.int32)
+    starts = np.concatenate([np.arange(len(Q)) * 4, len(Q) * 4 + np.arange(len(T)) * 3]).astype(np.int32)
+    me.loops.add(len(loops))
+    me.loops.foreach_set("vertex_index", loops)
+    me.polygons.add(len(starts))
+    me.polygons.foreach_set("loop_start", starts)
+    me.update(calc_edges=True)
+    me.validate()
+    me.shade_smooth()
+    ob = bpy.data.objects.new(name, me)
+    C.link(ob)
+    me.materials.append(m)
+    return ob
+
+
+def cloudy_sky(low, high, cloud, cover=0.5, scale=2.2, top=0.6, seed=0.0, moon=None, edge=0.18):
+    """Paint the sky the camera sees: a gradient from low (horizon) to high,
+    streaked with soft cloud. The light in the scene is untouched. moon =
+    (azimuth, elevation) adds a disc with a glow behind the cloud."""
+    w = bpy.context.scene.world
+    nt = w.node_tree
+    N, L = nt.nodes.new, nt.links.new
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_WORLD")
+    old = out.inputs["Surface"].links[0].from_socket
+    tc = N("ShaderNodeTexCoord")
+    sp = N("ShaderNodeSeparateXYZ")
+    L(tc.outputs["Generated"], sp.inputs[0])
+    gr = N("ShaderNodeMapRange")
+    gr.inputs["From Min"].default_value, gr.inputs["From Max"].default_value = 0.0, top
+    L(sp.outputs["Z"], gr.inputs["Value"])
+    c1 = N("ShaderNodeMix")
+    c1.data_type = "RGBA"
+    c1.inputs[6].default_value, c1.inputs[7].default_value = (*low, 1), (*high, 1)
+    L(gr.outputs["Result"], c1.inputs[0])
+    mp = N("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.0, 1.0, 3.6)
+    mp.inputs["Location"].default_value = (seed, seed * 0.7, 0)
+    L(tc.outputs["Generated"], mp.inputs["Vector"])
+    nz = N("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value, nz.inputs["Detail"].default_value = scale, 9.0
+    nz.inputs["Roughness"].default_value, nz.inputs["Distortion"].default_value = 0.56, 0.5
+    L(mp.outputs["Vector"], nz.inputs["Vector"])
+    cr = N("ShaderNodeMapRange")
+    cr.interpolation_type = "SMOOTHSTEP"
+    cr.inputs["From Min"].default_value, cr.inputs["From Max"].default_value = 1 - cover - edge / 2, 1 - cover + edge / 2
+    cr.inputs["To Max"].default_value = 0.85
+    L(nz.outputs["Fac"], cr.inputs["Value"])
+    c2 = N("ShaderNodeMix")
+    c2.data_type = "RGBA"
+    c2.inputs[7].default_value = (*cloud, 1)
+    L(cr.outputs["Result"], c2.inputs[0])
+    L(c1.outputs[2], c2.inputs[6])
+    col = c2.outputs[2]
+    if moon:
+        a, e = math.radians(moon[0]), math.radians(moon[1])
+        d = N("ShaderNodeVectorMath")
+        d.operation = "DOT_PRODUCT"
+        d.inputs[1].default_value = (math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e))
+        L(tc.outputs["Generated"], d.inputs[0])
+        rp = N("ShaderNodeValToRGB")
+        el = rp.color_ramp.elements
+        el[0].position, el[0].color = 0.0, (0, 0, 0, 1)
+        el[1].position, el[1].color = 1.0, (0.8, 0.85, 0.95, 1)
+        for pos, v in ((0.75, 0.03), (0.965, 0.14), (0.985, 0.75)):
+            x = el.new(pos)
+            x.color = (v * 0.85, v * 0.92, v, 1)
+        r2 = N("ShaderNodeMapRange")
+        r2.inputs["From Min"].default_value, r2.inputs["From Max"].default_value = 0.94, 1.0
+        L(d.outputs["Value"], r2.inputs["Value"])
+        L(r2.outputs["Result"], rp.inputs[0])
+        ad = N("ShaderNodeMix")
+        ad.data_type, ad.blend_type = "RGBA", "ADD"
+        ad.inputs[0].default_value = 1.0
+        L(col, ad.inputs[6])
+        L(rp.outputs[0], ad.inputs[7])
+        col = ad.outputs[2]
+    bg = N("ShaderNodeBackground")
+    L(col, bg.inputs["Color"])
+    lp, ms = N("ShaderNodeLightPath"), N("ShaderNodeMixShader")
+    L(lp.outputs["Is Camera Ray"], ms.inputs[0])
+    L(old, ms.inputs[1])
+    L(bg.outputs[0], ms.inputs[2])
+    L(ms.outputs[0], out.inputs["Surface"])
+
+
+def leafy(prefix, per=1500, size=0.10, colour=(0.08, 0.16, 0.05), salt=0):
+    """Clothe every object whose name starts with prefix in loose leaves, so
+    hedges and trees lose their smooth faceted outline."""
+    import numpy as np
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    rng = np.random.default_rng(salt)
+    Vs = []
+    for o in [o for o in bpy.data.objects if o.name.startswith(prefix) and o.type == "MESH"]:
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        me.calc_loop_triangles()
+        co = np.zeros(len(me.vertices) * 3)
+        me.vertices.foreach_get("co", co)
+        mw = np.array(o.matrix_world)
+        co = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]
+        t = np.zeros(len(me.loop_triangles) * 3, dtype=np.int32)
+        me.loop_triangles.foreach_get("vertices", t)
+        t = co[t.reshape(-1, 3)]
+        ev.to_mesh_clear()
+        ar = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1)
+        pick = rng.choice(len(t), per, p=ar / ar.sum())
+        a, b = rng.random(per), rng.random(per)
+        fl = a + b > 1
+        a[fl], b[fl] = 1 - a[fl], 1 - b[fl]
+        p = t[pick, 0] + a[:, None] * (t[pick, 1] - t[pick, 0]) + b[:, None] * (t[pick, 2] - t[pick, 0])
+        p = p + rng.normal(0, size * 0.8, p.shape)
+        d1 = rng.normal(0, 1, p.shape)
+        d1 /= np.linalg.norm(d1, axis=1, keepdims=True)
+        d2 = np.cross(d1, rng.normal(0, 1, p.shape))
+        d2 /= np.linalg.norm(d2, axis=1, keepdims=True)
+        s = size * rng.uniform(0.5, 1.1, per)[:, None]
+        Vs.append(np.stack([p - d1 * s, p + d2 * s * 0.5, p + d1 * s, p - d2 * s * 0.5], 1).reshape(-1, 3))
+    if Vs:
+        V = np.concatenate(Vs)
+        ob = mesh_np(prefix + "_leaves", V, np.arange(len(V)).reshape(-1, 4), C.M("foliage", colour=colour))
+        ob.data.shade_flat()
+        return ob
