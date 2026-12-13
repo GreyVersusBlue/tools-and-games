@@ -4,7 +4,7 @@
 //
 // Exits non-zero on the first failed section's end, with every failure listed.
 import { STORY } from "../js/story.js";
-import { freshState, repair, begin, choose, undo, endingIds } from "../js/engine.js";
+import { freshState, repair, begin, choose, undo, endingIds, journey, retake } from "../js/engine.js";
 import { ART } from "../js/art.js";
 import { shortestRoutes } from "../js/graph.js";
 import { existsSync, readdirSync } from "node:fs";
@@ -77,6 +77,23 @@ ok(news.prop === null && news.ending === null, "a second visit announces nothing
 let threw = false;
 try { choose(st, STORY, 0); } catch { threw = true; }
 ok(threw, "an ending has no choice 0 to take");
+
+// ---- your journey + retake ----
+const J = journey(st, STORY);
+ok(J.length === 6 && J.map(s => s.id).join() === "START,B2,C4,D7,E8,F6", `journey lists the walk (${J.map(s => s.id).join()})`);
+ok(J.slice(0, -1).every(s => S[s.id].choices[s.taken]?.to === J[s.step + 1].id), "each step's taken choice leads to the next step");
+ok(J[0].others.length === 2 && J[0].others.every(o => o.to !== "B2"), "at the start, the two other roads are offered, not the one taken");
+ok(J[J.length - 1].others.length === 0 && J[J.length - 1].taken === -1, "the ending step offers no roads");
+ok(J[1].others.find(o => o.to === "C3")?.seen === false, "an unvisited road is marked unexplored");
+const before = JSON.stringify(st);
+let bad = false;
+try { retake(st, STORY, 1, 9); } catch { bad = true; }
+ok(bad && JSON.stringify(st) === before, "a retake with a bad choice throws and changes nothing");
+const c3 = S.B2.choices.findIndex(c => c.to === "C3");
+news = retake(st, STORY, 1, c3);
+ok(st.current === "C3" && st.path.join() === "START,B2,C3", `retake goes back to B2 and takes the road to C3 (path ${st.path.join()})`);
+ok(st.endings.includes("F6") && st.props.length >= propsBefore, "retake keeps the book and the satchel");
+ok(journey(st, STORY)[1].others.find(o => o.to === "C4")?.seen === true, "the road already walked now shows as been-there");
 
 // ---- repair ----
 const junk = repair({ current: "NOPE", path: ["B1", 7, "ZZ"], props: ["nope", STORY.props[0].id, STORY.props[0].id], endings: ["B1", "F6"], seen: "x" }, STORY);

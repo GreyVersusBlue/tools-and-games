@@ -72,6 +72,37 @@ export function undo(state) {
   return true;
 }
 
+// The journey so far, step by step: at each scene on the path, which choice
+// was taken and which roads were not. A road is "seen" when the player has
+// reached that scene on any journey, so the ending screen can say which
+// alternatives are still a mystery.
+export function journey(state, story) {
+  return state.path.map((id, i) => {
+    const choices = story.scenes[id].choices ?? [];
+    const next = state.path[i + 1];
+    const taken = next === undefined ? -1 : choices.findIndex(c => c.to === next);
+    const others = choices
+      .map((c, index) => ({ index, text: c.text, to: c.to, seen: state.seen.includes(c.to) }))
+      .filter(c => c.index !== taken);
+    return { step: i, id, taken, others: next === undefined ? [] : others };
+  });
+}
+
+// Go back to step `step` of this journey and take a different road from it.
+// Like undo, it never empties the satchel or the book.
+export function retake(state, story, step, index) {
+  if (!Number.isInteger(step) || step < 0 || step >= state.path.length - 1) {
+    throw new Error(`no step ${step} to go back to`);
+  }
+  // check the road exists before cutting the path, so a bad call changes nothing
+  if (!story.scenes[state.path[step]].choices?.[index]) {
+    throw new Error(`no choice ${index} at step ${step}`);
+  }
+  state.path = state.path.slice(0, step + 1);
+  state.current = state.path[step];
+  return choose(state, story, index);
+}
+
 export function endingIds(story) {
   return Object.keys(story.scenes).filter(id => story.scenes[id].ending);
 }
