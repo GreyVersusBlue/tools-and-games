@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knight's Charter: Knight's Journey</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Print a charter of the endings and props you found in Knight's Journey.">
+<link rel="stylesheet" href="css/charter.css">
+</head>
+<body>
+<div class="controls">
+  <a href="./">← Back to the game</a>
+  <label>Name on the charter <input id="name" type="text" maxlength="60" autocomplete="off" placeholder="Type your name"></label>
+  <button type="button" id="print">Print</button>
+  <p class="note">Your name stays on this computer. Nothing is sent anywhere.</p>
+</div>
+
+<main class="charter">
+  <p class="k">By order of the Lord of Blackthorn Castle</p>
+  <h1>Knight's Charter</h1>
+  <p class="lede">Be it known to all that</p>
+  <p class="who" id="who">a brave squire</p>
+  <p class="lede">has journeyed through Blackthorn Castle and earned the following honours.</p>
+
+  <section class="tally">
+    <div><b id="n-end">0</b><span>of <i id="t-end">20</i> endings</span></div>
+    <div><b id="n-prop">0</b><span>of <i id="t-prop">40</i> props</span></div>
+    <div><b id="n-scene">0</b><span>of <i id="t-scene">72</i> scenes</span></div>
+    <div><b id="n-oath">0</b><span>sworn under the Iron Oath</span></div>
+  </section>
+
+  <h2>Titles earned</h2>
+  <ol id="titles" class="titles"></ol>
+  <p id="none" class="none" hidden>No endings yet. Every knight starts somewhere: go and find one!</p>
+
+  <footer>
+    <div class="sig"><span id="date"></span><small>Date</small></div>
+    <div class="seal" aria-hidden="true"><span>B</span></div>
+    <div class="sig"><span>Steward Morris</span><small>For the castle</small></div>
+  </footer>
+</main>
+<script type="module" src="js/charter.js"></script>
+</body>
+</html>

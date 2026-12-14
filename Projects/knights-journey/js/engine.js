@@ -9,7 +9,9 @@
 export const SAVE_VERSION = 1;
 
 export function freshState() {
-  return { current: null, path: [], props: [], endings: [], seen: [] };
+  // oath: this journey was sworn under the Iron Oath (no going back).
+  // oathEndings: endings ever reached under the oath; the book seals them in gold.
+  return { current: null, path: [], props: [], endings: [], seen: [], oath: false, oathEndings: [] };
 }
 
 // repair runs on every load (#37): anything malformed is dropped rather than
@@ -29,6 +31,10 @@ export function repair(raw, story) {
     ? uniq(raw.endings.filter(id => isScene(id) && story.scenes[id].ending))
     : [];
   s.seen = Array.isArray(raw.seen) ? uniq(raw.seen.filter(isScene)) : [];
+  s.oath = raw.oath === true && s.current !== null;
+  s.oathEndings = Array.isArray(raw.oathEndings)
+    ? uniq(raw.oathEndings.filter(id => s.endings.includes(id)))
+    : [];
   return s;
 }
 
@@ -36,10 +42,10 @@ export function repair(raw, story) {
 // Returns what is new, so the page can announce it.
 function arrive(state, story, id) {
   const scene = story.scenes[id];
-  const news = { prop: null, ending: null };
+  const news = { prop: null, ending: null, first: !state.seen.includes(id) };
   state.current = id;
   state.path.push(id);
-  if (!state.seen.includes(id)) state.seen.push(id);
+  if (news.first) state.seen.push(id);
   if (scene.prop && !state.props.includes(scene.prop)) {
     state.props.push(scene.prop);
     news.prop = story.props.find(p => p.id === scene.prop) ?? null;
@@ -48,11 +54,16 @@ function arrive(state, story, id) {
     state.endings.push(id);
     news.ending = id;
   }
+  if (scene.ending && state.oath && !state.oathEndings.includes(id)) {
+    state.oathEndings.push(id);
+    news.oathEnding = id;
+  }
   return news;
 }
 
-export function begin(state, story) {
+export function begin(state, story, { oath = false } = {}) {
   state.path = [];
+  state.oath = oath === true;
   return arrive(state, story, story.start);
 }
 
@@ -66,7 +77,7 @@ export function choose(state, story, index) {
 // One step back along this journey. The prop and the ending stay found:
 // a satchel is not emptied by changing your mind.
 export function undo(state) {
-  if (state.path.length < 2) return false;
+  if (state.oath || state.path.length < 2) return false;
   state.path.pop();
   state.current = state.path[state.path.length - 1];
   return true;
@@ -91,6 +102,7 @@ export function journey(state, story) {
 // Go back to step `step` of this journey and take a different road from it.
 // Like undo, it never empties the satchel or the book.
 export function retake(state, story, step, index) {
+  if (state.oath) throw new Error("bound by the Iron Oath: no going back");
   if (!Number.isInteger(step) || step < 0 || step >= state.path.length - 1) {
     throw new Error(`no step ${step} to go back to`);
   }

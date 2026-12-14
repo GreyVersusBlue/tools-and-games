@@ -209,3 +209,65 @@ main:focus{outline:none}
 .j-road-k{display:block;font:400 .75rem/1.2 "Alegreya SC",serif;letter-spacing:.06em;color:var(--seal);margin-bottom:.1rem}
 .j-road.seen .j-road-k{color:var(--ink-soft)}
 @media (max-width:560px){ .j-others{margin-left:0} .j-thumb{width:5rem} }
+
+/* ---------- title options ---------- */
+.options{max-width:34rem;margin:1.2rem auto 0;display:flex;flex-direction:column;gap:.6rem}
+.opt{display:flex;gap:.6rem;align-items:flex-start;padding:.6rem .8rem;border-radius:8px;background:rgba(243,232,208,.06);border:1px solid rgba(217,178,106,.25);font-size:.98rem;line-height:1.4;color:var(--vellum-2);cursor:pointer}
+.opt input{margin-top:.25rem;accent-color:var(--seal);width:1.1rem;height:1.1rem;flex:none}
+.opt b{color:var(--gold);font-weight:400;font-family:"Alegreya SC",serif}
+
+/* ---------- sound button ---------- */
+#btn-sound .icon svg{fill:var(--gold);stroke:var(--gold);stroke-width:1.6}
+#btn-sound:not(.on) .waves{opacity:.15}
+#btn-sound.on{border-color:var(--gold)}
+
+/* ---------- danger scenes ---------- */
+.danger .art-scene::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 45%,transparent 45%,rgba(40,0,0,.55) 100%);
+  animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.75}50%{opacity:1}}
+.danger .eyebrow{color:#a1261a}
+.danger .prose p{animation:line-in .7s ease both;animation-delay:calc(var(--i,0) * .55s)}
+@keyframes line-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------- the candle timer ---------- */
+.candle{display:flex;align-items:center;gap:.6rem;margin:.2rem 0 .7rem;--left:1}
+.candle-flame{width:.7rem;height:1.1rem;border-radius:50% 50% 45% 45%/60% 60% 40% 40%;flex:none;
+  background:radial-gradient(circle at 50% 70%,#fff6c8 0 25%,#ffc246 45%,#e8661c 75%,transparent 80%);
+  animation:flicker .18s ease-in-out infinite alternate;transform-origin:50% 100%}
+@keyframes flicker{from{transform:scale(1,1) rotate(-2deg)}to{transform:scale(.92,1.08) rotate(2deg)}}
+.candle-wax{position:relative;flex:1;height:.7rem;border-radius:999px;background:rgba(90,70,52,.18);overflow:hidden}
+.candle-burn{position:absolute;inset:0 auto 0 0;width:calc(var(--left) * 100%);border-radius:999px;background:linear-gradient(90deg,#efe3c2,#fbf6e6)}
+.candle-label{flex:none;font:400 .85rem "Alegreya SC",serif;color:var(--ink-soft)}
+.candle.low .candle-burn{background:linear-gradient(90deg,#e8661c,#ffc246)}
+.candle.low .candle-label{color:#a1261a}
+@media (max-width:520px){ .candle-label{display:none} }
+
+/* ---------- chapter cards ---------- */
+.card-overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:2rem;cursor:pointer;
+  background:radial-gradient(120% 100% at 50% 40%,rgba(43,31,22,.96),rgba(10,6,3,.98));animation:card-in .6s ease both}
+.card-overlay[hidden]{display:none}
+.card-overlay.going{animation:card-out .45s ease both}
+@keyframes card-in{from{opacity:0}to{opacity:1}}
+@keyframes card-out{to{opacity:0}}
+.card-inner{max-width:36rem;text-align:center}
+.card-k{margin:0;font:400 1rem "Alegreya SC",serif;letter-spacing:.2em;color:var(--gold)}
+.card-line{margin:.8rem 0 1.4rem;font:700 clamp(1.8rem,6vw,2.8rem)/1.15 "Grenze Gotisch",serif;color:var(--vellum);text-shadow:0 3px 14px rgba(0,0,0,.6)}
+.card-tap{margin:0;font-size:.9rem;color:#a8957a;font-style:italic}
+
+/* ---------- the Iron Oath ---------- */
+.oath-seal{margin:.6rem auto 0;display:inline-block;padding:.25rem .8rem;border-radius:999px;font:400 .9rem "Alegreya SC",serif;
+  color:#3b2a08;background:linear-gradient(180deg,#f3d27a,#c9962f);box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.sworn .eyebrow::after{content:" · Iron Oath";color:#9a7420}
+.j-road:disabled{cursor:not-allowed;opacity:.6}
+.j-road:disabled:hover{border-style:dashed;border-color:#b39a72;color:var(--ink-soft);background:rgba(251,244,227,.6)}
+.grid.endings li.sealed{border-color:#c9962f;box-shadow:inset 0 0 0 1px #f3d27a}
+.grid.endings li.sealed::before{background:linear-gradient(180deg,#f3d27a,#c9962f);color:#3b2a08}
+.e-oath{font:400 .72rem "Alegreya SC",serif;color:#9a7420}
+.charter-link{margin-right:auto;color:var(--seal)}
+.sheet-foot{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+
+@media (prefers-reduced-motion:reduce){
+  .danger .art-scene::after,.candle-flame,.card-overlay{animation:none}
+  .danger .prose p{animation:none}
+}

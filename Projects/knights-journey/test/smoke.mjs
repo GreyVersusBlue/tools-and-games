@@ -7,6 +7,7 @@ import { STORY } from "../js/story.js";
 import { freshState, repair, begin, choose, undo, endingIds, journey, retake } from "../js/engine.js";
 import { ART } from "../js/art.js";
 import { shortestRoutes } from "../js/graph.js";
+import { TIMED, DANGER, CARDS } from "../js/drama.js";
 import { existsSync, readdirSync } from "node:fs";
 
 let failures = 0, passes = 0;
@@ -130,6 +131,38 @@ for (const key of ART) {
   const id = key.slice(7);
   ok(existsSync(new URL(`thumbs/${id}.webp`, artDir)), `scene ${id} has a map thumbnail (run tools/make-thumbs.py)`);
 }
+
+// ---- drama: timed moments, danger, chapter cards ----
+for (const [id, tm] of Object.entries(TIMED)) {
+  ok(S[id] && !S[id].ending, `timed scene ${id} exists and is not an ending`);
+  ok(Number.isInteger(tm.fallback) && S[id]?.choices?.[tm.fallback], `timed scene ${id}: fallback ${tm.fallback} is a real choice`);
+  ok(tm.seconds >= 20 && tm.seconds <= 60, `timed scene ${id}: ${tm.seconds}s leaves time to read the choices`);
+  ok(typeof tm.why === "string" && tm.why.length > 10, `timed scene ${id} says what happens when you hesitate`);
+}
+for (const id of DANGER) ok(S[id], `danger scene ${id} exists`);
+for (const [id, line] of Object.entries(CARDS)) ok(S[id] && line.length > 10, `chapter card for ${id} has a scene and a line`);
+
+// ---- the Iron Oath ----
+const o = freshState();
+begin(o, STORY, { oath: true });
+ok(o.oath === true, "begin with the oath marks the journey sworn");
+choose(o, STORY, 1);
+ok(undo(o) === false && o.current === "B2", "undo refuses under the oath");
+let oathThrew = false;
+try { retake(o, STORY, 0, 0); } catch { oathThrew = true; }
+ok(oathThrew && o.current === "B2", "retake refuses under the oath and changes nothing");
+for (const target of ["C4", "D7", "E8", "F6"]) choose(o, STORY, S[o.current].choices.findIndex(c => c.to === target));
+ok(o.oathEndings.includes("F6"), "an ending reached under the oath is sealed");
+const o2 = repair(JSON.parse(JSON.stringify(o)), STORY);
+ok(o2.oath === true && o2.oathEndings.includes("F6"), "repair keeps the oath and its seals");
+const forged = repair({ ...JSON.parse(JSON.stringify(o)), oathEndings: ["F6", "H1", "B1"], endings: ["F6"] }, STORY);
+ok(forged.oathEndings.length === 1, "repair drops oath seals for endings not in the book");
+const plain = freshState();
+let n1 = begin(plain, STORY);
+ok(plain.oath === false && n1.first === true, "a plain journey is not sworn, and the first visit is flagged");
+choose(plain, STORY, 0); undo(plain);
+n1 = choose(plain, STORY, 0);
+ok(n1.first === false, "a second visit is not flagged as first");
 
 console.log(`knights-journey smoke: ${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
