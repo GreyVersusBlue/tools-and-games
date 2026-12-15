@@ -114,3 +114,6 @@ button{font:inherit;cursor:pointer}
   :root{--card-w:118px}
   .cap{font-size:.7rem}
 }
+.edge.secret{stroke:#b26bd1;stroke-dasharray:2 4;opacity:.7}
+.p-secret{color:#7d3a9e;font-weight:400;font-family:"Alegreya SC",serif}
+.sw.path-secret{border-color:#b26bd1;border-top-style:dotted}

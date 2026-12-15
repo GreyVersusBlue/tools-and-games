@@ -1225,3 +1225,58 @@ Deliver after every batch, not only at the end: the game shows each picture
 the moment it lands. The scripts travel with the pictures so a Huginn session
 can keep them in `Projects/knights-journey/tools/blender/` and a correction
 can be re-rendered from the same script.
+
+## 6. Batch 6: the secret chapter (added 2026-12-14)
+
+A short secret chapter was added after batches 1 to 5. Same rules as everything above (2.1 to 2.6), same delivery folder. Scene text: search `js/story.js` for `"S1":` to `"S4":`.
+
+| Batch | Pictures | Then |
+|---|---|---|
+| 6. The secret chapter | S-S1, S-S2, S-S3, S-S4, P-hidden-hand-signet | Deliver |
+
+#### S-S1. The Clues on the Captain's Table
+
+- **File:** `scenes/S1.webp` (still)
+- **Moment:** in the north tower, the three clues are laid out and the reader points to the same tiny open-hand mark on each.
+- **Set:** tower-room · **Light:** day · **Lens:** table
+- **Picture:** close over the captain's map table, morning light from a slit window. Laid out in a row: the charcoal-smudged scrap, the open coded journal, a bundle of small folded letters tied with cord. Each has a tiny inked open hand in one corner, the only mark that should read clearly. A pewter cup and a candle stub at the edge.
+- **In it:** the coded-charcoal-note, coded-journal and captured-spy-letters models from the props kit; captain's map under them; candle stub; pewter cup.
+- **Not in it:** faces, hands of people, readable writing (the open-hand mark is the one allowed symbol).
+- **Check:** the three hand marks repeat clearly enough to read as "the same mark"; the props match their cutouts.
+
+#### S-S2. The Bait at the East Gate
+
+- **File:** `scenes/S2.webp` (still)
+- **Moment:** midnight at the east gate; a shuttered lantern flashes the old signal and nobody answers.
+- **Set:** courtyard (east gate) · **Light:** moon · **Lens:** normal
+- **Picture:** from low behind a stack of barrels, looking across a moonlit yard to the closed east gate. A small cloaked figure (under 8% of frame, from behind) stands by the gate holding a lantern with one shutter open, a warm slit of light on the stones. Cold blue night everywhere else.
+- **In it:** barrels in the near foreground; the gate; the lantern glow; a thin moon; frost on the cobbles.
+- **Not in it:** faces; any weapon drawn.
+- **Check:** the warm lantern slit is the brightest thing in the frame; the figure reads as small and alone.
+
+#### S-S3. The Accusation at the Feast
+
+- **File:** `scenes/S3.webp` (still)
+- **Moment:** the harvest feast in the great hall, the moment the reader holds up the proof.
+- **Set:** great-hall · **Light:** night-torch · **Lens:** wide
+- **Picture:** the long hall from the low end, tables heaped with bread, apples and roast meat, torches along the walls, the high table at the far end. In the near middle a bench, and on it a torn account-book page and a small bundle of letters, lit as if just set down. The hall is empty of people, as if everyone stood up at once: benches pushed back, a dropped cup.
+- **In it:** feast food; benches knocked askew; a fallen cup; the torn page with a tiny open-hand mark; the letters.
+- **Not in it:** faces; readable writing on the page apart from the hand mark.
+- **Check:** the "everyone just stood up" feeling reads; the page and letters are the focus.
+
+#### S-S4. The Shadow Knight
+
+- **File:** `scenes/S4.webp` (still)
+- **Moment:** the secret dawn knighting in the north tower; the ring on its cord.
+- **Set:** tower-room · **Light:** dawn · **Lens:** table
+- **Picture:** first light through the slit window across the captain's table. A sheathed sword lies across it, and beside it the hidden-hand signet on its dark leather cord. Everything else is in deep shadow.
+- **In it:** sheathed sword; the signet on its cord; a single unlit candle; dust in the light.
+- **Not in it:** faces; banners; any crowd.
+- **Check:** quiet and private; the ring catches the dawn light.
+
+#### P-hidden-hand-signet. Hidden Hand Signet
+
+- **File:** `props/hidden-hand-signet.webp` (cutout)
+- **Found in:** scene S4 (the game shows: "You keep Master Aldous's ring on a cord, its tiny open hand hidden under your tunic.")
+- **Object:** a heavy old silver signet ring, worn smooth on the band, its flat oval face pressed with a tiny open hand (palm out, fingers together); dark tarnish in the recess; threaded on a dark leather cord. No letters or other marks.
+- **Check:** the open hand reads at 88 px on cream; silver, not chrome.

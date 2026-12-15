@@ -61,6 +61,19 @@ function arrive(state, story, id) {
   return news;
 }
 
+// A choice with `requires` (a secret, from game/gates.json) is open only
+// while the player carries every prop it names.
+export function isOpen(choice, state) {
+  return !choice.requires || choice.requires.every(id => state.props.includes(id));
+}
+
+// The choices the player can see right now, with their index in the scene.
+export function openChoices(state, story) {
+  return (story.scenes[state.current]?.choices ?? [])
+    .map((choice, index) => ({ choice, index }))
+    .filter(c => isOpen(c.choice, state));
+}
+
 export function begin(state, story, { oath = false } = {}) {
   state.path = [];
   state.oath = oath === true;
@@ -71,6 +84,7 @@ export function choose(state, story, index) {
   const scene = story.scenes[state.current];
   const choice = scene?.choices?.[index];
   if (!choice) throw new Error(`no choice ${index} in ${state.current}`);
+  if (!isOpen(choice, state)) throw new Error(`choice ${index} in ${state.current} is still locked`);
   return arrive(state, story, choice.to);
 }
 
@@ -94,7 +108,7 @@ export function journey(state, story) {
     const taken = next === undefined ? -1 : choices.findIndex(c => c.to === next);
     const others = choices
       .map((c, index) => ({ index, text: c.text, to: c.to, seen: state.seen.includes(c.to) }))
-      .filter(c => c.index !== taken);
+      .filter(c => c.index !== taken && isOpen(choices[c.index], state));
     return { step: i, id, taken, others: next === undefined ? [] : others };
   });
 }
@@ -107,7 +121,8 @@ export function retake(state, story, step, index) {
     throw new Error(`no step ${step} to go back to`);
   }
   // check the road exists before cutting the path, so a bad call changes nothing
-  if (!story.scenes[state.path[step]].choices?.[index]) {
+  const road = story.scenes[state.path[step]].choices?.[index];
+  if (!road || !isOpen(road, state)) {
     throw new Error(`no choice ${index} at step ${step}`);
   }
   state.path = state.path.slice(0, step + 1);

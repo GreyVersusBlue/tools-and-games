@@ -26,3 +26,19 @@ export function shortestRoutes(story) {
   }
   return routes;
 }
+
+// Scenes reachable from the start without any secret (gated) choice. An
+// ending outside this set is a secret ending: the book keeps a mystery slot
+// for it, and the totals players see count only the open ones.
+export function openlyReachable(story) {
+  const seen = new Set([story.start]);
+  const queue = [story.start];
+  while (queue.length) {
+    for (const c of story.scenes[queue.shift()].choices ?? []) {
+      if (c.requires || seen.has(c.to)) continue;
+      seen.add(c.to);
+      queue.push(c.to);
+    }
+  }
+  return seen;
+}

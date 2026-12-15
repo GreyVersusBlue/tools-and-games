@@ -4,9 +4,10 @@
 //
 // Exits non-zero on the first failed section's end, with every failure listed.
 import { STORY } from "../js/story.js";
-import { freshState, repair, begin, choose, undo, endingIds, journey, retake } from "../js/engine.js";
+import { freshState, repair, begin, choose, undo, endingIds, journey, retake, openChoices, isOpen } from "../js/engine.js";
+import { CLUES } from "../js/mystery.js";
 import { ART } from "../js/art.js";
-import { shortestRoutes } from "../js/graph.js";
+import { shortestRoutes, openlyReachable } from "../js/graph.js";
 import { TIMED, DANGER, CARDS } from "../js/drama.js";
 import { existsSync, readdirSync } from "node:fs";
 
@@ -43,7 +44,10 @@ while (grew) {
   for (const id of ids) if (!canEnd.has(id) && (S[id].choices ?? []).some(c => canEnd.has(c.to))) { canEnd.add(id); grew = true; }
 }
 for (const id of ids) ok(canEnd.has(id), `an ending can be reached from ${id}`);
-ok(endingIds(STORY).length === 20, `20 endings (found ${endingIds(STORY).length})`);
+ok(endingIds(STORY).length === 21, `21 endings in all (found ${endingIds(STORY).length})`);
+const OPENLY = openlyReachable(STORY);
+const secretEnds = endingIds(STORY).filter(id => !OPENLY.has(id));
+ok(endingIds(STORY).length - secretEnds.length === 20 && secretEnds.join() === "S4", `20 open endings and one secret, S4 (secret: ${secretEnds.join()})`);
 
 // ---- props ----
 const propScenes = new Set();
@@ -163,6 +167,28 @@ ok(plain.oath === false && n1.first === true, "a plain journey is not sworn, and
 choose(plain, STORY, 0); undo(plain);
 n1 = choose(plain, STORY, 0);
 ok(n1.first === false, "a second visit is not flagged as first");
+
+// ---- the secret road and the mystery board ----
+const gate = S.START.choices.find(c => c.requires);
+ok(gate && gate.to === "S1", "START has a gated choice leading to S1");
+const keyClues = CLUES.filter(c => c.key).map(c => c.prop).sort().join();
+ok(gate && [...gate.requires].sort().join() === keyClues, `the board's key clues are exactly the gate's requirements (${keyClues})`);
+for (const c of CLUES) ok(STORY.props.some(p => p.id === c.prop), `clue ${c.prop} is a real prop`);
+const sg = freshState();
+begin(sg, STORY);
+ok(!openChoices(sg, STORY).some(c => c.choice.requires), "with no clues, the secret road is hidden");
+const gi = S.START.choices.indexOf(gate);
+let locked = false;
+try { choose(sg, STORY, gi); } catch { locked = true; }
+ok(locked && sg.current === "START", "choosing the locked road throws and changes nothing");
+sg.props.push(...gate.requires.slice(0, 2));
+ok(!isOpen(gate, sg), "two of three clues is not enough");
+sg.props.push(gate.requires[2]);
+ok(openChoices(sg, STORY).some(c => c.choice === gate), "with all three clues, the secret road appears");
+choose(sg, STORY, gi);
+ok(sg.current === "S1", "the secret road leads to S1");
+const pj = freshState(); begin(pj, STORY); choose(pj, STORY, 0);
+ok(journey(pj, STORY)[0].others.every(o => !o.text.includes("captain of the guard")), "the journey timeline never shows a locked secret road");
 
 console.log(`knights-journey smoke: ${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

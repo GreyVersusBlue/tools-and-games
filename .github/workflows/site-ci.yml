@@ -235,6 +235,16 @@ jobs:
             commands: |
               node test/smoke.mjs
 
+          # The page itself: loads, plays a full journey, takes a road not
+          # taken, survives a reload, opens the secret road, draws the teacher
+          # map and the charter. Added after a load-order crash passed smoke.
+          - name: Knight's Journey in a browser
+            dir: Projects/knights-journey
+            install: Tools/board-check
+            timeout: 15
+            commands: |
+              node test/browser.mjs
+
           # desktop-input.mjs fails on the first line of a touch or gamepad
           # scheme (#629): that scheme is Q40, Devon's call. gltf-loader.mjs
           # parses a hand-built GLB in Chromium through board-check's harness,

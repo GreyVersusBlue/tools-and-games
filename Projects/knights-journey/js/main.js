@@ -5,13 +5,21 @@
 import { createSaveSlot } from "../../../assets/js/gvb-save.js";
 import { STORY } from "./story.js";
 import { ART } from "./art.js";
-import { SAVE_VERSION, freshState, repair, begin, choose, undo, endingIds, journey, retake } from "./engine.js";
+import { SAVE_VERSION, freshState, repair, begin, choose, undo, endingIds, journey, retake, openChoices } from "./engine.js";
+import { openlyReachable } from "./graph.js";
+import { CLUES, boardHint } from "./mystery.js";
 import { TIMED, DANGER, CARDS } from "./drama.js";
 import { sound } from "./sound.js";
 
 const $ = sel => document.querySelector(sel);
-const ENDINGS = endingIds(STORY);
 const PROPS = STORY.props;
+const ENDINGS = endingIds(STORY);
+const OPEN = openlyReachable(STORY);
+const SECRET_ENDINGS = ENDINGS.filter(id => !OPEN.has(id));
+const PUBLIC_ENDINGS = ENDINGS.filter(id => OPEN.has(id));
+// props found only in the secret chapter stay off the satchel until found
+const PUBLIC_PROPS = PROPS.filter(p => OPEN.has(p.scene));
+const shownProps = () => PROPS.filter(p => OPEN.has(p.scene) || state.props.includes(p.id));
 const propById = new Map(PROPS.map(p => [p.id, p]));
 
 // Never change this key (#36).
@@ -94,14 +102,14 @@ function show(id) {
 }
 
 function renderCounts() {
-  $("#prop-count").textContent = `${state.props.length}/${PROPS.length}`;
-  $("#ending-count").textContent = `${state.endings.length}/${ENDINGS.length}`;
+  $("#prop-count").textContent = `${state.props.length}/${PUBLIC_PROPS.length}`;
+  $("#ending-count").textContent = `${state.endings.length}/${PUBLIC_ENDINGS.length}`;
 }
 
 function renderTitle() {
   paintArt($(".art-title"), "ui/title", "Blackthorn Castle", "castle");
-  $("#title-endings").textContent = ENDINGS.length;
-  $("#title-props").textContent = PROPS.length;
+  $("#title-endings").textContent = PUBLIC_ENDINGS.length;
+  $("#title-props").textContent = PUBLIC_PROPS.length;
   const midJourney = state.current && !STORY.scenes[state.current].ending;
   $("#btn-continue").hidden = !midJourney;
   $("#btn-new").classList.toggle("primary", !midJourney);
@@ -152,7 +160,7 @@ function renderScene(news = {}, { focus = true } = {}) {
     endBox.innerHTML = `<p class="the-end">The End</p>
       <p class="ending-name">${escapeHtml(scene.ending)}</p>
       <p class="ending-meta">${news.ending ? "A new ending for your book!" : "Already in your book."}
-        You have found ${state.endings.length} of ${ENDINGS.length} endings (this is number ${n}).</p>
+        ${SECRET_ENDINGS.includes(id) ? "This is the secret ending. Very few squires ever find it." : `You have found ${state.endings.length} of ${PUBLIC_ENDINGS.length} endings (this is number ${n}).`}</p>
       ${state.oath ? `<p class="oath-seal">${news.oathEnding ? "Sworn under the Iron Oath: this ending earns a gold seal." : "Sworn under the Iron Oath."}</p>` : ""}`;
     renderJourney();
     $("#scene-prompt").textContent = "";
@@ -164,10 +172,13 @@ function renderScene(news = {}, { focus = true } = {}) {
     endBox.hidden = true;
     $("#scene-journey").hidden = true;
     $("#scene-prompt").textContent = scene.prompt ?? "What will you do?";
-    scene.choices.forEach((c, i) => {
-      const b = button(c.text, "choice", () => pick(i));
+    for (const { choice: c, index: i } of openChoices(state, STORY)) {
+      const b = button(c.text, c.requires ? "choice secret" : "choice", () => pick(i));
+      if (c.requires) {
+        b.prepend(Object.assign(document.createElement("span"), { className: "secret-k", textContent: "A secret road, opened by your clues" }));
+      }
       choices.append(b);
-    });
+    }
   }
   $("#btn-undo").hidden = state.oath || state.path.length < 2;
   $("#scene-steps").textContent = `${state.seen.length} of ${Object.keys(STORY.scenes).length} scenes discovered`;
@@ -328,7 +339,7 @@ function openSatchel() {
   const grid = $("#satchel-grid");
   grid.replaceChildren();
   const tint = pathOf(state);
-  for (const p of PROPS) {
+  for (const p of shownProps()) {
     const have = state.props.includes(p.id);
     const li = document.createElement("li");
     li.className = have ? "have" : "missing";
@@ -338,25 +349,57 @@ function openSatchel() {
     if (have) paintArt(li.querySelector(".prop-art"), `props/${p.id}`, p.name, tint);
     grid.append(li);
   }
+  renderMystery();
   $("#satchel-sub").textContent = state.props.length
-    ? `${state.props.length} of ${PROPS.length} props found. Different paths hide different things.`
+    ? `${state.props.length} of ${PUBLIC_PROPS.length} props found. Different paths hide different things.`
     : `Empty for now. Props are hidden along every path; keep your eyes open.`;
   $("#dlg-satchel").showModal();
+}
+
+// ---------- the mystery board ----------
+// Appears in the satchel once the first clue is found: clue props pinned to
+// a board, the three key ones marked, and a hint that changes as they gather.
+function renderMystery() {
+  const box = $("#mystery");
+  const have = CLUES.filter(c => state.props.includes(c.prop));
+  if (!have.length) { box.hidden = true; return; }
+  const keys = CLUES.filter(c => c.key);
+  const keysHeld = keys.filter(c => state.props.includes(c.prop)).length;
+  const solved = SECRET_ENDINGS.some(id => state.endings.includes(id));
+  box.hidden = false;
+  box.innerHTML = `<h3 id="mystery-h">The Mystery Board</h3>
+    <p class="m-hint${keysHeld === keys.length && !solved ? " ready" : ""}">${escapeHtml(boardHint(keysHeld, keys.length, solved))}</p>
+    <ul class="m-pins"></ul>`;
+  const ul = box.querySelector(".m-pins");
+  CLUES.forEach((c, i) => {
+    const got = state.props.includes(c.prop);
+    const prop = propById.get(c.prop);
+    const li = document.createElement("li");
+    li.className = "m-pin" + (got ? " got" : "") + (c.key ? " key" : "");
+    li.style.setProperty("--tilt", `${[-3, 2, -1.5, 3, -2, 1.5][i % 6]}deg`);
+    li.innerHTML = got
+      ? `<figure class="prop-art"></figure><p class="m-name">${escapeHtml(prop.name)}</p><p class="m-note">${escapeHtml(c.note)}</p>`
+      : `<figure class="prop-art unknown"><span>?</span></figure><p class="m-name">Missing clue</p>`;
+    if (got) paintArt(li.querySelector(".prop-art"), `props/${c.prop}`, prop.name, "messenger");
+    ul.append(li);
+  });
 }
 
 function openBook() {
   const grid = $("#book-grid");
   grid.replaceChildren();
-  for (const id of ENDINGS) {
+  for (const id of [...PUBLIC_ENDINGS, ...SECRET_ENDINGS]) {
     const have = state.endings.includes(id);
+    const secret = SECRET_ENDINGS.includes(id);
+    if (secret && !have && !CLUES.some(c => state.props.includes(c.prop))) continue; // no hint until a clue is found
     const li = document.createElement("li");
-    li.className = (have ? "have" : "missing") + (state.oathEndings.includes(id) ? " sealed" : "");
+    li.className = (have ? "have" : "missing") + (state.oathEndings.includes(id) ? " sealed" : "") + (secret ? " secret" : "");
     li.innerHTML = have
       ? `<span class="e-name">${escapeHtml(STORY.scenes[id].ending)}</span><span class="e-scene">${escapeHtml(STORY.scenes[id].title)}${state.oathEndings.includes(id) ? ` <b class="e-oath">Iron Oath</b>` : ""}</span>`
-      : `<span class="e-name">? ? ?</span><span class="e-scene">Not found yet</span>`;
+      : `<span class="e-name">? ? ?</span><span class="e-scene">${secret ? "A secret ending" : "Not found yet"}</span>`;
     grid.append(li);
   }
-  $("#book-sub").textContent = `${state.endings.length} of ${ENDINGS.length} endings found` +
+  $("#book-sub").textContent = `${state.endings.length} of ${PUBLIC_ENDINGS.length} endings found` +
     (state.oathEndings.length ? `, ${state.oathEndings.length} sealed under the Iron Oath.` : ".");
   $("#dlg-book").showModal();
 }

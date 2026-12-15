@@ -27,6 +27,15 @@ export const STORY = {
     {
      "text": "Assist the messenger and learn the castle layout",
      "to": "B3"
+    },
+    {
+     "text": "Take your clues to the captain of the guard: someone paid for the plot, and they are still inside these walls",
+     "to": "S1",
+     "requires": [
+      "coded-charcoal-note",
+      "coded-journal",
+      "captured-spy-letters"
+     ]
     }
    ],
    "prop": "worn-travel-bag"
@@ -1525,6 +1534,97 @@ export const STORY = {
      "to": "G8"
     }
    ]
+  },
+  "S1": {
+   "title": "The Hidden Hand",
+   "text": [
+    "You don't go to the stables, the kitchen or the messengers this morning. Instead you climb the narrow stairs of the north tower with three things hidden in your bag: a scrap of charcoal-smudged parchment, a journal full of code, and a bundle of letters taken from a captured spy.",
+    "The captain of the guard looks up from his maps as you come in. Thomas is there too, leaning on the windowsill. \"You said it was urgent,\" the captain says.",
+    "\"The plot isn't over,\" you tell them. \"We caught the false merchants. We caught the spy. But somebody paid them, and that somebody is still inside these walls.\"",
+    "You lay everything out on the table. The charcoal note: *New moon. East gate. Silver for silence.* The journal, where every visit from the false merchants is written in Thomas's code. And the spy's letters, each one folded small and marked in one corner with the same tiny drawing: a hand, open, with its palm facing out.",
+    "\"I saw that hand before,\" you say, pointing to the strange symbols under the charcoal message. There it is, faint but clear. \"And I saw it once more, in the counting room, when I delivered a message there. It was drawn in the margin of the castle's account books.\"",
+    "The room goes very quiet.",
+    "Thomas turns pale. \"The account books belong to Master Aldous,\" he says slowly. \"He pays every merchant who trades with the castle. He would know exactly which days the east gate was short of guards.\"",
+    "\"Master Aldous has kept the castle's accounts for twenty years,\" the captain says. \"Half the castle owes him a favour. If we accuse him and we're wrong, we'll never get another chance.\" He looks at you for a long moment. \"But I don't think you're wrong. So, young one, how do we catch a man who never gets his own hands dirty?\"",
+    "You have two ideas, and both of them are dangerous."
+   ],
+   "prompt": "You have to make a choice:",
+   "choices": [
+    {
+     "text": "Set a trap: send a false message about a new shipment of silver and see who comes for it",
+     "to": "S2"
+    },
+    {
+     "text": "Confront Master Aldous in front of the whole castle at the harvest feast",
+     "to": "S3"
+    }
+   ]
+  },
+  "S2": {
+   "title": "The Bait",
+   "text": [
+    "The plan is simple, which is what makes it frightening. You will carry a message that isn't true.",
+    "Thomas writes it in the same code the false merchants used: *Silver arrives tonight. East gate. Midnight.* You seal it with plain wax and deliver it to the counting room as if it were any other errand. Master Aldous takes it without looking up, his quill still scratching at his numbers. \"Thank you,\" he says. His voice is calm. Your heart is not.",
+    "That night you crouch behind a stack of barrels near the east gate, with the captain and two trusted guards hidden in the shadows beside you. The moon is thin. Somewhere a dog barks, then stops. The cold creeps up through your boots.",
+    "An hour passes. Then another. You start to wonder if you were wrong about everything.",
+    "Then a door creaks open across the yard.",
+    "A figure in a long grey cloak slips along the wall, a shuttered lantern in one hand. He moves the way a careful man moves, stopping every few steps to listen. At the gate he opens the lantern's shutter once, twice, three times: the same signal you saw from the east tower on the night the spy was caught.",
+    "Nobody answers it. There is no silver. There never was.",
+    "The figure waits, then mutters something and turns back toward the castle. As he passes the barrels, the lantern light falls across his hand, and you see a heavy ring on his finger. Pressed into its flat face is a tiny open hand.",
+    "The captain steps out of the dark. \"Good evening, Master Aldous,\" he says quietly. \"Expecting a delivery?\"",
+    "For a moment the old man looks as if he might run. Then his shoulders drop. He doesn't shout or fight. He simply holds out the ring, as if he has been waiting years for someone to take it from him.",
+    "\"Clever,\" he says, looking past the captain, straight at you. \"Who would ever suspect the messenger?\""
+   ],
+   "prompt": "What will you do?",
+   "choices": [
+    {
+     "text": "Watch the guards lead him away, and find out what the captain has planned for you",
+     "to": "S4"
+    }
+   ]
+  },
+  "S3": {
+   "title": "The Feast",
+   "text": [
+    "The great hall is packed for the harvest feast. Long tables groan under bread, apples and roast meat, and the whole castle is there: knights and cooks, stable hands and messengers, Steward Morris at the high table and Master Aldous beside him, smiling and raising his cup.",
+    "Your hands are shaking. The captain catches your eye from across the hall and gives you the smallest nod.",
+    "You climb onto a bench.",
+    "\"Before the feast begins,\" you call out, and your voice comes out louder than you expected, \"there's something the castle needs to know.\"",
+    "The hall goes quiet. Hundreds of faces turn toward you. Someone laughs, then stops.",
+    "You hold up the charcoal note and read it aloud: *New moon. East gate. Silver for silence.* You hold up the spy's letters and show the tiny open hand drawn in each corner. Then you hold up one more thing: a page torn from the castle's own account book, with the same small hand inked in the margin beside a payment of silver that nobody can explain.",
+    "\"Every one of these was marked by the person who paid the false merchants and the spy,\" you say. \"And only one person in this castle writes in those books.\"",
+    "Every eye moves to Master Aldous.",
+    "He laughs, a warm and easy laugh. \"A child's game,\" he says. \"Anyone could draw a hand.\"",
+    "\"Then you won't mind showing us your ring,\" the captain says.",
+    "The laugh stops. Master Aldous's right hand moves under the table. For a long moment nobody breathes. Then he stands, very slowly, and starts toward the side door, but two guards are already standing in front of it.",
+    "He looks back at you, and for the first time he isn't smiling. \"You,\" he says. \"The messenger nobody ever notices.\"",
+    "The hall erupts. Steward Morris is on his feet, the knights are shouting, and somewhere in the noise you hear Thomas cheering your name.",
+    "You climb down from the bench. Your knees will not stop shaking. But you did it."
+   ],
+   "prompt": "What will you do?",
+   "choices": [
+    {
+     "text": "Watch the guards lead him away, and find out what the captain has planned for you",
+     "to": "S4"
+    }
+   ]
+  },
+  "S4": {
+   "title": "The Shadow Knight",
+   "text": [
+    "Master Aldous's ring sits on the captain's table the next morning, a small, ordinary thing. It's hard to believe that something so tiny started so much trouble.",
+    "\"He paid the false merchants,\" the captain says. \"He paid the spy. And every time we caught one of them, he simply found someone new. He was the hand behind everything, and he never once got his own hands dirty.\" He slides the ring across the table to you. \"Keep it. You earned it more than anyone.\"",
+    "The story spreads through the castle in whispers, the way all good stories do. The messenger nobody noticed caught the one man nobody suspected.",
+    "But the captain asks you to keep quiet about the rest, and you do. Because the truth is that the castle will always have secrets, and secrets need someone to watch over them.",
+    "So you become that someone.",
+    "Over the years that follow, you learn to read a room the way Cedric reads a nervous horse. You learn every code Thomas knows, and then you invent new ones. When a letter goes missing, or a merchant's story doesn't quite add up, or a guard's eyes slide away at the wrong moment, people come to you. Quietly. Always quietly.",
+    "When you are finally knighted, the ceremony is small and private: just you, the captain, Thomas and Steward Morris in the dim north tower at dawn. There is no crowd and no banner. The captain taps your shoulder with his sword and says words that no one else will ever hear.",
+    "\"Rise,\" he says, \"Shadow Knight.\"",
+    "Most people in Blackthorn will never know what you did. They will never know how close the castle came to falling, or who saved it.",
+    "You keep the ring on a cord around your neck, under your tunic where no one can see it: a tiny open hand. It reminds you that the most dangerous enemies are the ones who smile at you across the dinner table, and that the bravest knights are sometimes the ones nobody notices at all."
+   ],
+   "ending": "Shadow Knight",
+   "prop": "hidden-hand-signet"
   }
  },
  "props": [
@@ -1767,6 +1867,12 @@ export const STORY = {
    "scene": "H3",
    "name": "Chess Piece Medallion",
    "line": "You turn the strategist's medallion in your fingers and remember the lantern."
+  },
+  {
+   "id": "hidden-hand-signet",
+   "scene": "S4",
+   "name": "Hidden Hand Signet",
+   "line": "You keep Master Aldous's ring on a cord, its tiny open hand hidden under your tunic."
   }
  ]
 };
