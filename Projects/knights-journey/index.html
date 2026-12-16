@@ -54,6 +54,7 @@
     <p class="lede small">There are <b id="title-endings">20</b> endings to find (and, some say, a secret one) and <b id="title-props">0</b> props hidden along the way. Your satchel and your book of endings keep everything you find, journey after journey.</p>
     <div class="options">
       <label class="opt"><input type="checkbox" id="opt-timers" checked> <span><b>Timed moments.</b> At a few dangerous moments a candle burns while you decide. Turn off to take as long as you like.</span></label>
+      <label class="opt" id="opt-read-row"><input type="checkbox" id="opt-read"> <span><b>Read aloud.</b> Each scene is read to you as it opens. You can also press <i>Read to me</i> on any page.</span></label>
       <label class="opt"><input type="checkbox" id="opt-oath"> <span><b>Swear the Iron Oath.</b> No going back on this journey. Endings you reach this way get a gold seal in your book.</span></label>
     </div>
     <div class="title-actions">
@@ -67,6 +68,13 @@
     <div class="leaf">
       <p class="eyebrow" id="scene-eyebrow"></p>
       <h2 class="scene-title" id="scene-title" tabindex="-1"></h2>
+      <div class="listen" id="listen" hidden>
+        <button type="button" class="listen-btn" id="btn-read" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none"/></svg>
+          <span id="read-label">Read to me</span>
+        </button>
+        <button type="button" class="listen-slow" id="btn-slow" aria-pressed="false">Slower</button>
+      </div>
       <div class="prose" id="scene-text"></div>
       <aside class="found" id="scene-found" hidden></aside>
       <div class="ending" id="scene-ending" hidden></div>

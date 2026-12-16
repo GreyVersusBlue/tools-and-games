@@ -10,6 +10,7 @@ import { openlyReachable } from "./graph.js";
 import { CLUES, boardHint } from "./mystery.js";
 import { TIMED, DANGER, CARDS } from "./drama.js";
 import { sound } from "./sound.js";
+import { createReader } from "./voice.js";
 
 const $ = sel => document.querySelector(sel);
 const PROPS = STORY.props;
@@ -36,7 +37,7 @@ const save = () => slot.save(state);
 
 // Player settings live in their own slot (and their own game name, so a
 // settings export can never import as a journey). Never change this key (#36).
-const SETTINGS_DEFAULTS = () => ({ sound: false, timers: true, oath: false, name: "" });
+const SETTINGS_DEFAULTS = () => ({ sound: false, timers: true, oath: false, name: "", read: false, slow: false });
 const settingsSlot = createSaveSlot({
   game: "knights-journey-settings",
   key: "knights-journey-settings",
@@ -47,11 +48,14 @@ const settingsSlot = createSaveSlot({
     timers: s.timers !== false,
     oath: s.oath === true,
     name: typeof s.name === "string" ? s.name.slice(0, 60) : "",
+    read: s.read === true,
+    slow: s.slow === true,
   }),
   defaults: SETTINGS_DEFAULTS,
 });
 const settings = { ...SETTINGS_DEFAULTS(), ...(settingsSlot.load() ?? {}) };
 const saveSettings = () => settingsSlot.save(settings);
+const reader = createReader(window);
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- art ----------
@@ -116,13 +120,17 @@ function renderTitle() {
   $("#btn-new").textContent = state.seen.length ? "Begin a new journey" : "Begin your journey";
   $("#opt-timers").checked = settings.timers;
   $("#opt-oath").checked = settings.oath;
+  $("#opt-read").checked = settings.read;
+  $("#opt-read-row").hidden = !reader.supported;
   stopTension();
+  stopReading();
   show("screen-title");
   renderCounts();
 }
 
 function renderScene(news = {}, { focus = true } = {}) {
   stopTension();
+  stopReading();
   const id = state.current;
   const scene = STORY.scenes[id];
   const danger = DANGER.has(id);
@@ -187,9 +195,11 @@ function renderScene(news = {}, { focus = true } = {}) {
   if (news.prop) toast(`Added to your satchel: ${news.prop.name}`);
   else if (news.ending) toast(`New ending: ${scene.ending}`);
   if (focus) $("#scene-title").focus({ preventScroll: true });
+  $("#listen").hidden = !reader.supported;
   const reveal = () => {
     if (danger) sound.startHeart(1.1);
     armTimer(id);
+    if (settings.read) startReading();
   };
   if (news.first && CARDS[id]) showCard(scene.title, CARDS[id], reveal);
   else reveal();
@@ -236,7 +246,7 @@ function armTimer(id) {
   $("#scene-choices").before(candle);
   const total = t.seconds * 1000;
   timer = { left: total, last: 0, raf: 0, started: false, observer: null };
-  const blocked = () => document.hidden || !$("#chapter-card").hidden || [...document.querySelectorAll("dialog")].some(d => d.open);
+  const blocked = () => reader.active || document.hidden || !$("#chapter-card").hidden || [...document.querySelectorAll("dialog")].some(d => d.open);
   const tick = now => {
     if (!timer) return;
     const dt = timer.last ? now - timer.last : 0;
@@ -262,6 +272,43 @@ function armTimer(id) {
     timer.raf = requestAnimationFrame(tick);
   }, { threshold: 0.5 });
   timer.observer.observe($("#scene-choices"));
+}
+
+// ---------- read to me ----------
+// Reads what is on the page, in order: the title, the story, the prop found
+// here, the ending, then the choices, each lit while it is spoken. A timed
+// moment's candle waits while the scene is being read.
+function startReading() {
+  if (!reader.supported || $("#screen-scene").hidden) return;
+  const parts = [{ text: $("#scene-title").textContent, el: $("#scene-title") }];
+  for (const p of $("#scene-text").children) parts.push({ text: p.textContent, el: p });
+  const found = $("#scene-found");
+  if (!found.hidden) {
+    parts.push({ text: `${found.querySelector(".found-k").textContent} ${found.querySelector(".found-name").textContent}. ${found.querySelector(".found-line").textContent}`, el: found });
+  }
+  const end = $("#scene-ending");
+  if (!end.hidden) parts.push({ text: `The end. ${end.querySelector(".ending-name").textContent}.`, el: end });
+  else {
+    const prompt = $("#scene-prompt").textContent;
+    if (prompt) parts.push({ text: prompt, el: $("#scene-prompt") });
+    [...$("#scene-choices").querySelectorAll(".choice")].forEach((b, i) => {
+      const label = b.querySelector(".secret-k") ? b.lastChild.textContent : b.textContent;
+      parts.push({ text: `Choice ${i + 1}. ${label}`, el: b });
+    });
+  }
+  reader.read(parts, { rate: settings.slow ? 0.75 : 0.95, onEnd: () => paintReadButton() });
+  paintReadButton();
+}
+function stopReading() {
+  reader.stop();
+  paintReadButton();
+}
+function paintReadButton() {
+  const on = reader.active;
+  $("#btn-read").setAttribute("aria-pressed", String(on));
+  $("#btn-read").classList.toggle("on", on);
+  $("#read-label").textContent = on ? "Stop reading" : "Read to me";
+  $("#btn-slow").setAttribute("aria-pressed", String(settings.slow));
 }
 
 // ---------- your journey (ending screen) ----------
@@ -336,6 +383,7 @@ function pick(i, { hesitated = false } = {}) {
 }
 
 function openSatchel() {
+  stopReading();
   const grid = $("#satchel-grid");
   grid.replaceChildren();
   const tint = pathOf(state);
@@ -386,6 +434,7 @@ function renderMystery() {
 }
 
 function openBook() {
+  stopReading();
   const grid = $("#book-grid");
   grid.replaceChildren();
   for (const id of [...PUBLIC_ENDINGS, ...SECRET_ENDINGS]) {
@@ -439,6 +488,13 @@ function renderSoundButton() {
   $("#sound-label").textContent = settings.sound ? "Sound on" : "Sound off";
 }
 $("#opt-timers").addEventListener("change", e => { settings.timers = e.target.checked; saveSettings(); });
+$("#opt-read").addEventListener("change", e => { settings.read = e.target.checked; saveSettings(); });
+$("#btn-read").addEventListener("click", () => (reader.active ? stopReading() : startReading()));
+$("#btn-slow").addEventListener("click", () => {
+  settings.slow = !settings.slow;
+  saveSettings();
+  if (reader.active) startReading(); else paintReadButton();
+});
 $("#opt-oath").addEventListener("change", e => { settings.oath = e.target.checked; saveSettings(); });
 for (const d of document.querySelectorAll("dialog")) {
   d.addEventListener("click", e => { if (e.target === d) d.close(); });
