@@ -296,3 +296,59 @@ main:focus{outline:none}
 .m-name{margin:0;font:700 1rem/1.15 "Grenze Gotisch",serif}
 .m-note{margin:.25rem 0 0;font-size:.8rem;line-height:1.3;color:var(--ink-soft)}
 @media (prefers-reduced-motion:reduce){ .m-pin{transform:none} }
+
+/* ---------- read to me ---------- */
+.listen{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:-.4rem 0 1rem}
+.listen[hidden]{display:none}
+.listen-btn,.listen-slow{
+  display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .8rem;border-radius:999px;
+  border:1px solid #c9b088;background:#fbf4e3;color:var(--ink);font:400 .95rem/1.1 "Alegreya SC",serif;
+}
+.listen-btn svg{width:1.1rem;height:1.1rem;fill:var(--seal);stroke:var(--seal);stroke-width:1.4}
+.listen-btn .waves{opacity:.35}
+.listen-btn.on{background:var(--seal);border-color:var(--seal);color:#fff3dc}
+.listen-btn.on svg{fill:#fff3dc;stroke:#fff3dc}
+.listen-btn.on .waves{opacity:1}
+.listen-slow{color:var(--ink-soft);font-size:.85rem}
+.listen-slow[aria-pressed="true"]{border-color:var(--seal);color:var(--seal)}
+.listen-btn:hover,.listen-slow:hover{border-color:var(--seal)}
+.reading{background:rgba(217,178,106,.32);box-shadow:0 0 0 .35rem rgba(217,178,106,.32);border-radius:4px}
+.choice.reading{border-color:var(--gold-deep);box-shadow:0 0 0 3px var(--gold)}
+@media print{ .listen{display:none} }
+
+/* ---------- honours ---------- */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.honours{margin-top:1.4rem;padding-top:1rem;border-top:1px solid #d3bf98}
+.honours h3{margin:0;font:700 1.6rem/1 "Grenze Gotisch",serif;color:var(--ink)}
+.honour-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.6rem}
+.honour{display:flex;gap:.6rem;align-items:flex-start;padding:.6rem .7rem;border-radius:8px;border:1px dashed #c9b088;background:rgba(255,255,255,.25);color:var(--ink-soft)}
+.honour.got{border-style:solid;border-color:var(--gold-deep);background:#fbf4e3;color:var(--ink)}
+.h-seal{flex:none;display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;border:2px dashed #c9b088;color:#fff3dc;font-size:1.1rem}
+.honour.got .h-seal{border:0;background:radial-gradient(circle at 35% 35%,var(--gold),var(--gold-deep) 70%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.honour.secret.got .h-seal{background:radial-gradient(circle at 35% 35%,#5a5a6b,#262633 70%)}
+.h-body{display:flex;flex-direction:column;gap:.1rem;min-width:0;flex:1}
+.h-name{font:400 1.02rem/1.2 "Alegreya SC",serif}
+.h-line{font-size:.88rem;line-height:1.3}
+.h-bar{display:block;height:.35rem;margin-top:.35rem;border-radius:99px;background:#e0cfa9;overflow:hidden}
+.h-bar span{display:block;height:100%;background:var(--seal)}
+.h-n{font-size:.78rem;font-variant-numeric:tabular-nums}
+.toast.honour{background:var(--wood);border-color:var(--gold);color:var(--gold)}
+
+/* ---------- the crest ---------- */
+.crest{display:flex;gap:1.2rem;align-items:flex-start;text-align:left;margin:1.2rem 0 0;padding:1rem;border-radius:8px;background:rgba(255,255,255,.35);border:1px solid #d3bf98}
+.crest-art{flex:none;width:clamp(6.5rem,22vw,9rem)}
+.crest-svg{width:100%;height:auto;display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.3))}
+.crest-words{flex:1;min-width:0}
+.crest-k{margin:0;font:400 .85rem/1 "Alegreya SC",serif;letter-spacing:.12em;color:var(--seal)}
+.crest-name{margin:.25rem 0 0;font:700 1.7rem/1.05 "Grenze Gotisch",serif;color:var(--ink)}
+.crest-motto{margin:.2rem 0 .6rem;font-style:italic;color:var(--ink-soft)}
+.virtues{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:auto 1fr auto;gap:.15rem .6rem;align-items:center;font-size:.92rem}
+.virtues li{display:contents}
+.v-name{font:400 .95rem/1.2 "Alegreya SC",serif}
+.v-bar{height:.45rem;border-radius:99px;background:#e0cfa9;overflow:hidden}
+.v-bar span{display:block;height:100%;background:var(--seal)}
+.v-n{font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+.v-about{grid-column:1/-1;margin:-.1rem 0 .3rem;font-size:.82rem;color:var(--ink-soft)}
+.crest-note{margin:.5rem 0 0;font-size:.88rem;color:var(--ink-soft)}
+.j-virtue{display:inline-block;margin-left:.3rem;padding:.02rem .45rem;border-radius:99px;font:400 .75rem/1.4 "Alegreya SC",serif;font-style:normal;background:#efe2c4;border:1px solid #c9b088;color:var(--ink)}
+@media (max-width:520px){ .crest{flex-direction:column;align-items:center} .crest-words{width:100%} }

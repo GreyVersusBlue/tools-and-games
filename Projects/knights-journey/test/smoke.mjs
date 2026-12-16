@@ -10,6 +10,10 @@ import { ART } from "../js/art.js";
 import { shortestRoutes, openlyReachable } from "../js/graph.js";
 import { TIMED, DANGER, CARDS } from "../js/drama.js";
 import { existsSync, readdirSync } from "node:fs";
+import { chunks, createReader } from "../js/voice.js";
+import { honours, visibleHonours, earnedIds } from "../js/honours.js";
+import { VIRTUES, TAGS, tally } from "../js/virtues.js";
+import { crest } from "../js/crest.js";
 
 let failures = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
@@ -134,6 +138,108 @@ for (const key of ART) {
   if (!key.startsWith("scenes/")) continue;
   const id = key.slice(7);
   ok(existsSync(new URL(`thumbs/${id}.webp`, artDir)), `scene ${id} has a map thumbnail (run tools/make-thumbs.py)`);
+}
+
+// ---- read to me: every paragraph splits into short pieces that lose nothing ----
+const squash = t => t.replace(/\s+/g, " ").trim();
+let pieces = 0, longest = 0;
+for (const id of ids) for (const para of S[id].text) {
+  const cs = chunks(para);
+  pieces += cs.length;
+  longest = Math.max(longest, ...cs.map(c => c.length));
+  if (squash(cs.join(" ")) !== squash(para)) ok(false, `${id}: read-aloud pieces rebuild the paragraph exactly`);
+}
+ok(longest <= 220, `every read-aloud piece is at most 220 characters (longest ${longest})`);
+ok(pieces > ids.length * 3, `the story splits into ${pieces} pieces`);
+ok(chunks("x".repeat(500)).every(c => c.length <= 220) && chunks("x".repeat(500)).join("").length === 500, "a 500-character word with no spaces is still cut");
+
+// the reader against a fake speech engine: in order, lights each element, and a stop really stops
+{
+  const said = [];
+  let current = null;
+  const synth = {
+    speak(u) { said.push(u.text); current = u; },
+    cancel() { const u = current; current = null; u?.onerror?.({ error: "interrupted" }); },
+    getVoices: () => [],
+  };
+  class Utter { constructor(t) { this.text = t; } }
+  const el = name => ({ name, cls: new Set(), classList: { add(c) { this.o.cls.add(c); }, remove(c) { this.o.cls.delete(c); }, o: null } });
+  const a = el("a"), b = el("b");
+  a.classList.o = a; b.classList.o = b;
+  const r = createReader({ speechSynthesis: synth, SpeechSynthesisUtterance: Utter });
+  let ended = null;
+  ok(r.supported, "the reader is supported when the browser has speech");
+  r.read([{ text: "One. Two.", el: a }, { text: "Three.", el: b }], { onEnd: done => (ended = done) });
+  ok(r.active && said.join("|") === "One. Two.", `the first piece is spoken first (${said.join("|")})`);
+  current.onstart();
+  ok(a.cls.has("reading"), "the element being read is lit");
+  current.onend();
+  current.onstart();
+  ok(!a.cls.has("reading") && b.cls.has("reading"), "the light moves on with the reading");
+  current.onend();
+  ok(ended === true && !r.active && !b.cls.has("reading"), "after the last piece the reader is done and nothing stays lit");
+  said.length = 0; ended = null;
+  r.read([{ text: "Alpha.", el: a }, { text: "Beta.", el: b }], { onEnd: done => (ended = done) });
+  const stale = current;
+  r.stop();
+  stale.onend?.();
+  ok(!r.active && said.join("|") === "Alpha." && ended === null, `after stop, a late end from the old run speaks nothing more (${said.join("|")})`);
+  ok(!createReader({}).supported && createReader({}).read([{ text: "x" }]) === false, "with no speech in the browser the reader says so and reads nothing");
+}
+
+// ---- honours: worked out from the save alone ----
+{
+  const fresh = freshState();
+  const H0 = honours(fresh, STORY);
+  ok(H0.length >= 12 && new Set(H0.map(h => h.id)).size === H0.length, `${H0.length} honours, ids unique`);
+  ok(H0.every(h => !h.got && h.have === 0 && h.need >= 1), "a fresh save has earned no honour");
+  ok(visibleHonours(H0, fresh).every(h => !h.secret), "the secret honour is hidden from a fresh save");
+  const byId = (st, id) => honours(st, STORY).find(h => h.id === id);
+  const one = repair({ current: "F6", path: ["START", "B2", "C4", "D7", "E8", "F6"], endings: ["F6"], seen: ["START", "B2", "C4", "D7", "E8", "F6"], props: [] }, STORY);
+  ok(earnedIds(one, STORY).join() === "first-ending", `one ending earns First Steps and nothing else (${earnedIds(one, STORY).join()})`);
+  ok(byId(one, "five-endings").have === 1 && byId(one, "five-endings").need === 5, "Seasoned Squire shows 1 of 5");
+  const all = repair({
+    current: null, endings: endingIds(STORY), seen: ids, props: STORY.props.map(p => p.id), oathEndings: endingIds(STORY),
+  }, STORY);
+  ok(honours(all, STORY).every(h => h.got), `a save with everything earns every honour (missing: ${honours(all, STORY).filter(h => !h.got).map(h => h.id).join()})`);
+  ok(byId(all, "all-endings").need === 20 && byId(all, "all-props").need === 40 && byId(all, "all-scenes").need === 72, "the totals count only the open story (20 endings, 40 props, 72 scenes)");
+  // the secret ending alone does not count toward Knight of Every Road
+  const secretOnly = repair({ current: null, endings: ["S4"], seen: [], props: [] }, STORY);
+  ok(byId(secretOnly, "secret-ending").got && byId(secretOnly, "first-ending").have === 0, "the secret ending earns The Hidden Hand but is not one of the 20");
+  ok(visibleHonours(honours(secretOnly, STORY), secretOnly).some(h => h.secret), "once earned, the secret honour is listed");
+  const clue = repair({ current: null, props: [CLUES[0].prop] }, STORY);
+  ok(visibleHonours(honours(clue, STORY), clue).some(h => h.secret), "a single clue reveals the secret honour, as it does the secret ending");
+}
+
+// ---- virtues and the crest ----
+{
+  const all = ids.flatMap(id => (S[id].choices ?? []).map(c => `${id}>${c.to}`));
+  ok(new Set(all).size === all.length, "no scene has two choices to the same target, so FROM>TO names one choice");
+  for (const [k, vs] of Object.entries(TAGS)) {
+    ok(all.includes(k), `virtue tag ${k} names a real choice`);
+    ok(Array.isArray(vs) && vs.length >= 1 && vs.length <= 2 && new Set(vs).size === vs.length && vs.every(v => VIRTUES[v]), `virtue tag ${k} lists one or two known virtues`);
+  }
+  const tagged = all.filter(k => TAGS[k]).length;
+  ok(tagged / all.length > 0.7, `most choices show a virtue (${tagged} of ${all.length})`);
+  for (const v of Object.keys(VIRTUES)) {
+    const n = Object.values(TAGS).filter(vs => vs.includes(v)).length;
+    ok(n >= 5, `${v} can be shown on at least 5 choices (${n})`);
+  }
+  const t = tally(["START", "B2", "C4", "D7", "E8", "F6"]);
+  ok(t[0].id === "courage" && t[0].count === 2 && t[1].id === "kindness" && t[1].count === 2, `a tie goes to the virtue shown last: courage before kindness on the F6 walk (${t.map(v => v.id + v.count).join(" ")})`);
+  ok(tally(["START"]).every(v => v.count === 0), "a journey with no choices shows no virtue");
+  const seenCrests = new Set();
+  for (const top of Object.keys(VIRTUES)) {
+    const c = crest(Object.keys(VIRTUES).map(id => ({ id, count: id === top ? 2 : 0, last: 0 })).sort((a, b) => b.count - a.count));
+    ok(c.top === top && c.epithet === VIRTUES[top].epithet && c.motto === VIRTUES[top].motto, `a ${top} journey gives the ${top} crest, epithet and motto`);
+    ok(c.svg.startsWith("<svg") && c.svg.includes("clip-path") && !c.svg.includes("undefined"), `the ${top} crest is a whole svg`);
+    seenCrests.add(c.svg);
+  }
+  ok(seenCrests.size === 6, "each virtue draws a different crest");
+  const none = crest(tally(["START"]));
+  ok(none.top === "none" && none.svg.startsWith("<svg") && /shield/.test(none.alt), "a journey with no virtue still gets a crest");
+  const two = crest(tally(["START", "B2", "C4", "D7", "E8", "F6"]));
+  ok(two.second === "kindness" && /chevron/.test(two.alt) && /sword/.test(two.alt), `the second virtue adds its band (${two.alt})`);
 }
 
 // ---- drama: timed moments, danger, chapter cards ----

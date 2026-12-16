@@ -40,6 +40,19 @@ try {
     await sleep(200);
   };
 
+  // a fake voice, so read-aloud can be checked without sound: it records what
+  // it is asked to say and finishes each piece after 40 ms
+  // (the harness runs Puppeteer or Playwright; each has its own name for this)
+  await (page.addInitScript ?? page.evaluateOnNewDocument).call(page, () => {
+    window.__said = [];
+    let cur = null, t = 0;
+    const fake = {
+      speak(u) { window.__said.push(u.text); cur = u; setTimeout(() => u.onstart?.(), 5); t = setTimeout(() => { if (cur === u) { cur = null; u.onend?.(); } }, 40); },
+      cancel() { clearTimeout(t); const u = cur; cur = null; u?.onerror?.({ error: "interrupted" }); },
+      getVoices: () => [],
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: fake, configurable: true });
+  });
   await page.goto(GAME, { waitUntil: "load" });
   await settle(page);
   // expose the story for goTo (read-only; the page itself does not need this)
@@ -55,11 +68,40 @@ try {
   ok((await text("#scene-title")) === "Blackthorn Castle", "a new journey opens at Blackthorn Castle");
   ok((await count("#scene-choices .choice")) === 3, "three roads at the start, no secret one");
 
+  // read to me
+  ok(await visible("#btn-read"), "the Read to me button shows");
+  await click("#btn-read");
+  ok((await text("#read-label")) === "Stop reading", "pressing it starts reading");
+  ok((await page.evaluate(() => window.__said[0])) === "Blackthorn Castle", "the title is read first");
+  await sleep(120);
+  ok((await count("#scene-text .reading")) === 1, "the paragraph being read is lit");
+  await click("#btn-read");
+  ok((await text("#read-label")) === "Read to me" && (await count(".reading")) === 0, "pressing it again stops, and nothing stays lit");
+  const before = await page.evaluate(() => window.__said.length);
+  await sleep(200);
+  ok((await page.evaluate(() => window.__said.length)) === before, "after stopping, nothing more is said");
+  await page.evaluate(() => { window.__said.length = 0; });
+  await click("#btn-read");
+  for (let i = 0; i < 150 && (await text("#read-label")) !== "Read to me"; i++) await sleep(100);
+  const said = await page.evaluate(() => window.__said);
+  ok(said.at(-1)?.startsWith("Choice 3.") && said.some(t => t.startsWith("You found something!") || t.startsWith("Found here")), `a whole scene is read through to the last choice (${said.length} pieces, last "${said.at(-1)}")`);
+
   for (const to of ["B2", "C4", "D7", "E8", "F6"]) await goTo(to);
   await sleep(300);
   ok((await text(".ending-name")) === "Warrior Knight", `the walk reaches the Warrior Knight ending (got ${await text(".ending-name")})`);
   ok((await count(".j-step")) === 6, "the journey timeline shows six steps");
   ok((await count(".j-road")) === 6, "and six roads not taken");
+  ok((await text(".crest-name")) === "The Bold", `the ending draws the crest of a bold journey (got ${await text(".crest-name")})`);
+  ok((await count(".crest svg")) === 1 && (await count(".virtues li")) === 3, "with its svg and three virtues");
+  ok((await count(".j-virtue")) >= 4, "the journey timeline labels the virtues each choice showed");
+  // the prop's toast comes first; the honour queues behind it
+  let honourToast = false;
+  for (let i = 0; i < 60 && !honourToast; i++) { honourToast = (await text("#toast")) === "Honour earned: First Steps"; if (!honourToast) await sleep(100); }
+  ok(honourToast, "the first ending announces the honour First Steps after the prop");
+  await click("[data-action=book]");
+  ok((await count("#honours-grid .honour.got")) === 1, `the book lists one honour earned (got ${await count("#honours-grid .honour.got")})`);
+  ok((await count("#honours-grid .honour.secret")) === 0, "and keeps the secret honour hidden");
+  await page.evaluate(() => document.querySelector("#dlg-book").close());
 
   await page.evaluate(() => document.querySelectorAll(".j-step")[1].querySelector(".j-road").click());
   await sleep(300);
@@ -92,6 +134,18 @@ try {
   await page.goto(`${GAME}charter.html`, { waitUntil: "load" });
   await settle(page);
   ok((await text("#n-end")) === "1", `the charter reads the save: 1 ending (got ${await text("#n-end")})`);
+  ok(await page.evaluate(() => document.querySelector("#crest").hidden) && (await text("#who")) === "a brave squire", "mid-journey, the charter has no crest");
+  ok(await page.evaluate(() => [...document.querySelectorAll("#honours li b")].map(b => b.textContent).includes("First Steps")), "the charter lists the honour First Steps");
+
+  // ended on the F6 walk: the charter carries that journey's crest
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("knights-journey-save"));
+    Object.assign(raw.state ?? raw, { current: "F6", path: ["START", "B2", "C4", "D7", "E8", "F6"] });
+    localStorage.setItem("knights-journey-save", JSON.stringify(raw));
+  });
+  await page.reload({ waitUntil: "load" });
+  await settle(page);
+  ok((await text("#who")) === "a brave squire, the Bold" && (await count("#crest svg")) === 1, `after an ending, the charter carries that journey's crest (who: ${await text("#who")})`);
 
   ok(page.__errs.length === 0, `no page errors (${page.__errs.join(" | ")})`);
   ok(page.__blocked.length === 0, `no offsite requests (${page.__blocked.join(" | ")})`);

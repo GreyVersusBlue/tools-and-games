@@ -10,6 +10,10 @@ import { openlyReachable } from "./graph.js";
 import { CLUES, boardHint } from "./mystery.js";
 import { TIMED, DANGER, CARDS } from "./drama.js";
 import { sound } from "./sound.js";
+import { createReader } from "./voice.js";
+import { honours, visibleHonours, earnedIds } from "./honours.js";
+import { tally, tagsFor, VIRTUES } from "./virtues.js";
+import { crest } from "./crest.js";
 
 const $ = sel => document.querySelector(sel);
 const PROPS = STORY.props;
@@ -33,10 +37,12 @@ const slot = createSaveSlot({
 });
 let state = repair(slot.load(), STORY);
 const save = () => slot.save(state);
+// honours already earned, so a move can announce only the new ones
+let earned = new Set(earnedIds(state, STORY));
 
 // Player settings live in their own slot (and their own game name, so a
 // settings export can never import as a journey). Never change this key (#36).
-const SETTINGS_DEFAULTS = () => ({ sound: false, timers: true, oath: false, name: "" });
+const SETTINGS_DEFAULTS = () => ({ sound: false, timers: true, oath: false, name: "", read: false, slow: false });
 const settingsSlot = createSaveSlot({
   game: "knights-journey-settings",
   key: "knights-journey-settings",
@@ -47,11 +53,14 @@ const settingsSlot = createSaveSlot({
     timers: s.timers !== false,
     oath: s.oath === true,
     name: typeof s.name === "string" ? s.name.slice(0, 60) : "",
+    read: s.read === true,
+    slow: s.slow === true,
   }),
   defaults: SETTINGS_DEFAULTS,
 });
 const settings = { ...SETTINGS_DEFAULTS(), ...(settingsSlot.load() ?? {}) };
 const saveSettings = () => settingsSlot.save(settings);
+const reader = createReader(window);
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- art ----------
@@ -116,13 +125,18 @@ function renderTitle() {
   $("#btn-new").textContent = state.seen.length ? "Begin a new journey" : "Begin your journey";
   $("#opt-timers").checked = settings.timers;
   $("#opt-oath").checked = settings.oath;
+  $("#opt-read").checked = settings.read;
+  $("#opt-read-row").hidden = !reader.supported;
   stopTension();
+  stopReading();
   show("screen-title");
   renderCounts();
 }
 
 function renderScene(news = {}, { focus = true } = {}) {
   stopTension();
+  stopReading();
+  dropStaleToasts();
   const id = state.current;
   const scene = STORY.scenes[id];
   const danger = DANGER.has(id);
@@ -162,6 +176,7 @@ function renderScene(news = {}, { focus = true } = {}) {
       <p class="ending-meta">${news.ending ? "A new ending for your book!" : "Already in your book."}
         ${SECRET_ENDINGS.includes(id) ? "This is the secret ending. Very few squires ever find it." : `You have found ${state.endings.length} of ${PUBLIC_ENDINGS.length} endings (this is number ${n}).`}</p>
       ${state.oath ? `<p class="oath-seal">${news.oathEnding ? "Sworn under the Iron Oath: this ending earns a gold seal." : "Sworn under the Iron Oath."}</p>` : ""}`;
+    renderCrest();
     renderJourney();
     $("#scene-prompt").textContent = "";
     choices.append(
@@ -186,10 +201,15 @@ function renderScene(news = {}, { focus = true } = {}) {
   renderCounts();
   if (news.prop) toast(`Added to your satchel: ${news.prop.name}`);
   else if (news.ending) toast(`New ending: ${scene.ending}`);
+  for (const h of honours(state, STORY)) {
+    if (h.got && !earned.has(h.id)) { earned.add(h.id); toast(`Honour earned: ${h.name}`, "honour"); }
+  }
   if (focus) $("#scene-title").focus({ preventScroll: true });
+  $("#listen").hidden = !reader.supported;
   const reveal = () => {
     if (danger) sound.startHeart(1.1);
     armTimer(id);
+    if (settings.read) startReading();
   };
   if (news.first && CARDS[id]) showCard(scene.title, CARDS[id], reveal);
   else reveal();
@@ -236,7 +256,7 @@ function armTimer(id) {
   $("#scene-choices").before(candle);
   const total = t.seconds * 1000;
   timer = { left: total, last: 0, raf: 0, started: false, observer: null };
-  const blocked = () => document.hidden || !$("#chapter-card").hidden || [...document.querySelectorAll("dialog")].some(d => d.open);
+  const blocked = () => reader.active || document.hidden || !$("#chapter-card").hidden || [...document.querySelectorAll("dialog")].some(d => d.open);
   const tick = now => {
     if (!timer) return;
     const dt = timer.last ? now - timer.last : 0;
@@ -264,6 +284,69 @@ function armTimer(id) {
   timer.observer.observe($("#scene-choices"));
 }
 
+// ---------- read to me ----------
+// Reads what is on the page, in order: the title, the story, the prop found
+// here, the ending, then the choices, each lit while it is spoken. A timed
+// moment's candle waits while the scene is being read.
+function startReading() {
+  if (!reader.supported || $("#screen-scene").hidden) return;
+  const parts = [{ text: $("#scene-title").textContent, el: $("#scene-title") }];
+  for (const p of $("#scene-text").children) parts.push({ text: p.textContent, el: p });
+  const found = $("#scene-found");
+  if (!found.hidden) {
+    parts.push({ text: `${found.querySelector(".found-k").textContent} ${found.querySelector(".found-name").textContent}. ${found.querySelector(".found-line").textContent}`, el: found });
+  }
+  const end = $("#scene-ending");
+  if (!end.hidden) {
+    parts.push({ text: `The end. ${end.querySelector(".ending-name").textContent}.`, el: end.querySelector(".ending-name") });
+    const cr = end.querySelector(".crest");
+    if (cr) parts.push({ text: `Your crest: ${cr.querySelector(".crest-name").textContent}. ${cr.querySelector(".crest-motto").textContent}`, el: cr });
+  }
+  else {
+    const prompt = $("#scene-prompt").textContent;
+    if (prompt) parts.push({ text: prompt, el: $("#scene-prompt") });
+    [...$("#scene-choices").querySelectorAll(".choice")].forEach((b, i) => {
+      const label = b.querySelector(".secret-k") ? b.lastChild.textContent : b.textContent;
+      parts.push({ text: `Choice ${i + 1}. ${label}`, el: b });
+    });
+  }
+  reader.read(parts, { rate: settings.slow ? 0.75 : 0.95, onEnd: () => paintReadButton() });
+  paintReadButton();
+}
+function stopReading() {
+  reader.stop();
+  paintReadButton();
+}
+function paintReadButton() {
+  const on = reader.active;
+  $("#btn-read").setAttribute("aria-pressed", String(on));
+  $("#btn-read").classList.toggle("on", on);
+  $("#read-label").textContent = on ? "Stop reading" : "Read to me";
+  $("#btn-slow").setAttribute("aria-pressed", String(settings.slow));
+}
+
+// ---------- the crest (ending screen) ----------
+// The virtues this journey's choices showed, drawn as a coat of arms.
+function renderCrest() {
+  const t = tally(state.path);
+  const c = crest(t, { id: "end-crest" });
+  const shown = t.filter(v => v.count > 0);
+  const max = Math.max(1, ...shown.map(v => v.count));
+  const box = document.createElement("section");
+  box.className = "crest";
+  box.setAttribute("aria-labelledby", "crest-h");
+  box.innerHTML = `<div class="crest-art">${c.svg}</div>
+    <div class="crest-words">
+      <p class="crest-k" id="crest-h">Your crest</p>
+      <p class="crest-name">${escapeHtml(c.epithet.replace(/^the/, "The"))}</p>
+      <p class="crest-motto">“${escapeHtml(c.motto)}”</p>
+      ${shown.length ? `<ul class="virtues">${shown.map(v => `<li><span class="v-name">${escapeHtml(v.name)}</span><span class="v-bar"><span style="width:${(100 * v.count / max).toFixed(0)}%"></span></span><span class="v-n">${v.count}</span><span class="v-about">${escapeHtml(v.about)}</span></li>`).join("")}</ul>
+        <p class="crest-note">Every choice says something about the knight you are becoming. Choose differently next time and your crest will change.</p>`
+      : `<p class="crest-note">This journey's choices did not show any one virtue yet. Choose differently next time and your crest will change.</p>`}
+    </div>`;
+  $("#scene-ending").append(box);
+}
+
 // ---------- your journey (ending screen) ----------
 // The path just walked, with the roads not taken at each step. Clicking one
 // goes back to that step and takes it: the strongest reason to play again.
@@ -283,7 +366,8 @@ function renderJourney() {
     const li = document.createElement("li");
     li.className = "j-step" + (scene.ending ? " j-last" : "");
     const art = ART.has(`scenes/${s.id}`) ? `<img src="art/thumbs/${s.id}.webp" alt="" loading="lazy" decoding="async">` : `<span class="j-noart"></span>`;
-    const chose = s.taken >= 0 ? `<p class="j-chose">You chose: <i>${escapeHtml(scene.choices[s.taken].text)}</i></p>` : "";
+    const shownV = s.taken >= 0 ? tagsFor(s.id, scene.choices[s.taken].to) : [];
+    const chose = s.taken >= 0 ? `<p class="j-chose">You chose: <i>${escapeHtml(scene.choices[s.taken].text)}</i>${shownV.map(v => ` <span class="j-virtue v-${v}">${escapeHtml(VIRTUES[v].name)}</span>`).join("")}</p>` : "";
     li.innerHTML = `<div class="j-node"><span class="j-thumb">${art}</span>
         <div><p class="j-title">${escapeHtml(scene.title)}</p>${chose}</div></div>`;
     if (s.others.length) {
@@ -336,6 +420,7 @@ function pick(i, { hesitated = false } = {}) {
 }
 
 function openSatchel() {
+  stopReading();
   const grid = $("#satchel-grid");
   grid.replaceChildren();
   const tint = pathOf(state);
@@ -386,6 +471,7 @@ function renderMystery() {
 }
 
 function openBook() {
+  stopReading();
   const grid = $("#book-grid");
   grid.replaceChildren();
   for (const id of [...PUBLIC_ENDINGS, ...SECRET_ENDINGS]) {
@@ -399,18 +485,51 @@ function openBook() {
       : `<span class="e-name">? ? ?</span><span class="e-scene">${secret ? "A secret ending" : "Not found yet"}</span>`;
     grid.append(li);
   }
+  renderHonours();
   $("#book-sub").textContent = `${state.endings.length} of ${PUBLIC_ENDINGS.length} endings found` +
     (state.oathEndings.length ? `, ${state.oathEndings.length} sealed under the Iron Oath.` : ".");
   $("#dlg-book").showModal();
 }
 
-let toastTimer;
-function toast(msg) {
+// Toasts queue, so an honour earned on the same step as a prop is not lost.
+// A new scene clears what is still waiting from the last one.
+// ---------- honours ----------
+function renderHonours() {
+  const all = honours(state, STORY);
+  const list = visibleHonours(all, state);
+  const got = list.filter(h => h.got).length;
+  $("#honours-sub").textContent = `${got} of ${list.length} earned.`;
+  const ul = $("#honours-grid");
+  ul.replaceChildren();
+  for (const h of list) {
+    const li = document.createElement("li");
+    li.className = "honour" + (h.got ? " got" : "") + (h.secret ? " secret" : "");
+    const bar = h.need > 1 && !h.got ? `<span class="h-bar" role="img" aria-label="${h.have} of ${h.need}"><span style="width:${(100 * h.have / h.need).toFixed(1)}%"></span></span><span class="h-n">${h.have}/${h.need}</span>` : "";
+    li.innerHTML = `<span class="h-seal" aria-hidden="true">${h.got ? "★" : ""}</span>
+      <span class="h-body"><span class="h-name">${escapeHtml(h.name)}</span><span class="h-line">${escapeHtml(h.line)}</span>${bar}</span>
+      <span class="sr">${h.got ? "Earned" : "Not yet earned"}</span>`;
+    ul.append(li);
+  }
+}
+
+let toastTimer, toasts = [];
+function toast(msg, kind = "") {
+  toasts.push({ msg, kind });
+  if (toasts.length === 1) showToast();
+}
+// A new scene drops last scene's notes still waiting (honours stay queued).
+function dropStaleToasts() {
+  toasts = toasts.slice(0, 1).concat(toasts.slice(1).filter(t => t.kind === "honour"));
+}
+function showToast() {
   const t = $("#toast");
-  t.textContent = msg;
+  const next = toasts[0];
+  if (!next) { t.hidden = true; return; }
+  t.textContent = next.msg;
+  t.className = `toast ${next.kind}`.trim();
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 3200);
+  toastTimer = setTimeout(() => { toasts.shift(); showToast(); }, toasts.length > 1 ? 2400 : 3200);
 }
 
 document.addEventListener("click", e => {
@@ -439,6 +558,13 @@ function renderSoundButton() {
   $("#sound-label").textContent = settings.sound ? "Sound on" : "Sound off";
 }
 $("#opt-timers").addEventListener("change", e => { settings.timers = e.target.checked; saveSettings(); });
+$("#opt-read").addEventListener("change", e => { settings.read = e.target.checked; saveSettings(); });
+$("#btn-read").addEventListener("click", () => (reader.active ? stopReading() : startReading()));
+$("#btn-slow").addEventListener("click", () => {
+  settings.slow = !settings.slow;
+  saveSettings();
+  if (reader.active) startReading(); else paintReadButton();
+});
 $("#opt-oath").addEventListener("change", e => { settings.oath = e.target.checked; saveSettings(); });
 for (const d of document.querySelectorAll("dialog")) {
   d.addEventListener("click", e => { if (e.target === d) d.close(); });
@@ -447,6 +573,7 @@ $("#btn-forget").addEventListener("click", () => {
   if (!confirm("Erase your satchel, your book of endings and your current journey? This cannot be undone.")) return;
   state = freshState();
   save();
+  earned = new Set();
   $("#dlg-book").close();
   renderTitle();
 });
