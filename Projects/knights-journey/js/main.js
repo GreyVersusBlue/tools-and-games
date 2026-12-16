@@ -5,7 +5,7 @@
 import { createSaveSlot } from "../../../assets/js/gvb-save.js";
 import { STORY } from "./story.js";
 import { ART } from "./art.js";
-import { SAVE_VERSION, freshState, repair, begin, choose, undo, endingIds } from "./engine.js";
+import { SAVE_VERSION, freshState, repair, begin, choose, undo, endingIds, journey, retake } from "./engine.js";
 
 const $ = sel => document.querySelector(sel);
 const ENDINGS = endingIds(STORY);
@@ -124,6 +124,7 @@ function renderScene(news = {}, { focus = true } = {}) {
       <p class="ending-name">${escapeHtml(scene.ending)}</p>
       <p class="ending-meta">${news.ending ? "A new ending for your book!" : "Already in your book."}
         You have found ${state.endings.length} of ${ENDINGS.length} endings (this is number ${n}).</p>`;
+    renderJourney();
     $("#scene-prompt").textContent = "";
     choices.append(
       button("Begin a new journey", "btn primary", () => startJourney()),
@@ -131,6 +132,7 @@ function renderScene(news = {}, { focus = true } = {}) {
     );
   } else {
     endBox.hidden = true;
+    $("#scene-journey").hidden = true;
     $("#scene-prompt").textContent = scene.prompt ?? "What will you do?";
     scene.choices.forEach((c, i) => {
       const b = button(c.text, "choice", () => pick(i));
@@ -144,6 +146,53 @@ function renderScene(news = {}, { focus = true } = {}) {
   if (news.prop) toast(`Added to your satchel: ${news.prop.name}`);
   else if (news.ending) toast(`New ending: ${scene.ending}`);
   if (focus) $("#scene-title").focus({ preventScroll: true });
+}
+
+// ---------- your journey (ending screen) ----------
+// The path just walked, with the roads not taken at each step. Clicking one
+// goes back to that step and takes it: the strongest reason to play again.
+function renderJourney() {
+  const steps = journey(state, STORY);
+  const roads = steps.flatMap(s => s.others);
+  const unexplored = roads.filter(r => !r.seen).length;
+  const box = $("#scene-journey");
+  box.hidden = false;
+  box.innerHTML = `<h3 id="journey-h">Your journey</h3>
+    <p class="j-sum">${steps.length - 1} choices from the castle gate to here.
+      ${roads.length ? `You passed <b>${roads.length}</b> road${roads.length === 1 ? "" : "s"} you didn't take${unexplored ? `, and <b>${unexplored}</b> ${unexplored === 1 ? "is" : "are"} still a mystery` : ""}. Pick one to go back and take it.` : ""}</p>
+    <ol class="j-steps"></ol>`;
+  const list = box.querySelector(".j-steps");
+  for (const s of steps) {
+    const scene = STORY.scenes[s.id];
+    const li = document.createElement("li");
+    li.className = "j-step" + (scene.ending ? " j-last" : "");
+    const art = ART.has(`scenes/${s.id}`) ? `<img src="art/thumbs/${s.id}.webp" alt="" loading="lazy" decoding="async">` : `<span class="j-noart"></span>`;
+    const chose = s.taken >= 0 ? `<p class="j-chose">You chose: <i>${escapeHtml(scene.choices[s.taken].text)}</i></p>` : "";
+    li.innerHTML = `<div class="j-node"><span class="j-thumb">${art}</span>
+        <div><p class="j-title">${escapeHtml(scene.title)}</p>${chose}</div></div>`;
+    if (s.others.length) {
+      const ul = document.createElement("ul");
+      ul.className = "j-others";
+      for (const o of s.others) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "j-road" + (o.seen ? " seen" : "");
+        b.innerHTML = `<span class="j-road-k">${o.seen ? "Been there" : "Unexplored"}</span>${escapeHtml(o.text)}`;
+        b.setAttribute("aria-label", `Go back and ${o.text}${o.seen ? " (you have been there before)" : " (unexplored)"}`);
+        b.addEventListener("click", () => {
+          const news = retake(state, STORY, s.step, o.index);
+          save();
+          renderScene(news);
+          if (!news.prop && !news.ending) toast("You go back and take the other road...");
+        });
+        const item = document.createElement("li");
+        item.append(b);
+        ul.append(item);
+      }
+      li.append(ul);
+    }
+    list.append(li);
+  }
 }
 
 function button(text, cls, onClick) {

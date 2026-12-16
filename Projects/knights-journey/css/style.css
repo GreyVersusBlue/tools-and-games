@@ -184,3 +184,28 @@ main:focus{outline:none}
 .toast[hidden]{display:none}
 
 @media (prefers-reduced-motion:reduce){ .choice{transition:none} }
+
+/* ---------- your journey (ending screen) ---------- */
+.journey{margin:1.6rem 0 .4rem}
+.journey[hidden]{display:none}
+.journey h3{margin:0;font:700 1.7rem/1.1 "Grenze Gotisch",serif;text-align:center}
+.j-sum{margin:.3rem 0 1rem;text-align:center;color:var(--ink-soft);font-size:1rem}
+.j-sum b{color:var(--seal)}
+.j-steps{list-style:none;margin:0;padding:0 0 0 1.1rem;border-left:3px solid var(--gold-deep)}
+.j-step{position:relative;margin:0 0 1rem;padding-left:1rem}
+.j-step::before{content:"";position:absolute;left:calc(-1.1rem - 9px);top:1.2rem;width:15px;height:15px;border-radius:50%;
+  background:var(--gold);box-shadow:0 0 0 3px var(--vellum)}
+.j-step.j-last::before{background:var(--seal);width:19px;height:19px;left:calc(-1.1rem - 11px)}
+.j-node{display:flex;gap:.75rem;align-items:center}
+.j-thumb{flex:none;width:6.5rem;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#3a2a1d;border:1px solid #c9b088}
+.j-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.j-noart{display:block;width:100%;height:100%}
+.j-title{margin:0;font:700 1.2rem/1.15 "Grenze Gotisch",serif}
+.j-chose{margin:.15rem 0 0;font-size:.95rem;color:var(--ink-soft);line-height:1.35}
+.j-others{list-style:none;margin:.5rem 0 0 7.25rem;padding:0;display:flex;flex-direction:column;gap:.4rem}
+.j-road{display:block;width:100%;text-align:left;padding:.45rem .7rem;border-radius:8px;line-height:1.3;font-size:.95rem;
+  border:1px dashed #b39a72;background:rgba(251,244,227,.6);color:var(--ink-soft)}
+.j-road:hover{border-style:solid;border-color:var(--seal);color:var(--ink);background:#fbf4e3}
+.j-road-k{display:block;font:400 .75rem/1.2 "Alegreya SC",serif;letter-spacing:.06em;color:var(--seal);margin-bottom:.1rem}
+.j-road.seen .j-road-k{color:var(--ink-soft)}
+@media (max-width:560px){ .j-others{margin-left:0} .j-thumb{width:5rem} }
