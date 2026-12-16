@@ -10,6 +10,7 @@ import { ART } from "../js/art.js";
 import { shortestRoutes, openlyReachable } from "../js/graph.js";
 import { TIMED, DANGER, CARDS } from "../js/drama.js";
 import { existsSync, readdirSync } from "node:fs";
+import { chunks, createReader } from "../js/voice.js";
 
 let failures = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
@@ -134,6 +135,53 @@ for (const key of ART) {
   if (!key.startsWith("scenes/")) continue;
   const id = key.slice(7);
   ok(existsSync(new URL(`thumbs/${id}.webp`, artDir)), `scene ${id} has a map thumbnail (run tools/make-thumbs.py)`);
+}
+
+// ---- read to me: every paragraph splits into short pieces that lose nothing ----
+const squash = t => t.replace(/\s+/g, " ").trim();
+let pieces = 0, longest = 0;
+for (const id of ids) for (const para of S[id].text) {
+  const cs = chunks(para);
+  pieces += cs.length;
+  longest = Math.max(longest, ...cs.map(c => c.length));
+  if (squash(cs.join(" ")) !== squash(para)) ok(false, `${id}: read-aloud pieces rebuild the paragraph exactly`);
+}
+ok(longest <= 220, `every read-aloud piece is at most 220 characters (longest ${longest})`);
+ok(pieces > ids.length * 3, `the story splits into ${pieces} pieces`);
+ok(chunks("x".repeat(500)).every(c => c.length <= 220) && chunks("x".repeat(500)).join("").length === 500, "a 500-character word with no spaces is still cut");
+
+// the reader against a fake speech engine: in order, lights each element, and a stop really stops
+{
+  const said = [];
+  let current = null;
+  const synth = {
+    speak(u) { said.push(u.text); current = u; },
+    cancel() { const u = current; current = null; u?.onerror?.({ error: "interrupted" }); },
+    getVoices: () => [],
+  };
+  class Utter { constructor(t) { this.text = t; } }
+  const el = name => ({ name, cls: new Set(), classList: { add(c) { this.o.cls.add(c); }, remove(c) { this.o.cls.delete(c); }, o: null } });
+  const a = el("a"), b = el("b");
+  a.classList.o = a; b.classList.o = b;
+  const r = createReader({ speechSynthesis: synth, SpeechSynthesisUtterance: Utter });
+  let ended = null;
+  ok(r.supported, "the reader is supported when the browser has speech");
+  r.read([{ text: "One. Two.", el: a }, { text: "Three.", el: b }], { onEnd: done => (ended = done) });
+  ok(r.active && said.join("|") === "One. Two.", `the first piece is spoken first (${said.join("|")})`);
+  current.onstart();
+  ok(a.cls.has("reading"), "the element being read is lit");
+  current.onend();
+  current.onstart();
+  ok(!a.cls.has("reading") && b.cls.has("reading"), "the light moves on with the reading");
+  current.onend();
+  ok(ended === true && !r.active && !b.cls.has("reading"), "after the last piece the reader is done and nothing stays lit");
+  said.length = 0; ended = null;
+  r.read([{ text: "Alpha.", el: a }, { text: "Beta.", el: b }], { onEnd: done => (ended = done) });
+  const stale = current;
+  r.stop();
+  stale.onend?.();
+  ok(!r.active && said.join("|") === "Alpha." && ended === null, `after stop, a late end from the old run speaks nothing more (${said.join("|")})`);
+  ok(!createReader({}).supported && createReader({}).read([{ text: "x" }]) === false, "with no speech in the browser the reader says so and reads nothing");
 }
 
 // ---- drama: timed moments, danger, chapter cards ----

@@ -40,6 +40,19 @@ try {
     await sleep(200);
   };
 
+  // a fake voice, so read-aloud can be checked without sound: it records what
+  // it is asked to say and finishes each piece after 40 ms
+  // (the harness runs Puppeteer or Playwright; each has its own name for this)
+  await (page.addInitScript ?? page.evaluateOnNewDocument).call(page, () => {
+    window.__said = [];
+    let cur = null, t = 0;
+    const fake = {
+      speak(u) { window.__said.push(u.text); cur = u; setTimeout(() => u.onstart?.(), 5); t = setTimeout(() => { if (cur === u) { cur = null; u.onend?.(); } }, 40); },
+      cancel() { clearTimeout(t); const u = cur; cur = null; u?.onerror?.({ error: "interrupted" }); },
+      getVoices: () => [],
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: fake, configurable: true });
+  });
   await page.goto(GAME, { waitUntil: "load" });
   await settle(page);
   // expose the story for goTo (read-only; the page itself does not need this)
@@ -54,6 +67,24 @@ try {
   await click("#btn-new");
   ok((await text("#scene-title")) === "Blackthorn Castle", "a new journey opens at Blackthorn Castle");
   ok((await count("#scene-choices .choice")) === 3, "three roads at the start, no secret one");
+
+  // read to me
+  ok(await visible("#btn-read"), "the Read to me button shows");
+  await click("#btn-read");
+  ok((await text("#read-label")) === "Stop reading", "pressing it starts reading");
+  ok((await page.evaluate(() => window.__said[0])) === "Blackthorn Castle", "the title is read first");
+  await sleep(120);
+  ok((await count("#scene-text .reading")) === 1, "the paragraph being read is lit");
+  await click("#btn-read");
+  ok((await text("#read-label")) === "Read to me" && (await count(".reading")) === 0, "pressing it again stops, and nothing stays lit");
+  const before = await page.evaluate(() => window.__said.length);
+  await sleep(200);
+  ok((await page.evaluate(() => window.__said.length)) === before, "after stopping, nothing more is said");
+  await page.evaluate(() => { window.__said.length = 0; });
+  await click("#btn-read");
+  for (let i = 0; i < 150 && (await text("#read-label")) !== "Read to me"; i++) await sleep(100);
+  const said = await page.evaluate(() => window.__said);
+  ok(said.at(-1)?.startsWith("Choice 3.") && said.some(t => t.startsWith("You found something!") || t.startsWith("Found here")), `a whole scene is read through to the last choice (${said.length} pieces, last "${said.at(-1)}")`);
 
   for (const to of ["B2", "C4", "D7", "E8", "F6"]) await goTo(to);
   await sleep(300);
