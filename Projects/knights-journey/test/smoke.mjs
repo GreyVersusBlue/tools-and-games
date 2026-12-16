@@ -15,6 +15,7 @@ import { honours, visibleHonours, earnedIds } from "../js/honours.js";
 import { VIRTUES, TAGS, tally } from "../js/virtues.js";
 import { crest } from "../js/crest.js";
 import { QUESTIONS, KINDS } from "../js/questions.js";
+import { numbering } from "../js/booklet-numbers.js";
 
 let failures = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
@@ -252,6 +253,17 @@ ok(chunks("x".repeat(500)).every(c => c.length <= 220) && chunks("x".repeat(500)
     ok(typeof q.note === "string" && q.note.length > 40 && !q.note.includes("?"), `${id} has an "In real castles" note`);
     ok(Object.keys(q).length === KINDS.length + 1, `${id} has only the three questions and the note`);
   }
+}
+
+// ---- the printed book's section numbers ----
+{
+  const { byId, byNumber } = numbering(STORY);
+  ok(byId[STORY.start] === 1 && byNumber[1] === STORY.start, "the book starts at section 1");
+  ok(byNumber.length - 1 === ids.length && ids.every(id => byNumber[byId[id]] === id), `every scene has its own section number, 1 to ${ids.length}`);
+  ok(JSON.stringify(numbering(STORY)) === JSON.stringify({ byId, byNumber }), "the numbers are the same every time the book is printed");
+  const steps = ids.flatMap(id => (S[id].choices ?? []).map(c => byId[c.to] - byId[id]));
+  ok(steps.filter(d => d === 1).length <= 3, `the next section is rarely the next number, so readers cannot peek (${steps.filter(d => d === 1).length} of ${steps.length})`);
+  ok(byNumber.slice(1, 6).join() !== ["START", ...Object.keys(S).filter(id => id !== "START").sort()].slice(0, 5).join(), "the sections are shuffled, not in story order");
 }
 
 // ---- drama: timed moments, danger, chapter cards ----

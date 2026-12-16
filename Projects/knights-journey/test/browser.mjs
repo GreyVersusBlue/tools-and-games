@@ -162,6 +162,27 @@ try {
   await settle(page);
   ok((await count(".choices li")) === 0 && (await count(".route .lines span")) === 4, "for an ending not just reached, the route is left for the student to write");
 
+  // the printable book: every "turn to" lands on the section the story says
+  await page.goto(`${GAME}booklet.html`, { waitUntil: "load" });
+  await settle(page);
+  await page.evaluate(async () => { window.__kjStory = { scenes: (await import("./js/story.js")).STORY.scenes }; });
+  ok((await count(".sec")) === 76 && (await count(".sec.end")) === 21, `the book has 76 sections and 21 endings (${await count(".sec")})`);
+  ok((await text("#s1 .t")) === "Blackthorn Castle", "section 1 is the castle gate");
+  const wrong = await page.evaluate(() => {
+    const bad = [];
+    for (const sec of document.querySelectorAll(".sec")) {
+      const choices = window.__kjStory.scenes[sec.dataset.id].choices ?? [];
+      const turns = [...sec.querySelectorAll(".choices .turn b")].map(b => document.querySelector(`#s${b.textContent}`)?.dataset.id);
+      if (turns.join() !== choices.map(c => c.to).join()) bad.push(sec.dataset.id);
+    }
+    return bad;
+  }).catch(() => null);
+  ok(Array.isArray(wrong) && wrong.length === 0, `every "turn to" in the book leads to the right section (wrong: ${wrong})`);
+  ok((await count("#s1 .gate")) === 1 && (await count(".satchel li")) === 40 && (await count(".endings li")) === 21, "section 1 has the secret road's condition; the satchel page has 40 props and the book 20 endings and a secret line");
+  ok((await count(".pic")) > 60, "pictures are on by default");
+  await click("#opt-pics");
+  ok((await count(".pic")) === 0, "and can be turned off to save ink");
+
   ok(page.__errs.length === 0, `no page errors (${page.__errs.join(" | ")})`);
   ok(page.__blocked.length === 0, `no offsite requests (${page.__blocked.join(" | ")})`);
   await page.close();
