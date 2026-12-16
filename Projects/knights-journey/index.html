@@ -38,6 +38,10 @@
       <span class="icon" data-icon="book" aria-hidden="true"></span>
       <span class="label">Endings</span> <span class="count" id="ending-count">0</span>
     </button>
+    <button type="button" class="tool" data-action="sound" id="btn-sound" aria-pressed="false" title="Sound">
+      <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none"/></svg></span>
+      <span class="label" id="sound-label">Sound off</span>
+    </button>
     <a class="tool board" href="../../">Board</a>
   </nav>
 </header>
@@ -48,6 +52,10 @@
     <h1 class="game-title">Knight's Journey</h1>
     <p class="lede">You are twelve years old, standing before the stone walls of Blackthorn Castle. Every choice you make will shape what kind of knight you become, if you become one at all.</p>
     <p class="lede small">There are <b id="title-endings">20</b> endings to find and <b id="title-props">0</b> props hidden along the way. Your satchel and your book of endings keep everything you find, journey after journey.</p>
+    <div class="options">
+      <label class="opt"><input type="checkbox" id="opt-timers" checked> <span><b>Timed moments.</b> At a few dangerous moments a candle burns while you decide. Turn off to take as long as you like.</span></label>
+      <label class="opt"><input type="checkbox" id="opt-oath"> <span><b>Swear the Iron Oath.</b> No going back on this journey. Endings you reach this way get a gold seal in your book.</span></label>
+    </div>
     <div class="title-actions">
       <button type="button" class="btn primary" data-action="continue" id="btn-continue" hidden>Continue your journey</button>
       <button type="button" class="btn" data-action="new" id="btn-new">Begin a new journey</button>
@@ -90,9 +98,18 @@
   <p class="sheet-sub" id="book-sub"></p>
   <ol class="grid endings" id="book-grid"></ol>
   <div class="sheet-foot">
+    <a class="link charter-link" href="charter.html">Print your Knight's Charter</a>
     <button type="button" class="link danger" id="btn-forget">Erase all progress</button>
   </div>
 </dialog>
+
+<div class="card-overlay" id="chapter-card" hidden role="dialog" aria-modal="true" aria-labelledby="card-line">
+  <div class="card-inner">
+    <p class="card-k" id="card-k"></p>
+    <p class="card-line" id="card-line"></p>
+    <p class="card-tap">Tap or press any key to continue</p>
+  </div>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 

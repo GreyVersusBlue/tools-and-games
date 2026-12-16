@@ -6,6 +6,8 @@ import { createSaveSlot } from "../../../assets/js/gvb-save.js";
 import { STORY } from "./story.js";
 import { ART } from "./art.js";
 import { SAVE_VERSION, freshState, repair, begin, choose, undo, endingIds, journey, retake } from "./engine.js";
+import { TIMED, DANGER, CARDS } from "./drama.js";
+import { sound } from "./sound.js";
 
 const $ = sel => document.querySelector(sel);
 const ENDINGS = endingIds(STORY);
@@ -23,6 +25,26 @@ const slot = createSaveSlot({
 });
 let state = repair(slot.load(), STORY);
 const save = () => slot.save(state);
+
+// Player settings live in their own slot (and their own game name, so a
+// settings export can never import as a journey). Never change this key (#36).
+const SETTINGS_DEFAULTS = () => ({ sound: false, timers: true, oath: false, name: "" });
+const settingsSlot = createSaveSlot({
+  game: "knights-journey-settings",
+  key: "knights-journey-settings",
+  version: 1,
+  validate: s => s && typeof s === "object",
+  repair: s => ({
+    sound: s.sound === true,
+    timers: s.timers !== false,
+    oath: s.oath === true,
+    name: typeof s.name === "string" ? s.name.slice(0, 60) : "",
+  }),
+  defaults: SETTINGS_DEFAULTS,
+});
+const settings = { ...SETTINGS_DEFAULTS(), ...(settingsSlot.load() ?? {}) };
+const saveSettings = () => settingsSlot.save(settings);
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- art ----------
 const PATHS = { B1: "stables", B2: "kitchen", B3: "messenger" };
@@ -84,20 +106,27 @@ function renderTitle() {
   $("#btn-continue").hidden = !midJourney;
   $("#btn-new").classList.toggle("primary", !midJourney);
   $("#btn-new").textContent = state.seen.length ? "Begin a new journey" : "Begin your journey";
+  $("#opt-timers").checked = settings.timers;
+  $("#opt-oath").checked = settings.oath;
+  stopTension();
   show("screen-title");
   renderCounts();
 }
 
 function renderScene(news = {}, { focus = true } = {}) {
+  stopTension();
   const id = state.current;
   const scene = STORY.scenes[id];
+  const danger = DANGER.has(id);
+  $("#screen-scene").classList.toggle("danger", danger);
+  $("#screen-scene").classList.toggle("sworn", state.oath);
   const tint = pathOf(state);
   paintArt($("#scene-art"), `scenes/${id}`, scene.title, tint);
 
   const step = state.path.length;
   $("#scene-eyebrow").textContent = scene.ending ? "An ending" : id === STORY.start ? "The beginning" : `Chapter ${step}`;
   $("#scene-title").textContent = scene.title;
-  $("#scene-text").innerHTML = scene.text.map(p => `<p>${escapeHtml(p)}</p>`).join("");
+  $("#scene-text").innerHTML = scene.text.map((p, i) => `<p style="--i:${i}">${escapeHtml(p)}</p>`).join("");
 
   // the prop found here (shown every visit; announced only the first time)
   const found = $("#scene-found");
@@ -123,7 +152,8 @@ function renderScene(news = {}, { focus = true } = {}) {
     endBox.innerHTML = `<p class="the-end">The End</p>
       <p class="ending-name">${escapeHtml(scene.ending)}</p>
       <p class="ending-meta">${news.ending ? "A new ending for your book!" : "Already in your book."}
-        You have found ${state.endings.length} of ${ENDINGS.length} endings (this is number ${n}).</p>`;
+        You have found ${state.endings.length} of ${ENDINGS.length} endings (this is number ${n}).</p>
+      ${state.oath ? `<p class="oath-seal">${news.oathEnding ? "Sworn under the Iron Oath: this ending earns a gold seal." : "Sworn under the Iron Oath."}</p>` : ""}`;
     renderJourney();
     $("#scene-prompt").textContent = "";
     choices.append(
@@ -139,13 +169,88 @@ function renderScene(news = {}, { focus = true } = {}) {
       choices.append(b);
     });
   }
-  $("#btn-undo").hidden = state.path.length < 2;
+  $("#btn-undo").hidden = state.oath || state.path.length < 2;
   $("#scene-steps").textContent = `${state.seen.length} of ${Object.keys(STORY.scenes).length} scenes discovered`;
   show("screen-scene");
   renderCounts();
   if (news.prop) toast(`Added to your satchel: ${news.prop.name}`);
   else if (news.ending) toast(`New ending: ${scene.ending}`);
   if (focus) $("#scene-title").focus({ preventScroll: true });
+  const reveal = () => {
+    if (danger) sound.startHeart(1.1);
+    armTimer(id);
+  };
+  if (news.first && CARDS[id]) showCard(scene.title, CARDS[id], reveal);
+  else reveal();
+}
+
+// ---------- chapter cards ----------
+function showCard(title, line, then) {
+  const card = $("#chapter-card");
+  $("#card-k").textContent = title;
+  $("#card-line").textContent = line;
+  card.hidden = false;
+  card.classList.remove("going");
+  const done = () => {
+    card.removeEventListener("click", done);
+    document.removeEventListener("keydown", done, true);
+    clearTimeout(auto);
+    if (reducedMotion()) { card.hidden = true; return then(); }
+    card.classList.add("going");
+    setTimeout(() => { card.hidden = true; card.classList.remove("going"); then(); }, 450);
+  };
+  const auto = setTimeout(done, 4500);
+  card.addEventListener("click", done);
+  document.addEventListener("keydown", done, true);
+}
+
+// ---------- timed moments ----------
+// The candle only starts once the choices are on screen, pauses while a
+// dialog, a chapter card or another tab is in front, and on burning out takes
+// the cautious choice the story already has.
+let timer = null;
+function stopTension() {
+  if (timer) { timer.observer.disconnect(); cancelAnimationFrame(timer.raf); timer = null; }
+  sound.stopHeart();
+  $("#scene-candle")?.remove();
+}
+function armTimer(id) {
+  const t = TIMED[id];
+  if (!t || !settings.timers) return;
+  const candle = document.createElement("div");
+  candle.id = "scene-candle";
+  candle.className = "candle";
+  candle.setAttribute("role", "timer");
+  candle.innerHTML = `<span class="candle-flame" aria-hidden="true"></span><span class="candle-wax"><span class="candle-burn"></span></span><span class="candle-label">Decide before the candle burns out</span>`;
+  $("#scene-choices").before(candle);
+  const total = t.seconds * 1000;
+  timer = { left: total, last: 0, raf: 0, started: false, observer: null };
+  const blocked = () => document.hidden || !$("#chapter-card").hidden || [...document.querySelectorAll("dialog")].some(d => d.open);
+  const tick = now => {
+    if (!timer) return;
+    const dt = timer.last ? now - timer.last : 0;
+    timer.last = now;
+    if (!blocked()) timer.left -= dt;
+    const frac = Math.max(0, timer.left / total);
+    candle.style.setProperty("--left", frac.toFixed(4));
+    candle.classList.toggle("low", frac < 0.3);
+    sound.setHeartRate(1.1 + (1 - frac) * 1.6);
+    if (timer.left <= 0) {
+      const fallback = t.fallback;
+      stopTension();
+      sound.candleOut();
+      toast(t.why);
+      return pick(fallback, { hesitated: true });
+    }
+    timer.raf = requestAnimationFrame(tick);
+  };
+  timer.observer = new IntersectionObserver(entries => {
+    if (!timer || timer.started || !entries.some(e => e.isIntersecting)) return;
+    timer.started = true;
+    sound.startHeart(1.1);
+    timer.raf = requestAnimationFrame(tick);
+  }, { threshold: 0.5 });
+  timer.observer.observe($("#scene-choices"));
 }
 
 // ---------- your journey (ending screen) ----------
@@ -159,7 +264,7 @@ function renderJourney() {
   box.hidden = false;
   box.innerHTML = `<h3 id="journey-h">Your journey</h3>
     <p class="j-sum">${steps.length - 1} choices from the castle gate to here.
-      ${roads.length ? `You passed <b>${roads.length}</b> road${roads.length === 1 ? "" : "s"} you didn't take${unexplored ? `, and <b>${unexplored}</b> ${unexplored === 1 ? "is" : "are"} still a mystery` : ""}. Pick one to go back and take it.` : ""}</p>
+      ${roads.length ? `You passed <b>${roads.length}</b> road${roads.length === 1 ? "" : "s"} you didn't take${unexplored ? `, and <b>${unexplored}</b> ${unexplored === 1 ? "is" : "are"} still a mystery` : ""}. ${state.oath ? "Your oath forbids going back; begin a new journey to try them." : "Pick one to go back and take it."}` : ""}</p>
     <ol class="j-steps"></ol>`;
   const list = box.querySelector(".j-steps");
   for (const s of steps) {
@@ -177,6 +282,7 @@ function renderJourney() {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "j-road" + (o.seen ? " seen" : "");
+        b.disabled = state.oath;
         b.innerHTML = `<span class="j-road-k">${o.seen ? "Been there" : "Unexplored"}</span>${escapeHtml(o.text)}`;
         b.setAttribute("aria-label", `Go back and ${o.text}${o.seen ? " (you have been there before)" : " (unexplored)"}`);
         b.addEventListener("click", () => {
@@ -206,11 +312,13 @@ function button(text, cls, onClick) {
 
 // ---------- actions ----------
 function startJourney() {
-  const news = begin(state, STORY);
+  const news = begin(state, STORY, { oath: settings.oath });
   save();
   renderScene(news);
 }
-function pick(i) {
+function pick(i, { hesitated = false } = {}) {
+  stopTension();
+  if (!hesitated) sound.seal();
   const news = choose(state, STORY, i);
   save();
   renderScene(news);
@@ -242,13 +350,14 @@ function openBook() {
   for (const id of ENDINGS) {
     const have = state.endings.includes(id);
     const li = document.createElement("li");
-    li.className = have ? "have" : "missing";
+    li.className = (have ? "have" : "missing") + (state.oathEndings.includes(id) ? " sealed" : "");
     li.innerHTML = have
-      ? `<span class="e-name">${escapeHtml(STORY.scenes[id].ending)}</span><span class="e-scene">${escapeHtml(STORY.scenes[id].title)}</span>`
+      ? `<span class="e-name">${escapeHtml(STORY.scenes[id].ending)}</span><span class="e-scene">${escapeHtml(STORY.scenes[id].title)}${state.oathEndings.includes(id) ? ` <b class="e-oath">Iron Oath</b>` : ""}</span>`
       : `<span class="e-name">? ? ?</span><span class="e-scene">Not found yet</span>`;
     grid.append(li);
   }
-  $("#book-sub").textContent = `${state.endings.length} of ${ENDINGS.length} endings found.`;
+  $("#book-sub").textContent = `${state.endings.length} of ${ENDINGS.length} endings found` +
+    (state.oathEndings.length ? `, ${state.oathEndings.length} sealed under the Iron Oath.` : ".");
   $("#dlg-book").showModal();
 }
 
@@ -272,8 +381,22 @@ document.addEventListener("click", e => {
     case "undo": if (undo(state)) { save(); renderScene(); } return;
     case "satchel": return openSatchel();
     case "book": return openBook();
+    case "sound":
+      settings.sound = !settings.sound;
+      sound.set(settings.sound);
+      saveSettings();
+      renderSoundButton();
+      if (settings.sound) { sound.seal(); if (!$("#screen-scene").hidden && DANGER.has(state.current)) sound.startHeart(1.1); }
+      return;
   }
 });
+function renderSoundButton() {
+  $("#btn-sound").setAttribute("aria-pressed", String(settings.sound));
+  $("#btn-sound").classList.toggle("on", settings.sound);
+  $("#sound-label").textContent = settings.sound ? "Sound on" : "Sound off";
+}
+$("#opt-timers").addEventListener("change", e => { settings.timers = e.target.checked; saveSettings(); });
+$("#opt-oath").addEventListener("change", e => { settings.oath = e.target.checked; saveSettings(); });
 for (const d of document.querySelectorAll("dialog")) {
   d.addEventListener("click", e => { if (e.target === d) d.close(); });
 }
@@ -286,4 +409,6 @@ $("#btn-forget").addEventListener("click", () => {
 });
 
 paintIcons();
+sound.set(settings.sound);
+renderSoundButton();
 renderTitle();
