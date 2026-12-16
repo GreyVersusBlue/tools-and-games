@@ -1,0 +1,104 @@
+// browser.mjs — Knight's Journey in a real browser, through board-check's
+// harness (the same Chromium CI uses). smoke.mjs checks the rules in Node;
+// this checks the page actually loads and plays, which Node cannot: on
+// 2026-12-14 a declaration-order slip crashed main.js on load with every
+// Node assertion green.
+//
+//   node Projects/knights-journey/test/browser.mjs     (needs npm ci in Tools/board-check)
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HARNESS = path.join(HERE, "..", "..", "..", "Tools", "board-check", "harness.mjs");
+const { serve, launch, prepPage, settle } = await import(pathToFileURL(HARNESS).href);
+
+const PORT = 8193;
+const BASE = `http://127.0.0.1:${PORT}`;
+const GAME = `${BASE}/Projects/knights-journey/`;
+let failures = 0, passes = 0;
+const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const server = await serve(PORT);
+const browser = await launch();
+try {
+  const page = await prepPage(browser, BASE, { width: 1280, height: 900, dsf: 1 });
+  const text = sel => page.evaluate(s => document.querySelector(s)?.textContent?.trim() ?? null, sel);
+  const visible = sel => page.evaluate(s => { const e = document.querySelector(s); return !!e && !e.hidden && e.offsetParent !== null; }, sel);
+  const count = sel => page.evaluate(s => document.querySelectorAll(s).length, sel);
+  const click = async sel => { await page.evaluate(s => document.querySelector(s).click(), sel); await sleep(150); };
+  const dismissCard = async () => { if (await visible("#chapter-card")) { await click("#chapter-card"); await sleep(600); } };
+  // pick the choice that leads to `to`, the way a player would: by its text
+  const goTo = async to => {
+    await dismissCard();
+    const i = await page.evaluate(t => {
+      const wants = new Set(Object.values(window.__kjStory.scenes).flatMap(s => (s.choices ?? []).filter(c => c.to === t).map(c => c.text)));
+      return [...document.querySelectorAll("#scene-choices .choice")].findIndex(b => [...wants].some(w => b.textContent.endsWith(w)));
+    }, to);
+    ok(i >= 0, `a choice leading to ${to} is on screen`);
+    await page.evaluate(n => document.querySelectorAll("#scene-choices .choice")[n].click(), i);
+    await sleep(200);
+  };
+
+  await page.goto(GAME, { waitUntil: "load" });
+  await settle(page);
+  // expose the story for goTo (read-only; the page itself does not need this)
+  await page.evaluate(async () => {
+    const { STORY } = await import("./js/story.js");
+    window.__kjStory = { scenes: STORY.scenes };
+  });
+
+  ok(await visible("#screen-title"), "the title screen shows on load (main.js ran)");
+  ok((await text("#prop-count")) === "0/40" && (await text("#ending-count")) === "0/20", `fresh counts read 0/40 and 0/20 (got ${await text("#prop-count")}, ${await text("#ending-count")})`);
+
+  await click("#btn-new");
+  ok((await text("#scene-title")) === "Blackthorn Castle", "a new journey opens at Blackthorn Castle");
+  ok((await count("#scene-choices .choice")) === 3, "three roads at the start, no secret one");
+
+  for (const to of ["B2", "C4", "D7", "E8", "F6"]) await goTo(to);
+  await sleep(300);
+  ok((await text(".ending-name")) === "Warrior Knight", `the walk reaches the Warrior Knight ending (got ${await text(".ending-name")})`);
+  ok((await count(".j-step")) === 6, "the journey timeline shows six steps");
+  ok((await count(".j-road")) === 6, "and six roads not taken");
+
+  await page.evaluate(() => document.querySelectorAll(".j-step")[1].querySelector(".j-road").click());
+  await sleep(300);
+  ok((await text("#scene-title")) === "Report Thief", `taking a road not taken goes back to B2 and on to C3 (got ${await text("#scene-title")})`);
+
+  await page.reload({ waitUntil: "load" });
+  await settle(page);
+  ok(await visible("#btn-continue"), "after a reload the journey can be continued");
+  ok((await text("#ending-count")) === "1/20", "and the book still has its ending");
+
+  // the secret road: give the save the three key clues, then start again
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("knights-journey-save"));
+    (raw.state ?? raw).props.push("coded-charcoal-note", "coded-journal", "captured-spy-letters");
+    localStorage.setItem("knights-journey-save", JSON.stringify(raw));
+  });
+  await page.reload({ waitUntil: "load" });
+  await settle(page);
+  await click("#btn-new");
+  ok((await count("#scene-choices .choice.secret")) === 1, "with the three key clues, the secret road appears at the start");
+  await click("[data-action=satchel]");
+  ok(await visible("#mystery"), "the Mystery Board shows in the satchel");
+  await page.evaluate(() => document.querySelector("#dlg-satchel").close());
+
+  await page.goto(`${GAME}map.html`, { waitUntil: "load" });
+  await settle(page);
+  ok((await count(".card")) === 76, `the teacher map draws 76 scene cards (got ${await count(".card")})`);
+  ok((await count(".edge")) > 100, "and the choices between them");
+
+  await page.goto(`${GAME}charter.html`, { waitUntil: "load" });
+  await settle(page);
+  ok((await text("#n-end")) === "1", `the charter reads the save: 1 ending (got ${await text("#n-end")})`);
+
+  ok(page.__errs.length === 0, `no page errors (${page.__errs.join(" | ")})`);
+  ok(page.__blocked.length === 0, `no offsite requests (${page.__blocked.join(" | ")})`);
+  await page.close();
+} finally {
+  await browser.close();
+  server.close();
+}
+console.log(`knights-journey browser: ${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);

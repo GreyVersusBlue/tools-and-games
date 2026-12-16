@@ -17,6 +17,11 @@ to collect. Devon's story; the prose is canon and is not edited here.
 | `tools/blender/` | The scripts that made the renders (Blender 5.3, pinned in `common.py`) and `inputs.json` (every outside input, all Poly Haven CC0). Re-render on Windows with `render_batch1.sh` and its successors. |
 | `map.html` | The teacher map: every scene as a card in chapter columns, with the choices drawn between them, a reading panel, the shortest route to any scene, the 20 endings, and a print layout. Deliberately not linked from the game (spoilers); `noindex`. Route logic in `js/graph.js`. |
 | `art/thumbs/` | **Generated** 320x180 scene thumbnails for the map. Run `python3 -I tools/make-thumbs.py` after replacing any scene. |
+| `js/drama.js` | Which scenes are timed (and their cautious fallback), which feel dangerous, and the chapter-card lines. Hand-written; the story text is not touched. |
+| `js/sound.js` | Heartbeat, wax seal and candle-out, synthesised with Web Audio. No audio files. Off by default. |
+| `js/mystery.js` | The six clue props on the Mystery Board; the three `key` ones must match the secret gate in the canon repo's `game/gates.json`. |
+| `charter.html` | The printable Knight's Charter, built from the player's own save. |
+| Saves | `knights-journey-save` (the journey, satchel, book, Iron Oath seals) and `knights-journey-settings` (sound, timers, oath, charter name). Never change either key (#36). |
 | `test/smoke.mjs` | Story graph, props and rules. In Site CI. |
 
 ## Changing the story

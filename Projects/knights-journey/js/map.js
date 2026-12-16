@@ -14,8 +14,8 @@ const routes = shortestRoutes(STORY);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // ---------- columns ----------
-const CHAPTERS = ["START", "B", "C", "D", "E", "F", "G", "H"];
-const NAMES = { START: "Start", B: "Chapter B", C: "Chapter C", D: "Chapter D", E: "Chapter E", F: "Chapter F", G: "Chapter G", H: "Chapter H" };
+const CHAPTERS = ["START", "B", "C", "D", "E", "F", "G", "H", "S"];
+const NAMES = { START: "Start", B: "Chapter B", C: "Chapter C", D: "Chapter D", E: "Chapter E", F: "Chapter F", G: "Chapter G", H: "Chapter H", S: "Secret chapter" };
 const num = id => (id === "START" ? 0 : Number(id.slice(1)));
 
 const cols = $("#cols");
@@ -41,7 +41,7 @@ for (const ch of CHAPTERS) {
 // ---------- edges ----------
 const svg = $("#edges");
 const edges = [];
-for (const id of IDS) for (const c of S[id].choices ?? []) edges.push({ from: id, to: c.to });
+for (const id of IDS) for (const c of S[id].choices ?? []) edges.push({ from: id, to: c.to, secret: Boolean(c.requires) });
 const isBack = e => CHAPTERS.indexOf(chapterOf(e.to)) <= CHAPTERS.indexOf(chapterOf(e.from));
 
 function drawEdges() {
@@ -69,7 +69,7 @@ function drawEdges() {
     }
     const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
     p.setAttribute("d", d);
-    p.setAttribute("class", isBack(e) ? "edge back" : "edge");
+    p.setAttribute("class", e.secret ? "edge secret" : isBack(e) ? "edge back" : "edge");
     p.setAttribute("marker-end", "url(#ah)");
     p.dataset.from = e.from;
     p.dataset.to = e.to;
@@ -115,7 +115,7 @@ function select(id, { scroll = false } = {}) {
     ${prop ? `<p class="p-meta"><b>Prop here:</b> ${esc(prop.name)}: <i>${esc(prop.line)}</i></p>` : ""}
     <div class="p-text">${s.text.map(t => `<p>${esc(t)}</p>`).join("")}</div>
     ${s.choices ? `<p class="p-prompt">${esc(s.prompt ?? "What will you do?")}</p>
-      <ol class="p-choices">${s.choices.map(c => `<li>${esc(c.text)} <button type="button" class="chip" data-go="${c.to}">→ ${c.to}</button></li>`).join("")}</ol>` : ""}`;
+      <ol class="p-choices">${s.choices.map(c => `<li>${c.requires ? `<b class="p-secret">Secret, needs: ${c.requires.map(r => esc(PROPS.get(r)?.name ?? r)).join(", ")}.</b> ` : ""}${esc(c.text)} <button type="button" class="chip" data-go="${c.to}">→ ${c.to}</button></li>`).join("")}</ol>` : ""}`;
   $("#panel").hidden = false;
   $("#panel").scrollTop = 0;
   if (scroll) document.querySelector(`.card[data-id="${id}"]`).scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });

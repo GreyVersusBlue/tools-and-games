@@ -4,6 +4,7 @@
 import { createSaveSlot } from "../../../assets/js/gvb-save.js";
 import { STORY } from "./story.js";
 import { SAVE_VERSION, freshState, repair, endingIds } from "./engine.js";
+import { openlyReachable } from "./graph.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -21,10 +22,11 @@ const settingsSlot = createSaveSlot({
 const settings = { sound: false, timers: true, oath: false, name: "", ...(settingsSlot.load() ?? {}) };
 
 const ENDINGS = endingIds(STORY);
+const OPEN = openlyReachable(STORY);
 $("#n-end").textContent = state.endings.length;
-$("#t-end").textContent = ENDINGS.length;
+$("#t-end").textContent = ENDINGS.filter(id => OPEN.has(id)).length;
 $("#n-prop").textContent = state.props.length;
-$("#t-prop").textContent = STORY.props.length;
+$("#t-prop").textContent = STORY.props.filter(p => OPEN.has(p.scene)).length;
 $("#n-scene").textContent = state.seen.length;
 $("#t-scene").textContent = Object.keys(STORY.scenes).length;
 $("#n-oath").textContent = state.oathEndings.length;

@@ -51,7 +51,7 @@
     <figure class="art art-title" data-art="ui/title"></figure>
     <h1 class="game-title">Knight's Journey</h1>
     <p class="lede">You are twelve years old, standing before the stone walls of Blackthorn Castle. Every choice you make will shape what kind of knight you become, if you become one at all.</p>
-    <p class="lede small">There are <b id="title-endings">20</b> endings to find and <b id="title-props">0</b> props hidden along the way. Your satchel and your book of endings keep everything you find, journey after journey.</p>
+    <p class="lede small">There are <b id="title-endings">20</b> endings to find (and, some say, a secret one) and <b id="title-props">0</b> props hidden along the way. Your satchel and your book of endings keep everything you find, journey after journey.</p>
     <div class="options">
       <label class="opt"><input type="checkbox" id="opt-timers" checked> <span><b>Timed moments.</b> At a few dangerous moments a candle burns while you decide. Turn off to take as long as you like.</span></label>
       <label class="opt"><input type="checkbox" id="opt-oath"> <span><b>Swear the Iron Oath.</b> No going back on this journey. Endings you reach this way get a gold seal in your book.</span></label>
@@ -87,6 +87,7 @@
     <button type="button" class="close" data-close aria-label="Close">×</button>
   </div>
   <p class="sheet-sub" id="satchel-sub"></p>
+  <section class="mystery" id="mystery" hidden aria-labelledby="mystery-h"></section>
   <ul class="grid props" id="satchel-grid"></ul>
 </dialog>
 
