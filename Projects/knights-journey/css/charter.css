@@ -50,3 +50,6 @@ footer{display:flex;justify-content:space-between;align-items:flex-end;margin-to
 .honours b{font:700 1.05rem/1.2 "Grenze Gotisch",serif}
 .honours span{color:#5a4634;font-size:.85rem}
 @media (max-width:560px){ .honours{columns:1} }
+.crest{margin:.6rem 0 .2rem;text-align:center}
+.crest svg{width:7.5rem;height:auto;display:block;margin:0 auto}
+.crest .crest-motto{margin:.3rem 0 0;font-style:italic;font-size:.95rem;color:#5a4634}

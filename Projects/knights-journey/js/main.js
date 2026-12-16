@@ -12,6 +12,8 @@ import { TIMED, DANGER, CARDS } from "./drama.js";
 import { sound } from "./sound.js";
 import { createReader } from "./voice.js";
 import { honours, visibleHonours, earnedIds } from "./honours.js";
+import { tally, tagsFor, VIRTUES } from "./virtues.js";
+import { crest } from "./crest.js";
 
 const $ = sel => document.querySelector(sel);
 const PROPS = STORY.props;
@@ -174,6 +176,7 @@ function renderScene(news = {}, { focus = true } = {}) {
       <p class="ending-meta">${news.ending ? "A new ending for your book!" : "Already in your book."}
         ${SECRET_ENDINGS.includes(id) ? "This is the secret ending. Very few squires ever find it." : `You have found ${state.endings.length} of ${PUBLIC_ENDINGS.length} endings (this is number ${n}).`}</p>
       ${state.oath ? `<p class="oath-seal">${news.oathEnding ? "Sworn under the Iron Oath: this ending earns a gold seal." : "Sworn under the Iron Oath."}</p>` : ""}`;
+    renderCrest();
     renderJourney();
     $("#scene-prompt").textContent = "";
     choices.append(
@@ -294,7 +297,11 @@ function startReading() {
     parts.push({ text: `${found.querySelector(".found-k").textContent} ${found.querySelector(".found-name").textContent}. ${found.querySelector(".found-line").textContent}`, el: found });
   }
   const end = $("#scene-ending");
-  if (!end.hidden) parts.push({ text: `The end. ${end.querySelector(".ending-name").textContent}.`, el: end });
+  if (!end.hidden) {
+    parts.push({ text: `The end. ${end.querySelector(".ending-name").textContent}.`, el: end.querySelector(".ending-name") });
+    const cr = end.querySelector(".crest");
+    if (cr) parts.push({ text: `Your crest: ${cr.querySelector(".crest-name").textContent}. ${cr.querySelector(".crest-motto").textContent}`, el: cr });
+  }
   else {
     const prompt = $("#scene-prompt").textContent;
     if (prompt) parts.push({ text: prompt, el: $("#scene-prompt") });
@@ -318,6 +325,28 @@ function paintReadButton() {
   $("#btn-slow").setAttribute("aria-pressed", String(settings.slow));
 }
 
+// ---------- the crest (ending screen) ----------
+// The virtues this journey's choices showed, drawn as a coat of arms.
+function renderCrest() {
+  const t = tally(state.path);
+  const c = crest(t, { id: "end-crest" });
+  const shown = t.filter(v => v.count > 0);
+  const max = Math.max(1, ...shown.map(v => v.count));
+  const box = document.createElement("section");
+  box.className = "crest";
+  box.setAttribute("aria-labelledby", "crest-h");
+  box.innerHTML = `<div class="crest-art">${c.svg}</div>
+    <div class="crest-words">
+      <p class="crest-k" id="crest-h">Your crest</p>
+      <p class="crest-name">${escapeHtml(c.epithet.replace(/^the/, "The"))}</p>
+      <p class="crest-motto">“${escapeHtml(c.motto)}”</p>
+      ${shown.length ? `<ul class="virtues">${shown.map(v => `<li><span class="v-name">${escapeHtml(v.name)}</span><span class="v-bar"><span style="width:${(100 * v.count / max).toFixed(0)}%"></span></span><span class="v-n">${v.count}</span><span class="v-about">${escapeHtml(v.about)}</span></li>`).join("")}</ul>
+        <p class="crest-note">Every choice says something about the knight you are becoming. Choose differently next time and your crest will change.</p>`
+      : `<p class="crest-note">This journey's choices did not show any one virtue yet. Choose differently next time and your crest will change.</p>`}
+    </div>`;
+  $("#scene-ending").append(box);
+}
+
 // ---------- your journey (ending screen) ----------
 // The path just walked, with the roads not taken at each step. Clicking one
 // goes back to that step and takes it: the strongest reason to play again.
@@ -337,7 +366,8 @@ function renderJourney() {
     const li = document.createElement("li");
     li.className = "j-step" + (scene.ending ? " j-last" : "");
     const art = ART.has(`scenes/${s.id}`) ? `<img src="art/thumbs/${s.id}.webp" alt="" loading="lazy" decoding="async">` : `<span class="j-noart"></span>`;
-    const chose = s.taken >= 0 ? `<p class="j-chose">You chose: <i>${escapeHtml(scene.choices[s.taken].text)}</i></p>` : "";
+    const shownV = s.taken >= 0 ? tagsFor(s.id, scene.choices[s.taken].to) : [];
+    const chose = s.taken >= 0 ? `<p class="j-chose">You chose: <i>${escapeHtml(scene.choices[s.taken].text)}</i>${shownV.map(v => ` <span class="j-virtue v-${v}">${escapeHtml(VIRTUES[v].name)}</span>`).join("")}</p>` : "";
     li.innerHTML = `<div class="j-node"><span class="j-thumb">${art}</span>
         <div><p class="j-title">${escapeHtml(scene.title)}</p>${chose}</div></div>`;
     if (s.others.length) {

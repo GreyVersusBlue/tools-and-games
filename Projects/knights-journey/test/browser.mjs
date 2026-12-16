@@ -91,6 +91,9 @@ try {
   ok((await text(".ending-name")) === "Warrior Knight", `the walk reaches the Warrior Knight ending (got ${await text(".ending-name")})`);
   ok((await count(".j-step")) === 6, "the journey timeline shows six steps");
   ok((await count(".j-road")) === 6, "and six roads not taken");
+  ok((await text(".crest-name")) === "The Bold", `the ending draws the crest of a bold journey (got ${await text(".crest-name")})`);
+  ok((await count(".crest svg")) === 1 && (await count(".virtues li")) === 3, "with its svg and three virtues");
+  ok((await count(".j-virtue")) >= 4, "the journey timeline labels the virtues each choice showed");
   // the prop's toast comes first; the honour queues behind it
   let honourToast = false;
   for (let i = 0; i < 60 && !honourToast; i++) { honourToast = (await text("#toast")) === "Honour earned: First Steps"; if (!honourToast) await sleep(100); }
@@ -131,7 +134,18 @@ try {
   await page.goto(`${GAME}charter.html`, { waitUntil: "load" });
   await settle(page);
   ok((await text("#n-end")) === "1", `the charter reads the save: 1 ending (got ${await text("#n-end")})`);
+  ok(await page.evaluate(() => document.querySelector("#crest").hidden) && (await text("#who")) === "a brave squire", "mid-journey, the charter has no crest");
   ok(await page.evaluate(() => [...document.querySelectorAll("#honours li b")].map(b => b.textContent).includes("First Steps")), "the charter lists the honour First Steps");
+
+  // ended on the F6 walk: the charter carries that journey's crest
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("knights-journey-save"));
+    Object.assign(raw.state ?? raw, { current: "F6", path: ["START", "B2", "C4", "D7", "E8", "F6"] });
+    localStorage.setItem("knights-journey-save", JSON.stringify(raw));
+  });
+  await page.reload({ waitUntil: "load" });
+  await settle(page);
+  ok((await text("#who")) === "a brave squire, the Bold" && (await count("#crest svg")) === 1, `after an ending, the charter carries that journey's crest (who: ${await text("#who")})`);
 
   ok(page.__errs.length === 0, `no page errors (${page.__errs.join(" | ")})`);
   ok(page.__blocked.length === 0, `no offsite requests (${page.__blocked.join(" | ")})`);

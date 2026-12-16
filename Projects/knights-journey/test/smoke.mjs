@@ -12,6 +12,8 @@ import { TIMED, DANGER, CARDS } from "../js/drama.js";
 import { existsSync, readdirSync } from "node:fs";
 import { chunks, createReader } from "../js/voice.js";
 import { honours, visibleHonours, earnedIds } from "../js/honours.js";
+import { VIRTUES, TAGS, tally } from "../js/virtues.js";
+import { crest } from "../js/crest.js";
 
 let failures = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
@@ -207,6 +209,37 @@ ok(chunks("x".repeat(500)).every(c => c.length <= 220) && chunks("x".repeat(500)
   ok(visibleHonours(honours(secretOnly, STORY), secretOnly).some(h => h.secret), "once earned, the secret honour is listed");
   const clue = repair({ current: null, props: [CLUES[0].prop] }, STORY);
   ok(visibleHonours(honours(clue, STORY), clue).some(h => h.secret), "a single clue reveals the secret honour, as it does the secret ending");
+}
+
+// ---- virtues and the crest ----
+{
+  const all = ids.flatMap(id => (S[id].choices ?? []).map(c => `${id}>${c.to}`));
+  ok(new Set(all).size === all.length, "no scene has two choices to the same target, so FROM>TO names one choice");
+  for (const [k, vs] of Object.entries(TAGS)) {
+    ok(all.includes(k), `virtue tag ${k} names a real choice`);
+    ok(Array.isArray(vs) && vs.length >= 1 && vs.length <= 2 && new Set(vs).size === vs.length && vs.every(v => VIRTUES[v]), `virtue tag ${k} lists one or two known virtues`);
+  }
+  const tagged = all.filter(k => TAGS[k]).length;
+  ok(tagged / all.length > 0.7, `most choices show a virtue (${tagged} of ${all.length})`);
+  for (const v of Object.keys(VIRTUES)) {
+    const n = Object.values(TAGS).filter(vs => vs.includes(v)).length;
+    ok(n >= 5, `${v} can be shown on at least 5 choices (${n})`);
+  }
+  const t = tally(["START", "B2", "C4", "D7", "E8", "F6"]);
+  ok(t[0].id === "courage" && t[0].count === 2 && t[1].id === "kindness" && t[1].count === 2, `a tie goes to the virtue shown last: courage before kindness on the F6 walk (${t.map(v => v.id + v.count).join(" ")})`);
+  ok(tally(["START"]).every(v => v.count === 0), "a journey with no choices shows no virtue");
+  const seenCrests = new Set();
+  for (const top of Object.keys(VIRTUES)) {
+    const c = crest(Object.keys(VIRTUES).map(id => ({ id, count: id === top ? 2 : 0, last: 0 })).sort((a, b) => b.count - a.count));
+    ok(c.top === top && c.epithet === VIRTUES[top].epithet && c.motto === VIRTUES[top].motto, `a ${top} journey gives the ${top} crest, epithet and motto`);
+    ok(c.svg.startsWith("<svg") && c.svg.includes("clip-path") && !c.svg.includes("undefined"), `the ${top} crest is a whole svg`);
+    seenCrests.add(c.svg);
+  }
+  ok(seenCrests.size === 6, "each virtue draws a different crest");
+  const none = crest(tally(["START"]));
+  ok(none.top === "none" && none.svg.startsWith("<svg") && /shield/.test(none.alt), "a journey with no virtue still gets a crest");
+  const two = crest(tally(["START", "B2", "C4", "D7", "E8", "F6"]));
+  ok(two.second === "kindness" && /chevron/.test(two.alt) && /sword/.test(two.alt), `the second virtue adds its band (${two.alt})`);
 }
 
 // ---- drama: timed moments, danger, chapter cards ----

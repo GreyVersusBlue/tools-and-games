@@ -6,6 +6,8 @@ import { STORY } from "./story.js";
 import { SAVE_VERSION, freshState, repair, endingIds } from "./engine.js";
 import { openlyReachable } from "./graph.js";
 import { honours } from "./honours.js";
+import { tally } from "./virtues.js";
+import { crest } from "./crest.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -43,7 +45,14 @@ $("#date").textContent = new Date().toLocaleDateString(undefined, { year: "numer
 
 const name = $("#name");
 name.value = settings.name;
-const paintName = () => { $("#who").textContent = name.value.trim() || "a brave squire"; };
+// the crest of the journey that last reached an ending, if there is one
+const lastEnded = state.current && STORY.scenes[state.current].ending;
+const shield = lastEnded ? crest(tally(state.path), { id: "charter-crest" }) : null;
+if (shield) {
+  $("#crest").innerHTML = `${shield.svg}<p class="crest-motto">“${esc(shield.motto)}”</p>`;
+  $("#crest").hidden = false;
+}
+const paintName = () => { $("#who").textContent = (name.value.trim() || "a brave squire") + (shield && shield.top !== "none" ? `, ${shield.epithet}` : ""); };
 paintName();
 name.addEventListener("input", () => {
   paintName();
