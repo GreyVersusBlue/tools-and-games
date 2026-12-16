@@ -14,6 +14,7 @@ import { chunks, createReader } from "../js/voice.js";
 import { honours, visibleHonours, earnedIds } from "../js/honours.js";
 import { VIRTUES, TAGS, tally } from "../js/virtues.js";
 import { crest } from "../js/crest.js";
+import { QUESTIONS, KINDS } from "../js/questions.js";
 
 let failures = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
@@ -240,6 +241,17 @@ ok(chunks("x".repeat(500)).every(c => c.length <= 220) && chunks("x".repeat(500)
   ok(none.top === "none" && none.svg.startsWith("<svg") && /shield/.test(none.alt), "a journey with no virtue still gets a crest");
   const two = crest(tally(["START", "B2", "C4", "D7", "E8", "F6"]));
   ok(two.second === "kindness" && /chevron/.test(two.alt) && /sword/.test(two.alt), `the second virtue adds its band (${two.alt})`);
+}
+
+// ---- ending questions ----
+{
+  const ends = endingIds(STORY);
+  ok(Object.keys(QUESTIONS).sort().join() === [...ends].sort().join(), `questions for exactly the ${ends.length} endings (extra or missing: ${[...new Set([...Object.keys(QUESTIONS), ...ends])].filter(id => !(id in QUESTIONS) || !ends.includes(id)).join() || "none"})`);
+  for (const [id, q] of Object.entries(QUESTIONS)) {
+    for (const k of KINDS) ok(typeof q[k.key] === "string" && q[k.key].length > 30 && q[k.key].includes("?"), `${id} ${k.key} is a real question`);
+    ok(typeof q.note === "string" && q.note.length > 40 && !q.note.includes("?"), `${id} has an "In real castles" note`);
+    ok(Object.keys(q).length === KINDS.length + 1, `${id} has only the three questions and the note`);
+  }
 }
 
 // ---- drama: timed moments, danger, chapter cards ----

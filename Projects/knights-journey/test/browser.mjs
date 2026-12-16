@@ -93,6 +93,7 @@ try {
   ok((await count(".j-road")) === 6, "and six roads not taken");
   ok((await text(".crest-name")) === "The Bold", `the ending draws the crest of a bold journey (got ${await text(".crest-name")})`);
   ok((await count(".crest svg")) === 1 && (await count(".virtues li")) === 3, "with its svg and three virtues");
+  ok((await count(".ponder li")) === 3 && (await page.evaluate(() => document.querySelector(".ponder-link a").getAttribute("href"))) === "worksheet.html?ending=F6", "the ending offers three questions and its worksheet");
   ok((await count(".j-virtue")) >= 4, "the journey timeline labels the virtues each choice showed");
   // the prop's toast comes first; the honour queues behind it
   let honourToast = false;
@@ -146,6 +147,20 @@ try {
   await page.reload({ waitUntil: "load" });
   await settle(page);
   ok((await text("#who")) === "a brave squire, the Bold" && (await count("#crest svg")) === 1, `after an ending, the charter carries that journey's crest (who: ${await text("#who")})`);
+
+  // the worksheet, for the ending just reached: the student's own route and crest
+  await page.goto(`${GAME}worksheet.html?ending=F6`, { waitUntil: "load" });
+  await settle(page);
+  ok((await text("h1"))?.endsWith("Warrior Knight"), `the worksheet is for Warrior Knight (got ${await text("h1")})`);
+  ok((await count(".choices li")) === 5 && (await count(".crest svg")) === 1, "it lists the five choices of this journey and its crest");
+  ok((await count(".q")) === 4 && (await count(".lines span")) === 12, "four questions with lines to write on");
+  ok((await page.evaluate(() => [...document.querySelectorAll("#pick option")].some(o => o.value === "S4"))) === false, "the secret ending is not offered to a student who has not found it");
+  await page.goto(`${GAME}worksheet.html?all=1`, { waitUntil: "load" });
+  await settle(page);
+  ok((await count(".end")) === 21 && (await count(".end li")) === 63, `the teacher copy has every ending's three questions (${await count(".end")} endings)`);
+  await page.goto(`${GAME}worksheet.html?ending=E2`, { waitUntil: "load" });
+  await settle(page);
+  ok((await count(".choices li")) === 0 && (await count(".route .lines span")) === 4, "for an ending not just reached, the route is left for the student to write");
 
   ok(page.__errs.length === 0, `no page errors (${page.__errs.join(" | ")})`);
   ok(page.__blocked.length === 0, `no offsite requests (${page.__blocked.join(" | ")})`);

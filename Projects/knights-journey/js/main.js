@@ -14,6 +14,7 @@ import { createReader } from "./voice.js";
 import { honours, visibleHonours, earnedIds } from "./honours.js";
 import { tally, tagsFor, VIRTUES } from "./virtues.js";
 import { crest } from "./crest.js";
+import { QUESTIONS, KINDS } from "./questions.js";
 
 const $ = sel => document.querySelector(sel);
 const PROPS = STORY.props;
@@ -177,6 +178,7 @@ function renderScene(news = {}, { focus = true } = {}) {
         ${SECRET_ENDINGS.includes(id) ? "This is the secret ending. Very few squires ever find it." : `You have found ${state.endings.length} of ${PUBLIC_ENDINGS.length} endings (this is number ${n}).`}</p>
       ${state.oath ? `<p class="oath-seal">${news.oathEnding ? "Sworn under the Iron Oath: this ending earns a gold seal." : "Sworn under the Iron Oath."}</p>` : ""}`;
     renderCrest();
+    renderQuestions(id);
     renderJourney();
     $("#scene-prompt").textContent = "";
     choices.append(
@@ -344,6 +346,19 @@ function renderCrest() {
         <p class="crest-note">Every choice says something about the knight you are becoming. Choose differently next time and your crest will change.</p>`
       : `<p class="crest-note">This journey's choices did not show any one virtue yet. Choose differently next time and your crest will change.</p>`}
     </div>`;
+  $("#scene-ending").append(box);
+}
+
+// ---------- think about it (ending screen) ----------
+function renderQuestions(id) {
+  const q = QUESTIONS[id];
+  if (!q) return;
+  const box = document.createElement("details");
+  box.className = "ponder";
+  box.innerHTML = `<summary>Think about it: three questions about this ending</summary>
+    <ol>${KINDS.map(k => `<li><b>${escapeHtml(k.label)}</b> ${escapeHtml(q[k.key])}</li>`).join("")}</ol>
+    <p class="ponder-fact"><b>In real castles:</b> ${escapeHtml(q.note)}</p>
+    <p class="ponder-link"><a href="worksheet.html?ending=${id}">Print a worksheet for this ending</a></p>`;
   $("#scene-ending").append(box);
 }
 

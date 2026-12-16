@@ -352,3 +352,15 @@ main:focus{outline:none}
 .crest-note{margin:.5rem 0 0;font-size:.88rem;color:var(--ink-soft)}
 .j-virtue{display:inline-block;margin-left:.3rem;padding:.02rem .45rem;border-radius:99px;font:400 .75rem/1.4 "Alegreya SC",serif;font-style:normal;background:#efe2c4;border:1px solid #c9b088;color:var(--ink)}
 @media (max-width:520px){ .crest{flex-direction:column;align-items:center} .crest-words{width:100%} }
+
+/* ---------- think about it ---------- */
+.ponder{margin:1rem 0 0;text-align:left;border:1px solid #d3bf98;border-radius:8px;background:rgba(255,255,255,.35)}
+.ponder summary{cursor:pointer;padding:.7rem 1rem;font:400 1.02rem/1.2 "Alegreya SC",serif;color:var(--seal)}
+.ponder[open] summary{border-bottom:1px solid #d3bf98}
+.ponder ol{margin:.7rem 0 0;padding:0 1rem 0 2.4rem}
+.ponder li{margin:0 0 .55rem;line-height:1.4}
+.ponder li b{display:block;font:400 .85rem/1.2 "Alegreya SC",serif;letter-spacing:.05em;color:var(--seal)}
+.ponder-fact{margin:.3rem 1rem .6rem;padding:.5rem .7rem;border-left:3px solid var(--gold-deep);background:rgba(217,178,106,.15);font-size:.95rem}
+.ponder-fact b{font:400 .95rem "Alegreya SC",serif;color:var(--seal)}
+.ponder-link{margin:0 1rem .8rem;font-size:.95rem}
+.ponder-link a{color:var(--seal)}
