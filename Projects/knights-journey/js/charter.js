@@ -5,6 +5,7 @@ import { createSaveSlot } from "../../../assets/js/gvb-save.js";
 import { STORY } from "./story.js";
 import { SAVE_VERSION, freshState, repair, endingIds } from "./engine.js";
 import { openlyReachable } from "./graph.js";
+import { honours } from "./honours.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -35,6 +36,9 @@ const found = ENDINGS.filter(id => state.endings.includes(id));
 $("#titles").innerHTML = found.map(id =>
   `<li class="${state.oathEndings.includes(id) ? "oath" : ""}">${esc(STORY.scenes[id].ending)}${state.oathEndings.includes(id) ? ' <span class="oath-tag">Iron Oath</span>' : ""}</li>`).join("");
 $("#none").hidden = found.length > 0;
+const won = honours(state, STORY).filter(h => h.got);
+$("#honours").innerHTML = won.map(h => `<li><b>${esc(h.name)}</b> <span>${esc(h.line)}</span></li>`).join("");
+$("#honours-sec").hidden = won.length === 0;
 $("#date").textContent = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 
 const name = $("#name");

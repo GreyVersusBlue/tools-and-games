@@ -21,6 +21,7 @@ to collect. Devon's story; the prose is canon and is not edited here.
 | `js/sound.js` | Heartbeat, wax seal and candle-out, synthesised with Web Audio. No audio files. Off by default. |
 | `js/mystery.js` | The six clue props on the Mystery Board; the three `key` ones must match the secret gate in the canon repo's `game/gates.json`. |
 | `js/voice.js` | Read to me: the browser's own speech, a paragraph cut into pieces of at most 220 characters (Chrome cuts long ones off). Each piece lights its paragraph or choice while spoken; a timed moment's candle waits while reading. Settings `read` (read each scene as it opens) and `slow`. |
+| `js/honours.js` | The 14 honours (achievements), all worked out from the save that already exists, so old saves earn theirs on load and nothing new is stored. Listed in the Book of Endings and on the charter; a new one is announced with a toast. The secret one hides until a clue is found. |
 | `charter.html` | The printable Knight's Charter, built from the player's own save. |
 | Saves | `knights-journey-save` (the journey, satchel, book, Iron Oath seals) and `knights-journey-settings` (sound, timers, oath, charter name). Never change either key (#36). |
 | `test/smoke.mjs` | Story graph, props and rules. In Site CI. |

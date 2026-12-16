@@ -91,6 +91,14 @@ try {
   ok((await text(".ending-name")) === "Warrior Knight", `the walk reaches the Warrior Knight ending (got ${await text(".ending-name")})`);
   ok((await count(".j-step")) === 6, "the journey timeline shows six steps");
   ok((await count(".j-road")) === 6, "and six roads not taken");
+  // the prop's toast comes first; the honour queues behind it
+  let honourToast = false;
+  for (let i = 0; i < 60 && !honourToast; i++) { honourToast = (await text("#toast")) === "Honour earned: First Steps"; if (!honourToast) await sleep(100); }
+  ok(honourToast, "the first ending announces the honour First Steps after the prop");
+  await click("[data-action=book]");
+  ok((await count("#honours-grid .honour.got")) === 1, `the book lists one honour earned (got ${await count("#honours-grid .honour.got")})`);
+  ok((await count("#honours-grid .honour.secret")) === 0, "and keeps the secret honour hidden");
+  await page.evaluate(() => document.querySelector("#dlg-book").close());
 
   await page.evaluate(() => document.querySelectorAll(".j-step")[1].querySelector(".j-road").click());
   await sleep(300);
@@ -123,6 +131,7 @@ try {
   await page.goto(`${GAME}charter.html`, { waitUntil: "load" });
   await settle(page);
   ok((await text("#n-end")) === "1", `the charter reads the save: 1 ending (got ${await text("#n-end")})`);
+  ok(await page.evaluate(() => [...document.querySelectorAll("#honours li b")].map(b => b.textContent).includes("First Steps")), "the charter lists the honour First Steps");
 
   ok(page.__errs.length === 0, `no page errors (${page.__errs.join(" | ")})`);
   ok(page.__blocked.length === 0, `no offsite requests (${page.__blocked.join(" | ")})`);

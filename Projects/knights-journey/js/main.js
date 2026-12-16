@@ -11,6 +11,7 @@ import { CLUES, boardHint } from "./mystery.js";
 import { TIMED, DANGER, CARDS } from "./drama.js";
 import { sound } from "./sound.js";
 import { createReader } from "./voice.js";
+import { honours, visibleHonours, earnedIds } from "./honours.js";
 
 const $ = sel => document.querySelector(sel);
 const PROPS = STORY.props;
@@ -34,6 +35,8 @@ const slot = createSaveSlot({
 });
 let state = repair(slot.load(), STORY);
 const save = () => slot.save(state);
+// honours already earned, so a move can announce only the new ones
+let earned = new Set(earnedIds(state, STORY));
 
 // Player settings live in their own slot (and their own game name, so a
 // settings export can never import as a journey). Never change this key (#36).
@@ -131,6 +134,7 @@ function renderTitle() {
 function renderScene(news = {}, { focus = true } = {}) {
   stopTension();
   stopReading();
+  dropStaleToasts();
   const id = state.current;
   const scene = STORY.scenes[id];
   const danger = DANGER.has(id);
@@ -194,6 +198,9 @@ function renderScene(news = {}, { focus = true } = {}) {
   renderCounts();
   if (news.prop) toast(`Added to your satchel: ${news.prop.name}`);
   else if (news.ending) toast(`New ending: ${scene.ending}`);
+  for (const h of honours(state, STORY)) {
+    if (h.got && !earned.has(h.id)) { earned.add(h.id); toast(`Honour earned: ${h.name}`, "honour"); }
+  }
   if (focus) $("#scene-title").focus({ preventScroll: true });
   $("#listen").hidden = !reader.supported;
   const reveal = () => {
@@ -448,18 +455,51 @@ function openBook() {
       : `<span class="e-name">? ? ?</span><span class="e-scene">${secret ? "A secret ending" : "Not found yet"}</span>`;
     grid.append(li);
   }
+  renderHonours();
   $("#book-sub").textContent = `${state.endings.length} of ${PUBLIC_ENDINGS.length} endings found` +
     (state.oathEndings.length ? `, ${state.oathEndings.length} sealed under the Iron Oath.` : ".");
   $("#dlg-book").showModal();
 }
 
-let toastTimer;
-function toast(msg) {
+// Toasts queue, so an honour earned on the same step as a prop is not lost.
+// A new scene clears what is still waiting from the last one.
+// ---------- honours ----------
+function renderHonours() {
+  const all = honours(state, STORY);
+  const list = visibleHonours(all, state);
+  const got = list.filter(h => h.got).length;
+  $("#honours-sub").textContent = `${got} of ${list.length} earned.`;
+  const ul = $("#honours-grid");
+  ul.replaceChildren();
+  for (const h of list) {
+    const li = document.createElement("li");
+    li.className = "honour" + (h.got ? " got" : "") + (h.secret ? " secret" : "");
+    const bar = h.need > 1 && !h.got ? `<span class="h-bar" role="img" aria-label="${h.have} of ${h.need}"><span style="width:${(100 * h.have / h.need).toFixed(1)}%"></span></span><span class="h-n">${h.have}/${h.need}</span>` : "";
+    li.innerHTML = `<span class="h-seal" aria-hidden="true">${h.got ? "★" : ""}</span>
+      <span class="h-body"><span class="h-name">${escapeHtml(h.name)}</span><span class="h-line">${escapeHtml(h.line)}</span>${bar}</span>
+      <span class="sr">${h.got ? "Earned" : "Not yet earned"}</span>`;
+    ul.append(li);
+  }
+}
+
+let toastTimer, toasts = [];
+function toast(msg, kind = "") {
+  toasts.push({ msg, kind });
+  if (toasts.length === 1) showToast();
+}
+// A new scene drops last scene's notes still waiting (honours stay queued).
+function dropStaleToasts() {
+  toasts = toasts.slice(0, 1).concat(toasts.slice(1).filter(t => t.kind === "honour"));
+}
+function showToast() {
   const t = $("#toast");
-  t.textContent = msg;
+  const next = toasts[0];
+  if (!next) { t.hidden = true; return; }
+  t.textContent = next.msg;
+  t.className = `toast ${next.kind}`.trim();
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 3200);
+  toastTimer = setTimeout(() => { toasts.shift(); showToast(); }, toasts.length > 1 ? 2400 : 3200);
 }
 
 document.addEventListener("click", e => {
@@ -503,6 +543,7 @@ $("#btn-forget").addEventListener("click", () => {
   if (!confirm("Erase your satchel, your book of endings and your current journey? This cannot be undone.")) return;
   state = freshState();
   save();
+  earned = new Set();
   $("#dlg-book").close();
   renderTitle();
 });

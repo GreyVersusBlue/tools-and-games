@@ -11,6 +11,7 @@ import { shortestRoutes, openlyReachable } from "../js/graph.js";
 import { TIMED, DANGER, CARDS } from "../js/drama.js";
 import { existsSync, readdirSync } from "node:fs";
 import { chunks, createReader } from "../js/voice.js";
+import { honours, visibleHonours, earnedIds } from "../js/honours.js";
 
 let failures = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("FAIL:", msg); } };
@@ -182,6 +183,30 @@ ok(chunks("x".repeat(500)).every(c => c.length <= 220) && chunks("x".repeat(500)
   stale.onend?.();
   ok(!r.active && said.join("|") === "Alpha." && ended === null, `after stop, a late end from the old run speaks nothing more (${said.join("|")})`);
   ok(!createReader({}).supported && createReader({}).read([{ text: "x" }]) === false, "with no speech in the browser the reader says so and reads nothing");
+}
+
+// ---- honours: worked out from the save alone ----
+{
+  const fresh = freshState();
+  const H0 = honours(fresh, STORY);
+  ok(H0.length >= 12 && new Set(H0.map(h => h.id)).size === H0.length, `${H0.length} honours, ids unique`);
+  ok(H0.every(h => !h.got && h.have === 0 && h.need >= 1), "a fresh save has earned no honour");
+  ok(visibleHonours(H0, fresh).every(h => !h.secret), "the secret honour is hidden from a fresh save");
+  const byId = (st, id) => honours(st, STORY).find(h => h.id === id);
+  const one = repair({ current: "F6", path: ["START", "B2", "C4", "D7", "E8", "F6"], endings: ["F6"], seen: ["START", "B2", "C4", "D7", "E8", "F6"], props: [] }, STORY);
+  ok(earnedIds(one, STORY).join() === "first-ending", `one ending earns First Steps and nothing else (${earnedIds(one, STORY).join()})`);
+  ok(byId(one, "five-endings").have === 1 && byId(one, "five-endings").need === 5, "Seasoned Squire shows 1 of 5");
+  const all = repair({
+    current: null, endings: endingIds(STORY), seen: ids, props: STORY.props.map(p => p.id), oathEndings: endingIds(STORY),
+  }, STORY);
+  ok(honours(all, STORY).every(h => h.got), `a save with everything earns every honour (missing: ${honours(all, STORY).filter(h => !h.got).map(h => h.id).join()})`);
+  ok(byId(all, "all-endings").need === 20 && byId(all, "all-props").need === 40 && byId(all, "all-scenes").need === 72, "the totals count only the open story (20 endings, 40 props, 72 scenes)");
+  // the secret ending alone does not count toward Knight of Every Road
+  const secretOnly = repair({ current: null, endings: ["S4"], seen: [], props: [] }, STORY);
+  ok(byId(secretOnly, "secret-ending").got && byId(secretOnly, "first-ending").have === 0, "the secret ending earns The Hidden Hand but is not one of the 20");
+  ok(visibleHonours(honours(secretOnly, STORY), secretOnly).some(h => h.secret), "once earned, the secret honour is listed");
+  const clue = repair({ current: null, props: [CLUES[0].prop] }, STORY);
+  ok(visibleHonours(honours(clue, STORY), clue).some(h => h.secret), "a single clue reveals the secret honour, as it does the secret ending");
 }
 
 // ---- drama: timed moments, danger, chapter cards ----
