@@ -1,0 +1,67 @@
+@font-face{font-family:"Alegreya";font-weight:400;font-display:swap;src:url(../fonts/alegreya-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Alegreya";font-weight:400;font-style:italic;font-display:swap;src:url(../fonts/alegreya-latin-400-italic.woff2) format("woff2")}
+@font-face{font-family:"Alegreya SC";font-weight:400;font-display:swap;src:url(../fonts/alegreya-sc-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Grenze Gotisch";font-weight:700;font-display:swap;src:url(../fonts/grenze-gotisch-latin-700-normal.woff2) format("woff2")}
+
+*{box-sizing:border-box}
+body{margin:0;background:#1c140e;color:#2a1d14;font:400 1.02rem/1.45 "Alegreya",Georgia,serif}
+.controls{max-width:50rem;margin:0 auto;padding:1rem;display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;color:#e8d8b6}
+.controls a{color:#d9b26a}
+.controls label{display:flex;gap:.5rem;align-items:center;font:400 .95rem "Alegreya SC",serif}
+.controls label[hidden]{display:none}
+.controls input,.controls select{font:inherit;font-family:"Alegreya",serif;padding:.35rem .6rem;border-radius:6px;border:1px solid #a8823f;background:#f3e8d0;color:#2a1d14;max-width:70vw}
+.controls input{width:12rem}
+.controls button{font:400 .95rem "Alegreya SC",serif;padding:.4rem 1rem;border-radius:999px;border:1px solid #d9b26a;background:#7a2a1f;color:#fff3dc;cursor:pointer}
+.note{flex-basis:100%;margin:0;font-size:.85rem;color:#a8957a;font-style:italic}
+
+.page{max-width:50rem;margin:0 auto 3rem;padding:2rem clamp(1rem,5vw,3rem);background:#fffdf7;border-radius:4px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.head{border-bottom:2px solid #7a2a1f;padding-bottom:.5rem;margin-bottom:1rem}
+.k{margin:0;font:400 .95rem "Alegreya SC",serif;letter-spacing:.1em;color:#7a2a1f}
+.fields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:1rem;margin-top:.7rem;font:400 .95rem "Alegreya SC",serif}
+.fields span{display:flex;gap:.4rem;align-items:flex-end}
+.fields b{flex:1;border-bottom:1px solid #8a7660;min-height:1.4em;font:400 1.05rem "Alegreya",serif;padding-left:.2rem}
+h1{margin:.2rem 0 1rem;font:700 clamp(1.8rem,6vw,2.4rem)/1.1 "Grenze Gotisch",serif}
+.the-end{display:block;font:400 .9rem "Alegreya SC",serif;letter-spacing:.08em;color:#5a4634}
+h2{margin:0 0 .3rem;font:400 1.1rem "Alegreya SC",serif;letter-spacing:.04em;color:#7a2a1f;display:flex;gap:.5rem;align-items:center}
+.n{display:inline-grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:#7a2a1f;color:#fff;font:400 .9rem "Alegreya",serif;flex:none}
+section{margin:0 0 1.1rem;break-inside:avoid}
+.q p,.route p{margin:0 0 .3rem}
+.hint{font-style:italic;color:#5a4634}
+.choices{margin:0;padding-left:1.4rem;font-size:.95rem}
+.choices i{color:#5a4634;font-size:.85rem}
+.lines span{display:block;height:2rem;border-bottom:1px solid #b9a88f}
+.crest-row{display:flex;gap:1rem;align-items:flex-start}
+.crest-row p{flex:1;min-width:0}
+.crest{flex:none;width:4.5rem}
+.crest svg{width:100%;height:auto;display:block}
+.fact{margin:1rem 0 0;padding:.7rem .9rem;border-left:4px solid #a8823f;background:#f6edda;font-size:.95rem}
+.fact b{font:400 1rem "Alegreya SC",serif;color:#7a2a1f}
+
+.all .intro{margin:0 0 1rem;font-style:italic;color:#5a4634}
+.all .end{padding:.8rem 0;border-bottom:1px solid #d9c9aa}
+.all .end h2{font:700 1.4rem/1.1 "Grenze Gotisch",serif;color:#2a1d14;letter-spacing:0}
+.all .end h2 small{font:400 .85rem "Alegreya",serif;color:#5a4634}
+.all ol{margin:.3rem 0 0;padding-left:1.3rem}
+.all li{margin:.2rem 0}
+.all li b{font:400 .95rem "Alegreya SC",serif;color:#7a2a1f;margin-right:.3rem}
+.all .fact{margin-top:.5rem;padding:.4rem .7rem;font-size:.9rem}
+
+@media (max-width:560px){ .fields{grid-template-columns:1fr} }
+@media print{
+  @page{size:portrait;margin:12mm}
+  body{background:#fff;font-size:11pt;line-height:1.35}
+  .controls{display:none}
+  .page{box-shadow:none;margin:0;max-width:none;padding:0}
+  .fact{background:none;border:1px solid #a8823f;border-left-width:4px}
+  .n{background:none;color:#7a2a1f;border:1.5px solid #7a2a1f}
+  .lines span{height:6.2mm}
+  section{margin-bottom:3.5mm}
+  .head{margin-bottom:3mm}
+  h1{margin-bottom:2.5mm;font-size:22pt}
+  h2{font-size:11.5pt}
+  .crest{width:14mm}
+  .choices{columns:2;column-gap:6mm;font-size:9.5pt}
+  .choices li{break-inside:avoid}
+  .fact{margin-top:2mm;padding:2mm 3mm}
+  .all .end{padding:2.5mm 0}
+}

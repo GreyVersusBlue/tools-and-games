@@ -1,0 +1,67 @@
+@font-face{font-family:"Alegreya";font-weight:400;font-display:swap;src:url(../fonts/alegreya-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Alegreya";font-weight:400;font-style:italic;font-display:swap;src:url(../fonts/alegreya-latin-400-italic.woff2) format("woff2")}
+@font-face{font-family:"Alegreya SC";font-weight:400;font-display:swap;src:url(../fonts/alegreya-sc-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Grenze Gotisch";font-weight:700;font-display:swap;src:url(../fonts/grenze-gotisch-latin-700-normal.woff2) format("woff2")}
+
+*{box-sizing:border-box}
+body{margin:0;background:#1c140e;color:#2a1d14;font:400 1.02rem/1.5 "Alegreya",Georgia,serif}
+body.large{font-size:1.25rem}
+.controls{max-width:46rem;margin:0 auto;padding:1rem;display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;color:#e8d8b6}
+.controls a{color:#d9b26a}
+.controls label{display:flex;gap:.4rem;align-items:center;font:400 .95rem "Alegreya SC",serif;cursor:pointer}
+.controls input{accent-color:#7a2a1f;width:1.05rem;height:1.05rem}
+.controls button{font:400 .95rem "Alegreya SC",serif;padding:.4rem 1rem;border-radius:999px;border:1px solid #d9b26a;background:#7a2a1f;color:#fff3dc;cursor:pointer}
+.note{flex-basis:100%;margin:0;font-size:.85rem;color:#a8957a;font-style:italic}
+
+.book{max-width:46rem;margin:0 auto 3rem;padding:2rem clamp(1rem,5vw,3rem);background:#fffdf7;border-radius:4px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+h1{margin:.5rem 0 0;text-align:center;font:700 clamp(2.6rem,10vw,4.2rem)/1 "Grenze Gotisch",serif}
+.sub{margin:.2rem 0 1rem;text-align:center;font-style:italic;color:#5a4634}
+.title-art{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:4px}
+.how{margin:1.5rem 0 0;padding:1rem 1.2rem;border:2px solid #a8823f;border-radius:6px;background:#f8f0de}
+.how h2,.checklist h2{margin:0 0 .4rem;font:700 1.7rem/1.1 "Grenze Gotisch",serif;text-align:center}
+.how p{margin:.4rem 0}
+
+.checklist{margin:2rem 0 0;padding-top:1rem;border-top:3px double #a8823f}
+.checklist ul{list-style:none;margin:0;padding:0;columns:2;column-gap:1.5rem}
+.checklist li{break-inside:avoid;display:flex;gap:.5rem;align-items:center;padding:.18rem 0;font-size:.95rem}
+.checklist b{font-weight:400}
+.box{flex:none;display:inline-block;width:.95em;height:.95em;border:1.5px solid #5a4634;border-radius:2px}
+.blank{display:inline-block;flex:1;border-bottom:1px solid #5a4634;min-width:6rem;height:1em}
+.checklist .secret i{font-size:.85rem;color:#5a4634}
+
+.sections{margin-top:2rem;border-top:3px double #a8823f}
+.sec{padding:1.2rem 0 .6rem;border-bottom:1px solid #d9c9aa}
+.sec h2{display:flex;align-items:baseline;gap:.7rem;margin:0 0 .5rem;break-after:avoid}
+.num{display:inline-grid;place-items:center;min-width:2.4rem;height:2.4rem;padding:0 .3rem;border-radius:6px;background:#7a2a1f;color:#fff3dc;font:700 1.5rem/1 "Grenze Gotisch",serif}
+.t{font:400 1rem "Alegreya SC",serif;letter-spacing:.06em;color:#7a2a1f}
+.pic{display:block;width:100%;max-height:16rem;object-fit:cover;border-radius:4px;margin:.2rem 0 .7rem;break-inside:avoid}
+.sec p{margin:0 0 .7rem;text-indent:0}
+.found{display:flex;gap:.5rem;align-items:center;padding:.4rem .7rem;border:1px dashed #a8823f;border-radius:6px;background:#f8f0de}
+.prompt{font-style:italic;color:#5a4634;margin-top:1rem !important}
+.choices{list-style:none;margin:0;padding:0;break-inside:avoid}
+.choices li{position:relative;padding:.35rem 0 .35rem 1.4rem;border-top:1px dotted #d9c9aa}
+.choices li::before{content:"▸";position:absolute;left:.2rem;color:#7a2a1f}
+.turn{white-space:nowrap;font:400 .95rem "Alegreya SC",serif;color:#7a2a1f}
+.turn b{font:700 1.25rem/1 "Grenze Gotisch",serif}
+.gate{display:block;font-size:.9rem;font-style:italic;color:#5a4634}
+.gate b{font-weight:400;font-style:normal;color:#2a1d14}
+.the-end{text-align:center;margin:1rem 0 .4rem !important;font:400 .95rem "Alegreya SC",serif;letter-spacing:.2em;color:#7a2a1f}
+.the-end b{display:block;letter-spacing:0;font:700 1.8rem/1.1 "Grenze Gotisch",serif;color:#2a1d14}
+.after{text-align:center;font-style:italic;color:#5a4634}
+
+@media print{
+  @page{size:portrait;margin:14mm 16mm}
+  body{background:#fff;font-size:11pt}
+  body.large{font-size:14pt}
+  .controls{display:none}
+  .book{box-shadow:none;margin:0;max-width:none;padding:0;border-radius:0}
+  .front{break-after:page}
+  .checklist.satchel{break-after:page;border-top:0;margin-top:0}
+  .checklist.endings{break-before:page;border-top:0}
+  .sections{border-top:0;margin-top:0}
+  .num{background:none;color:#7a2a1f;border:2px solid #7a2a1f}
+  .pic{max-height:62mm}
+  .how,.found{background:none}
+  .the-end{break-after:avoid;break-inside:avoid}
+  .prompt{break-after:avoid}
+}
