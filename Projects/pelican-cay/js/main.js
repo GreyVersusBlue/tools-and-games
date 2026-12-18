@@ -7,7 +7,7 @@ import {
 } from "./story.js";
 import {
   SAVE_VERSION, freshState, repair, newRun, sceneView, decide, canRewind, rewind,
-  toCheck, answerCheck, advance, cardId,
+  toCheck, answerCheck, advance, cardId, shuffled,
 } from "./engine.js";
 import { music } from "./music.js";
 
@@ -47,6 +47,14 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 let lastDecision = null;
 let lastFeedback = null;
 let showTitle = true;
+// Option order for the decision on screen: shuffled once per visit, so a
+// re-render (music toggle, dialog) does not reorder it under the player's finger.
+let optionOrder = { key: null, order: null };
+function optionsFor(run, scene) {
+  const key = `${run.stage}|${run.scene}|${run.rewind?.from ?? ""}`;
+  if (optionOrder.key !== key) optionOrder = { key, order: shuffled(scene.decision.options) };
+  return optionOrder.order;
+}
 
 // ---------------------------------------------------------------- text
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -191,9 +199,9 @@ function renderDecide() {
     <div class="decision">
       <h2><span class="tag">Decision</span> ${esc(scene.decision.prompt)}</h2>
       ${rw ? `<p class="rewound">↺ You rewound time. The island is back where it was. Choose again.</p>` : ""}
-      <div class="options">${scene.decision.options.map(o => `
-        <button type="button" class="option opt-${o.sys}${rw && rw.from === o.sys ? " was" : ""}" data-pick="${o.sys}">
-          ${chip(o.sys)}<span class="o-text">${esc(plain(o.text))}</span>
+      <div class="options">${optionsFor(run, scene).map(o => `
+        <button type="button" class="option${rw && rw.from === o.sys ? " was" : ""}" data-pick="${o.sys}">
+          <span class="o-text">${esc(plain(o.text))}</span>
           ${rw && rw.from === o.sys ? `<span class="was-note">You picked this before you rewound.</span>` : ""}
         </button>`).join("")}</div>
     </div>
@@ -210,8 +218,8 @@ function renderReact() {
   const fresh = lastDecision?.newCard && lastDecision.stage === stage && lastDecision.sys === step.pick;
   main.innerHTML = `<section class="react wrap">
     <p class="kicker">${stageLabel(run.stage)} · ${esc(scene.title)}</p>
-    <h1>${{ shared: "You chose to share", market: "You chose the market", planned: "You chose the plan" }[step.pick]}</h1>
-    <p class="picked">${chip(step.pick)} ${rich(opt.text)}</p>
+    <h1>Your decision</h1>
+    <p class="picked">${rich(opt.text)}</p>
     <h2 class="sub">What happened to the island</h2>
     ${metersHtml(step.after, step.before)}
     <h2 class="sub">What the advisors think</h2>
@@ -404,6 +412,7 @@ document.addEventListener("click", ev => {
   if (a === "continue") { showTitle = false; render(); return; }
   if (a === "new") {
     newRun(state);
+    optionOrder = { key: null, order: null };
     lastDecision = null; lastFeedback = null;
     showTitle = false; save(); render(); return;
   }
