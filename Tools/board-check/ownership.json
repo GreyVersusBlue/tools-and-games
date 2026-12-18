@@ -41,6 +41,9 @@
     "Knight's Journey": {
       "owns": ["Projects/knights-journey/"]
     },
+    "Pelican Cay": {
+      "owns": ["Projects/pelican-cay/"]
+    },
     "Daredevil": {
       "owns": ["Projects/daredevil/", "Projects/daredevil_r4.html"]
     },

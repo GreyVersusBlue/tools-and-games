@@ -59,6 +59,8 @@ const KNOWN = new Set([
   'bruisers-bone',
   // 2026-12-10: Knight's Journey (preview cropped from the U01 title render).
   'knights-journey',
+  // 2026-12-18: Pelican Cay (preview cropped from the title art, pc_00_key_gate).
+  'pelican-cay',
 ]);
 
 const OUTPUTS = [

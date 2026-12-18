@@ -235,6 +235,14 @@ jobs:
             commands: |
               node test/smoke.mjs
 
+          # Story data (meters balanced, every card/photo/face/art file, the
+          # glossary), every one of the 1,296 pick and CHECK combinations routed
+          # to the right scene and ending, the rewind, and the save's repair.
+          - name: Pelican Cay
+            dir: Projects/pelican-cay
+            commands: |
+              node test/smoke.mjs
+
           # The page itself: loads, plays a full journey, takes a road not
           # taken, survives a reload, opens the secret road, draws the teacher
           # map and the charter. Added after a load-order crash passed smoke.
