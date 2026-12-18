@@ -11,7 +11,7 @@ import {
 } from "../js/story.js";
 import {
   freshState, newRun, decide, rewind, canRewind, toCheck, answerCheck, advance,
-  grade, normalize, repair, sceneFor, endingFor,
+  grade, normalize, repair, sceneFor, endingFor, shuffled,
 } from "../js/engine.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,6 +93,22 @@ ok(!readFileSync(join(ROOT, "js/story.js"), "utf8").includes("508317"), "the old
 {
   const { TRACK_NAMES } = await import("../js/music.js");
   ok(TRACK_NAMES.join() === "morning,market,night,home", "music: four tracks load");
+}
+
+// ---------------------------------------------------------------- shuffle
+{
+  const items = ["a", "b", "c"];
+  const orders = new Set();
+  // A seeded generator, so the run is repeatable.
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 300; i++) {
+    const out = shuffled(items, rand);
+    if (out.slice().sort().join() !== "a,b,c") ok(false, `shuffle lost or duplicated an option: ${out}`);
+    orders.add(out.join());
+  }
+  ok(orders.size === 6, `shuffle reaches all 6 orders of 3 options (got ${orders.size})`);
+  ok(items.join() === "a,b,c", "shuffle leaves the story's own list untouched");
 }
 
 // ---------------------------------------------------------------- grading

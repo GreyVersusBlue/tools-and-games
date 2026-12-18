@@ -62,6 +62,18 @@ export function cardId(stage, sys) {
   return `${stage}.${sys}`;
 }
 
+// Decision options are shown in a random order, with no system label, so a
+// player picks on the idea and not on the name. Returns a new array; the
+// input is untouched. rand defaults to Math.random.
+export function shuffled(items, rand = Math.random) {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 // Make the DECISION. Returns what the page announces.
 export function decide(state, sys) {
   const run = state.run;

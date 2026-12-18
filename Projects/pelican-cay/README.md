@@ -10,16 +10,18 @@ this is the standalone web version, not tied to any class.
 
 Four chapters: Landfall, Spring, Summer, Winter. Each chapter is one scene:
 
-1. **Decision.** Three options, one per system. The pick decides which Spring
-   or Summer scene comes next.
-2. **Reactions.** The island meters move, Dr. Okafor, Bash and Ana each react,
+1. **Decision.** Three options, one per system, shown in a random order with
+   no system label or color, so players pick on the idea rather than the name
+   (Devon, 2026-12-18). The order is shuffled once per visit and holds through
+   re-renders. The pick decides which Spring or Summer scene comes next.
+2. **Reactions.** Still unlabeled ("Your decision"). The island meters move, Dr. Okafor, Bash and Ana each react,
    and a "This really happened" card shows a real-world case of that system.
 3. **Check.** A Unit 2 question with immediate feedback. A best or close answer
    opens the next scene's Dawn version (a better start); anything else opens
    Dusk. Only the opening line and the picture differ.
 
 The ending is the Landfall pick plus the Winter pick: 9 endings. The ending
-page shows the path summary (every pick, check result and meter change), the
+page shows the path summary (every pick with its system named, check result and meter change), the
 cards from that run, and the endings found so far.
 
 **Rewind:** once per game, right after a decision and before its Check, the
