@@ -331,6 +331,14 @@ Sound starts only after the player's first click, has one mute control, and
 the game is complete without it. The list is an M1 unit; the files go in at
 M5.
 
+**Where the sound stands (MER-207, 2026-12-19).** Six sounds from Kenney's CC0
+packs are in `assets/sound/` and play through the Sound switch: a page, a stamp,
+coins, a bell at the season's end, a letter arriving and a trip home. No
+Freesound account is needed for them. Still waiting for a CC0 recording: a pen or
+quill scratch, a struck singing bowl (the season's end is a bell until one is
+found), a lamp wick, scale pans, every place (harbour, market, desert wind, rain
+on leaves, a courtyard at night) and every sound of the road.
+
 ## 6. How it is built
 
 ### 6.1 House rules that shape it
