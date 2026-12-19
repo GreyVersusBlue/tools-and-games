@@ -1451,6 +1451,51 @@ ok("in season 2 the Crew panel pays every wage at 106% and says so, the applican
 ok("and the Real Estate card reads the room's own rent tonight, with season 3's 10% over and 112% wages to come", terms1.estate.rent === terms0.base && terms1.estate.now === `Tonight$${terms0.base}wages at 106%` && terms1.estate.off === `Off-season, in 109 nights$${pct(100, 75)}wages at 106%` && terms1.estate.next === `Season 3, in 123 nights$${pct(110)}wages at 112%`, `${terms1.estate.now} / ${terms1.estate.next}`);
 ok("no page errors through season terms", errors.length === 0, errors.join(" | "));
 
+// ---- sound (AU02, #1095): the mute and the volume survive a reload ----
+group("sound: mute and volume, then a reload");
+const soundNow = () => page.evaluate(async () => {
+  const A = await import("./js/audio.js");
+  return { muted: A.isMuted(), vol: A.getMasterVolume(), slider: +document.querySelector("#volSlider").value, btn: document.querySelector("#muteBtn").textContent,
+    saved: window.__fq.campaign.sound, gain: A.masterGain(), running: null };
+});
+const s0 = await soundNow();
+ok("a fresh page starts unmuted at the old master volume, 0.8, with the slider on 80", !s0.muted && s0.vol === 0.8 && s0.slider === 80, JSON.stringify(s0));
+await page.evaluate(() => document.querySelector("#muteBtn").click());
+await page.evaluate(() => { const r = document.querySelector("#volSlider"); r.value = 35; r.dispatchEvent(new Event("input", { bubbles: true })); });
+const s1 = await soundNow();
+// dragging the slider while muted is asking to hear it, so the page unmutes; mute again
+ok("the slider sets the master volume, 0.35, and unmutes a muted page", s1.vol === 0.35 && !s1.muted && s1.gain === 0.35, JSON.stringify(s1));
+await page.evaluate(() => document.querySelector("#muteBtn").click());
+const s2 = await soundNow();
+ok("the mute button mutes: master gain 0, the slider keeps its place", s2.muted && s2.gain === 0 && s2.slider === 35 && s2.saved.muted === true && s2.saved.volume === 0.35, JSON.stringify(s2));
+await page.reload({ waitUntil: "load" });
+await settled(() => window.__fq && window.__fq.campaign, "the page after a reload");
+const s3 = await soundNow();
+ok("after a reload the page is still muted, at volume 0.35, with the slider on 35 and the muted icon", s3.muted && s3.vol === 0.35 && s3.slider === 35 && s3.btn === "🔇" && s3.gain === 0, JSON.stringify(s3));
+await page.evaluate(() => document.querySelector("#muteBtn").click());
+await page.reload({ waitUntil: "load" });
+await settled(() => window.__fq && window.__fq.campaign, "the page after a second reload");
+const s4 = await soundNow();
+ok("unmuting is remembered the same way", !s4.muted && s4.vol === 0.35 && s4.gain === 0.35, JSON.stringify(s4));
+const ctxBefore = await page.evaluate(async () => (await import("./js/audio.js")).contextState());
+await page.click("#startBtn");
+await settled(async () => (await import("./js/audio.js")).contextState() === "running", "the audio context to run after the start click");
+const ctxAfter = await page.evaluate(async () => (await import("./js/audio.js")).contextState());
+ok("the start overlay's click resumes the audio context (suspended or none before, running after)", ctxBefore !== "running" && ctxAfter === "running", `${ctxBefore} -> ${ctxAfter}`);
+const decoded = await page.evaluate(async () => {
+  const A = await import("./js/audio.js");
+  const ctx = new AudioContext(), out = [];
+  for (const [key, f] of Object.entries(A.files())) {
+    const get = async u => ctx.decodeAudioData(await (await fetch(u)).arrayBuffer());
+    try { const m = await get(f.mp3), o = await get(f.file); out.push({ key, mp3: m.duration, ogg: o.duration, ch: m.numberOfChannels }); }
+    catch (e) { out.push({ key, err: String(e) }); }
+  }
+  return out;
+});
+ok("all 18 MP3s decode in Chromium to the length of their OGG (within 60 ms; the encoder pads a frame)", decoded.length === 18 && decoded.every(d => !d.err && Math.abs(d.mp3 - d.ogg) < 0.06),
+  decoded.filter(d => d.err || Math.abs(d.mp3 - d.ogg) >= 0.06).map(d => d.key + " " + (d.err || (d.mp3 - d.ogg).toFixed(3))).join(", "));
+ok("no page errors through the sound group", errors.length === 0, errors.join(" | "));
+
 await browser.close();
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);

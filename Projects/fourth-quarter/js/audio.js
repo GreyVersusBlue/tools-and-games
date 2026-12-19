@@ -1,10 +1,18 @@
-// audio.js — SFX/ambience registry + player. Browser-only (HTMLAudioElement),
-// same spirit as materials.js: one place that maps a short key to a file on
-// disk, everything else just calls playSfx()/startLoop() by key.
+// audio.js — SFX/ambience registry + player. Browser-only (Web Audio), same
+// spirit as materials.js: one place that maps a short key to a file on disk,
+// everything else just calls playSfx()/startLoop() by key.
 //
-// One-shots are cloned per play so overlapping triggers (two tickets landing
-// close together) don't cut each other off. Loops (ambience, QTE sizzle/pour)
-// keep a single persistent element that gets started/stopped/faded instead.
+// AU02 (#1095): every file is decoded once into an AudioBuffer and played as
+//   BufferSource -> the key's own GainNode (its TRIM and the call site's
+//   number) -> one master GainNode (the volume slider, or 0 when muted) -> out.
+// An <audio> element's .volume is ignored by iOS Safari, and a GainNode is not,
+// so the mix of #942 is now heard on an iPad as well. One-shots start a fresh
+// source per play, so overlapping triggers (two tickets landing close
+// together) don't cut each other off. Loops (ambience, QTE sizzle/pour) keep
+// one source per key that is started, faded and stopped. The MP3 beside each
+// OGG is asked for first (older iPad Safari cannot decode Vorbis) and the OGG
+// is the fallback. The context starts suspended until a user gesture; the
+// start overlay's click calls resume().
 //
 // Where each file came from is audio/SOURCES.md.
 //
@@ -82,38 +90,93 @@ export const TRIM = {
   pour:           0.60,
 };
 
+const ctxState = { ctx: null, master: null };
 let masterVol = MASTER;
 let muted = false;
 
-const oneShotCache = {};   // key -> template Audio element (cloned on play)
-const loopState = {};      // key -> { el, vol, playing }
+const buffers = {};   // key -> Promise<AudioBuffer|null>, started once per key
+const loopState = {}; // key -> { vol, playing, src, gain }
 
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 
-/** The volume an element is set to for this key: the one place it is worked out. */
-export function gainFor(key, vol = 1, master = masterVol) {
-  return clamp01(vol * (TRIM[key] ?? 1) * master);
+/** What a key's own gain node is set to: its trim times the call site's number.
+ *  The master gain (the slider, or 0 muted) is separate and comes after. */
+export function gainFor(key, vol = 1) {
+  return clamp01(vol * (TRIM[key] ?? 1));
 }
 
-/** Every key that has a file, and the file. For the measuring tool and the suite. */
+/** The gain the master node holds right now. */
+export function masterGain() { return muted ? 0 : masterVol; }
+
+/** Every key that has a file: the OGG, its MP3 sibling and whether it loops. For the measuring tools and the suites. */
 export function files() {
   const out = {};
-  for (const k in SFX) out[k] = { file: BASE + SFX[k], loop: false };
-  for (const k in LOOPS) out[k] = { file: BASE + LOOPS[k], loop: true };
+  for (const k in SFX) out[k] = { file: BASE + SFX[k], mp3: BASE + SFX[k].replace(/\.ogg$/, ".mp3"), loop: false };
+  for (const k in LOOPS) out[k] = { file: BASE + LOOPS[k], mp3: BASE + LOOPS[k].replace(/\.ogg$/, ".mp3"), loop: true };
   return out;
+}
+
+/** The audio context, built on first need, or null where there is none. */
+function context() {
+  if (ctxState.ctx) return ctxState.ctx;
+  const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    const ctx = new AC();
+    const master = ctx.createGain();
+    master.gain.value = masterGain();
+    master.connect(ctx.destination);
+    ctxState.ctx = ctx; ctxState.master = master;
+  } catch { return null; }
+  return ctxState.ctx;
+}
+
+/** Call from a user gesture (the start overlay's click): wakes the context. */
+export function resume() {
+  const ctx = context();
+  if (!ctx) return Promise.resolve(false);
+  const r = ctx.state === "running" ? null : ctx.resume();
+  return Promise.resolve(r).then(() => true, () => false);
+}
+
+/** "none", or the context's state: suspended until the start click, then running. */
+export function contextState() { return ctxState.ctx ? ctxState.ctx.state : "none"; }
+
+function setMasterNode() {
+  const m = ctxState.master, ctx = ctxState.ctx;
+  if (!m) return;
+  try { m.gain.setTargetAtTime(masterGain(), ctx.currentTime, 0.01); } catch { m.gain.value = masterGain(); }
+}
+
+async function fetchDecode(ctx, url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(url + " " + res.status);
+  return ctx.decodeAudioData(await res.arrayBuffer());
+}
+
+/** The decoded buffer for a key, once. MP3 first, the OGG if that fails. */
+function load(key) {
+  if (buffers[key]) return buffers[key];
+  const f = files()[key], ctx = context();
+  if (!f || !ctx) return (buffers[key] = Promise.resolve(null));
+  return (buffers[key] = fetchDecode(ctx, f.mp3).catch(() => fetchDecode(ctx, f.file)).catch(() => null));
 }
 
 /** Fire a one-shot sound. vol is a 0-1 multiplier on top of the key's trim and the master volume. */
 export function playSfx(key, vol = 1) {
   if (muted || !SFX[key]) return;
-  if (!oneShotCache[key]) {
-    const a = new Audio(BASE + SFX[key]);
-    a.preload = "auto";
-    oneShotCache[key] = a;
-  }
-  const node = oneShotCache[key].cloneNode(true);
-  node.volume = gainFor(key, vol);
-  node.play().catch(() => {}); // ignore autoplay-policy rejections
+  const ctx = context();
+  if (!ctx) return;
+  const asked = Date.now();
+  load(key).then((buf) => {
+    // a cue that arrives late is dropped rather than played out of its moment
+    if (!buf || muted || Date.now() - asked > 1500) return;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buf;
+    gain.gain.value = gainFor(key, vol);
+    src.connect(gain); gain.connect(ctxState.master);
+    src.start();
+  });
 }
 
 let stepFlip = false;
@@ -125,85 +188,68 @@ export function playStep(vol = 1) {
 }
 
 /**
- * Build (but don't play) the Audio element for one or more keys, so the
- * browser starts fetching the file before the moment it's first needed.
- *
- * Every one of these five used to be an uncompressed WAV, 2-3.7 MB apiece, and
- * playSfx()/startLoop() only ever build an element on first play — so the
- * storm-out clip downloaded mid-night, the first time a patron actually gave
- * up, and the clone was asked to play before it had buffered. Converting them
- * to OGG (same settings as every other file here) shrank the download; this
- * is the other half — call it once, early, rather than let the first real use
- * be the first fetch.
+ * Fetch and decode one or more keys now, so the first real use is not the
+ * first fetch (the storm-out clip once downloaded mid-night, the first time a
+ * patron gave up). Call it once, early, after the gesture has made a context.
  */
 export function preload(...keys) {
-  for (const key of keys) {
-    if (SFX[key] && !oneShotCache[key]) {
-      const a = new Audio(BASE + SFX[key]);
-      a.preload = "auto";
-      oneShotCache[key] = a;
-    } else if (LOOPS[key] && !loopState[key]) {
-      const el = new Audio(BASE + LOOPS[key]);
-      el.loop = true; el.preload = "auto";
-      loopState[key] = { el, vol: 1, playing: false };
-    }
-  }
+  for (const key of keys) if (SFX[key] || LOOPS[key]) load(key);
+}
+
+function startVoice(key, st) {
+  const ctx = context();
+  const gain = ctx.createGain(), src = ctx.createBufferSource();
+  src.buffer = st.buf; src.loop = true;
+  gain.gain.value = gainFor(key, st.vol);
+  src.connect(gain); gain.connect(ctxState.master);
+  src.start();
+  st.src = src; st.gain = gain;
 }
 
 /** Start a looped bed/QTE loop. Safe to call repeatedly — no-ops if already playing. */
 export function startLoop(key, vol = 1) {
-  if (!LOOPS[key]) return;
-  let st = loopState[key];
-  if (!st) {
-    const el = new Audio(BASE + LOOPS[key]);
-    el.loop = true; el.preload = "auto";
-    st = loopState[key] = { el, vol, playing: false };
-  }
+  if (!LOOPS[key] || !context()) return;
+  const st = loopState[key] || (loopState[key] = { vol, playing: false, src: null, gain: null, buf: null, token: 0 });
   st.vol = vol;
-  st.el.volume = muted ? 0 : gainFor(key, vol);
-  if (!st.playing) {
-    st.el.currentTime = 0;
-    st.el.play().catch(() => {});
-    st.playing = true;
-  }
+  if (st.gain) st.gain.gain.value = gainFor(key, vol);
+  if (st.playing) return;
+  st.playing = true;
+  const token = ++st.token;
+  load(key).then((buf) => {
+    if (!buf || !st.playing || st.token !== token) return;
+    st.buf = buf;
+    startVoice(key, st);
+  });
 }
 
 /** Stop a loop, optionally fading out over fadeSec instead of cutting hard. */
 export function stopLoop(key, fadeSec = 0) {
   const st = loopState[key];
   if (!st || !st.playing) return;
-  if (fadeSec <= 0) { st.el.pause(); st.playing = false; return; }
-  const startVol = st.el.volume;
-  const steps = 12;
-  let i = 0;
-  const iv = setInterval(() => {
-    i++;
-    st.el.volume = Math.max(0, startVol * (1 - i / steps));
-    if (i >= steps) {
-      clearInterval(iv);
-      st.el.pause();
-      st.el.volume = startVol; // restore so a later startLoop() isn't silent
-      st.playing = false;
-    }
-  }, (fadeSec * 1000) / steps);
+  st.playing = false;
+  st.token++;
+  const { src, gain } = st;
+  st.src = null; st.gain = null;
+  if (!src) return;
+  const ctx = ctxState.ctx;
+  if (fadeSec > 0) {
+    gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0, ctx.currentTime + fadeSec);
+    src.stop(ctx.currentTime + fadeSec + 0.02);
+  } else src.stop();
 }
 
 export function isLoopPlaying(key) { return !!loopState[key]?.playing; }
 
-/** Global mute toggle — silences future one-shots and live loops alike. */
+/** Global mute toggle — silences future one-shots and live loops alike (the master gain goes to 0). */
 export function setMuted(v) {
-  muted = v;
-  for (const key in loopState) {
-    const st = loopState[key];
-    if (st.playing) st.el.volume = muted ? 0 : gainFor(key, st.vol);
-  }
+  muted = !!v;
+  setMasterNode();
 }
 export function isMuted() { return muted; }
 
 export function setMasterVolume(v) {
-  masterVol = clamp01(v);
-  for (const key in loopState) {
-    const st = loopState[key];
-    if (st.playing) st.el.volume = muted ? 0 : gainFor(key, st.vol);
-  }
+  masterVol = clamp01(Number.isFinite(+v) ? +v : MASTER);
+  setMasterNode();
 }
+export function getMasterVolume() { return masterVol; }

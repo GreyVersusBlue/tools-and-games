@@ -38,3 +38,12 @@ under every cue.
 
 The other fourteen files were vendored before anyone wrote their sources
 down, and this file does not guess at them.
+
+## MP3 siblings (AU02, 2026-12-19)
+
+Every OGG above has an MP3 beside it, made from the OGG by
+`tools/make-mp3.mjs` (ffmpeg, libmp3lame): 96 kbps mono for the effects and the
+two QTE loops, 128 kbps stereo for the pub bed. Same licence and source as the
+OGG it came from. Each is within 0.3 dB of its OGG on the number the mix is
+judged by; `audio/mp3-levels.json` has the measurements. `js/audio.js` asks for
+the MP3 first and falls back to the OGG.
