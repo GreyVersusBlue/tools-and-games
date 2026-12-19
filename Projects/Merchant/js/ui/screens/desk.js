@@ -5,6 +5,7 @@
 import { h, qs, qsa } from '../dom.js';
 import * as engine from '../../engine/index.js';
 import { leftHow } from '../../engine/agents.js';
+import { sound } from '../sound.js';
 import { front, back, record, edge, paperTitle, happened, tripLine, tripWho, num, dinars, commaSigned, returnLead, stuckHeight, RECORD_KINDS, scrollBoxOf, keepHeadline } from './paper.js';
 
 const WORDS = ['one', 'two', 'three', 'four'];
@@ -342,7 +343,7 @@ export function createDesk(app) {
         }),
         ...(gap?.paragraphs ?? []).map(p => h('p', { class: 'sheet-body' }, commaSigned(p.text))),
         h('p', { class: 'sheet-body', id: 'interlude-carries' }, `The house carries ${dinars(gap?.money ?? app.state.money)} into the next years.`),
-        phaseFoot(h('button', { class: 'button next', type: 'button', id: 'btn-open-house', onclick: () => { app.act(s => engine.openSeason(s, content)); seasonKey = null; draw({ focus: 'season' }); } },
+        phaseFoot(h('button', { class: 'button next', type: 'button', id: 'btn-open-house', onclick: () => { app.act(s => engine.openSeason(s, content)); sound.cue('page'); arrivals(0.5); seasonKey = null; draw({ focus: 'season' }); } },
           `Open the house in ${cap(v.season)} ${v.year}`)));
     }
     // phase recall or ended: the router sends the player to the ending, so this page shows only for a moment
@@ -365,7 +366,10 @@ export function createDesk(app) {
     node?.setAttribute('inert', '');
     const before = new Set(app.state.notebook);
     const tripTo = app.view().cards?.[paper.id]?.trip?.to ?? null;   // where the card says the agent would go
+    const purse = app.state.money;
     try { app.act(s => engine.choose(s, content, paper.id, choice.id)); } catch (e) { busy = false; node?.removeAttribute('inert'); app.say(e.message); return; }
+    sound.cue('stamp');
+    if (app.state.money !== purse) sound.cue('coins', { delay: 0.2 });
     if (RECORD_KINDS.includes(paper.kind) && choice.id === 'ok') { busy = false; raised = null; draw({ focus: 'next' }); return; }
     const fresh = app.state.notebook.filter(id => !before.has(id)).map(id => (content.notebook ?? []).find(n => n.id === id)?.title ?? id);
     const answered = app.state.desk.find(p => p.id === paper.id);
@@ -418,6 +422,14 @@ export function createDesk(app) {
     return can;
   }
 
+  /** What a season's opening put on the desk, in sound: a letter, and a trip come home (a return paper). Once each, however many. */
+  function arrivals(after) {
+    if (app.state.phase !== 'desk') return;
+    const kinds = new Set(app.state.desk.filter(p => p.state === 'open').map(p => p.kind));
+    if (kinds.has('letter')) sound.cue('letter', { delay: after });
+    if (kinds.has('return')) sound.cue('home', { delay: after + (kinds.has('letter') ? 0.6 : 0) });
+  }
+
   function endSeason() {
     if (busy) return;
     const can = endState();
@@ -429,6 +441,8 @@ export function createDesk(app) {
       return;
     }
     app.act(s => engine.endSeason(s, content));
+    sound.cue('bowl');
+    arrivals(1.2);   // after the bowl has begun to fade
     raised = null; backOf = null;
     // the last season was played: the game is the ending now (DESIGN 4.12), and its first page takes the screen
     if (app.state.phase === 'recall') { app.toEnding(); return; }

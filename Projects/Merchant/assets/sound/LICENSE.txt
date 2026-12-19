@@ -1,0 +1,12 @@
+These sounds were cut from two sound packs by Kenney Vleugels (Kenney):
+RPG Audio and Impact Sounds.
+
+Licence: Creative Commons Zero 1.0 Universal (CC0), a public domain dedication.
+Kenney's licence file in each pack reads:
+
+    You may use these assets in personal and commercial projects.
+    Credit (Kenney) would be nice but is not mandatory.
+
+Each file here was trimmed, made mono, set to a peak of about -3.5 dBFS and
+encoded as MP3 at 96 kbps. The manifest names the pack and the original file
+of each one.

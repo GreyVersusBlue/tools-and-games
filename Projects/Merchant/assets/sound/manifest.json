@@ -1,0 +1,80 @@
+[
+  {
+    "id": "page",
+    "file": "page.mp3",
+    "source": {
+      "library": "Kenney",
+      "libraryId": "RPG Audio/bookFlip1.ogg",
+      "title": "A page turned",
+      "author": "Kenney Vleugels",
+      "licence": "CC0"
+    },
+    "seconds": 0.65,
+    "use": "Open the house, between the acts"
+  },
+  {
+    "id": "stamp",
+    "file": "stamp.mp3",
+    "source": {
+      "library": "Kenney",
+      "libraryId": "Impact Sounds/impactWood_medium_000.ogg",
+      "title": "A stamp pressed (a wooden thump)",
+      "author": "Kenney Vleugels",
+      "licence": "CC0"
+    },
+    "seconds": 0.33,
+    "use": "Any answer at the desk"
+  },
+  {
+    "id": "coins",
+    "file": "coins.mp3",
+    "source": {
+      "library": "Kenney",
+      "libraryId": "RPG Audio/handleCoins.ogg",
+      "title": "Coins set down",
+      "author": "Kenney Vleugels",
+      "licence": "CC0"
+    },
+    "seconds": 0.71,
+    "use": "An answer that moves the house's money"
+  },
+  {
+    "id": "bowl",
+    "file": "bowl.mp3",
+    "source": {
+      "library": "Kenney",
+      "libraryId": "Impact Sounds/impactBell_heavy_001.ogg",
+      "title": "A struck bell, left to ring out",
+      "author": "Kenney Vleugels",
+      "licence": "CC0"
+    },
+    "seconds": 1.69,
+    "use": "End the season"
+  },
+  {
+    "id": "letter",
+    "file": "letter.mp3",
+    "source": {
+      "library": "Kenney",
+      "libraryId": "RPG Audio/bookFlip2.ogg",
+      "title": "A paper flicked open",
+      "author": "Kenney Vleugels",
+      "licence": "CC0"
+    },
+    "seconds": 0.38,
+    "use": "A letter lies on the desk at the opening of a season"
+  },
+  {
+    "id": "home",
+    "file": "home.mp3",
+    "source": {
+      "library": "Kenney",
+      "libraryId": "RPG Audio/dropLeather.ogg",
+      "title": "A pack set down",
+      "author": "Kenney Vleugels",
+      "licence": "CC0"
+    },
+    "seconds": 0.34,
+    "use": "A trip has come home and its paper is on the desk"
+  }
+]

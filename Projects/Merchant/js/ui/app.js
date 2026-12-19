@@ -16,6 +16,7 @@ import { createEnding, ENDING_PAGES } from './screens/ending.js';
 import { ledgerBody } from './screens/ledger.js';
 import { notebookBody } from './screens/notebook.js';
 import { num } from './screens/paper.js';
+import { sound } from './sound.js';
 
 const SCREENS = new Set(['title', 'desk', 'map', 'ending']);
 const NEEDS_GAME = new Set(['desk', 'map', 'ending']);
@@ -41,6 +42,7 @@ const app = {
     app.settings = { ...app.settings, [key]: value };
     app.slots.settings.save(app.settings);
     applySettings(app.settings);
+    if (key === 'sound') sound.refresh();   // on: load the files (inside the press); off: stop what is playing
   },
   say(text) {
     const live = qs('#live');
@@ -391,6 +393,7 @@ async function boot() {
     app.slots = makeSlots(content);
     app.settings = app.slots.settings.load() ?? settingsDefaults();
     applySettings(app.settings);
+    sound.attach(() => app.settings.sound, document);   // waits for the first press, and for Sound to be on, before it fetches anything
   } catch (e) {
     root.replaceChildren(h('main', { class: 'title-screen' }, h('div', { class: 'paper', role: 'alert' },
       h('h2', null, 'The game could not start'), h('p', null, 'Something in the game files is wrong. Nothing was lost.'),
