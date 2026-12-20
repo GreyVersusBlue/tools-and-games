@@ -45,6 +45,10 @@
   </div>
 
   <div id="clock"><div class="t" id="tClock">47:00</div><div class="p">remaining</div></div>
+  <!-- AU07: the sound control. A real button and a real slider: it is the one
+       part of the HUD you click, so it takes pointer events (the rest does not). -->
+  <div id="sound"><button type="button" id="soundBtn" aria-pressed="false" aria-label="Sound">Sound on</button>
+    <input type="range" id="soundVol" min="0" max="100" step="5" value="100" aria-label="Volume"></div>
   <div id="roomtemp" class="cold"><div class="k">Room Temp <span class="key">T</span></div>
     <div class="v" id="tempV">&mdash;</div><div class="s" id="tempS">not read yet</div></div>
   <!-- Phase 5: only a subject whose file carries a `hazard` block ever shows

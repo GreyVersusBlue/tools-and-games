@@ -3731,5 +3731,199 @@ const simData = { room: roomData, tells: tData, seating: seatData, events: eData
   check('a meter past the top reads 100 on the report, too', reportValue(full, 'fidelity') === 100);
 }
 
+
+// AU07: the bell, the mute and volume, resume(), and the rate-capped blip.
+// audio.js runs against a recording AudioContext: nothing here listens, it
+// spies on the calls the module makes, so a wrong cue or a wrong gain fails.
+{
+  const { createAudio, repairSound } = await import('../src/audio.js');
+  const { renderBell, BELL_PARTIALS } = await import('../src/bell.js');
+
+  // ---- the recording context ----
+  const mkCtx = () => {
+    const log = { osc: 0, src: 0, resume: 0, gains: [] };
+    const node = () => { const n = { connect: x => x ?? n, start() {}, stop() {}, setValueAtTime() {},
+      linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {},
+      frequency: { value: 0, linearRampToValueAtTime() {} }, Q: { value: 0 }, loop: false }; return n; };
+    const ctx = {
+      sampleRate: 44100, currentTime: 0, state: 'suspended', destination: { dest: true }, log,
+      resume() { log.resume++; ctx.state = 'running'; },
+      createOscillator() { log.osc++; return node(); },
+      createBufferSource() { log.src++; const n = node(); n.buffer = null; n.playbackRate = { value: 1 }; log.last = n; return n; },
+      createBiquadFilter: node,
+      createBuffer: (c, len) => ({ length: len, getChannelData: () => new Float32Array(len) }),
+      createGain() {
+        const n = node();
+        n.gain = { value: 1, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
+          setTargetAtTime(v) { n.gain.value = v; } };
+        log.gains.push(n);
+        return n;
+      }
+    };
+    return ctx;
+  };
+  const mkStore = (m = new Map()) => ({ m, load: (k, f = null) => (m.has(k) ? JSON.parse(m.get(k)) : f),
+    save: (k, v) => { m.set(k, JSON.stringify(v)); return true; } });
+  const boot = (store, ctx = mkCtx()) => {
+    globalThis.window = { AudioContext: function () { return ctx; } };
+    const a = createAudio({ store });
+    a.init();
+    return { a, ctx, master: ctx.log.gains[0] };
+  };
+
+  // ---- the bell: rendered offline, looked at in the frequency domain ----
+  const SR = 44100, bellX = renderBell(SR);
+  const fft = (re, im) => {       // in-place radix-2
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = -2 * Math.PI / len;
+      for (let i = 0; i < n; i += len) for (let k = 0; k < len / 2; k++) {
+        const c = Math.cos(ang * k), sn = Math.sin(ang * k);
+        const ur = re[i + k], ui = im[i + k];
+        const vr = re[i + k + len / 2] * c - im[i + k + len / 2] * sn;
+        const vi = re[i + k + len / 2] * sn + im[i + k + len / 2] * c;
+        re[i + k] = ur + vr; im[i + k] = ui + vi;
+        re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
+      }
+    }
+  };
+  const N = 1 << 18, re = new Float64Array(N), im = new Float64Array(N);
+  for (let i = 0; i < Math.min(N, bellX.length); i++) re[i] = bellX[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / Math.min(N, bellX.length)));
+  fft(re, im);
+  const mag = k => Math.hypot(re[k], im[k]);
+  let top = 0, topK = 0, hiTop = 0, hiK = 0;
+  for (let k = 1; k < N / 2; k++) {
+    const m = mag(k), f = k * SR / N;
+    if (m > top) { top = m; topK = k; }
+    if (f > 6000 && m > hiTop) { hiTop = m; hiK = k; }
+  }
+  const hiDb = 20 * Math.log10(hiTop / top);
+  let pk = 0; for (const v of bellX) pk = Math.max(pk, Math.abs(v));
+  console.log(`  bell: ${(bellX.length / SR).toFixed(2)} s, peak ${(20 * Math.log10(pk)).toFixed(1)} dBFS, strongest ${(topK * SR / N).toFixed(0)} Hz, `
+    + `loudest bin above 6 kHz ${(hiK * SR / N).toFixed(0)} Hz at ${hiDb.toFixed(1)} dB re strongest`);
+  check('the bell is the school-generator model: seven partials, none of them a harmonic series',
+    BELL_PARTIALS.length === 7 && BELL_PARTIALS.some(p => p.ratio === 1.2) && BELL_PARTIALS.some(p => p.ratio === 0.5));
+  check('the bell is a bell, not a click: it rings for seconds and is 10 s or less',
+    bellX.length / SR > 3 && bellX.length / SR <= 10);
+  check('its strongest partial is the prime or the hum, not something up in the treble',
+    topK * SR / N < 1500);
+  check('no partial above 6 kHz is louder than -30 dB relative to the strongest', hiDb < -30);
+  check('the bell peaks at the old bell\'s level (-18 dBFS, 2 x 0.06 of full scale), well under -3 dBFS',
+    Math.abs(20 * Math.log10(pk) - 20 * Math.log10(0.12)) < 0.2 && 20 * Math.log10(pk) <= -3);
+  check('the bell renders the same every time (no Math.random)',
+    renderBell(SR).every((v, i) => v === bellX[i]));
+  // The model's own partials top out near 2 kHz, so at the real pitch the
+  // lowpass has nothing to take off and this passes with or without it. Put the
+  // same bell an octave and a half up (partials out to 10 kHz) and the filter has to
+  // earn its place: its 10 kHz partial must sit at least 10 dB further below
+  // the prime than the same bell rendered without the 5 kHz lowpass.
+  check('the 5 kHz lowpass is in the bell: a bell pitched up an octave and a half loses its top partial to it',
+    (() => {
+      const lvl = (x, hz) => {
+        const r = new Float64Array(N), i = new Float64Array(N), len = Math.min(N, x.length);
+        for (let n = 0; n < len; n++) r[n] = x[n] * (0.5 - 0.5 * Math.cos(2 * Math.PI * n / len));
+        fft(r, i);
+        let m = 0;
+        for (let k = Math.round((hz - 40) * N / SR); k <= Math.round((hz + 40) * N / SR); k++) m = Math.max(m, Math.hypot(r[k], i[k]));
+        return 20 * Math.log10(m);
+      };
+      const withLp = renderBell(SR, { hz: 3300 }), without = renderBell(SR, { hz: 3300, lowpassHz: 20000 });
+      const drop = (lvl(without, 9900) - lvl(without, 3300)) - (lvl(withLp, 9900) - lvl(withLp, 3300));
+      console.log(`  (a 3300 Hz bell: its 9900 Hz partial is ${drop.toFixed(1)} dB lower relative to the prime with the lowpass)`);
+      return drop > 10;
+    })());
+  {
+    const { a, ctx } = boot(mkStore());
+    ctx.log.osc = 0; ctx.log.src = 0;
+    a.bell();
+    check('audio.bell() plays the rendered buffer through the master, not oscillators',
+      ctx.log.last?.buffer?.length === bellX.length && ctx.log.osc === 0 && ctx.log.src === 1);
+  }
+
+  // ---- the HUD control exists, and main.js is what wires it ----
+  {
+    const html = fs.readFileSync('../index.html', 'utf8'), main = fs.readFileSync('../src/main.js', 'utf8');
+    const dsrc = fs.readFileSync('../src/ui/dom.js', 'utf8');
+    check('the HUD has a Sound button and a Volume slider the dom module looks up',
+      /id="soundBtn"/.test(html) && /id="soundVol"[^>]*type="range"|type="range"[^>]*id="soundVol"/.test(html)
+      && /soundBtn: \$\('soundBtn'\)/.test(dsrc) && /soundVol: \$\('soundVol'\)/.test(dsrc));
+    check('main.js gives audio the persist module and wires the button and the slider to it',
+      /createAudio\(\{ store: persist \}\)/.test(main) && /soundBtn\.addEventListener\('click'[^\n]*toggleMute/.test(main)
+      && /soundVol\.addEventListener\('input'[^\n]*setVolume/.test(main));
+  }
+
+  // ---- resume() at init ----
+  {
+    const { ctx, a } = boot(mkStore());
+    check('init() resumes a suspended context (once)', ctx.log.resume === 1 && ctx.state === 'running');
+    ctx.state = 'suspended';
+    a.init();
+    check('a second init() on a still-suspended context resumes again', ctx.log.resume === 2);
+  }
+
+  // ---- mute and volume: the master gain, and a reload ----
+  {
+    const store = mkStore();
+    const { a, master } = boot(store);
+    check('it starts ON at full volume (D2) and says so', master.gain.value === 1 && a.sound().muted === false);
+    a.setMuted(true);
+    check('mute closes the master gain', master.gain.value === 0);
+    a.setVolume(0.4);
+    check('volume while muted is kept but stays silent', master.gain.value === 0 && a.sound().volume === 0.4);
+    a.setMuted(false);
+    check('unmute opens it to the saved volume', master.gain.value === 0.4);
+    a.setVolume(7); check('volume is clamped to 1', a.sound().volume === 1);
+    a.setVolume(-3); check('and to 0', a.sound().volume === 0);
+    a.setVolume(0.65); a.setMuted(true);
+    check('the choice is written under the new `sound` key, nothing else',
+      [...store.m.keys()].join() === 'sound' && JSON.parse(store.m.get('sound')).volume === 0.65);
+    const again = boot(mkStore(store.m));         // a reload: a new module instance on the same storage
+    check('after a reload it is still muted', again.a.sound().muted === true && again.master.gain.value === 0);
+    again.a.setMuted(false);
+    check('after a reload the volume is still 0.65', again.a.sound().volume === 0.65 && again.master.gain.value === 0.65);
+  }
+  check('storage garbage comes through repair as ON at full volume',
+    JSON.stringify([repairSound(null), repairSound('x'), repairSound({ muted: 'yes', volume: 'loud' })])
+      === JSON.stringify(Array(3).fill({ muted: false, volume: 1 })));
+  {
+    persist.save('sound', { muted: true, volume: 0.3 });
+    const real = persist.load('sound');
+    persist.clear('sound');
+    check('the real persist module round-trips the key', real.muted === true && real.volume === 0.3
+      && persist.load('sound') === null);
+  }
+
+  // ---- the blip: at most one per 8 s ----
+  {
+    const { a, ctx } = boot(mkStore());
+    ctx.log.osc = 0;
+    a.blip(); a.blip(); ctx.currentTime = 7.9; a.blip();
+    check('a second pulse inside 8 s is silent', ctx.log.osc === 1);
+    ctx.currentTime = 8.0; a.blip();
+    check('and one at 8 s sounds', ctx.log.osc === 2);
+  }
+  // A 47-minute period, Room Temp mashed at its cooldown (9 game seconds), the
+  // clock the game runs on (CFG.timeScale game seconds per real second).
+  {
+    const { a, ctx } = boot(mkStore());
+    ctx.log.osc = 0;
+    const step = eData.roomTempReading.cooldownSeconds;
+    let pulses = 0;
+    for (let g = 0; g < CFG.periodSeconds; g += step) { ctx.currentTime = g / CFG.timeScale; a.blip(); pulses++; }
+    const realMin = CFG.periodSeconds / CFG.timeScale / 60, gameMin = CFG.periodSeconds / 60;
+    console.log(`  blips: ${pulses} pulses mashed over ${gameMin} game min (${realMin.toFixed(1)} real min) -> ${ctx.log.osc} blips, `
+      + `${(ctx.log.osc / gameMin).toFixed(2)} per game minute, ${(ctx.log.osc / realMin).toFixed(2)} per real minute`);
+    check('a 47-minute period with Room Temp pressed every time it is allowed plays fewer than 6 blips a (game) minute',
+      ctx.log.osc / gameMin < 6);
+    check('and never two blips less than 8 audio-seconds apart', ctx.log.osc <= Math.floor(realMin * 60 / 8) + 1);
+  }
+}
+
 console.log(fails? `\n${fails} FAILURES` : '\nall green');
 process.exit(fails?1:0);

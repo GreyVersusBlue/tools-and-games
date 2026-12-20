@@ -57,6 +57,13 @@
   #clock .t{font:700 22px/1 "SFMono-Regular",Consolas,monospace;letter-spacing:.04em}
   #clock .p{font:700 8px/1.6 "Arial Narrow",Arial,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#6B6455}
 
+  #sound{position:absolute;top:64px;left:50%;transform:translateX(-50%);pointer-events:auto;display:flex;
+    align-items:center;gap:8px;background:var(--panel);border:1px solid #A2977A;padding:3px 8px;
+    box-shadow:0 3px 0 rgba(0,0,0,.25)}
+  #soundBtn{font:700 9px/1.4 "Arial Narrow",Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;
+    background:none;border:0;color:var(--ink);cursor:pointer;padding:2px 0;min-width:58px;text-align:left}
+  #soundBtn[aria-pressed="true"]{color:var(--rule)}
+  #soundVol{width:84px;accent-color:var(--ink);cursor:pointer}
   #roomtemp,#hazardBox{position:absolute;right:14px;top:14px;background:var(--panel);border:1px solid #A2977A;
     padding:7px 11px;box-shadow:0 4px 0 rgba(0,0,0,.25);text-align:right;min-width:150px}
   /* Phase 5: the subject's reading sits under Room Temp's, same shape, and is

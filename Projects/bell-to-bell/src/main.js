@@ -262,7 +262,20 @@ dom.startDay.textContent = (carry.firstDay ? data.admin.copy.firstDay : data.adm
 const reactions = createReactions({ students, data: data.reactions, camera });
 
 // ---------- systems ----------
-const audio = createAudio();
+const audio = createAudio({ store: persist });
+
+// AU07: the sound control. The click is a gesture, so it resumes the context
+// too. Blurred after use so a focused slider never eats the movement keys.
+function showSound() {
+  const s = audio.sound();
+  dom.soundBtn.setAttribute('aria-pressed', String(s.muted));
+  dom.soundBtn.textContent = s.muted ? 'Sound off' : 'Sound on';
+  dom.soundVol.value = String(Math.round(s.volume * 100));
+}
+dom.soundBtn.addEventListener('click', () => { audio.resume(); audio.toggleMute(); showSound(); dom.soundBtn.blur(); });
+dom.soundVol.addEventListener('input', () => { audio.resume(); audio.setVolume(dom.soundVol.value / 100); });
+dom.soundVol.addEventListener('change', () => { showSound(); dom.soundVol.blur(); });
+showSound();
 const input = createInput(renderer.domElement, room.spawn);
 
 // Phase 8: the frame budget. CFG.quality.budgetMs is the number; this is the
