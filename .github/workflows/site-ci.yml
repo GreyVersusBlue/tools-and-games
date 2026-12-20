@@ -229,11 +229,14 @@ jobs:
               node test/layout.mjs
 
           # The story graph (every choice lands, every scene reachable, an ending
-          # reachable from everywhere), the props, and the save's repair.
+          # reachable from everywhere), the props, and the save's repair; and
+          # the sound (every ending's sting, each cue's voices, the music files
+          # against their measured levels).
           - name: Knight's Journey
             dir: Projects/knights-journey
             commands: |
               node test/smoke.mjs
+              node test/sound.mjs
 
           # Story data (meters balanced, every card/photo/face/art file, the
           # glossary), every one of the 1,296 pick and CHECK combinations routed
@@ -246,6 +249,8 @@ jobs:
           # The page itself: loads, plays a full journey, takes a road not
           # taken, survives a reload, opens the secret road, draws the teacher
           # map and the charter. Added after a load-order crash passed smoke.
+          # Also the sound: each cue on its event, the danger crossfade, the
+          # heartbeat's spectrum rendered offline, the setting kept on reload.
           - name: Knight's Journey in a browser
             dir: Projects/knights-journey
             install: Tools/board-check

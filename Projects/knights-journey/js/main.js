@@ -8,7 +8,7 @@ import { ART } from "./art.js";
 import { SAVE_VERSION, freshState, repair, begin, choose, undo, endingIds, journey, retake, openChoices } from "./engine.js";
 import { openlyReachable } from "./graph.js";
 import { CLUES, boardHint } from "./mystery.js";
-import { TIMED, DANGER, CARDS } from "./drama.js";
+import { TIMED, DANGER, CARDS, ENDING_TONE } from "./drama.js";
 import { sound } from "./sound.js";
 
 const $ = sel => document.querySelector(sel);
@@ -117,6 +117,7 @@ function renderTitle() {
   $("#opt-timers").checked = settings.timers;
   $("#opt-oath").checked = settings.oath;
   stopTension();
+  sound.mood("calm");
   show("screen-title");
   renderCounts();
 }
@@ -184,6 +185,12 @@ function renderScene(news = {}, { focus = true } = {}) {
   $("#scene-steps").textContent = `${state.seen.length} of ${Object.keys(STORY.scenes).length} scenes discovered`;
   show("screen-scene");
   renderCounts();
+  // arrive() always says whether the scene is new, so a `first` key means the
+  // player has just moved on (a choice, a new journey, a road not taken)
+  if (news.first !== undefined) sound.pageTurn();
+  sound.mood(moodOf(id));
+  if (scene.ending && news.first !== undefined) sound.sting(ENDING_TONE[id]);
+  if (news.prop) sound.sparkle();
   if (news.prop) toast(`Added to your satchel: ${news.prop.name}`);
   else if (news.ending) toast(`New ending: ${scene.ending}`);
   if (focus) $("#scene-title").focus({ preventScroll: true });
@@ -193,6 +200,11 @@ function renderScene(news = {}, { focus = true } = {}) {
   };
   if (news.first && CARDS[id]) showCard(scene.title, CARDS[id], reveal);
   else reveal();
+}
+
+// the music under a scene: none under an ending (its sting plays alone)
+function moodOf(id) {
+  return STORY.scenes[id].ending ? "none" : DANGER.has(id) ? "danger" : "calm";
 }
 
 // ---------- chapter cards ----------
@@ -429,7 +441,12 @@ document.addEventListener("click", e => {
       sound.set(settings.sound);
       saveSettings();
       renderSoundButton();
-      if (settings.sound) { sound.seal(); if (!$("#screen-scene").hidden && DANGER.has(state.current)) sound.startHeart(1.1); }
+      if (settings.sound) {
+        sound.seal();
+        const inScene = !$("#screen-scene").hidden && state.current;
+        sound.mood(inScene ? moodOf(state.current) : "calm");
+        if (inScene && DANGER.has(state.current)) sound.startHeart(1.1);
+      }
       return;
   }
 });
