@@ -1,0 +1,11 @@
+{
+  "about": "Integrated loudness (ffmpeg ebur128) of the bed and music files, measured 2026-12-19 by TG-109 (AU05). test/audio.mjs re-measures the files and fails if one leaves its band, so a re-encode that changes a level has to change this file too.",
+  "files": {
+    "ambience/forest.mp3": { "lufs": -24.0, "bandDb": 0.5, "truePeakMaxDb": -1 },
+    "ambience/river.mp3": { "lufs": -24.0, "bandDb": 0.5, "truePeakMaxDb": -1, "maxBytes": 2200000, "channels": 1 },
+    "music/battle_theme_a.mp3": { "lufs": -13.0, "bandDb": 0.5, "truePeakMaxDb": -1 },
+    "music/town_theme.mp3": { "lufs": -13.0, "bandDb": 0.5 }
+  },
+  "ambienceMidMap": { "riverMix": 0.5, "maxGapDb": 6 },
+  "musicMaxGapDb": 1
+}

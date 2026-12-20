@@ -152,5 +152,9 @@ await ormundChecks({ ok, load });
 const { tobrenChecks } = await import('./tobren.mjs');
 await tobrenChecks({ ok, load });
 
+// The bed and music levels, the river's size and the bird calls (audio.mjs, AU05).
+const { audioChecks } = await import('./audio.mjs');
+await audioChecks({ ok, load, root: ROOT });
+
 console.log(`\n${checks - failures}/${checks} checks passed`);
 process.exit(failures ? 1 : 0);
