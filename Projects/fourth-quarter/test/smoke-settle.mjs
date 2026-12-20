@@ -113,7 +113,7 @@ const runs = chain(40, 60, 20261006);
 function old(x) {
   const { account, walkin, crew: shift, ...books } = x.books;
   if (books.moments) { const { account: standing, ...moments } = books.moments; books.moments = moments; }
-  const { dist, pars, crew, shelf, terms, ...after } = x.after;
+  const { dist, pars, crew, shelf, terms, sound, ...after } = x.after;
   return { dark: x.dark, books, after };
 }
 const digest = createHash("sha256").update(JSON.stringify(runs.map(old))).digest("hex");

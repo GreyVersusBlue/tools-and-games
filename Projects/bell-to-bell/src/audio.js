@@ -1,8 +1,23 @@
 import { CFG } from './config.js';
+import { renderBell } from './bell.js';
+
+// The saved sound settings, global under the `sound` key (a new key; no
+// existing one changes). Whatever is in storage, even nothing or garbage,
+// comes out as a usable object: unversioned on purpose, repaired on every load.
+export function repairSound(raw) {
+  const v = raw && typeof raw === 'object' ? raw : {};
+  const vol = Number(v.volume);
+  return {
+    muted: v.muted === true,
+    volume: Number.isFinite(vol) ? Math.min(1, Math.max(0, vol)) : CFG.audio.defaultVolume
+  };
+}
 
 // Sub-bass drone plus your own heartbeat, slightly too fast. Under all of it,
 // the room: HVAC, twelve people breathing, and the specific sound of a chair.
-export function createAudio() {
+export function createAudio({ store = null } = {}) {
+  let out = null, bellBuf = null, lastBlip = -Infinity;
+  let prefs = repairSound(store?.load?.('sound'));
   let ctx = null, droneGain = null, beatTimer = null, active = false;
   let hvacGain = null, murmurGain = null, murmurFilter = null, noiseBuf = null;
   let murmurTarget = 0;
@@ -21,22 +36,46 @@ export function createAudio() {
     const f = ctx.createBiquadFilter();
     f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ctx.createGain(); g.gain.value = gainValue;
-    src.connect(f).connect(g).connect(ctx.destination);
+    src.connect(f).connect(g).connect(out);
     src.start();
     return { gain: g, filter: f };
   }
 
+  const masterGain = () => (prefs.muted ? 0 : prefs.volume);
+
+  // Browsers start a context suspended until a gesture; init() runs at period
+  // start, which is after the player's click on the seating chart, so resume
+  // there, and on any later gesture that touches the sound control.
+  function resume() {
+    if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch { /* optional */ } }
+  }
+
+  function applyPrefs() {
+    if (ctx && out) out.gain.setTargetAtTime(masterGain(), ctx.currentTime, 0.02);
+    store?.save?.('sound', prefs);
+  }
+  const setMuted = m => { prefs = { ...prefs, muted: !!m }; applyPrefs(); return prefs.muted; };
+  const toggleMute = () => setMuted(!prefs.muted);
+  const setVolume = v => { prefs = repairSound({ ...prefs, volume: v }); applyPrefs(); return prefs.volume; };
+  const sound = () => ({ ...prefs });
+
   function init() {
-    if (ctx) return;
+    if (ctx) { resume(); return; }
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // Everything the room makes goes through this one gain: the mute and the
+      // volume are the player's and scale every cue at once.
+      out = ctx.createGain();
+      out.gain.value = masterGain();
+      out.connect(ctx.destination);
+      bellBuf = null;
 
       const drone = ctx.createOscillator();
       drone.type = 'sine';
       drone.frequency.value = 52;
       droneGain = ctx.createGain();
       droneGain.gain.value = 0;
-      drone.connect(droneGain).connect(ctx.destination);
+      drone.connect(droneGain).connect(out);
       drone.start();
       beatTimer = setInterval(beat, 620);
 
@@ -44,6 +83,7 @@ export function createAudio() {
       hvacGain = bed(noiseBuf, 220, 0.6, 0.014).gain;          // the ceiling unit
       const m = bed(noiseBuf, 700, 1.6, 0.0, 'bandpass');       // twelve people
       murmurGain = m.gain; murmurFilter = m.filter;
+      resume();
     } catch (e) { /* audio is optional */ }
   }
 
@@ -51,7 +91,7 @@ export function createAudio() {
     if (!ctx || !active) return;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'sine'; o.frequency.value = 44; g.gain.value = 0;
-    o.connect(g).connect(ctx.destination); o.start();
+    o.connect(g).connect(out); o.start();
     const t = ctx.currentTime;
     g.gain.linearRampToValueAtTime(0.16, t + 0.03);
     g.gain.linearRampToValueAtTime(0, t + 0.22);
@@ -86,7 +126,7 @@ export function createAudio() {
     const f = ctx.createBiquadFilter();
     f.type = 'bandpass'; f.frequency.value = 1400 + Math.random() * 900; f.Q.value = 5;
     const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(f).connect(g).connect(ctx.destination);
+    src.connect(f).connect(g).connect(out);
     const t = ctx.currentTime;
     src.start(t, Math.random() * 2);
     g.gain.linearRampToValueAtTime(0.035 * amount, t + 0.02);
@@ -98,7 +138,7 @@ export function createAudio() {
     if (!ctx) return;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.value = freq; g.gain.value = 0;
-    o.connect(g).connect(ctx.destination); o.start();
+    o.connect(g).connect(out); o.start();
     const t = ctx.currentTime;
     g.gain.linearRampToValueAtTime(gainValue, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -182,7 +222,7 @@ export function createAudio() {
     }
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.connect(panner).connect(ctx.destination);
+    gain.connect(panner).connect(out);
     const w = { id, gain, panner, fragments: fragments || [], timer: null, level: 0 };
     whispers.set(id, w);
     scheduleNext(w);
@@ -234,22 +274,31 @@ export function createAudio() {
     }
   }
 
-  const blip = () => tone(1320, 0.09, 0.028, 'triangle');
+  // Room Temp can be pressed every nine game seconds and a 47-minute period
+  // is a long time to be pinged: at most one blip per CFG.audio.blipGapSeconds
+  // of the audio clock, the rest are silent (the pulse itself still happens).
+  function blip() {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (now - lastBlip < CFG.audio.blipGapSeconds) return;
+    lastBlip = now;
+    tone(1320, 0.09, 0.028, 'triangle');
+  }
   const chime = () => { tone(784, 0.5, 0.03); tone(1176, 0.55, 0.018); };
 
   function bell() {
-    if (!ctx) return;
-    [880, 1180].forEach((f, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'square'; o.frequency.value = f; g.gain.value = 0;
-      o.connect(g).connect(ctx.destination); o.start();
-      const t = ctx.currentTime + i * 0.02;
-      g.gain.linearRampToValueAtTime(0.06, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
-      o.stop(t + 1.7);
-    });
+    if (!ctx || !out) return;
+    if (!bellBuf) {
+      const x = renderBell(ctx.sampleRate);
+      bellBuf = ctx.createBuffer(1, x.length, ctx.sampleRate);
+      bellBuf.getChannelData(0).set(x);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = bellBuf;
+    src.connect(out);
+    src.start();
   }
 
-  return { init, setDrone, setMurmur, scrape, blip, chime, bell,
+  return { init, resume, setMuted, toggleMute, setVolume, sound, setDrone, setMurmur, scrape, blip, chime, bell,
            startWhisper, setWhisperLevel, stopWhisper, setListener };
 }

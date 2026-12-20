@@ -84,8 +84,11 @@ python3 -m http.server 8000
   They are DOM buttons, so pointer lock has to be released (Esc) before one is
   clickable — worth knowing if you ever drive this page from a script.
 - The 🔊 next to the speed buttons mutes everything — one-shots and the bar-bed
-  loop alike (`setMuted()`/`isMuted()` in `js/audio.js`). How loud each
-  sound is against the others is "The mix", below.
+  loop alike (`setMuted()`/`isMuted()` in `js/audio.js`) — and the slider beside
+  it sets the master volume (dragging it up from a mute unmutes). Both are saved
+  in the campaign (`campaign.sound`, `{ muted, volume }`) through the save slot,
+  so a reload keeps them and "New Game (wipe save)" leaves them alone. How loud
+  each sound is against the others is "The mix", below.
 - **`** (backquote) opens the dev menu from any phase. "Skip to last call" ends a
   running night immediately through the normal closing path, which is the only
   quick way to reach the box score: a night is eight sim hours at 45 real seconds
@@ -239,7 +242,8 @@ table and this week's fixtures.
   `node test/smoke-settle.mjs`, `node test/smoke-crowd.mjs`,
   `node test/smoke-supply.mjs`, `node test/smoke-staff.mjs`,
   `node test/smoke-shelf.mjs`, `node test/smoke-season.mjs`,
-  `node test/smoke-footfalls.mjs`, `node test/smoke-mix.mjs` (the mix, below) and
+  `node test/smoke-footfalls.mjs`, `node test/smoke-mix.mjs` (the mix, below),
+  `node test/smoke-sound.mjs` (the saved mute and volume, the MP3s, binds one port) and
   `node test/gltf-loader.mjs` (CI runs every `test/*.mjs`).
   `test/crowd-floor.mjs` is the busy floor `smoke-crowd.mjs` runs and is not
   a suite; `test/fixtures/season.mjs` is the bot that plays a seeded season
@@ -303,11 +307,19 @@ changed (#942). **Nobody has listened to the new mix.** It was set by
 arithmetic on a machine with no speakers, and it wants Devon's ears before
 any of it is called right.
 
-No file was re-encoded. `js/audio.js` has a trim per sound (`TRIM`) and one
-function, `gainFor()`, that sets every element's volume: the trim, times the
-master volume (0.8, unchanged), times the call site's own number, which is 1
-everywhere but the staff's cash register at 0.7. An `<audio>` element can only
-turn a file down, so the mix is anchored on the quiet files.
+No file was re-encoded then. `js/audio.js` has a trim per sound (`TRIM`). Since
+AU02 (#1095) it plays Web Audio, not `<audio>` elements: each file is decoded
+once and played `BufferSource -> a gain node at gainFor(key, vol) (the trim times
+the call site's own number, 1 everywhere but the staff's cash register at 0.7)
+-> one master gain node (the slider, 0.8 at the start, or 0 when muted) -> out`.
+The product is the same number as before, so the table below did not move; what
+changed is that an iPad now plays it, since iOS Safari ignores an element's
+`.volume`. The files as vendored still sit far apart and the mix is still
+anchored on the quiet ones. Each OGG has an MP3 beside it (96 kbps mono, the pub
+bed 128 kbps), which the game asks for first; `tools/make-mp3.mjs` writes them
+and `audio/mp3-levels.json` holds each one's hash and its level against its OGG,
+all within 0.3 dB (`test/smoke-mix.mjs` holds that). The context is created
+suspended and the start overlay's click calls `audio.resume()`.
 
 How it was measured: `tools/measure-audio.mjs` decodes each file (GStreamer
 here; `ffmpeg` if it is on the PATH) and `tools/loudness.mjs` reads it by
@@ -398,11 +410,10 @@ dBFS over a body of -23.6 LUFS, so it is the file that sets the ceiling and
 it plays at 0.85; `ui-click.ogg` is 10 ms long. The loud cues (the ding, the
 register, a landed QTE, a panel) are 11 to 17 dB quieter at the same knob
 than they were, which is the price of levelling to the quiet files: turn the
-speakers up. There is still no volume slider, only
-the mute, and the mute is not saved (it never was).
+speakers up. The volume slider and the saved mute arrived with AU02 (#1095).
 
-`test/smoke-mix.mjs` (135) recomputes the table from `levels.json`, from
-`gainFor()` and from the call sites it reads out of `js/`, and fails when a
+`test/smoke-mix.mjs` (237) recomputes the table from `levels.json`, from
+`gainFor()` and the master and from the call sites it reads out of `js/`, and fails when a
 role leaves its band, when a file's hash is not the measured one, or when a
 call site passes a volume it does not know about. After replacing or adding a
 sound, run `node tools/measure-audio.mjs` where a decoder is, then

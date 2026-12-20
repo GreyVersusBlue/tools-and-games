@@ -304,8 +304,9 @@ sound, then the texture pop.
    levelled mix stands as shipped (crowd 12 to 13 dB down); nothing to turn. A new
    sound (music) needs a trim, a role in the suite and
    `node tools/measure-audio.mjs` run where a decoder is, or CI is red.
-   Small and not done: a
-   volume slider (there is only the mute, and it is not saved).
+   **Web Audio, MP3 siblings, a saved mute and a volume slider shipped on
+   2026-12-19 (AU02, #1095)**; nobody has heard it. What is left of the sound
+   is music (AU03) and more footstep takes (AU28).
 2. **The texture pop, and a 512 px tier.** A texture that lands after "Take
    the Floor" still pops in, and the 1k tier is one size for every surface.
    The order-of-magnitude cut itself is done (#201, #622); this is what Devon's

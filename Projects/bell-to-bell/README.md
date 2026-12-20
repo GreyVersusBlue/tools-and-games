@@ -185,7 +185,8 @@ src/
   persist.js          the chart, what you learned, the seed and the semester, between periods; the slot scheme
   input.js            keys, mouse look, movement, collision
   quality.js          the frame budget, the boot tier, and what gets given up to stay inside it
-  audio.js            drone, heartbeat, bell, directional whisper
+  audio.js            drone, heartbeat, directional whisper, the master gain with its saved mute and volume
+  bell.js             the period bell, rendered to samples (seven partials, 5 kHz lowpass)
   three.js            the one place the bare `three` specifier becomes a path
   world/materials.js  palette + thermal twins + swap registry + the tell palette
   world/room.js       builds the room from room.json

@@ -584,6 +584,7 @@ export function newCampaign() {
     crew: ST.newCrew(),
     shelf: SH.newShelf(),
     terms: SN.newTerms(),
+    sound: newSound(),
   };
   rollApplicants(c, Math.random);
   return c;
@@ -1049,6 +1050,18 @@ export function settleDarkNight(c, rand = Math.random) { return closeNight(c, nu
  *  and 5 season terms (#911): see migrateCampaign(). */
 export const SAVE_VERSION = 5;
 
+/** The sound settings (AU02, #1095): mute and the master volume, kept in the
+ *  save so the same storage probe carries them and a reload keeps them. Two new
+ *  fields, additive, so no migration; `repair` supplies them to an older save.
+ *  Volume 0.8 is audio.js's MASTER, what this game always played at. */
+export const DEFAULT_VOLUME = 0.8;
+export function newSound() { return { muted: false, volume: DEFAULT_VOLUME }; }
+export function repairSound(s) {
+  const o = s && typeof s === "object" ? s : {};
+  const v = typeof o.volume === "number" && Number.isFinite(o.volume) ? Math.max(0, Math.min(1, o.volume)) : DEFAULT_VOLUME;
+  return { muted: o.muted === true, volume: Math.round(v * 100) / 100 };
+}
+
 /**
  * Version drift only (#37). One step so far: a save from before version 2 was
  * written by a build with one truck and one price, so it is signed with County
@@ -1239,6 +1252,7 @@ export function repairCampaign(c) {
   // staffer's wage, which is what this game always charged; signed, the
   // season they were signed in cannot be later than the one the save is in.
   c.terms = SN.repairTerms(c.terms, c.day);
+  c.sound = repairSound(c.sound);
   return c;
 }
 

@@ -667,6 +667,7 @@ function teardownNightMeshes() {
 function adoptCampaign(c) {
   teardownNightMeshes();
   campaign = c;
+  applySound();
   save();
   rebuildVenue();
   refreshStartTag();
@@ -675,7 +676,10 @@ function adoptCampaign(c) {
 
 /** Full wipe — shared by the start-screen wipe button and the dev menu's reset. */
 function resetProgress() {
-  adoptCampaign(slot.reset());
+  const sound = campaign.sound; // a wipe starts the books over, not the speaker
+  const fresh = slot.reset();
+  fresh.sound = C.repairSound(sound);
+  adoptCampaign(fresh);
   flash("Fresh books. Day 1.", true);
 }
 
@@ -724,13 +728,35 @@ function syncMuteBtn() {
   b.textContent = audio.isMuted() ? "🔇" : "🔊";
   b.classList.toggle("on", audio.isMuted());
   b.title = audio.isMuted() ? "Unmute" : "Mute";
+  b.setAttribute("aria-pressed", audio.isMuted() ? "true" : "false");
+  $("#volSlider").value = Math.round(audio.getMasterVolume() * 100);
+}
+// The mute and the volume live in the save (campaign.sound, AU02 #1095), so
+// they go through the same storage probe and a reload keeps them.
+function applySound() {
+  campaign.sound = C.repairSound(campaign.sound);
+  audio.setMuted(campaign.sound.muted);
+  audio.setMasterVolume(campaign.sound.volume);
+  syncMuteBtn();
+}
+function keepSound() {
+  campaign.sound = { muted: audio.isMuted(), volume: Math.round(audio.getMasterVolume() * 100) / 100 };
+  save();
 }
 $("#muteBtn").addEventListener("click", () => {
   audio.setMuted(!audio.isMuted());
   audio.playSfx("uiClick"); // silent while muting, audible confirmation on unmute
   syncMuteBtn();
+  keepSound();
 });
-syncMuteBtn();
+$("#volSlider").addEventListener("input", (e) => {
+  audio.setMasterVolume(e.target.value / 100);
+  if (audio.isMuted() && e.target.value > 0) audio.setMuted(false); // dragging the slider up is asking to hear it
+  syncMuteBtn();
+  keepSound();
+});
+$("#volSlider").addEventListener("change", () => audio.playSfx("uiClick")); // a click at the new level
+applySound();
 
 // ---- start overlay ----
 /** The line under the title. Two fixes over the version that shipped:
@@ -790,6 +816,7 @@ mountBar($("#saveBar"));
 mountBar($("#boxSaveBar"));
 
 $("#startBtn").addEventListener("click", () => {
+  audio.resume(); // the gesture that lets the audio context run
   audio.playSfx("uiClick");
   $("#startOverlay").style.display = "none";
   started = true;

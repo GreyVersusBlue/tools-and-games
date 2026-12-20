@@ -21,6 +21,22 @@ export const CFG = {
     gapSeconds: [1.6, 4.2]  // silence between fragments
   },
 
+  // The sound. `volume` and `muted` are the player's, saved under the global
+  // `sound` key (root HISTORY.md D2: it starts ON, with a visible mute that is
+  // remembered). The rest is the room's own levels, which did not move: a
+  // cue's loudness is its own gain, and the master only scales all of them.
+  audio: {
+    defaultVolume: 1,
+    blipGapSeconds: 8,    // Room Temp pulses are cheap; the blip is not allowed to nag
+    bell: {
+      hz: 660,            // School Generator's corridor-gong prime
+      rings: 3,
+      gapSeconds: 0.42,
+      lowpassHz: 5000,    // the top of a school bell is the part that grates
+      peak: 0.12          // the old two-square bell's peak (2 x 0.06): same loudness
+    }
+  },
+
   moveSpeed: 2.7,         // m/s
   eyeHeight: 1.65,
 

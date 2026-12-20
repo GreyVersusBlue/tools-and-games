@@ -5,6 +5,8 @@
 //      setMuted(bool), getSettings(), unlock(), playMusic(), stopMusic(), SOUND_NAMES (list)
 // Everything works without any files: every sound has a synthesized fallback.
 
+import { riverMixAt, riverGain, forestGain, birdDue, BIRD_GAIN_FILE, BIRD_GAIN_SYNTH } from './ambienceMix.js';
+
 const BASE = 'assets/audio/';
 const range = (prefix, n, ext = 'ogg', from = 0) => Array.from({ length: n }, (_, i) => `sfx/${prefix}${i + from}.${ext}`);
 
@@ -592,23 +594,22 @@ export class AudioSystem {
     // ambience mix: river near x == z
     const l = this.listener();
     if (l) {
-      const riverDist = Math.abs(l.x - l.z) / Math.SQRT2;
-      const riverMix = Math.max(0, 1 - riverDist / 22);
+      const riverMix = riverMixAt(l.x, l.z);
       const t = c.currentTime;
-      this.amb.river?.gain.gain.setTargetAtTime(0.1 + riverMix * 0.6, t, 0.5);
-      this.amb.forest?.gain.gain.setTargetAtTime(0.55 - riverMix * 0.2, t, 0.5);
-      // synthesized birds if forest file missing
-      if (this.amb.forest?.synthBirds && Math.random() < dt * 0.35) this._bird(this.amb.forest.gain);
+      this.amb.river?.gain.gain.setTargetAtTime(riverGain(riverMix), t, 0.5);
+      this.amb.forest?.gain.gain.setTargetAtTime(forestGain(riverMix), t, 0.5);
+      // birds over the forest, with the file loaded or not (about one call per 3 s; the file is only a wind bed)
+      if (this.amb.forest && birdDue(dt)) this._bird(this.amb.forest.gain, this.amb.forest.synthBirds ? BIRD_GAIN_SYNTH : BIRD_GAIN_FILE);
     }
   }
 
-  _bird(dest) {
+  _bird(dest, gain = BIRD_GAIN_SYNTH) {
     const c = this.ctx, t = c.currentTime;
     const base = 2200 + Math.random() * 1800;
     const n = 2 + ((Math.random() * 4) | 0);
     for (let i = 0; i < n; i++) {
       const tt = t + i * (0.09 + Math.random() * 0.05);
-      this.tone(dest, tt, 0.08, { type: 'sine', f0: base * (1 + Math.random() * 0.2), f1: base * (0.7 + Math.random() * 0.6), gain: 0.05, attack: 0.01 });
+      this.tone(dest, tt, 0.08, { type: 'sine', f0: base * (1 + Math.random() * 0.2), f1: base * (0.7 + Math.random() * 0.6), gain, attack: 0.01 });
     }
   }
 

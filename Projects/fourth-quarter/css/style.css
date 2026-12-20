@@ -27,6 +27,7 @@ button{font-family:var(--disp);cursor:pointer;letter-spacing:.06em;text-transfor
 .bug.speeds button{background:transparent;border:1px solid var(--line);color:var(--muted);
   padding:5px 10px;border-radius:5px;font-size:13px}
 .bug.speeds button.on{color:var(--amber);border-color:var(--amber)}
+.bug.speeds #volSlider{width:72px;accent-color:var(--amber);cursor:pointer}
 
 /* ticker feed */
 #ticker{position:fixed;left:14px;bottom:56px;width:min(480px,60vw);z-index:10;

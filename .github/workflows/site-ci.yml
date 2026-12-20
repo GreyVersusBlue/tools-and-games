@@ -332,7 +332,10 @@ jobs:
           - name: Throneshard
             dir: Projects/throneshard
             install: Tools/board-check
+            # test/audio.mjs (run by data.mjs, AU05 #1105) measures the beds'
+            # loudness with ffmpeg's ebur128, and the runner image has no ffmpeg.
             commands: |
+              sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
               node test/data.mjs
               node test/browser.mjs
 

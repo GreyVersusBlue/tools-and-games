@@ -36,3 +36,7 @@ creature/roar_*              "80 CC0 creature SFX" by rubberduck — OpenGameArt
 
 Kill-streak announcer lines (First Blood, Double Kill, ... Mythic) are synthesized at runtime by a formant voice
 (AudioSystem.speak); anything else missing is synthesized at runtime by src/audio/AudioSystem.js (WebAudio).
+
+2026-12-19 (AU05, #1105): the bed and battle files were re-levelled and the river re-encoded; their sources and CC0 licences are unchanged.
+ambience/forest.mp3  -46.3 -> -24.0 LUFS (gain only)      ambience/river.mp3  -13.2 -> -24.0 LUFS, 96 kbps mono, 4.2 -> 2.1 MB
+music/battle_theme_a.mp3  -10.3 -> -13.0 LUFS (matches town_theme.mp3). Measured levels and bands: levels.json.

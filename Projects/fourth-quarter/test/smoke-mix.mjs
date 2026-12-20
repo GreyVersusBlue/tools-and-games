@@ -48,49 +48,102 @@ const f1 = (v) => (v < 0 ? "" : "+") + v.toFixed(1);
   ok(Math.abs(measure([half, half], fs).integrated + 23) < 0.3, "the gate drops the silent half of a clip instead of averaging it in");
 }
 
-// ---- audio.js, played into a stub ----
-const made = [];
-globalThis.Audio = class {
-  constructor(src) { this.src = src; this.volume = 1; this.loop = false; made.push(this); }
-  cloneNode() { const c = new globalThis.Audio(this.src); c.clone = true; return c; }
-  play() { this.played = true; return Promise.resolve(); }
-  pause() { this.played = false; }
+// ---- audio.js, played into a stub Web Audio graph ----
+// AU02 (#1095): audio.js builds BufferSource -> a per-key GainNode (the trim)
+// -> one master GainNode -> destination. The stub records every node, so what
+// is asserted is the number sitting on the gain nodes, which is what an iPad
+// plays, instead of the .volume an <audio> element carries and iOS ignores.
+const gains = [], sources = [], fetched = [];
+const param = (value) => ({ value, setTargetAtTime(v) { this.value = v; }, setValueAtTime() {}, linearRampToValueAtTime(v) { this.value = v; } });
+globalThis.AudioContext = class {
+  constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = { dest: true }; this.resumed = 0; }
+  createGain() { const g = { gain: param(1), connect(n) { g.to = n; return n; } }; gains.push(g); return g; }
+  createBufferSource() { const s = { buffer: null, loop: false, started: 0, stopped: 0, start() { s.started++; }, stop() { s.stopped++; }, connect(n) { s.to = n; return n; } }; sources.push(s); return s; }
+  decodeAudioData(ab) { return Promise.resolve({ url: ab.url, duration: 1 }); }
+  resume() { this.state = "running"; this.resumed++; return Promise.resolve(); }
 };
+// every .mp3 is served; the .ogg URLs in MISSING_MP3 are asked for after a 404
+let MISSING_MP3 = new Set();
+globalThis.fetch = async (url) => {
+  fetched.push(url);
+  const bad = MISSING_MP3.has(url.replace(/\.ogg$/, ".mp3")) && url.endsWith(".mp3") || (MISSING_MP3.has("*") && url.endsWith(".mp3"));
+  const ab = new ArrayBuffer(8); ab.url = url;
+  return { ok: !bad, status: bad ? 404 : 200, arrayBuffer: async () => ab };
+};
+const flush = () => new Promise((r) => setTimeout(r, 5));
 const audio = await import("../js/audio.js");
 const FILES = audio.files();
 const KEYS = Object.keys(FILES);
+/** The chain a started source feeds: { src, key gain, master gain } */
+const chain = (src) => ({ src, key: src.to, master: src.to && src.to.to });
 
 ok(KEYS.length === 18, `audio.js plays 18 sounds (${KEYS.length})`);
 ok(KEYS.every((k) => typeof audio.TRIM[k] === "number" && audio.TRIM[k] > 0 && audio.TRIM[k] <= 1), "every one has a trim over 0 and no more than 1: " + KEYS.filter((k) => !(audio.TRIM[k] > 0 && audio.TRIM[k] <= 1)).join(" "));
 ok(Object.keys(audio.TRIM).every((k) => FILES[k]), "and the trim table names no sound that is not there: " + Object.keys(audio.TRIM).filter((k) => !FILES[k]).join(" "));
+ok(JSON.stringify(audio.TRIM) === JSON.stringify({"orderDing": 0.28, "ticketReady": 0.6, "cashRegister": 0.25, "qteHit": 0.18, "qteMiss": 0.56, "stingerKickoff": 0.85, "stingerFinal": 0.1, "uiClick": 0.85, "uiOpen": 0.14, "uiClose": 0.14, "crowdGroan": 0.25, "crowdCheer": 0.34, "stormOut": 0.22, "footstepA": 0.8, "footstepB": 0.36, "barBed": 0.08, "sizzle": 0.6, "pour": 0.6}), "the trim table is #942's, value for value: AU02 moved the playback, not the mix");
 ok(audio.MASTER === 0.8, "the master volume is 0.8, as it was");
-ok(audio.gainFor("orderDing") === audio.TRIM.orderDing * audio.MASTER && audio.gainFor("cashRegister", 0.7) === 0.7 * audio.TRIM.cashRegister * audio.MASTER, "gainFor is the trim, the master and the call site's number multiplied");
+ok(audio.getMasterVolume() === 0.8 && audio.masterGain() === 0.8, "and it is what the master gain starts at");
+ok(audio.gainFor("orderDing") === audio.TRIM.orderDing && audio.gainFor("cashRegister", 0.7) === 0.7 * audio.TRIM.cashRegister, "gainFor is the trim and the call site's number multiplied; the master is a node of its own");
 ok(audio.gainFor("orderDing", 50) === 1 && audio.gainFor("orderDing", -1) === 0, "and is held between 0 and 1");
+ok(KEYS.every((k) => FILES[k].mp3 === FILES[k].file.replace(/\.ogg$/, ".mp3") && FILES[k].mp3.endsWith(".mp3")), "every sound names an MP3 sibling of its OGG");
 for (const key of KEYS.filter((k) => !FILES[k].loop)) {
-  made.length = 0;
+  sources.length = 0; gains.length = 0; fetched.length = 0;
   audio.playSfx(key);
-  const node = made.find((a) => a.clone);
-  ok(node && node.played && node.volume === audio.gainFor(key) && node.src === FILES[key].file, `playSfx("${key}") plays ${FILES[key].file} at its trimmed volume`);
+  await flush();
+  const c = chain(sources.find((s) => s.started));
+  ok(c.src && c.src.buffer && c.src.buffer.url === FILES[key].mp3 && !c.src.loop, `playSfx("${key}") plays ${FILES[key].mp3} once`);
+  ok(c.key && c.key.gain.value === audio.gainFor(key) && c.key.gain.value === audio.TRIM[key], `"${key}" goes through a gain node set to its trim, ${audio.TRIM[key]}`);
+  ok(c.master && c.master.gain.value === audio.MASTER && c.master.to && c.master.to.dest, `and on through one master node at ${audio.MASTER} to the destination`);
+}
+{
+  // one master node: every chain above ends in the same node
+  sources.length = 0; audio.playSfx("orderDing"); audio.playSfx("uiClick"); await flush();
+  const ms = sources.filter((s) => s.started).map((s) => chain(s).master);
+  ok(ms.length === 2 && ms[0] === ms[1], "two sounds share the one master node");
+  audio.playSfx("orderDing"); await flush();
+  ok(sources.filter((s) => s.started).length === 3, "a repeat of a sound starts a new source: overlapping triggers do not cut each other off");
 }
 for (const key of KEYS.filter((k) => FILES[k].loop)) {
-  made.length = 0;
+  sources.length = 0;
   audio.startLoop(key);
-  const el = made[0];
-  ok(el && el.loop && el.played && el.volume === audio.gainFor(key), `startLoop("${key}") loops at its trimmed volume`);
+  await flush();
+  const s = sources.find((x) => x.started), c = chain(s);
+  ok(s && s.loop && s.buffer.url === FILES[key].mp3, `startLoop("${key}") loops ${FILES[key].mp3}`);
+  ok(c.key.gain.value === audio.gainFor(key) && c.master.gain.value === audio.MASTER && audio.isLoopPlaying(key), `"${key}" plays at its trim ${audio.TRIM[key]} through the master`);
+  audio.startLoop(key); await flush();
+  ok(sources.filter((x) => x.started).length === 1, `a second startLoop("${key}") does not start another`);
   audio.setMuted(true);
-  const silent = el && el.volume === 0;
+  const silent = c.master.gain.value === 0 && c.key.gain.value === audio.gainFor(key);
   audio.setMuted(false);
-  ok(silent && el.volume === audio.gainFor(key), `and "${key}" comes back from a mute at the same volume`);
+  ok(silent && c.master.gain.value === audio.MASTER, `and "${key}" is silenced at the master by a mute and comes back at the same level`);
   audio.setMasterVolume(0.4);
-  const halved = el && Math.abs(el.volume - audio.gainFor(key) ) < 1e-12 && Math.abs(el.volume - audio.TRIM[key] * 0.4) < 1e-12;
+  const halved = Math.abs(c.master.gain.value * c.key.gain.value - audio.TRIM[key] * 0.4) < 1e-12;
   audio.setMasterVolume(audio.MASTER);
   ok(halved, `and "${key}" follows the master volume`);
   audio.stopLoop(key);
+  ok(s.stopped === 1 && !audio.isLoopPlaying(key), `and stopLoop("${key}") stops it`);
 }
 {
-  made.length = 0;
-  audio.setMuted(true); audio.playSfx("orderDing"); audio.setMuted(false);
-  ok(made.every((a) => !a.played), "a muted one-shot is not played");
+  sources.length = 0;
+  audio.setMuted(true); audio.playSfx("orderDing"); await flush(); audio.setMuted(false);
+  ok(sources.every((a) => !a.started), "a muted one-shot is not played");
+  audio.setMasterVolume(7); const hi = audio.getMasterVolume(); audio.setMasterVolume(-3); const lo = audio.getMasterVolume(); audio.setMasterVolume(NaN); const nan = audio.getMasterVolume(); audio.setMasterVolume(audio.MASTER);
+  ok(hi === 1 && lo === 0 && nan === audio.MASTER, "the master volume is held between 0 and 1");
+}
+{
+  // MP3 first, the OGG when the MP3 is not there
+  sources.length = 0; fetched.length = 0;
+  MISSING_MP3 = new Set(["*"]);
+  const fresh = await import("../js/audio.js?fresh"); // a second copy of the module, so nothing is cached yet
+  fresh.preload("uiOpen");
+  await flush();
+  MISSING_MP3 = new Set();
+  const asked = fetched.filter((u) => u.includes("ui-station-open"));
+  ok(asked.length === 2 && asked[0].endsWith(".mp3") && asked[1].endsWith(".ogg"), `the MP3 is asked for first and the OGG after a 404 (${asked.join(", ")})`);
+}
+{
+  const r = await audio.resume();
+  ok(r === true, "resume() reports a running context");
 }
 
 // ---- the call sites: which keys the game fires, and what each passes ----
@@ -134,15 +187,28 @@ const onDisk = [];
     if (statSync(join(ROOT, p)).isDirectory()) walk(p); else if (/\.(ogg|mp3|wav|m4a|flac)$/i.test(f)) onDisk.push(p);
   }
 })("audio");
-const played = KEYS.map((k) => FILES[k].file);
-ok(onDisk.every((p) => played.includes(p)) && played.every((p) => onDisk.includes(p)), "the files under audio/ are the files audio.js plays: " + [...onDisk.filter((p) => !played.includes(p)), ...played.filter((p) => !onDisk.includes(p))].join(" "));
-ok(Object.keys(LEVELS).sort().join() === [...new Set(played)].sort().join(), "and audio/levels.json has a measurement for each and for nothing else");
+const played = KEYS.flatMap((k) => [FILES[k].file, FILES[k].mp3]);
+ok(onDisk.every((p) => played.includes(p)) && played.every((p) => onDisk.includes(p)), "the files under audio/ are the OGGs and MP3s audio.js plays: " + [...onDisk.filter((p) => !played.includes(p)), ...played.filter((p) => !onDisk.includes(p))].join(" "));
+ok(Object.keys(LEVELS).sort().join() === [...new Set(KEYS.map((k) => FILES[k].file))].sort().join(), "and audio/levels.json has a measurement for each OGG and for nothing else");
 for (const key of KEYS) {
   const file = FILES[key].file, L = LEVELS[file];
   if (!L) { ok(false, `${file} has no measurement`); continue; }
   const sha = createHash("sha256").update(readFileSync(join(ROOT, file))).digest("hex");
   ok(sha === L.sha256, `${file} is the file that was measured (run tools/measure-audio.mjs if it was replaced)`);
   ok(L.peak <= 0 && L.momentary < 0 && L.momentary > -45 && (L.seconds < 0.4 ? L.integrated === null : L.integrated <= L.momentary), `${file}'s numbers are a measurement's: peak ${L.peak}, loudest 400 ms ${L.momentary}`);
+}
+
+// ---- the MP3 siblings (AU02): held to their hash and to 0.3 dB of the OGG ----
+const M = JSON.parse(readFileSync(join(ROOT, "audio", "mp3-levels.json"), "utf8")).files;
+ok(Object.keys(M).sort().join() === KEYS.map((k) => FILES[k].mp3).sort().join(), "audio/mp3-levels.json has a measurement for each MP3 and for nothing else");
+for (const key of KEYS) {
+  const f = FILES[key], m = M[f.mp3], L = LEVELS[f.file];
+  if (!m) { ok(false, `${f.mp3} has no measurement`); continue; }
+  const sha = createHash("sha256").update(readFileSync(join(ROOT, f.mp3))).digest("hex");
+  ok(sha === m.sha256, `${f.mp3} is the file that was measured (run tools/make-mp3.mjs if it was replaced)`);
+  const want = f.loop ? L.integrated : L.momentary, got = f.loop ? m.integrated : m.momentary;
+  ok(Math.abs(got - want) <= 0.3 && Math.abs(m.deltaDb - (got - want)) < 0.025 && Math.abs(m.oggMomentary - L.momentary) <= 0.06, `${f.mp3} is ${(got - want).toFixed(2)} dB from its OGG on the ${f.loop ? "programme loudness" : "loudest 400 ms"}, inside 0.3`);
+  ok(m.peak <= -0.5 && m.kbps === (f.file.includes("ambience") ? 128 : 96) && m.channels === (f.file.includes("ambience") ? 2 : 1), `${f.mp3} is ${m.kbps} kbps ${m.channels === 1 ? "mono" : "stereo"} and peaks at ${m.peak} dBFS`);
 }
 
 // ---- the table ----
@@ -173,7 +239,7 @@ for (const key of KEYS) {
   if (!L) continue;
   // a footstep has no call site of its own: it is judged at its loudest, vol 1
   for (const vol of STEPS.includes(key) ? [1] : [...new Set(calls.filter((c) => c.key === key).map((c) => c.vol))].sort((a, b) => b - a)) {
-    const gain = audio.gainFor(key, vol), was = vol * (HEARD[key] ?? 1) * 0.8;
+    const gain = audio.gainFor(key, vol) * audio.MASTER, was = vol * (HEARD[key] ?? 1) * 0.8;
     const fileLevel = FILES[key].loop ? L.integrated : L.momentary;
     rows.push({ key, vol, role: key === "cashRegister" && vol < 1 ? "cue, staff" : ROLE[key], loop: FILES[key].loop, file: FILES[key].file, fileLevel, gain, was,
       level: fileLevel + dB(gain), before: fileLevel + dB(was), loudest: L.momentary + dB(gain), peak: Math.pow(10, L.peak / 20) * gain, peakBefore: Math.pow(10, L.peak / 20) * was });

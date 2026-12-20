@@ -65,6 +65,9 @@ const ONLY_PACE = process.argv.includes('--pace');
 const ONLY_FOCUS = process.argv.includes('--focus');
 // `--guide` runs section 20 alone: the first-shift guide, start to finish.
 const ONLY_GUIDE = process.argv.includes('--guide');
+// `--sound` runs section 21 alone: which cue each event fires, the first tap
+// waking the audio, the café loop decoding and looping, and the mute (AU04).
+const ONLY_SOUND = process.argv.includes('--sound');
 
 /**
  * Click a control inside the chalkboard. The panel is a ~3,000 px scroll
@@ -127,7 +130,7 @@ const p = await prepPage(browser, BASE, { width: 1280, height: 1000, dsf: 1 });
 
 try {
   sections: {
-  if (ONLY_A11Y || ONLY_PACE || ONLY_FOCUS || ONLY_GUIDE) break sections;
+  if (ONLY_A11Y || ONLY_PACE || ONLY_FOCUS || ONLY_GUIDE || ONLY_SOUND) break sections;
   /* ---------- 1. the page boots at all ---------- */
 
   t.section('1. the module script runs');
@@ -1093,7 +1096,7 @@ try {
   // it alone.
 
   a11y: {
-  if (ONLY_PACE || ONLY_FOCUS || ONLY_GUIDE) break a11y;
+  if (ONLY_PACE || ONLY_FOCUS || ONLY_GUIDE || ONLY_SOUND) break a11y;
   t.section('15. without colour, and without motion (#916, #917)');
   const ap = await prepPage(browser, BASE, { width: 1280, height: 1000, dsf: 1 });
   await boot(ap, { wipe: true });
@@ -1288,7 +1291,7 @@ try {
   // save, so `--pace` can run it alone.
 
   pace: {
-  if (ONLY_A11Y || ONLY_FOCUS || ONLY_GUIDE) break pace;
+  if (ONLY_A11Y || ONLY_FOCUS || ONLY_GUIDE || ONLY_SOUND) break pace;
   t.section('16. the pace switch on the Menu Board (#947)');
   const pp = await prepPage(browser, BASE, { width: 1280, height: 1000, dsf: 1 });
   await boot(pp, { wipe: true });
@@ -1434,7 +1437,7 @@ try {
   // fresh build of the same rows after every step.
 
   focus: {
-  if (ONLY_A11Y || ONLY_PACE || ONLY_GUIDE) break focus;
+  if (ONLY_A11Y || ONLY_PACE || ONLY_GUIDE || ONLY_SOUND) break focus;
   t.section('17. the Menu Board keeps the keyboard across a redraw (#968)');
   const fp = await prepPage(browser, BASE, { width: 1280, height: 1000, dsf: 1 });
   await boot(fp, { wipe: true });
@@ -1581,7 +1584,7 @@ try {
   // the Menu Board is (section 17), and held to a fresh build after each step.
 
   queue: {
-  if (ONLY_A11Y || ONLY_PACE || ONLY_GUIDE) break queue;
+  if (ONLY_A11Y || ONLY_PACE || ONLY_GUIDE || ONLY_SOUND) break queue;
   t.section('18. the queue and the stations row keep the keyboard across a redraw');
   const qp = await prepPage(browser, BASE, { width: 1280, height: 1000, dsf: 1 });
   await boot(qp, { wipe: true });
@@ -1764,7 +1767,7 @@ try {
   // are the ones a fresh build gives, which `stationsHtml` carries.
 
   panel: {
-  if (ONLY_A11Y || ONLY_PACE || ONLY_GUIDE) break panel;
+  if (ONLY_A11Y || ONLY_PACE || ONLY_GUIDE || ONLY_SOUND) break panel;
   t.section("19. the open station's buttons keep the keyboard across a redraw");
   const sp = await prepPage(browser, BASE, { width: 1280, height: 1000, dsf: 1 });
   await boot(sp, { wipe: true });
@@ -1915,7 +1918,7 @@ try {
   // the things, never by waiting.
 
   guide: {
-  if (ONLY_A11Y || ONLY_PACE || ONLY_FOCUS) break guide;
+  if (ONLY_A11Y || ONLY_PACE || ONLY_FOCUS || ONLY_SOUND) break guide;
   t.section('20. the first-shift guide (#1042)');
   const gp = await prepPage(browser, BASE, { width: 1280, height: 1000, dsf: 1 });
   await boot(gp, { wipe: true });
@@ -2047,6 +2050,118 @@ try {
   t.ok(g.shown && g.anim === 'none' && /^0s(, 0s)*$/.test(g.trans), 'the strip has no animation and no transition, with or without the setting', `${g.anim} / ${g.trans}`);
   t.ok(gp.__errs.filter(e => e.startsWith('pageerror')).length === 0, 'no uncaught page error through any of it', gp.__errs.join(' | ') || 'clean');
   await gp.close();
+  }
+
+  // ---- 21. sound (AU04, #1104) ----
+  // Which cue each event fires, spied on the page's own player (the cue's
+  // graph is smoke-sound.mjs's); the first tap waking the context; the café
+  // loop decoding in Chromium to a loop that joins; and the mute silencing
+  // the music and surviving a reload.
+  sound: {
+  if (ONLY_A11Y || ONLY_PACE || ONLY_FOCUS || ONLY_GUIDE) break sound;
+  t.section('21. sound: the cues on their events, the first tap, the café loop, the mute');
+  const sp = await prepPage(browser, BASE, { width: 1280, height: 1000, dsf: 1 });
+  await boot(sp, { wipe: true });
+  const pre = await sp.evaluate(() => ({ ctx: window.__CK_DEBUG__.sound.context, unlocked: window.__CK_DEBUG__.sound.unlocked }));
+  t.ok(pre.ctx === null && pre.unlocked === false, 'before any tap there is no audio context at all', JSON.stringify(pre));
+  // The spy: count each cue's calls on the page's own player, then call
+  // through, so the real cue still runs.
+  await sp.evaluate(() => {
+    const s = window.__CK_DEBUG__.sound;
+    window.__cues = { doorBell: 0, coin: 0, dayEnd: 0, serve: 0 };
+    for (const k of Object.keys(window.__cues)) {
+      const real = s[k];
+      s[k] = (...a) => { window.__cues[k]++; return real(...a); };
+    }
+  });
+  const cues = () => sp.evaluate(() => ({ ...window.__cues }));
+  await sp.mouse.click(5, 300);
+  const woke = await waitFor(sp, () => { const s = window.__CK_DEBUG__.sound; return s.context && s.context.state === 'running'; }, { timeout: 5000 }).then(() => true, () => false);
+  t.ok(woke, 'the first tap makes the context and resume() takes it to running',
+    await sp.evaluate(() => { const c = window.__CK_DEBUG__.sound.context; return c ? c.state : 'no context'; }));
+  const playing = await waitFor(sp, () => window.__CK_DEBUG__.sound.musicPlaying, { timeout: 15000 }).then(() => true, () => false);
+  t.ok(playing, 'and the café loop starts under the shop', `music gain ${await sp.evaluate(() => window.__CK_DEBUG__.sound.musicGain)}`);
+
+  // A customer through the door rings the bell, once each.
+  const q0 = await sp.evaluate(() => { const d = window.__CK_DEBUG__; d.state.queue.length = 1; d.renderAll(); return { q: d.state.queue.length, id: d.state.nextCustomerId }; });
+  const c0 = await cues();
+  const rang = await waitFor(sp, () => window.__cues.doorBell >= 1, { timeout: 15000 }).then(() => true, () => false);
+  const q1 = await sp.evaluate(() => ({ q: window.__CK_DEBUG__.state.queue.length, id: window.__CK_DEBUG__.state.nextCustomerId }));
+  const c1 = await cues();
+  t.ok(rang && c1.doorBell - c0.doorBell === q1.id - q0.id, 'a customer coming in rings the door bell, one ring a customer',
+    `${c1.doorBell - c0.doorBell} rings, ${q1.id - q0.id} new customers`);
+
+  // A sale clinks: one coin per serve, alongside the serve tone.
+  await sp.evaluate(() => {
+    const d = window.__CK_DEBUG__;
+    d.state.queue = [];
+    const o = d.generateOrder();
+    Object.assign(o, { isFood: false, recipeId: 'latte', price: 45,
+      custom: { milk: 'whole', syrup: undefined, toppings: [], ice: false } });
+    d.state.queue.push(o);
+    d.tryAcceptCustomer(o.id);
+  });
+  await sp.click('.stationTab[data-tab="base"]');
+  await sp.click('#btnEspresso');
+  await waitFor(sp, () => window.__CK_DEBUG__.state.slots[0]?.cup.shots >= 1, { timeout: 5000 });
+  await sp.click('.stationTab[data-tab="milk"]');
+  await sp.click('[data-milk="whole"]');
+  const c2 = await cues();
+  await sp.click('.slot .servebtn');
+  await wait(200);
+  const c3 = await cues();
+  t.ok(c3.coin - c2.coin === 1 && c3.serve - c2.serve === 1, 'a sale plays the coin once, with the serve tone', `coin +${c3.coin - c2.coin}, serve +${c3.serve - c2.serve}`);
+  t.ok(c3.dayEnd === 0, 'and the day-end fall has not played mid-shift', `${c3.dayEnd}`);
+
+  // The end of the shift plays the fall, once, as the modal opens.
+  await sp.evaluate(async () => {
+    const { SHIFT_MS } = await import('/Projects/corner-and-kettle/js/content.js');
+    window.__CK_DEBUG__.state.shiftElapsed = SHIFT_MS - 200;
+  });
+  const ended = await waitFor(sp, () => document.getElementById('modalOverlay').classList.contains('show'), { timeout: 10000 }).then(() => true, () => false);
+  await wait(300);
+  const c4 = await cues();
+  t.ok(ended && c4.dayEnd === 1, 'the end of the shift plays the day-end fall once', `modal ${ended}, dayEnd ${c4.dayEnd}`);
+
+  // The loop as Chromium decodes it: its length, and the join.
+  const dec = await sp.evaluate(async () => {
+    const { MUSIC_URL, MUSIC_LOOP_SECONDS } = await import('/Projects/corner-and-kettle/js/sound.js');
+    const bytes = await (await fetch(MUSIC_URL)).arrayBuffer();
+    const off = new OfflineAudioContext(2, 44100, 44100);
+    const buf = await off.decodeAudioData(bytes);
+    const n = Math.round(MUSIC_LOOP_SECONDS * buf.sampleRate);
+    let join = 0, steps = [];
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const d = buf.getChannelData(ch);
+      join = Math.max(join, Math.abs(d[0] - d[n - 1]));
+      for (let i = 1; i < n; i += 7) steps.push(Math.abs(d[i] - d[i - 1]));
+    }
+    steps.sort((a, b) => a - b);
+    return { seconds: buf.duration, loop: MUSIC_LOOP_SECONDS, channels: buf.numberOfChannels, join, p99: steps[Math.floor(steps.length * 0.99)] };
+  });
+  t.ok(dec.channels === 2 && Math.abs(dec.seconds - dec.loop) < 0.05, 'the loop decodes in Chromium to stereo, 32 bars long within 50 ms', `${dec.seconds.toFixed(4)} s against ${dec.loop.toFixed(4)}`);
+  t.ok(dec.join <= dec.p99, 'and its last sample runs into its first with a step no bigger than the music\'s own', `join ${dec.join.toFixed(5)}, p99 step ${dec.p99.toFixed(5)}`);
+
+  // The mute: the music to 0, no cue, and both through a reload.
+  await sp.evaluate(() => document.getElementById('modalOverlay').classList.remove('show'));
+  await sp.click('#muteToggle');
+  await wait(200);
+  const m1 = await sp.evaluate(() => { const s = window.__CK_DEBUG__.sound; return { gain: s.musicGain, muted: window.__CK_DEBUG__.state.muted }; });
+  t.ok(m1.muted === true && m1.gain === 0, 'the mute button takes the music to 0', JSON.stringify(m1));
+  await boot(sp);
+  const m2 = await sp.evaluate(() => ({ btn: document.getElementById('muteToggle').textContent, muted: window.__CK_DEBUG__.state.muted }));
+  t.ok(m2.muted === true && m2.btn === '🔇', 'the mute survives a reload', JSON.stringify(m2));
+  t.ok((await savedState(sp)).muted === true, 'because it is in the save');
+  await sp.mouse.click(5, 300);
+  await wait(1500);
+  const m3 = await sp.evaluate(() => { const s = window.__CK_DEBUG__.sound; return { unlocked: s.unlocked, playing: s.musicPlaying, gain: s.musicGain }; });
+  t.ok(m3.unlocked && !m3.playing && m3.gain === 0, 'muted, a tap wakes the audio and still plays no music', JSON.stringify(m3));
+  await sp.click('#muteToggle');
+  const back = await waitFor(sp, () => window.__CK_DEBUG__.sound.musicPlaying && Math.abs(window.__CK_DEBUG__.sound.musicGain - 0.4) < 1e-6, { timeout: 15000 }).then(() => true, () => false);
+  t.ok(back, 'unmuting starts the loop at its gain of 0.4', JSON.stringify(await sp.evaluate(() => ({ p: window.__CK_DEBUG__.sound.musicPlaying, g: window.__CK_DEBUG__.sound.musicGain }))));
+  t.ok((await savedState(sp)).muted === false, 'and the save says so');
+  t.ok(sp.__errs.filter(e => e.startsWith('pageerror')).length === 0, 'no uncaught page error through any of it', sp.__errs.join(' | ') || 'clean');
+  await sp.close();
   }
 
 } finally {

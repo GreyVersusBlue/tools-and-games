@@ -13,6 +13,8 @@ export const dom = {
   paTitle: $('paTitle'),
   paTxt: $('paTxt'),
   clock: $('tClock'),
+  soundBtn: $('soundBtn'),
+  soundVol: $('soundVol'),
   zone: $('zone'),
   hyper: $('hyper'),
   tempV: $('tempV'),

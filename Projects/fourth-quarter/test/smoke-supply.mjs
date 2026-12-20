@@ -282,7 +282,7 @@ const SEASON_PIN = "3a3b783b56e06d942d18b66612b858c10f2ec0b7132978937093c24c2988
   const county = runSeason(mods, { seed: 1 }), cask = runSeason(mods, { seed: 1, house: "cask" }), gold = runSeason(mods, { seed: 1, house: "gold" });
   const tk = totals(county), tc = totals(cask), tg = totals(gold);
   // the season as the build before #905 would have written it
-  const asOld = JSON.stringify({ rows: county.rows.map(({ drop, account, ...r }) => r), c: (({ dist, pars, crew, shelf, terms, ...c }) => c)(county.c) });
+  const asOld = JSON.stringify({ rows: county.rows.map(({ drop, account, ...r }) => r), c: (({ dist, pars, crew, shelf, terms, sound, ...c }) => c)(county.c) });
   const digest = createHash("sha256").update(asOld).digest("hex");
   if (process.argv.includes("--digest")) { console.log(digest); process.exit(0); }
   ok(digest === SEASON_PIN, `feature off: a County Line season is the season the build before the supply house played (sha256 ${digest.slice(0, 12)}, pinned ${SEASON_PIN.slice(0, 12)})`);
