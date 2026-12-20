@@ -1,0 +1,21 @@
+{
+  "hub-theme.mp3": {
+    "frames": 2565818,
+    "seconds": 58.18181405895692,
+    "rotated_frames": 1745,
+    "gain_db": -6.8,
+    "mp3_trim_db": 0.5,
+    "wav_lufs": -22.0,
+    "wav_true_peak_dbtp": -8.3,
+    "mp3_lufs": -22.0,
+    "mp3_true_peak_dbtp": -8.0,
+    "join_step": 569,
+    "step_p99": 1180,
+    "sox_rms_ends": {
+      "first10ms": 0.112557,
+      "last10ms": 0.057356
+    },
+    "mp3_bytes": 932092,
+    "mp3_sha256": "d28ea13f37ee834edea5e376846137464cb30e1374a83bc7f35d4e28fe9ebd48"
+  }
+}

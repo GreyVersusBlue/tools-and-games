@@ -19,6 +19,11 @@ daredevil/
     save.js          the save format, on top of assets/js/gvb-save.js
     money.js         the hub economy: budgets, prices, takes — imports nothing (Phase 6)
     stunt.js         the stunt run's geometry: what a scale is worth — imports nothing (Phase 7)
+    audio.js         the sound: engine, wind, landings, stings, clicks, the hub theme, the mute — imports nothing (AU08)
+  audio/music/      hub-theme.mp3 and levels.json, its measured levels (AU08)
+  tools/
+    music/           hub-theme.py (the score, note by note) and .mid, render.py (MIDI -> MP3)
+    render-cues.mjs  every synthesized cue rendered offline to WAV, with its peak
   fonts/            7 woff2, 100.3 KB — see fonts/README.md
   test/
     drive-daredevil.mjs   how to get into the game and through it, written once
@@ -26,6 +31,8 @@ daredevil/
     graph.mjs             the story as a graph: every edge the game has, walked plain and over relationship state, no browser
     flags.mjs             7 assertions, plain Node: who writes each flag against who reads it
     smoke-page.mjs        the regression suite: real browser, plays to an ending three times
+    audio.mjs             the sound module against a recording fake AudioContext, and the theme's file — plain Node
+    smoke-audio.mjs       the sound in the real page: three speeds, four stings, clicks, the theme, the mute across a reload
     transcript.mjs        plays a run and writes down every line of it; --check compares instead of writing
     transcripts/          output of the above; the record of what the game is
 ```
@@ -49,6 +56,10 @@ node Projects/daredevil/test/transcript.mjs danny_gone # meets Danny, then lets 
 node Projects/daredevil/test/transcript.mjs clean --check  # replay and compare, do not overwrite
 node Projects/daredevil/test/transcript.mjs all --check    # all nine, one process, ~25 minutes
 node Projects/daredevil/test/verify-touch-375.mjs     # 375px, touch-emulated pointer input
+node Projects/daredevil/test/audio.mjs                # fast, no browser: the sound module and the theme file
+node Projects/daredevil/test/smoke-audio.mjs          # the sound in the real page, ~1 minute
+node Projects/daredevil/tools/render-cues.mjs <dir>   # every cue to WAV, peaks printed; fails above -3 dBFS
+python3 -I Projects/daredevil/tools/music/hub-theme.py --notes   # the theme's chords and tune, bar by bar
 ```
 
 Both browser scripts take `--headed` if you want to watch. Only run one at a
