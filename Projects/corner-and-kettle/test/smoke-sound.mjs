@@ -24,7 +24,7 @@ import { spawnSync } from "node:child_process";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const mod = p => import(pathToFileURL(join(here, p)).href);
-const { createSound, CUES, MUSIC_LOOP_SECONDS, MUSIC_GAIN } = await mod("../js/sound.js");
+const { createSound, CUES, MUSIC_LOOP_SECONDS, MUSIC_GAIN, BELL_GAP_SECONDS } = await mod("../js/sound.js");
 const CONTENT = await mod("../js/content.js");
 const { makeRng, createSim, freshState } = await mod("../js/sim.js");
 
@@ -40,11 +40,13 @@ function section(name) { process.stdout.write(`\n${name}\n`); }
 
 /* ---------- a fake AudioContext that records the graph ---------- */
 
-function fakeContext({ state = "running" } = {}) {
+function fakeContext({ state = "running", refuse = 0 } = {}) {
   const nodes = [];
   const ctx = {
     state, currentTime: 10, sampleRate: 8000, resumed: 0,
-    resume() { this.resumed++; this.state = "running"; return Promise.resolve(); },
+    // `refuse` resume() calls do nothing, the way iOS Safari ignores one made
+    // outside a gesture it accepts.
+    resume() { this.resumed++; if (this.resumed > refuse) this.state = "running"; return Promise.resolve(); },
     suspend() { this.state = "suspended"; return Promise.resolve(); },
     nodes,
   };
@@ -101,8 +103,8 @@ function rawHarsh(ctx) {
   return bad;
 }
 /** Make a player on a fake context, unlocked, unmuted unless told. */
-function player({ muted = false, unlock = true, ctxState = "running", loadMusic } = {}) {
-  const ctx = fakeContext({ state: ctxState });
+function player({ muted = false, unlock = true, ctxState = "running", refuse = 0, loadMusic } = {}) {
+  const ctx = fakeContext({ state: ctxState, refuse });
   const box = { muted };
   const s = createSound(() => box.muted, {
     makeContext: () => ctx,
@@ -189,6 +191,21 @@ section("3. steam, blend, door bell, coin, day end");
   ok(Math.abs(longest - 0.82) < 1e-9, `and it rings 0.8 s (${longest})`);
 }
 {
+  // Five customers in one frame (a tab back from the background) ring once;
+  // the next ring is allowed once the gap has passed.
+  const { s, ctx } = player();
+  const rings = () => ctx.nodes.filter(n => n.kind === "oscillator").length / 2;
+  for (let i = 0; i < 5; i++) s.doorBell();
+  ok(rings() === 1, `five arrivals at one instant ring the bell once (${rings()})`);
+  ctx.currentTime += BELL_GAP_SECONDS - 0.01;
+  s.doorBell();
+  ok(rings() === 1, `and not again ${BELL_GAP_SECONDS - 0.01} s later (${rings()})`);
+  ctx.currentTime += 0.02;
+  s.doorBell();
+  ok(rings() === 2, `but again once ${BELL_GAP_SECONDS} s have passed (${rings()})`);
+  ok(BELL_GAP_SECONDS === 0.5, `the gap is 0.5 s (${BELL_GAP_SECONDS})`);
+}
+{
   const { s, ctx } = player();
   s.coin();
   const oscs = ctx.nodes.filter(n => n.kind === "oscillator");
@@ -219,6 +236,7 @@ section("4. the first gesture resumes the context and starts the loop; the mute 
   ok(src && src.loop === true && src.loopStart === 0 && Math.abs(src.loopEnd - MUSIC_LOOP_SECONDS) < 1e-9,
     `looping at 32 bars of 76 bpm, not at the file's padded end (${src && src.loopEnd})`);
   ok(src && paths(src, ctx.destination).length === 1 && s.musicGain === MUSIC_GAIN, `through the music bus at ${MUSIC_GAIN}`);
+  ok(MUSIC_GAIN === 0.4, `the loop plays at 0.4, about -30 LUFS from a -22 LUFS file, under the cues (${MUSIC_GAIN})`);
   box.muted = true; s.refresh();
   ok(s.musicGain === 0, `mute takes the music to 0 (${s.musicGain})`);
   s.doorBell();
@@ -245,6 +263,28 @@ section("4. the first gesture resumes the context and starts the loop; the mute 
   s.unlock(); await flush(); await flush();
   s.refresh(); s.refresh(); await flush();
   ok(loads === 1 && !s.musicPlaying, `a failed load is tried once (${loads})`);
+}
+
+{
+  // The gesture listeners stay until the context is running: a resume() that
+  // was refused (iOS) is asked again on the next tap, and once it runs they go.
+  const target = {
+    on: new Map(),
+    addEventListener(t, f, c) { this.on.set(t, f); },
+    removeEventListener(t, f, c) { if (this.on.get(t) === f) this.on.delete(t); },
+    fire(t) { const f = this.on.get(t); if (f) f(); },
+  };
+  const { s, ctx } = player({ ctxState: "suspended", unlock: false, refuse: 1 });
+  s.attachUnlock(target);
+  ok(target.on.size === 3, `listening for pointerdown, keydown and touchend (${[...target.on.keys()]})`);
+  target.fire("pointerdown");
+  await flush(); await flush();
+  ok(ctx.resumed === 1 && ctx.state === "suspended" && target.on.size === 3,
+    `a refused resume() leaves the listeners in place (${ctx.resumed} resume, ${ctx.state}, ${target.on.size} listeners)`);
+  target.fire("touchend");
+  await flush(); await flush();
+  ok(ctx.resumed === 2 && ctx.state === "running" && target.on.size === 0,
+    `the next tap asks again, and once running the listeners are gone (${ctx.resumed} resumes, ${ctx.state}, ${target.on.size} listeners)`);
 }
 
 /* ---------- 5. the sim says when someone comes in ---------- */

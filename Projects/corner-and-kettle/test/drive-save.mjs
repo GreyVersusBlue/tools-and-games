@@ -2157,8 +2157,8 @@ try {
   const m3 = await sp.evaluate(() => { const s = window.__CK_DEBUG__.sound; return { unlocked: s.unlocked, playing: s.musicPlaying, gain: s.musicGain }; });
   t.ok(m3.unlocked && !m3.playing && m3.gain === 0, 'muted, a tap wakes the audio and still plays no music', JSON.stringify(m3));
   await sp.click('#muteToggle');
-  const back = await waitFor(sp, () => window.__CK_DEBUG__.sound.musicPlaying && window.__CK_DEBUG__.sound.musicGain === 1, { timeout: 15000 }).then(() => true, () => false);
-  t.ok(back, 'unmuting starts the loop at full gain', JSON.stringify(await sp.evaluate(() => ({ p: window.__CK_DEBUG__.sound.musicPlaying, g: window.__CK_DEBUG__.sound.musicGain }))));
+  const back = await waitFor(sp, () => window.__CK_DEBUG__.sound.musicPlaying && Math.abs(window.__CK_DEBUG__.sound.musicGain - 0.4) < 1e-6, { timeout: 15000 }).then(() => true, () => false);
+  t.ok(back, 'unmuting starts the loop at its gain of 0.4', JSON.stringify(await sp.evaluate(() => ({ p: window.__CK_DEBUG__.sound.musicPlaying, g: window.__CK_DEBUG__.sound.musicGain }))));
   t.ok((await savedState(sp)).muted === false, 'and the save says so');
   t.ok(sp.__errs.filter(e => e.startsWith('pageerror')).length === 0, 'no uncaught page error through any of it', sp.__errs.join(' | ') || 'clean');
   await sp.close();

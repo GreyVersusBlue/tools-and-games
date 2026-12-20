@@ -23,8 +23,14 @@
 // few ms longer (MP3 padding); the loop point is this, not the file's end.
 export const MUSIC_LOOP_SECONDS = 32 * 4 * 60 / 76;
 export const MUSIC_URL = new URL('../audio/music/cafe-loop.mp3', import.meta.url).href;
-// The loop is mastered to -22 LUFS and plays at full gain (rule 2).
-export const MUSIC_GAIN = 1.0;
+// The file is mastered to -22 LUFS (rule 2) and plays at 0.4, about
+// -30 LUFS: at full gain it sat about 8 LU over the serve tones, with the
+// piano tune in the same register as the serve and the shot (verifier, #1104).
+export const MUSIC_GAIN = 0.4;
+// The door bell rings at most once in this many seconds. A tab coming back
+// from the background lets the sim catch up in one frame, and four or five
+// customers arriving at once were four or five bells on top of each other.
+export const BELL_GAP_SECONDS = 0.5;
 // Every cue the page calls. smoke-sound.mjs renders each one on a fake
 // context and walks what it built.
 export const CUES = ['shot', 'steam', 'blend', 'serve', 'doorBell', 'coin', 'dayEnd'];
@@ -52,6 +58,8 @@ export function createSound(isMuted, opts = {}){
   let music = null;          // the playing AudioBufferSourceNode
   let musicLoading = null;   // the decode in flight
   let musicFailed = false;
+  let lastBell = -Infinity;  // context time of the last door bell
+  let resuming = null;       // the resume() promise of the latest gesture
 
   function getCtx(){
     if(ctx) return ctx;
@@ -200,6 +208,8 @@ export function createSound(isMuted, opts = {}){
   function doorBell(){
     const c = ready();
     if(!c) return;
+    if(c.currentTime - lastBell < BELL_GAP_SECONDS) return;
+    lastBell = c.currentTime;
     try{
       const t0 = c.currentTime;
       for(const [f, v, d] of [[1300, 0.12, 0.8], [2600, 0.06, 0.5]]){
@@ -265,7 +275,8 @@ export function createSound(isMuted, opts = {}){
   function refresh(){
     if(!ctx) return;
     const want = isMuted() ? 0 : MUSIC_GAIN;
-    if(musicBus.gain.value !== want){
+    // AudioParam values are float32: 0.4 reads back as 0.4000000059604645.
+    if(Math.abs(musicBus.gain.value - want) > 1e-6){
       musicBus.gain.cancelScheduledValues(ctx.currentTime);
       musicBus.gain.setValueAtTime(want, ctx.currentTime);
       musicBus.gain.value = want;
@@ -273,13 +284,32 @@ export function createSound(isMuted, opts = {}){
     return isMuted() ? null : startMusic();
   }
 
-  // The first tap or key: wake the context and start the loop.
+  // The first tap or key: wake the context and start the loop. Any state
+  // but 'running' is asked to resume (iOS also has 'interrupted').
   function unlock(){
     unlocked = true;
     const c = getCtx();
     if(!c) return null;
-    if(c.state === 'suspended' && c.resume) { try{ c.resume(); }catch(e){} }
+    if(c.state !== 'running' && c.resume) { try{ resuming = c.resume(); }catch(e){} }
     return refresh();
+  }
+
+  // Listen on `target` (the page's document) for a tap, click or key, and
+  // unlock on each one until the context is actually running; only then stop
+  // listening. iOS Safari can refuse a resume() that was not made inside a
+  // gesture it accepts, and a listener dropped after the first tap left the
+  // shop silent for good.
+  const GESTURES = ['pointerdown', 'keydown', 'touchend'];
+  function attachUnlock(target){
+    const drop = () => { for(const ev of GESTURES) target.removeEventListener(ev, on, true); };
+    const check = () => { if(!ctx || ctx.state === 'running') drop(); };
+    function on(){
+      unlock();
+      check();
+      Promise.resolve(resuming).then(check, () => {});
+    }
+    for(const ev of GESTURES) target.addEventListener(ev, on, true);
+    return on;
   }
 
   return {
@@ -294,6 +324,7 @@ export function createSound(isMuted, opts = {}){
     coin,
     dayEnd,
     unlock,
+    attachUnlock,
     refresh,
     startMusic,
     get context(){ return ctx; },

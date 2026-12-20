@@ -13,9 +13,9 @@ every four bars.
 
 GM programs: 5 Electric Piano 1 (comping and tune, two channels), 33 Acoustic
 Bass, and the drum channel on the Brush kit (program 41, bank 128 in
-FluidR3_GM). Rendering, mixing and the loop cut are tools/music/render.sh.
+FluidR3_GM). Rendering, mixing and the loop cut are tools/music/render.py.
 Two bars of silence follow bar 32 so the render keeps the last bar's tail;
-render.sh folds that tail back onto bar 1.
+render.py folds that tail back onto bar 1.
 """
 import os
 import random

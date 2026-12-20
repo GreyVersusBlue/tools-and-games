@@ -116,12 +116,9 @@ function toast(msg){
 const sound = createSound(() => state.muted);
 // The first tap, click or key wakes the audio (rule 7 of the audio wishlist:
 // nothing plays before a gesture, and the gesture calls resume()) and starts
-// the café loop unless the shop is muted.
-function unlockAudio(){
-  sound.unlock();
-  for(const ev of ['pointerdown','keydown','touchend']) document.removeEventListener(ev, unlockAudio, true);
-}
-for(const ev of ['pointerdown','keydown','touchend']) document.addEventListener(ev, unlockAudio, true);
+// the café loop unless the shop is muted. The listeners stay until the
+// context is running, so a resume() iOS refused is asked again next tap.
+sound.attachUnlock(document);
 
 /* ---------- RENDER: QUEUE ---------- */
 // Markup for attributes: a regular's name or an order's words in a label.
