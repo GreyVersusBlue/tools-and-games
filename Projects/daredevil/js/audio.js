@@ -45,12 +45,43 @@ export function windCutoffFor(airT) {
 
 /** Which of the four bands a stunt-run result is in. The bands are the ones
  *  Milestone 1's router names (m1_stunt_perfect, _messy, _clipped, a crash):
- *  a SUCCESS of 80 or more, any other SUCCESS, a PARTIAL, a FAIL. */
-export function bandOf(res) {
+ *  a SUCCESS of `perfectAt` or more (80, Milestone 1's line; Milestone 3
+ *  passes its own clean-triumph line, 85), any other SUCCESS, a PARTIAL, a FAIL. */
+export function bandOf(res, perfectAt = 80) {
   const r = res && res.result, s = (res && res.score) || 0;
-  if (r === 'SUCCESS') return s >= 80 ? 'perfect' : 'messy';
+  if (r === 'SUCCESS') return s >= perfectAt ? 'perfect' : 'messy';
   if (r === 'PARTIAL') return 'clipped';
   return 'crash';
+}
+
+/** The page's localStorage, or null. Reading `localStorage` itself throws a
+ *  SecurityError where site data is blocked or in a sandboxed frame, and this
+ *  runs as engine.js loads, so an unguarded read stopped the whole game. */
+export function defaultStorage() {
+  try { return typeof localStorage !== 'undefined' ? localStorage : null; }
+  catch { return null; }
+}
+
+/** Where the theme's loop sits in a decoded buffer, in seconds. A decoder
+ *  that honours the MP3's gapless header (Chromium, Firefox) returns exactly
+ *  the loop, and it runs 0 to THEME_LOOP_SECONDS. One that does not (older
+ *  Safari) returns the encoder delay as silence in front and padding behind,
+ *  `duration - THEME_LOOP_SECONDS` in all: the loop then starts at the first
+ *  sample that is music, no later than that excess, and is THEME_LOOP_SECONDS
+ *  long, so the join stays where the cut put it. */
+export function themeLoopPoints(buffer) {
+  const extra = buffer.duration - THEME_LOOP_SECONDS;
+  if (!(extra > 0.0005)) return { start: 0, end: Math.min(THEME_LOOP_SECONDS, buffer.duration) };
+  const rate = buffer.sampleRate || 44100;
+  const maxLead = Math.floor(extra * rate);
+  const chans = [];
+  for (let c = 0; c < (buffer.numberOfChannels || 1); c++) chans.push(buffer.getChannelData(c));
+  let lead = maxLead;
+  for (let i = 0; i <= maxLead; i++) {
+    if (chans.some(d => Math.abs(d[i]) > 1e-3)) { lead = i; break; }
+  }
+  const start = lead / rate;
+  return { start, end: start + THEME_LOOP_SECONDS };
 }
 
 /** The saved mute, or ON for anything missing or unreadable. */
@@ -65,28 +96,37 @@ export function readMuted(storage) {
 
 export function createAudio({
   makeContext = () => new (window.AudioContext || window.webkitAudioContext)(),
-  storage = (typeof localStorage !== 'undefined' ? localStorage : null),
+  storage = defaultStorage(),
   fetchArrayBuffer = url => fetch(url).then(r => { if (!r.ok) throw new Error(r.status + ' ' + url); return r.arrayBuffer(); }),
   unlocked = false,
 } = {}) {
-  let ctx = null, master = null, noise = null;
+  let ctx = null, master = null, noise = null, unavailable = false;
   let muted = readMuted(storage);
   let engine = null, wind = null;
   let screen = null;
   let theme = null, themeLoading = null, music = null;
   const probe = { engineHz: 0, engineGain: 0, windCutoff: 0, windGain: 0, music: false, stings: [], cues: [] };
 
+  // A browser with no Web Audio (or one that refuses a context) throws here;
+  // the game goes on silent, every cue a no-op, and the gesture listeners
+  // come off (wireGesture reads `unavailable`).
   function ensure() {
-    if (ctx) return ctx;
-    ctx = makeContext();
-    master = ctx.createGain();
-    master.gain.value = muted ? 0 : 1;
-    master.connect(ctx.destination);
-    // one second of white noise, shared by the wind and the crunch
-    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const d = noise.getChannelData(0);
-    let seed = 12345;
-    for (let i = 0; i < d.length; i++) { seed = (seed * 1103515245 + 12345) >>> 0; d[i] = (seed / 4294967296) * 2 - 1; }
+    if (ctx || unavailable) return ctx;
+    try {
+      const c = makeContext();
+      const m = c.createGain();
+      m.gain.value = muted ? 0 : 1;
+      m.connect(c.destination);
+      // one second of white noise, shared by the wind and the crunch
+      const n = c.createBuffer(1, c.sampleRate, c.sampleRate);
+      const d = n.getChannelData(0);
+      let seed = 12345;
+      for (let i = 0; i < d.length; i++) { seed = (seed * 1103515245 + 12345) >>> 0; d[i] = (seed / 4294967296) * 2 - 1; }
+      ctx = c; master = m; noise = n;
+    } catch (e) {
+      ctx = null; master = null; noise = null; unavailable = true;
+      console.warn('Daredevil: no Web Audio here; the game runs silent', e);
+    }
     return ctx;
   }
   const ready = () => !!ctx;
@@ -94,7 +134,7 @@ export function createAudio({
 
   /** The first gesture: make the context and ask it to run. */
   function unlock() {
-    ensure();
+    if (!ensure()) return;
     if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
     if (screen === 'hub') startMusic();
   }
@@ -252,12 +292,13 @@ export function createAudio({
       if (screen !== 'hub' || music || !theme) return;
       const src = ctx.createBufferSource();
       src.buffer = theme; src.loop = true;
-      src.loopStart = 0; src.loopEnd = Math.min(THEME_LOOP_SECONDS, theme.duration);
+      const lp = themeLoopPoints(theme);
+      src.loopStart = lp.start; src.loopEnd = lp.end;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, now());
       g.gain.linearRampToValueAtTime(1, now() + 0.8);
       src.connect(g); g.connect(master);
-      src.start();
+      src.start(now(), lp.start);
       music = { src, g };
     };
     if (theme) go(); else { const p = loadTheme(); if (p) p.then(go); }
@@ -303,6 +344,7 @@ export function createAudio({
     get engine() { return engine; },
     get wind() { return wind; },
     get playing() { return !!music; },
+    get unavailable() { return unavailable; },
     probe,
   };
 }
@@ -314,7 +356,7 @@ export function createAudio({
 export function wireGesture(a, target = document) {
   const wake = () => {
     a.unlock();
-    if (a.context && a.context.state === 'running') {
+    if (a.unavailable || (a.context && a.context.state === 'running')) {
       target.removeEventListener('pointerdown', wake, true);
       target.removeEventListener('keydown', wake, true);
     }

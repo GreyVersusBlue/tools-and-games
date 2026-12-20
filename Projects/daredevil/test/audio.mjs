@@ -34,7 +34,14 @@ function param(v = 0) {
     p[m] = (...args) => { p.calls.push([m, ...args]); if (m !== 'cancelScheduledValues') p.value = args[0]; return p; };
   return p;
 }
-function fakeContext() {
+// A decoded theme: `extraFrames` more than the loop, the first `lead` of them
+// silent (an encoder delay a decoder kept), the rest music.
+function fakeTheme(extraFrames = 0, lead = 0) {
+  const frames = 2565818 + extraFrames;
+  const head = new Float32Array(Math.max(extraFrames, lead) + 64).map((_, i) => (i < lead ? 0 : 0.2));
+  return { duration: frames / 44100, sampleRate: 44100, numberOfChannels: 2, theme: true, getChannelData: () => head };
+}
+function fakeContext({ extraFrames = 0, lead = 0 } = {}) {
   const nodes = [];
   const node = (kind, extra = {}) => {
     const n = { kind, out: [], connect(d) { n.out.push(d); return d; }, ...extra };
@@ -48,10 +55,10 @@ function fakeContext() {
     createBiquadFilter: () => node('filter', { type: 'lowpass', frequency: param(350), Q: param(1) }),
     createOscillator: () => node('osc', { type: 'sine', frequency: param(440), started: null, stopped: null,
       start(t = 0) { this.started = t; }, stop(t = 0) { this.stopped = t; } }),
-    createBufferSource: () => node('source', { buffer: null, loop: false, loopStart: 0, loopEnd: 0, started: null, stopped: null,
-      start(t = 0) { this.started = t; }, stop(t = 0) { this.stopped = t; } }),
+    createBufferSource: () => node('source', { buffer: null, loop: false, loopStart: 0, loopEnd: 0, started: null, offset: 0, stopped: null,
+      start(t = 0, off = 0) { this.started = t; this.offset = off; }, stop(t = 0) { this.stopped = t; } }),
     createBuffer: (ch, len, rate) => ({ duration: len / rate, getChannelData: () => new Float32Array(len) }),
-    decodeAudioData: (buf, res) => { const b = { duration: 58.3, bytes: buf.byteLength }; res && res(b); return Promise.resolve(b); },
+    decodeAudioData: (buf, res) => { const b = fakeTheme(extraFrames, lead); res && res(b); return Promise.resolve(b); },
   };
   return ctx;
 }
@@ -61,7 +68,7 @@ function memStorage(init = {}) {
 }
 const lastTarget = p => { const c = p.calls.filter(c => c[0] === 'setTargetAtTime'); return c.length ? c[c.length - 1][1] : null; };
 const make = (over = {}) => {
-  const ctx = fakeContext();
+  const ctx = over.ctx || fakeContext();
   const storage = over.storage || memStorage();
   const a = A.createAudio({ makeContext: () => ctx, storage, fetchArrayBuffer: async () => new ArrayBuffer(16), ...over });
   return { a, ctx, storage };
@@ -152,6 +159,9 @@ console.log('\n4. four result bands, four different stings');
   eq(A.bandOf({ result: 'SUCCESS', score: 79 }), 'messy', 'SUCCESS 79 is messy');
   eq(A.bandOf({ result: 'PARTIAL', score: 60 }), 'clipped', 'PARTIAL is clipped');
   eq(A.bandOf({ result: 'FAIL', score: 30 }), 'crash', 'FAIL is crash');
+  eq(A.bandOf({ result: 'SUCCESS', score: 84 }, 85), 'messy', 'with Milestone 3\'s line, SUCCESS 84 is messy');
+  eq(A.bandOf({ result: 'SUCCESS', score: 85 }, 85), 'perfect', 'with Milestone 3\'s line, SUCCESS 85 is perfect');
+  eq(A.bandOf({ result: 'PARTIAL', score: 90 }, 85), 'clipped', 'the line moves nothing else');
   const shapes = {};
   for (const band of A.BANDS) {
     const { a, ctx } = make(); a.unlock();
@@ -233,7 +243,7 @@ console.log('\n7. the hub theme plays on the hub and nowhere else');
   await tick(); await tick(); await tick();
   ok(urls[0] && urls[0].endsWith('/audio/music/hub-theme.mp3'), 'the gesture on the hub fetches audio/music/hub-theme.mp3');
   eq(a.playing, true, 'and the theme plays');
-  const src = ctx.nodes.find(n => n.kind === 'source' && n.buffer && n.buffer.duration === 58.3);
+  const src = ctx.nodes.find(n => n.kind === 'source' && n.buffer && n.buffer.theme);
   ok(src && src.loop, 'looped');
   ok(src && Math.abs(src.loopEnd - 2565818 / 44100) < 1e-9, `loopEnd is 32 bars at 132 bpm to the sample (${src && src.loopEnd.toFixed(4)} s)`);
   for (const id of ['panel', 'stats', 'minigame', 'end', 'title']) {
@@ -245,6 +255,69 @@ console.log('\n7. the hub theme plays on the hub and nowhere else');
   a.setScreen('hub'); await tick();
   eq(a.playing, true, 'back on the hub it plays again');
   eq(urls.length, 1, 'fetched once');
+}
+
+/* --------------------------------------------------- 7b. a decoder that keeps the encoder delay */
+console.log('\n7b. a theme decoded with its encoder delay still loops on the 32 bars');
+{
+  const L = 2565818 / 44100;
+  const exact = A.themeLoopPoints(fakeTheme(0, 0));
+  ok(exact.start === 0 && Math.abs(exact.end - L) < 1e-9, 'an exact decode loops 0 to 32 bars');
+  for (const [extra, lead] of [[1990, 1105], [1990, 1634], [2400, 2400]]) {
+    const lp = A.themeLoopPoints(fakeTheme(extra, lead));
+    ok(Math.abs(lp.start - lead / 44100) < 1e-9, `${extra} frames over with ${lead} silent in front: the loop starts at frame ${Math.round(lp.start * 44100)}`);
+    ok(Math.abs(lp.end - lp.start - L) < 1e-9, `and is exactly 32 bars long`);
+  }
+  const ctx = fakeContext({ extraFrames: 1990, lead: 1105 });
+  const { a } = make({ ctx });
+  a.setScreen('hub'); a.unlock();
+  await tick(); await tick(); await tick();
+  const src = ctx.nodes.find(n => n.kind === 'source' && n.buffer && n.buffer.theme);
+  ok(src && Math.abs(src.loopStart - 1105 / 44100) < 1e-9 && Math.abs(src.loopEnd - src.loopStart - L) < 1e-9, `the playing source loops ${src && src.loopStart.toFixed(4)} to ${src && src.loopEnd.toFixed(4)} s`);
+  ok(src && Math.abs(src.offset - 1105 / 44100) < 1e-9, 'and starts at the loop start, past the silence');
+}
+
+/* --------------------------------------------------- 7c. no storage, no Web Audio */
+console.log('\n7c. blocked storage and no Web Audio leave the game running, silent');
+{
+  // a page whose site data is blocked: reading localStorage itself throws
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError: access denied'); } });
+  let a = null, threw = null;
+  try { a = A.createAudio({ makeContext: () => fakeContext(), fetchArrayBuffer: async () => new ArrayBuffer(16) }); }
+  catch (e) { threw = e; }
+  if (desc) Object.defineProperty(globalThis, 'localStorage', desc); else delete globalThis.localStorage;
+  ok(!threw && a, `createAudio() with a localStorage that throws does not throw (${threw && threw.message})`);
+  eq(A.defaultStorage === undefined ? 'missing' : 'ok', 'ok', 'defaultStorage is exported');
+  if (a) {
+    eq(a.isMuted(), false, 'sound reads ON');
+    let t2 = null;
+    try { a.setMuted(true); } catch (e) { t2 = e; }
+    ok(!t2 && a.isMuted() === true, 'the mute still works for the session, unsaved');
+  }
+
+  // a browser with no AudioContext at all
+  const listeners = {};
+  const target = { addEventListener: (k, f) => { listeners[k] = f; }, removeEventListener: (k) => { delete listeners[k]; } };
+  const b = A.createAudio({ makeContext: () => { throw new TypeError('AudioContext is not a constructor'); }, storage: memStorage() });
+  A.wireGesture(b, target);
+  let t3 = null;
+  try { listeners.pointerdown(); } catch (e) { t3 = e; }
+  ok(!t3, `a gesture with no Web Audio does not throw (${t3 && t3.message})`);
+  eq(b.context, null, 'no context');
+  eq(b.unavailable, true, 'the module says it is unavailable');
+  ok(!listeners.pointerdown && !listeners.keydown, 'the gesture listeners come off');
+  let t4 = null;
+  try {
+    b.run({ phase: 'approach', speed: 300, vmax: 600 }); b.runStop(); b.land(); b.land(true); b.crash(); b.click();
+    for (const band of A.BANDS) b.sting(band);
+    b.setScreen('hub'); b.setScreen('panel'); b.setMuted(true); b.setMuted(false); b.unlock();
+  } catch (e) { t4 = e; }
+  ok(!t4, `every cue is a no-op without Web Audio (${t4 && t4.message})`);
+  let made = 0;
+  const c = A.createAudio({ makeContext: () => { made++; throw new Error('no'); }, storage: memStorage() });
+  c.unlock(); c.unlock();
+  eq(made, 1, 'a failed context is not retried on every gesture');
 }
 
 /* --------------------------------------------------- 8. the file */
@@ -280,6 +353,9 @@ console.log('\n9. engine.js calls the cues where the spec says');
   ok(/id="sound-toggle"/.test(html), 'index.html has the HUD mute button');
   ok(/mountMute\(audio, document\.getElementById\('sound-toggle'\)\)/.test(src), 'engine.js mounts it');
   ok(/wireGesture\(audio\)/.test(src), 'engine.js wires the first gesture');
+  ok(/audio\.sting\(bandOf\(res, GS\.afterMinigameHandler === handleStuntRunM3 \? 85 : 80\)\)/.test(src), 'the result card passes Milestone 3 its 85 line');
+  const m3 = src.slice(src.indexOf('function handleStuntRunM3'), src.indexOf('function handleStuntRunM4'));
+  ok(/outcome === 'SUCCESS' && score >= 85\)\{\s*goToScene\('m3_triumph_clean'\)/.test(m3), 'which is the line handleStuntRunM3 sends to its clean triumph');
   ok(/audio\.setScreen\(id\)/.test(src.slice(src.indexOf('function showScreen'), src.indexOf('function showScreen') + 800)), 'showScreen tells the audio which screen');
 }
 

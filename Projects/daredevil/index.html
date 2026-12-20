@@ -314,8 +314,13 @@ canvas{ display:block; width:100%; height:auto; touch-action:none; }
 .sound-toggle.off{ color:var(--cream-faint); }
 .sound-toggle.off .wave{ display:none; }
 .sound-toggle.off .slash{ display:inline; }
-/* room for it beside the two things that reach the top right corner */
-.hub-header, .mg-context{ padding-right:52px; }
+/* room for it beside the two things that reach the top right corner: the
+   hub's title wraps short of it, and the stunt run's context card stops
+   short of it (at 375 px the card's border ran under the button).
+   Only where they reach it: the hub column is 700 px and the stunt column
+   900 px, centred, so above about 800 and 970 px wide they stop short of it. */
+@media (max-width:840px){ .hub-header{ padding-right:52px; } }
+@media (max-width:1000px){ .mg-context{ margin-right:48px; } }
 
 /* ================================================================
    HUB SCREEN (Free Roam)

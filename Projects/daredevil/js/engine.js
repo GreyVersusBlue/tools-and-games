@@ -899,7 +899,9 @@ function showMgResult(res){
   // The stunt run's result card lands with its band's sting; the engine is
   // already off. The Recovery and Work the Crowd have no sting.
   audio.runStop();
-  if(mgCurrentId === 'run') audio.sting(bandOf(res));
+  // Milestone 3 calls a clean triumph at 85, not Milestone 1's 80, so its
+  // perfect sting starts where its perfect scene does.
+  if(mgCurrentId === 'run') audio.sting(bandOf(res, GS.afterMinigameHandler === handleStuntRunM3 ? 85 : 80));
   const v=document.getElementById('rVerdict'); v.textContent=res.result; v.className='verdict '+res.result.toLowerCase();
   document.getElementById('rScore').textContent=res.score;
   document.getElementById('rDetail').textContent=res.details;
