@@ -119,6 +119,8 @@ export function newCup() {
  *   {type:'toast', text}
  *   {type:'render', scope:'queue'|'all'}   something on screen changed
  *   {type:'shiftEnd', summary}             endShift() banked the day
+ *   {type:'arrive'}                        a customer came through the door
+ *                                          (the page rings the bell, AU04)
  */
 export function createSim({ content, rng = Math.random, state, notify = () => {} }) {
   const {
@@ -924,6 +926,7 @@ export function createSim({ content, rng = Math.random, state, notify = () => {}
     if(!state.shiftRunning) return false;
     if(state.queue.length >= queueMax()) return false;
     state.queue.push(generateOrder());
+    notify({ type:'arrive' });
     render('queue');
     return true;
   }

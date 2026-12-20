@@ -45,7 +45,8 @@ let batching = false;
 let pendingRender = null;
 function notify(ev){
   if(ev.type==='toast'){ toast(ev.text); return; }
-  if(ev.type==='shiftEnd'){ showDaySummary(ev.summary); return; }
+  if(ev.type==='shiftEnd'){ sound.dayEnd(); showDaySummary(ev.summary); return; }
+  if(ev.type==='arrive'){ sound.doorBell(); return; }
   if(ev.type==='render'){
     if(batching){
       pendingRender = (ev.scope==='all' || pendingRender==='all') ? 'all' : 'queue';
@@ -113,6 +114,14 @@ function toast(msg){
 }
 
 const sound = createSound(() => state.muted);
+// The first tap, click or key wakes the audio (rule 7 of the audio wishlist:
+// nothing plays before a gesture, and the gesture calls resume()) and starts
+// the café loop unless the shop is muted.
+function unlockAudio(){
+  sound.unlock();
+  for(const ev of ['pointerdown','keydown','touchend']) document.removeEventListener(ev, unlockAudio, true);
+}
+for(const ev of ['pointerdown','keydown','touchend']) document.addEventListener(ev, unlockAudio, true);
 
 /* ---------- RENDER: QUEUE ---------- */
 // Markup for attributes: a regular's name or an order's words in a label.
@@ -258,6 +267,7 @@ function serveSlot(idx){
   if(r.happy) msg += ' 🔥';
   toast(msg);
   sound.serve(r.happy);
+  sound.coin();
   renderAll();
   saveNow();
 }
@@ -477,6 +487,7 @@ document.getElementById('guideBtn').onclick = ()=>{
 document.getElementById('muteToggle').onclick = ()=>{
   state.muted = !state.muted;
   document.getElementById('muteToggle').textContent = state.muted ? '🔇' : '🔊';
+  sound.refresh();
   saveNow();
 };
 
@@ -527,6 +538,9 @@ function adoptSave(data){
 
 /* ---------- MASTER RENDER ---------- */
 function renderAll(){
+  // The music follows the mute wherever it changed: the button, an import,
+  // New Game. A no-op when nothing did.
+  sound.refresh();
   document.getElementById('dayNum').textContent = state.day;
   document.getElementById('moneyLabel').textContent = fmtMoney(state.money);
   document.getElementById('comboLabel').textContent = state.combo;
@@ -622,6 +636,9 @@ if(typeof window !== 'undefined'){
     // game did changed; a test that sets state.day by hand to reach a row
     // gated on the day needs to ask for the repaint itself.
     renderAll,
+    // The sound player itself, so drive-save.mjs section 21 can spy on which
+    // cue an event fires (AU04).
+    sound,
     // The Menu Board's rows as a fresh build writes them, which the page check
     // holds the patched board to (#968).
     chalkboardHtml: () => chalkboard.html(),

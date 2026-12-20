@@ -1,0 +1,17 @@
+{
+  "cafe-loop.mp3": {
+    "frames": 4456421,
+    "seconds": 101.05263038548753,
+    "rotated_frames": 208,
+    "gain_db": -3.2,
+    "mp3_trim_db": 0.4,
+    "wav_lufs": -22.0,
+    "wav_true_peak_dbtp": -8.6,
+    "mp3_lufs": -22.0,
+    "mp3_true_peak_dbtp": -8.7,
+    "join_step": 8,
+    "step_p99": 338,
+    "mp3_bytes": 1617963,
+    "mp3_sha256": "e021bcbd80511647539166879678d2a86752d5992b22e192ad578647677a756a"
+  }
+}

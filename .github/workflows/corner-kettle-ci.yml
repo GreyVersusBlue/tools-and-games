@@ -68,6 +68,7 @@ jobs:
         node tools/blender/validate.mjs
         node test/smoke-sim.mjs
         node test/smoke-save.mjs
+        node test/smoke-sound.mjs
         node test/balance.mjs
 
   browser:
