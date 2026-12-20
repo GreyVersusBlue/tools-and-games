@@ -31,6 +31,11 @@ export const SNUB_MOOD = 0.02;   // a regular finds their usual 86'd: the room h
 // inclusive: never as the doors open, never in last call's hour. The same
 // pair as events.js's EVENT_HOURS; smoke-events.mjs holds the two equal.
 export const EVENT_HOURS = [1, 6];
+// The fourth quarter starts two thirds of the way through hour 5: the game
+// runs from kickoff at hour 2 to the whistle at hour 6, and the screens give
+// the first third of hour 5 to halftime (main.js updateBroadcast). AU03's
+// swell plays on it.
+export const Q4_AT = 5 + 2 / 3;
 // A dead screen on a game night thins the walk-ins and the next round to
 // 70%; dead sound to 85%. The 2D build only docked mood — "fewer folks stick
 // around" was a line, not a number. Here it is a number.
@@ -219,6 +224,13 @@ export class NightEngine {
         const card = this.momentRoll(this.view(h));
         if (card) ev.push(...this.openMoment(card));
       }
+    }
+
+    // the fourth quarter, once, on a game night between kickoff and the
+    // whistle; a clock warped past the whistle skips it. No draw is taken.
+    if (this.gameNight && this.game.started && !this.game.finished && !this.game.q4 && this.t >= Q4_AT * this.hourLenSec) {
+      this.game.q4 = true;
+      ev.push({ type: "fourthQuarter" });
     }
 
     // arrivals — expected per second this hour, accrued into a debt counter

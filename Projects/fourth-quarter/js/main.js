@@ -207,6 +207,7 @@ function tickLease(lease) {
 function enterDay() {
   phase = "day";
   audio.stopLoop("barBed", 1.2);
+  audio.setMusic("musicDay"); // the bar band, crossfaded in from the night's TV bed (AU03)
   setLighting(false);
   day.setVisible(true);
   spawnCamera();
@@ -331,6 +332,7 @@ function beginNight() {
   if (!C.hasCook(campaign)) tick("No cook on shift — the kitchen's closed tonight.", "b");
   if (!C.hasBartender(campaign)) tick("No bartender — servers are covering the taps, badly.", "b");
   audio.startLoop("barBed");
+  audio.setMusic("musicNight"); // the screens' broadcast bed, crossfaded from the day's band
   save();
   renderer.domElement.requestPointerLock(); // still inside the click gesture — no extra click needed
 }
@@ -386,7 +388,7 @@ function updateBroadcast(dt) {
   broadcast.tick += dt;
   if (broadcast.started && !broadcast.finished && broadcast.tick > 1 && engine) {
     broadcast.tick = 0;
-    const q = Math.min(4, 1 + Math.floor((engine.hour - 2) / 1.2));
+    const q = broadcast.q4 ? 4 : Math.min(3, 1 + Math.floor((engine.hour - 2) / 1.2));
     const clockMin = 15 - Math.floor(((engine.t / engine.hourLenSec) % 1.2) / 1.2 * 15);
     broadcast.clockText = `Q${q} ${String(Math.max(0, clockMin)).padStart(2, "0")}:${String(Math.floor(Math.random() * 60)).padStart(2, "0")}`;
     if (Math.random() < 0.06) {
@@ -440,6 +442,7 @@ function handleEvents(evts) {
       }
       case "ready": audio.playSfx("ticketReady"); break;
       case "kickoff": broadcast.started = true; audio.playSfx("stingerKickoff"); break;
+      case "fourthQuarter": broadcast.q4 = true; audio.playSwell(); break;
       case "final": {
         broadcast.finished = true; broadcast.win = e.win;
         settleScore(e.win);

@@ -633,6 +633,12 @@ ok("the Mules' row is the lit one", /Fairview Mules/.test(cork.usRow || ""), cor
 ok("this week's four games are under it, tonight's marked", cork.thisWeek === 4 && cork.tonightRow === "tonight", `${cork.thisWeek} rows, ${cork.tonightRow}`);
 ok("the panel's line names tonight's opponent", cork.mules && cork.opp && cork.hint.includes(cork.opp), cork.hint);
 
+// AU03 (TG-111): the music module is asked, and the start click has made the
+// context, so the day phase's loop is playing; read off the module the game imports
+const music = () => page.evaluate(async () => { const A = await import("./js/audio.js"); return { now: A.musicNow(), history: A.musicHistory(), ctx: A.contextState() }; });
+const dayMusic = await page.waitForFunction(async () => (await import("./js/audio.js")).musicHistory().includes("musicDay"), null, { timeout: 15000 }).then(() => true).catch(() => false);
+const m0 = await music();
+ok("music: the day phase asks for the day loop, and it starts", dayMusic && m0.now === "musicDay" && m0.history[m0.history.length - 1] === "musicDay" && !m0.history.includes("musicNight"), JSON.stringify(m0));
 await page.evaluate(() => window.__fq.day.cb.openDoors());
 // every wait below is on the state the loop writes, not a fixed pause: the
 // HUD tick that redraws the broadcast runs every 0.12 s of a loop that a busy
@@ -652,6 +658,9 @@ ok("the night engine is on a game night with the league's home flag", opened.gam
 ok("and the league's odds, not the 0.55 coin", Math.abs(opened.winProb - cork.winProb) < 1e-9 && opened.winProb !== 0.55, `${opened.winProb}`);
 ok("the broadcast names the Mules and the opponent", opened.usName === "MULES" && opened.themName === cork.opp.toUpperCase() && opened.bHome === cork.home, `${opened.usName} / ${opened.themName}`);
 ok("the crowd target is the league-aware forecast", opened.crowdTarget === opened.forecast, `${opened.crowdTarget} vs ${opened.forecast}`);
+const nightMusic = await page.waitForFunction(async () => (await import("./js/audio.js")).musicHistory().slice(-1)[0] === "musicNight", null, { timeout: 15000 }).then(() => true).catch(() => false);
+const m1 = await music();
+ok("music: the night asks for the TV bed, and it starts after the day loop", nightMusic && m1.now === "musicNight" && m1.history.join().endsWith("musicDay,musicNight") && !m1.history.includes("musicSwell"), JSON.stringify(m1));
 // the loop hands every body on the floor to walk.js's separate() (#900), which
 // leaves its record on a body the first frame it sees one; smoke-crowd.mjs
 // holds the rule itself, and this is the only check that the game calls it
@@ -674,6 +683,17 @@ await page.evaluate(() => { const e = window.__fq.engine; e.t = e.hourLenSec * 5
 await settled(() => (window.__fq.engine.t - 5 * window.__fq.engine.hourLenSec) > window.__fq.engine.hourLenSec / 3 + 0.5, "the third of the hour to pass");
 await page.waitForTimeout(300); // one more HUD tick after the clock moved
 ok("and it is back to the field a third of the hour later", (await page.evaluate(() => window.__fq.broadcast.showStandings)) === false);
+// the fourth quarter: two thirds into hour 5 the engine says so, the screens
+// read Q4 and the swell plays once on the music bus (AU03)
+ok("music: no swell before the fourth quarter", !(await music()).history.includes("musicSwell"));
+await page.evaluate(async () => { const e = window.__fq.engine, E = await import("./js/engine.js"); e.t = e.hourLenSec * E.Q4_AT + 0.01; });
+await settled(() => window.__fq.broadcast.q4 === true, "the fourth quarter");
+const swelled = await page.waitForFunction(async () => (await import("./js/audio.js")).musicHistory().includes("musicSwell"), null, { timeout: 15000 }).then(() => true).catch(() => false);
+// the clock is redrawn once a broadcast second, so it is waited for, not read after a pause
+await page.waitForFunction(() => /^Q4 /.test(window.__fq.broadcast.clockText), null, { timeout: 15000 }).catch(() => {});
+const m2 = await music(), clock = await page.evaluate(() => window.__fq.broadcast.clockText);
+ok("music: the fourth quarter plays the swell, once, over the night bed", swelled && m2.history.filter(k => k === "musicSwell").length === 1 && m2.now === "musicNight", JSON.stringify(m2));
+ok("and the screens' clock reads Q4", /^Q4 /.test(clock), clock);
 
 // the final, then last call, then the books
 await page.evaluate(() => { const e = window.__fq.engine; e.t = e.hourLenSec * 6 + 0.01; });

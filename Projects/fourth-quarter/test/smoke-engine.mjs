@@ -2,7 +2,7 @@
 // Exercises the pure night engine: arrivals, tickets, boss deliveries,
 // impatience, game beats, summary math. No DOM, no three.js.
 
-import { NightEngine, MENU, seed, HOUR_W, PATIENCE, BOSS_TIP, fin, REGULAR_HOURS, SNUB_MOOD } from "../js/engine.js";
+import { NightEngine, MENU, seed, HOUR_W, PATIENCE, BOSS_TIP, fin, REGULAR_HOURS, SNUB_MOOD, Q4_AT } from "../js/engine.js";
 
 let pass = 0, fail = 0;
 const ok = (cond, name) => { cond ? pass++ : (fail++, console.error("FAIL:", name)); };
@@ -15,12 +15,14 @@ ok(Math.abs(HOUR_W.reduce((a, b) => a + b, 0) - 1) < 1e-9, "hour weights sum to 
 
 const live = new Map(); // patronId → rounds left
 let nextPatron = 0, spawns = 0, kicked = false, finaled = false, bossDone = false;
+const beats = []; // [type, engine clock] of the game's three beats, for AU03's swell
 
 for (let t = 0; t < 45 * 8 + 5 && !e.done; t += 0.5) {
   const evts = e.update(0.5);
   for (const ev of evts) {
     if (ev.type === "spawn") { spawns++; live.set(++nextPatron, 2); e2Place(nextPatron); }
     if (ev.type === "kickoff") kicked = true;
+    if (["kickoff", "fourthQuarter", "final"].includes(ev.type)) beats.push([ev.type, e.t]);
     if (ev.type === "final") { finaled = true; ok(typeof ev.win === "boolean", "final carries a result"); }
     if (ev.type === "ready") {
       const tk = ev.ticket;
@@ -40,6 +42,22 @@ function e2Place(pid) { e.placeTicket(pid, e.chooseOrder(0)); }
 
 ok(e.done, "night reaches last call");
 ok(kicked && finaled, "kickoff and final both fired");
+// AU03 (TG-111): the fourth quarter is an event of its own, once, between the
+// two, two thirds into hour 5, which is where the swell plays
+ok(beats.map((b) => b[0]).join() === "kickoff,fourthQuarter,final", `the game's beats come kickoff, fourth quarter, final, once each (${beats.map((b) => b[0]).join()})`);
+{
+  const q4 = beats.find((b) => b[0] === "fourthQuarter");
+  ok(q4 && q4[1] >= Q4_AT * 45 && q4[1] < Q4_AT * 45 + 0.5 && Q4_AT > 5 && Q4_AT < 6, `and the fourth quarter starts at ${q4 && q4[1]} s, the first half-second tick at or after hour ${Q4_AT.toFixed(2)}`);
+  seed(3);
+  const quiet = new NightEngine({ crowdTarget: 10, gameNight: false, hourLenSec: 45 });
+  let any = false;
+  for (let t = 0; t < 45 * 8 + 5 && !quiet.done; t += 0.5) any = quiet.update(0.5).some((x) => x.type === "fourthQuarter") || any;
+  ok(!any, "a night with no game has no fourth quarter");
+  seed(3);
+  const warp = new NightEngine({ crowdTarget: 10, gameNight: true, hourLenSec: 45 });
+  const w1 = warp.update(45 * 2 + 1).map((x) => x.type), w2 = warp.update(45 * 4).map((x) => x.type);
+  ok(w1.includes("kickoff") && w2.includes("final") && !w2.includes("fourthQuarter"), "a clock warped past the whistle plays no swell after it");
+}
 ok(spawns >= 25 && spawns <= 60, `arrivals in a sane band (got ${spawns})`);
 ok(e.served > 0 && e.walkouts === 0, "served counted, zero walkouts under instant service");
 ok(e.bossServes === 1, "exactly one boss serve recorded");

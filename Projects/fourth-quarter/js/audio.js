@@ -16,8 +16,17 @@
 //
 // Where each file came from is audio/SOURCES.md.
 //
-// NOT WIRED (no source file yet, left as TODO so gaps don't get lost):
-//   - music (audio/music/ is empty — Phase 1 item, later sprint)
+// AU03 (TG-111): the music. Three original pieces under audio/music/ (composed
+// in tools/music/compose.py, rendered by tools/music/make-music.mjs, each file
+// at -21 LUFS): the day's bar band, the night's TV bed and the fourth
+// quarter's swell. They play on a music bus of their own,
+//   BufferSource -> the piece's GainNode (its MUSIC_TRIM, and the crossfade)
+//   -> the music bus GainNode (the duck) -> the same master GainNode -> out,
+// so the mute and the volume slider govern the music as they do everything
+// else. setMusic() crossfades between the day and the night over 3 s; a
+// kickoff or final-whistle stinger ducks the bus 10 dB for 2.5 s. Nothing
+// plays before the start click: setMusic() only records what is wanted until
+// resume() has made the context.
 
 const BASE = "audio/";
 
@@ -38,6 +47,13 @@ const SFX = {
   stingerKickoff: "sfx/events/stinger-kickoff.ogg",
   stingerFinal:   "sfx/events/stinger-final-whistle.ogg",
 };
+
+const MUSIC = {
+  musicDay:   "music/day-bar-band-loop.ogg",
+  musicNight: "music/night-tv-bed-loop.ogg",
+  musicSwell: "music/q4-swell.ogg",
+};
+const MUSIC_LOOPS = ["musicDay", "musicNight"];
 
 const LOOPS = {
   barBed: "ambience/bar-bed-crowded-pub-loop.ogg",
@@ -90,7 +106,28 @@ export const TRIM = {
   pour:           0.60,
 };
 
-const ctxState = { ctx: null, master: null };
+// The music (AU03). Each file measures -21 LUFS; these put it under the
+// game's own cues: at the master volume above, the day loop's programme
+// loudness is -37.8 LUFS, the night bed's -42.9 and the swell's -39.4, so the
+// order ding (-26.0 at its loudest 400 ms) stays at least 6 dB over any of
+// them at their loudest, and over the night bed and the swell together
+// (test/smoke-mix.mjs holds that). Nobody has heard these numbers.
+export const MUSIC_TRIM = {
+  musicDay:   0.18,
+  musicNight: 0.10,
+  musicSwell: 0.15,
+};
+export const CROSSFADE_SEC = 3;
+export const DUCK_DB = -10;
+export const DUCK_SEC = 2.5;
+/** The cues the music ducks under. */
+export const DUCKED_BY = ["stingerKickoff", "stingerFinal"];
+
+const ctxState = { ctx: null, master: null, bus: null };
+let musicWant = null;  // the loop the phase asks for: "musicDay", "musicNight" or null
+let musicVoice = null; // { key, src, gain } of the loop playing or loading
+const musicStarts = []; // every music source started, in order, for the suites
+let ducks = 0;
 let masterVol = MASTER;
 let muted = false;
 
@@ -116,6 +153,13 @@ export function files() {
   return out;
 }
 
+/** The three pieces of music: the OGG, its MP3 sibling and whether it loops. */
+export function musicFiles() {
+  const out = {};
+  for (const k in MUSIC) out[k] = { file: BASE + MUSIC[k], mp3: BASE + MUSIC[k].replace(/\.ogg$/, ".mp3"), loop: MUSIC_LOOPS.includes(k) };
+  return out;
+}
+
 /** The audio context, built on first need, or null where there is none. */
 function context() {
   if (ctxState.ctx) return ctxState.ctx;
@@ -126,7 +170,10 @@ function context() {
     const master = ctx.createGain();
     master.gain.value = masterGain();
     master.connect(ctx.destination);
-    ctxState.ctx = ctx; ctxState.master = master;
+    const bus = ctx.createGain();
+    bus.gain.value = 1;
+    bus.connect(master);
+    ctxState.ctx = ctx; ctxState.master = master; ctxState.bus = bus;
   } catch { return null; }
   return ctxState.ctx;
 }
@@ -136,6 +183,10 @@ export function resume() {
   const ctx = context();
   if (!ctx) return Promise.resolve(false);
   const r = ctx.state === "running" ? null : ctx.resume();
+  // the music the phase asked for before there was a context, and the swell
+  // decoded now rather than at the fourth quarter
+  preloadMusic();
+  applyMusic();
   return Promise.resolve(r).then(() => true, () => false);
 }
 
@@ -157,13 +208,14 @@ async function fetchDecode(ctx, url) {
 /** The decoded buffer for a key, once. MP3 first, the OGG if that fails. */
 function load(key) {
   if (buffers[key]) return buffers[key];
-  const f = files()[key], ctx = context();
+  const f = files()[key] || musicFiles()[key], ctx = context();
   if (!f || !ctx) return (buffers[key] = Promise.resolve(null));
   return (buffers[key] = fetchDecode(ctx, f.mp3).catch(() => fetchDecode(ctx, f.file)).catch(() => null));
 }
 
 /** Fire a one-shot sound. vol is a 0-1 multiplier on top of the key's trim and the master volume. */
 export function playSfx(key, vol = 1) {
+  if (DUCKED_BY.includes(key)) duckMusic();
   if (muted || !SFX[key]) return;
   const ctx = context();
   if (!ctx) return;
@@ -253,3 +305,88 @@ export function setMasterVolume(v) {
   setMasterNode();
 }
 export function getMasterVolume() { return masterVol; }
+
+// ---- the music (AU03) ----
+
+function preloadMusic() { for (const k in MUSIC) load(k); }
+
+/** Ask for the day loop, the night bed, or no music (null). The change is a
+ *  3 s crossfade. Before the start click this only records the wish. */
+export function setMusic(key) {
+  if (key !== null && !MUSIC_LOOPS.includes(key)) return;
+  musicWant = key;
+  if (ctxState.ctx) applyMusic();
+}
+
+/** The loop the game has asked for: "musicDay", "musicNight" or null. */
+export function musicNow() { return musicWant; }
+
+/** Every music source started so far, in order: for the suites. */
+export function musicHistory() { return musicStarts.slice(); }
+
+/** How many times the music has ducked: for the suites. */
+export function duckCount() { return ducks; }
+
+/** The gain on a piece's own node once it has faded in. */
+export function musicGainFor(key) { return clamp01(MUSIC_TRIM[key] ?? 0); }
+
+function fadeTo(param, to, at, sec) {
+  if (param.cancelScheduledValues) param.cancelScheduledValues(at);
+  param.setValueAtTime(param.value, at);
+  param.linearRampToValueAtTime(to, at + sec);
+}
+
+function applyMusic() {
+  const ctx = ctxState.ctx;
+  if (!ctx) return;
+  if (musicVoice && musicVoice.key === musicWant) return;
+  const old = musicVoice;
+  musicVoice = null;
+  if (old && old.src) {
+    fadeTo(old.gain.gain, 0, ctx.currentTime, CROSSFADE_SEC);
+    old.src.stop(ctx.currentTime + CROSSFADE_SEC + 0.05);
+  }
+  if (!musicWant) return;
+  const v = { key: musicWant, src: null, gain: null };
+  musicVoice = v;
+  load(v.key).then((buf) => {
+    if (!buf || musicVoice !== v) return;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buf; src.loop = true;
+    gain.gain.value = 0;
+    fadeTo(gain.gain, musicGainFor(v.key), ctx.currentTime, CROSSFADE_SEC);
+    src.connect(gain); gain.connect(ctxState.bus);
+    src.start();
+    v.src = src; v.gain = gain;
+    musicStarts.push(v.key);
+  });
+}
+
+/** The fourth quarter's swell: once, on the music bus, over whatever loop is playing. */
+export function playSwell() {
+  const ctx = ctxState.ctx;
+  if (!ctx || muted) return;
+  const asked = Date.now();
+  load("musicSwell").then((buf) => {
+    if (!buf || muted || Date.now() - asked > 1500) return;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buf;
+    gain.gain.value = musicGainFor("musicSwell");
+    src.connect(gain); gain.connect(ctxState.bus);
+    src.start();
+    musicStarts.push("musicSwell");
+  });
+}
+
+/** Take the music bus down DUCK_DB for DUCK_SEC, then back up over half a second. */
+export function duckMusic() {
+  const ctx = ctxState.ctx, bus = ctxState.bus;
+  if (!ctx || !bus) return;
+  const now = ctx.currentTime, low = Math.pow(10, DUCK_DB / 20), p = bus.gain;
+  if (p.cancelScheduledValues) p.cancelScheduledValues(now);
+  p.setValueAtTime(p.value, now);
+  p.linearRampToValueAtTime(low, now + 0.08);
+  p.setValueAtTime(low, now + DUCK_SEC);
+  p.linearRampToValueAtTime(1, now + DUCK_SEC + 0.5);
+  ducks++;
+}

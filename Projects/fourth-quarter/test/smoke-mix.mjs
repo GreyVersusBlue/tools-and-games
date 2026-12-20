@@ -187,8 +187,9 @@ const onDisk = [];
     if (statSync(join(ROOT, p)).isDirectory()) walk(p); else if (/\.(ogg|mp3|wav|m4a|flac)$/i.test(f)) onDisk.push(p);
   }
 })("audio");
-const played = KEYS.flatMap((k) => [FILES[k].file, FILES[k].mp3]);
-ok(onDisk.every((p) => played.includes(p)) && played.every((p) => onDisk.includes(p)), "the files under audio/ are the OGGs and MP3s audio.js plays: " + [...onDisk.filter((p) => !played.includes(p)), ...played.filter((p) => !onDisk.includes(p))].join(" "));
+const MUSIC = audio.musicFiles();
+const played = [...KEYS, ...Object.keys(MUSIC)].flatMap((k) => [(FILES[k] || MUSIC[k]).file, (FILES[k] || MUSIC[k]).mp3]);
+ok(onDisk.every((p) => played.includes(p)) && played.every((p) => onDisk.includes(p)), "the files under audio/ are the OGGs and MP3s audio.js plays, the music's included: " + [...onDisk.filter((p) => !played.includes(p)), ...played.filter((p) => !onDisk.includes(p))].join(" "));
 ok(Object.keys(LEVELS).sort().join() === [...new Set(KEYS.map((k) => FILES[k].file))].sort().join(), "and audio/levels.json has a measurement for each OGG and for nothing else");
 for (const key of KEYS) {
   const file = FILES[key].file, L = LEVELS[file];
@@ -345,6 +346,50 @@ ok(power() <= -18, `bed, sear, kickoff, three walkouts, a ding, a bell and a sal
 // +12 dBFS before; and taking it under 0 would cost every sound another 6 dB.
 // What is pinned is that it does not grow.
 ok(dB(peakSum(PILE)) <= 6 && dB(peakSum(PILE, "peakBefore")) > 11.9, `the same pile's sample peaks sum to ${f1(dB(peakSum(PILE)))} dBFS (${f1(dB(peakSum(PILE, "peakBefore")))} before): over full scale only if nine peaks align`);
+
+// ---- the music (AU03, TG-111) ----
+// Three original pieces, measured by tools/music/make-music.mjs into
+// audio/music-levels.json on the decoded file and held to it by hash. The
+// files are mastered to -21 LUFS; MUSIC_TRIM puts them under the cues.
+const ML = JSON.parse(readFileSync(join(ROOT, "audio", "music-levels.json"), "utf8")).files;
+const MK = Object.keys(MUSIC);
+ok(MK.join() === "musicDay,musicNight,musicSwell" && MUSIC.musicDay.loop && MUSIC.musicNight.loop && !MUSIC.musicSwell.loop, "three pieces: the day loop, the night loop and the swell, which plays once");
+ok(Object.keys(ML).sort().join() === MK.flatMap((k) => [MUSIC[k].file, MUSIC[k].mp3]).sort().join(), "audio/music-levels.json measures each music OGG and MP3 and nothing else");
+const LEN = { musicDay: 64 * 4 * 60 / 118, musicNight: 32 * 4 * 60 / 100, musicSwell: 6 };
+let mp3Bytes = 0;
+for (const k of MK) for (const f of [MUSIC[k].file, MUSIC[k].mp3]) {
+  const m = ML[f];
+  if (!m) { ok(false, `${f} has no measurement`); continue; }
+  ok(createHash("sha256").update(readFileSync(join(ROOT, f))).digest("hex") === m.sha256, `${f} is the file that was measured (run tools/music/make-music.mjs if it was replaced)`);
+  ok(Math.abs(m.integrated + 21) <= 1, `${f} measures ${m.integrated} LUFS, inside -21 +-1`);
+  ok(m.truePeak !== null && m.truePeak <= -1 && m.peak <= -1, `${f} peaks at ${m.peak} dBFS, ${m.truePeak} dBTP: at or under -1`);
+  ok(Math.abs(m.seconds - LEN[k]) < 0.02, `${f} is ${m.seconds} s, the piece's ${LEN[k].toFixed(2)} s`);
+  if (f.endsWith(".mp3")) { mp3Bytes += statSync(join(ROOT, f)).size; ok(m.kbps === { musicDay: 112, musicNight: 96, musicSwell: 128 }[k] && m.channels === (k === "musicNight" ? 1 : 2), `${f} is ${m.kbps} kbps, ${m.channels === 1 ? "mono" : "stereo"}`); }
+  if (MUSIC[k].loop) {
+    // Rule 3: cut on a rising zero crossing; the step across the join is no
+    // bigger than the piece's own mean step between samples, so it does not click
+    const j = m.join;
+    ok(j && j.first.every((v) => Math.abs(v) < 0.01) && j.last.every((v) => Math.abs(v) < 0.01), `${f}'s first and last samples are near zero (${j && j.first} / ${j && j.last})`);
+    ok(j && j.jumpAtJoin <= j.meanStep, `${f} joins with a step of ${j && j.jumpAtJoin}, not over its mean step ${j && j.meanStep}`);
+    ok(j && j.soxFirst10ms.rms > 0.005 && j.soxLast10ms.rms > 0.005 && Math.abs(Math.log10(j.soxFirst10ms.rms / j.soxLast10ms.rms)) < 0.5, `${f}'s first and last 10 ms (sox RMS ${j && j.soxFirst10ms.rms}, ${j && j.soxLast10ms.rms}) are both music, within 10 dB of each other: no gap at the join`);
+  }
+}
+ok(mp3Bytes < 3e6, `the music's MP3s total ${mp3Bytes} bytes, under 3 MB`);
+ok(JSON.stringify(audio.MUSIC_TRIM) === JSON.stringify({ musicDay: 0.18, musicNight: 0.1, musicSwell: 0.15 }), "the music trims are AU03's, value for value");
+// In the mix: the file's level plus the trim and the master, as the rows above.
+const mus = Object.fromEntries(MK.map((k) => { const m = ML[MUSIC[k].mp3], g = dB(audio.musicGainFor(k) * audio.MASTER); return [k, { level: m.integrated + g, loudest: m.momentary + g }]; }));
+for (const k of MK) ok(mus[k].level >= CUE - 18 && mus[k].level <= CUE - 10, `${k} plays at ${mus[k].level.toFixed(1)} LUFS, inside ${CUE - 18} to ${CUE - 10}: under the cues, over the room's bed`);
+ok(mus.musicNight.level > row("barBed").level, "the TV bed is over the pub's own bed, which it plays with");
+// The order ding at the moment it plays, measured offline: its loudest 400 ms
+// in the mix against the music's loudest 400 ms, and against two pieces at once
+// where they can sound together (the night with the swell, and the 3 s
+// crossfade, both at full level as the bound).
+const sum = (...ks) => 10 * Math.log10(ks.reduce((s, k) => s + Math.pow(10, mus[k].loudest / 10), 0));
+const DING = row("orderDing").level;
+for (const [name, lvl] of [["the day loop", sum("musicDay")], ["the night bed", sum("musicNight")], ["the swell", sum("musicSwell")],
+  ["the night bed and the swell together", sum("musicNight", "musicSwell")], ["the day and the night crossfading", sum("musicDay", "musicNight")]])
+  ok(DING - lvl >= 6, `the order ding (${DING.toFixed(1)}) is ${(DING - lvl).toFixed(1)} dB over ${name} at its loudest (${lvl.toFixed(1)}), at least 6`);
+ok(audio.DUCK_DB === -10 && audio.DUCK_SEC === 2.5 && audio.CROSSFADE_SEC === 3 && audio.DUCKED_BY.join() === "stingerKickoff,stingerFinal", "the music ducks 10 dB for 2.5 s under the two stingers and crossfades over 3 s");
 
 if (process.argv.includes("--table")) {
   console.log("\n| Sound | Role | Fires | File | File, LUFS | Peak, dBFS | Gain before | Heard before | Gain now | Now, LUFS | Change |");
