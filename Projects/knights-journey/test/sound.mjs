@@ -103,10 +103,8 @@ for (const [mood, m] of Object.entries(MUSIC)) {
 ok(levels["journey.mp3"]?.bpm === 72 && levels["journey-danger.mp3"]?.bpm === 60, "calm at 72 bpm, danger at 60");
 ok(DANGER.size > 0, "drama.js tags danger scenes for the crossfade");
 
-// ---- off by default, nothing made ----
+// ---- off by default (the page with sound off is in test/browser.mjs) ----
 ok(sound.on === false, "sound starts off");
-sound.mood("danger");
-ok(sound.debug().fades.length === 0, "with sound off, a mood change plays nothing");
 
 console.log(`knights-journey sound: ${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

@@ -109,6 +109,7 @@ try {
   });
   const calls = () => page.evaluate(() => window.__kjCalls.splice(0));
   const has = (list, ...want) => list.some(c => want.every((w, i) => c[i] === w));
+  let d;
   // the crossfade itself: the music loads once and the module records each fade
   const fadeTo = async to => {
     for (let i = 0; i < 100; i++) {
@@ -118,6 +119,14 @@ try {
     }
     return page.evaluate(() => window.__kjSound.debug());
   };
+  // with sound off, clicks (gestures) and a danger scene make nothing
+  await click("#btn-new");
+  await goTo("B2");
+  await goTo("C4");
+  await sleep(500);
+  d = await page.evaluate(() => window.__kjSound.debug());
+  ok(d.playing === "none" && d.fades.length === 0, `with sound off, a danger scene plays no music (${JSON.stringify(d)})`);
+  await calls();
   await click("[data-action=title]");
   await click("#btn-sound");
   ok((await page.evaluate(() => document.querySelector("#btn-sound").getAttribute("aria-pressed"))) === "true", "the sound button turns sound on");
@@ -130,7 +139,7 @@ try {
   c = await calls();
   ok(has(c, "mood", "danger"), "the stables (a DANGER scene) ask for the danger music");
   ok(has(c, "pageTurn") && has(c, "sparkle"), "the choice turns a page, and the prop found there sparkles");
-  let d = await fadeTo("danger");
+  d = await fadeTo("danger");
   ok(d.playing === "danger" && d.fades.some(f => f.from === "calm" && f.to === "danger"), `on a danger scene the music crossfades from calm to danger (${JSON.stringify(d)})`);
   await goTo("C1");
   await goTo("D2");
