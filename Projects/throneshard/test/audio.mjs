@@ -149,7 +149,7 @@ async function scoreChecks({ ok, load, root, have }) {
   const theme = score.files['music/laning_theme.mp3']?.join, stem = score.files['music/teamfight_stem.mp3']?.join;
   const fs44 = 44100;
   ok(theme && Math.abs(theme.lengthSamples / fs44 - M.THEME_BARS * BAR) <= 0.005, 'the theme loop is 64 bars at 92 bpm, within 5 ms', `${theme?.lengthSamples} samples`);
-  ok(stem && theme && Math.abs(2 * stem.lengthSamples - theme.lengthSamples) <= 0.01 * fs44, 'two stem loops are one theme loop, within 10 ms', `${2 * stem?.lengthSamples} vs ${theme?.lengthSamples} samples`);
+  ok(stem && theme && 2 * stem.lengthSamples === theme.lengthSamples, 'two stem loops are exactly one theme loop, to the sample (no drift)', `${2 * stem?.lengthSamples} vs ${theme?.lengthSamples} samples`);
   ok(Math.abs(6 * 60 / 138 - BAR) < 1e-12, 'a 6/4 bar at 138 bpm lasts exactly a 4/4 bar at 92 bpm');
 
   // The game plays these files, and no longer the two CC0 tracks (which stay in the folder, unused).
@@ -206,6 +206,8 @@ async function scoreChecks({ ok, load, root, have }) {
   ok(M.fightFlag({ hero, heroes: [hero], gameTime: 10, lastHitAt: 7.1 }), 'hurt by an enemy hero 2.9 s ago: a fight');
   ok(!M.fightFlag({ hero, heroes: [hero], gameTime: 10, lastHitAt: 6.9 }), 'hurt 3.1 s ago: not a fight');
   ok(!M.fightFlag({ hero: { ...hero, alive: false }, heroes: [foe(1), foe(2)] }), 'no fight while the player is dead');
+  ok(M.fightFlag({ hero, heroes: [hero], gameTime: 10, lastDealtAt: 7.1 }), 'the player hurt an enemy hero 2.9 s ago: a fight');
+  ok(!M.fightFlag({ hero, heroes: [hero], gameTime: 10, lastDealtAt: 6.9 }), 'the player hurt an enemy hero 3.1 s ago: not a fight');
   const enemyHero = { kind: 'hero', team: 'duskward' };
   ok(M.heroBehind(enemyHero) === enemyHero && M.heroBehind({ kind: 'creep', owner: enemyHero }) === enemyHero
     && M.heroBehind({ kind: 'hero', data: { illusionOf: enemyHero } }) === enemyHero && M.heroBehind({ kind: 'creep' }) === null,
@@ -231,6 +233,48 @@ async function scoreChecks({ ok, load, root, have }) {
       'the fight state lasts 8 s, then the stem goes on the next bar line', JSON.stringify(g[1]));
   }
 
+  // A fight that runs past the end of a theme pass gets the bridge; when it ends mid-bridge the theme comes back on
+  // the bar and runs to the theme buffer's loop point (bar 64, a phrase end), where the pad takes over.
+  {
+    const d = new M.MusicDirector({ rand: () => 0.5 });
+    d.start(0);
+    const T = M.THEME_BARS * BAR, acts = [];
+    const flag = (t) => t >= 150 && t < 200;
+    for (let t = 0; t <= 400; t = Math.round((t + 0.05) * 100) / 100) for (const a of d.update(t, flag(t))) acts.push({ ...a, grid: d.gridStart });
+    const inter = acts.find((a) => a.type === 'interlude');
+    const pieces = d.pieces.map((p) => p.piece).join(' ');
+    ok(/^theme bridge theme interlude/.test(pieces), 'a fight past the pass end: theme, bridge, theme, interlude', pieces);
+    ok(inter && Math.abs((inter.at - inter.grid) / T - Math.round((inter.at - inter.grid) / T)) < 1e-9 && inter.at - 200 >= M.MIN_RETURN_BARS * BAR,
+      'the theme back from a bridge fades into the pad at the buffer\'s loop point', JSON.stringify(inter && { at: inter.at, grid: inter.grid, loops: (inter.at - inter.grid) / T }));
+  }
+  // And a fight that outlasts the whole bridge: the theme comes back at the bridge's end (loop bar 33) and still
+  // fades into the pad at the loop point once the fight is over.
+  {
+    const d = new M.MusicDirector({ rand: () => 0.5 });
+    d.start(0);
+    const T = M.THEME_BARS * BAR, acts = [];
+    const flag = (t) => t >= 150 && t < 300;
+    for (let t = 0; t <= 500; t = Math.round((t + 0.05) * 100) / 100) for (const a of d.update(t, flag(t))) acts.push({ ...a, grid: d.gridStart });
+    const inter = acts.find((a) => a.type === 'interlude');
+    const pieces = d.pieces.map((p) => p.piece).join(' ');
+    const bridgeEnd = d.pieces[2]?.at;
+    ok(/^theme bridge theme interlude/.test(pieces) && Math.abs(bridgeEnd - (T + M.STEM_BARS * BAR)) < 1e-6, 'a fight through the whole bridge: the theme returns at the bridge\'s end', `${pieces} at ${bridgeEnd}`);
+    ok(inter && Math.abs((inter.at - inter.grid) / T - Math.round((inter.at - inter.grid) / T)) < 1e-9,
+      'and the fade into the pad after it is at the buffer\'s loop point', JSON.stringify(inter && { at: inter.at, loops: (inter.at - inter.grid) / T }));
+  }
+  // The interlude's end honours the 8 s minimum: a fight flag 2 s into a state does not start the theme with the stem.
+  {
+    const d = new M.MusicDirector({ rand: () => 0.5 });
+    d.start(0);
+    Object.assign(d, { segment: 'interlude', state: 'laning', stateSince: 98, segmentEnd: 100, pending: null });
+    const [a] = d.update(100, true);
+    ok(a?.type === 'start' && a.gains.stem === 0 && d.state === 'laning', 'the interlude ends 2 s into the calm: the theme starts calm though the flag says fight', JSON.stringify(a));
+    const later = [];
+    for (let t = 100.05; t <= 112; t = Math.round((t + 0.05) * 100) / 100) later.push(...d.update(t, true));
+    const g = later.find((x) => x.type === 'gains');
+    ok(g && g.gains.stem > 0 && g.at >= 98 + M.MIN_STATE_SECONDS && g.at - (98 + M.MIN_STATE_SECONDS) <= BAR, 'and the stem comes in on the first bar line once the 8 s are up', JSON.stringify(g));
+  }
+
   // A 40-minute match: calm spells of 20 to 150 s, fights of 3 to 40 s, and one long fight of 200 s (a theme pass
   // ends inside it, so the bridge plays). No segment follows itself; the state follows the flag within one bar
   // whenever the 8 s minimum allows; every crossfade is on a bar line of the running grid; no state is shorter
@@ -247,11 +291,15 @@ async function scoreChecks({ ok, load, root, have }) {
     const d = new M.MusicDirector({ rand: seeded(7) });
     d.start(0);
     const dt = 1 / 30;
-    let late = 0, offGrid = 0, short = 0, lastFlip = 0, prevFlag = false, lastState = d.state, lastStateAt = 0, worst = 0;
+    let late = 0, offGrid = 0, offLoop = 0, short = 0, lastFlip = 0, prevFlag = false, lastState = d.state, lastStateAt = 0, worst = 0;
     for (let i = 1; i * dt <= 2400; i++) {
       const t = i * dt, f = flagAt(t);
       if (f !== prevFlag) { prevFlag = f; lastFlip = t; }
-      for (const a of d.update(t, f)) if (a.type === 'gains' && Math.abs((a.at - d.gridStart) / BAR - Math.round((a.at - d.gridStart) / BAR)) > 1e-6) offGrid++;
+      for (const a of d.update(t, f)) {
+        if (a.type === 'gains' && Math.abs((a.at - d.gridStart) / BAR - Math.round((a.at - d.gridStart) / BAR)) > 1e-6) offGrid++;
+        const loops = (a.at - d.gridStart) / (M.THEME_BARS * BAR);
+        if (a.type === 'interlude' && Math.abs(loops - Math.round(loops)) > 1e-6) offLoop++;
+      }
       if (d.state !== lastState) { if (d.stateSince - lastStateAt < M.MIN_STATE_SECONDS - 1e-6) short++; lastState = d.state; lastStateAt = d.stateSince; }
       const want = f ? 'fight' : 'laning';
       // how long the state has disagreed with a flag that has held still, beyond what the 8 s minimum explains
@@ -268,6 +316,7 @@ async function scoreChecks({ ok, load, root, have }) {
     ok(seq.includes('theme') && seq.includes('interlude') && seq.includes('bridge'), 'the 40-minute match reaches the theme, the interlude and the bridge', seq.join(' '));
     ok(late === 0, 'the state follows the fight flag within one bar, once 8 s in a state have passed', `${late} late frames, worst ${worst.toFixed(2)} s`);
     ok(offGrid === 0, 'every crossfade in the 40-minute match lands on a bar line', `${offGrid} off the grid`);
+    ok(offLoop === 0, 'every fade into the pad in the 40-minute match is at the theme buffer\'s loop point', `${offLoop} mid-loop`);
     ok(short === 0, 'no state in the 40-minute match lasts under 8 s', `${short} short`);
   }
 
@@ -294,23 +343,29 @@ async function scoreChecks({ ok, load, root, have }) {
     await new Promise((r) => setTimeout(r, 0));
     const grid = starts[0]?.at;
     ok(starts.length === 1 && a.music.director, 'the score starts once its files are in');
-    for (let t = 0.05; t <= 120; t = Math.round((t + 0.05) * 100) / 100) {
+    const creep = { kind: 'creep', alive: true, team: 'duskward', position: { x: 3, z: 0 } };
+    for (let t = 0.05; t <= 140; t = Math.round((t + 0.05) * 100) / 100) {
       ctx.currentTime = t; game.time = t;
       e1.position.x = t >= 30 && t < 50 ? 8 : 60;
       e2.position.x = t >= 30 && t < 50 ? -9 : 70;
       if (t >= 70 && t <= 72 && Math.abs(t * 2 - Math.round(t * 2)) < 1e-6) bus.emit('unit:damaged', { unit: me, source: e1, amount: 40 });
       if (t >= 90 && t <= 95 && Math.abs(t - Math.round(t)) < 1e-6) bus.emit('unit:damaged', { unit: me, source: { kind: 'creep', team: 'duskward' }, amount: 20 });
+      if (t >= 100 && t <= 101 && Math.abs(t * 2 - Math.round(t * 2)) < 1e-6) bus.emit('unit:damaged', { unit: e1, source: me, amount: 60 });
+      if (t >= 118 && t <= 125 && Math.abs(t - Math.round(t)) < 1e-6) bus.emit('unit:damaged', { unit: creep, source: me, amount: 60 });
       a._musicTick();
     }
     const onGrid = (at) => Math.abs((at - grid) / BAR - Math.round((at - grid) / BAR)) < 1e-6;
-    const [r1, r2, r3, r4, ...rest] = ramps;
+    const [r1, r2, r3, r4, r5, r6, ...rest] = ramps;
     console.log(`  AudioSystem crossfades at ${ramps.map((r) => `${r.at.toFixed(2)} (stem ${r.gains.stem})`).join(', ')}`);
     ok(r1 && r1.gains.stem > 0 && r1.at >= 30 && r1.at - 30 <= BAR && onGrid(r1.at), 'two enemy heroes walk up: the stem comes in on the next bar line', JSON.stringify(r1));
     ok(r2 && r2.gains.stem === 0 && r2.at >= 50 && r2.at - 50 <= BAR && onGrid(r2.at), 'they walk away: the stem goes on the next bar line', JSON.stringify(r2));
     ok(r3 && r3.gains.stem > 0 && r3.at >= 70 && r3.at - 70 <= BAR && onGrid(r3.at), 'an enemy hero hits the player: the stem comes in on the next bar line', JSON.stringify(r3));
     ok(r4 && r3 && r4.gains.stem === 0 && r4.at - r3.at >= M.MIN_STATE_SECONDS && r4.at - (r3.at + M.MIN_STATE_SECONDS) <= BAR && onGrid(r4.at),
       'the hits stop (the last at 72 s holds the flag to 75 s): the stem goes on the first bar line 8 s into the fight', JSON.stringify(r4));
-    ok(rest.length === 0, 'a creep hitting the player is not a fight', JSON.stringify(rest));
+    ok(r5 && r5.gains.stem > 0 && r5.at >= 100 && r5.at - 100 <= BAR && onGrid(r5.at), 'the player hits an enemy hero: the stem comes in on the next bar line', JSON.stringify(r5));
+    ok(r6 && r6.gains.stem === 0 && r6.at - r5.at >= M.MIN_STATE_SECONDS && r6.at - (r5.at + M.MIN_STATE_SECONDS) <= BAR, 'and goes 8 s into the fight, on a bar line', JSON.stringify(r6));
+    ok(rest.length === 0, 'a creep hitting the player, or the player hitting a creep, is not a fight', JSON.stringify(rest));
+    ok(a._heroDealtAt === 101, 'the last hit the player dealt an enemy hero is what the flag remembers', `got ${a._heroDealtAt}`);
     ok(a._heroHitAt === 72, 'the last enemy-hero hit is what the flag remembers', `got ${a._heroHitAt}`);
   }
 
@@ -322,6 +377,20 @@ async function scoreChecks({ ok, load, root, have }) {
     AudioSystem.prototype._rampScore.call(fake, 10, { theme: 0.6, stem: 0.75 });
     const want = [['theme', 'hold', 10], ['theme', 'ramp', 0.6, 10 + M.XFADE_SECONDS], ['stem', 'hold', 10], ['stem', 'ramp', 0.75, 10 + M.XFADE_SECONDS]];
     ok(JSON.stringify(calls) === JSON.stringify(want), '_rampScore holds each gain at the bar line and ramps over one beat', JSON.stringify(calls));
+  }
+
+  // _startScore: both sources loop from one start time, and the stem's loopEnd is exactly half the theme's duration.
+  {
+    const made = [];
+    const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} });
+    const fake = {
+      ctx: { createGain: () => ({ gain: param(), connect() {} }), createBufferSource: () => { const s = { connect() {}, start(at) { s.at = at; } }; made.push(s); return s; } },
+      musicOut: {}, music: { buffers: { theme: { duration: 166.9566 }, stem: { duration: 83.47 } } },
+    };
+    AudioSystem.prototype._startScore.call(fake, 12, { theme: 0.8, stem: 0 });
+    const [th, st] = made;
+    ok(th?.loop && st?.loop && th.at === 12 && st.at === 12, 'the theme and the stem loop and start together', JSON.stringify(made));
+    ok(st?.loopStart === 0 && st?.loopEnd === 166.9566 / 2 && th?.loopEnd === undefined, 'the stem loops at exactly half the theme (its loopEnd), not at its own end', JSON.stringify(st));
   }
 
   // The announcer ducks the music: _play of an ann_ line calls _duckMusicForVoice, a sound effect does not.

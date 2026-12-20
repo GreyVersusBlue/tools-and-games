@@ -232,6 +232,7 @@ export class AudioSystem {
     this._pending = [];
     this.music = { director: null, nextAt: 0, pad: null, theme: null, stem: null, buffers: null, loading: false, stopped: false };
     this._heroHitAt = -Infinity; // game time the player's hero last took damage from an enemy hero (the fight flag)
+    this._heroDealtAt = -Infinity; // and last dealt damage to one
     this.amb = {};
     this.SOUND_NAMES = Object.keys(SOUNDS);
     this._lastErr = 0;
@@ -523,7 +524,7 @@ export class AudioSystem {
   // The fight flag right now (musicState.fightFlag on the live game).
   fightNow() {
     const g = this.game;
-    return fightFlag({ hero: g.player?.hero, heroes: g.heroes, gameTime: g.time, lastHitAt: this._heroHitAt });
+    return fightFlag({ hero: g.player?.hero, heroes: g.heroes, gameTime: g.time, lastHitAt: this._heroHitAt, lastDealtAt: this._heroDealtAt });
   }
 
   async _loadScore() {
@@ -577,7 +578,10 @@ export class AudioSystem {
       g.gain.setValueAtTime(0, at);
       g.gain.linearRampToValueAtTime(gains[k], at + 1.5);
       g.connect(this.musicOut);
-      const s = c.createBufferSource(); s.buffer = m.buffers[k]; s.loop = true; s.connect(g); s.start(at);
+      const s = c.createBufferSource(); s.buffer = m.buffers[k]; s.loop = true;
+      // the stem loops at exactly half the theme, whatever a decoder does to its last few samples (no drift)
+      if (k === 'stem') { s.loopStart = 0; s.loopEnd = m.buffers.theme.duration / 2; }
+      s.connect(g); s.start(at);
       m[k] = { src: s, gain: g };
     }
   }
@@ -737,11 +741,12 @@ export class AudioSystem {
       this.play(bowish ? 'bow' : 'magic_shot', { position: pos(unit), volume: v });
     });
 
-    // the fight flag's second half: the player's hero hurt by an enemy hero (or its illusion or summon)
+    // the fight flag's other half: the player's hero hurt by an enemy hero (or its illusion or summon), or hurting one
     bus.on('unit:damaged', ({ unit, source }) => {
-      if (!isPlayer(unit)) return;
       const h = heroBehind(source);
-      if (h && h.team !== unit.team) this._heroHitAt = g.time;
+      if (!h) return;
+      if (isPlayer(unit)) { if (h.team !== unit.team) this._heroHitAt = g.time; return; }
+      if (isPlayer(h) && unit?.kind === 'hero' && unit.team !== h.team && !unit.isIllusion && !unit.data?.isIllusion) this._heroDealtAt = g.time;
     });
 
     bus.on('unit:attackLanded', ({ unit, target, crit }) => {

@@ -23,7 +23,7 @@
       }
     },
     "music/defeat_sting.ogg": {
-      "sha256": "130a88a3b6f02696a495b1b780b277438cc1668b558b23090efe90fb14745b5a",
+      "sha256": "77f38de3b6cd2887d6b8174bf53a4e98e153e5f799a4e8d39bd678e8a9b76c29",
       "bytes": 71362,
       "channels": 2,
       "loop": false,
@@ -41,174 +41,174 @@
       }
     },
     "music/laning_theme.mp3": {
-      "sha256": "64e8006d6c3d79d50cd3433ac438c609758eec67a513f0f19fcd8caa6c1f662c",
+      "sha256": "8cac5778c3ecf61ead5479a9b06f5757faabfb05c1ca0a6516ba8ff3cfbedf28",
       "bytes": 2672474,
       "channels": 2,
       "loop": true,
-      "seconds": 166.9574,
+      "seconds": 166.9566,
       "integrated": -20,
-      "momentary": -15.96,
-      "peak": -8.26,
-      "truePeak": -8.3,
+      "momentary": -15.98,
+      "peak": -8.39,
+      "truePeak": -8.4,
       "correctionDb": 0.44,
       "master": {
         "integrated": -20,
-        "momentary": -15.95,
-        "peak": -8.38,
-        "gainDb": -0.8
+        "momentary": -15.98,
+        "peak": -8.41,
+        "gainDb": -0.83
       },
       "join": {
         "cutFromSample": 7362818,
-        "lengthSamples": 7362821,
-        "offByMs": 0.87,
+        "lengthSamples": 7362784,
+        "offByMs": 0.03,
         "first": [
-          0.004121,
-          0.000696
+          0.004107,
+          0.0006940000000000001
         ],
         "last": [
-          0.00011100000000000001,
-          -0.004678
+          -0.005688,
+          0.0023309999999999997
         ],
-        "jumpAtJoin": 0.005374299999999999,
-        "meanStep": 0.0063971,
+        "jumpAtJoin": 0.009795,
+        "meanStep": 0.0064174,
         "soxFirst10ms": {
-          "maxAmplitude": 0.14455,
-          "minAmplitude": -0.097935,
-          "rms": 0.043986
+          "maxAmplitude": 0.14404,
+          "minAmplitude": -0.09759,
+          "rms": 0.043831
         },
         "soxLast10ms": {
-          "maxAmplitude": 0.074962,
-          "minAmplitude": -0.076354,
-          "rms": 0.033443
+          "maxAmplitude": 0.093622,
+          "minAmplitude": -0.076085,
+          "rms": 0.034151
         }
       }
     },
     "music/laning_theme.ogg": {
-      "sha256": "cb90407d1d9c85778f2c8b90118b10edf43bfbeb9a52b229dcdc86443241db09",
-      "bytes": 2408465,
+      "sha256": "f7c5b3a52a33fdd7d9b216b4d3a96bdb3070309f730d5ff5d40c30c0fd648138",
+      "bytes": 2409528,
       "channels": 2,
       "loop": true,
-      "seconds": 166.9574,
+      "seconds": 166.9566,
       "integrated": -20.02,
-      "momentary": -15.95,
-      "peak": -8.53,
+      "momentary": -15.98,
+      "peak": -8.46,
       "truePeak": -8.5,
       "correctionDb": 0,
       "master": {
         "integrated": -20,
-        "momentary": -15.95,
-        "peak": -8.38,
-        "gainDb": -0.8
+        "momentary": -15.98,
+        "peak": -8.41,
+        "gainDb": -0.83
       },
       "join": {
         "cutFromSample": 7362818,
-        "lengthSamples": 7362821,
-        "offByMs": 0.87,
+        "lengthSamples": 7362784,
+        "offByMs": 0.03,
         "first": [
-          0.004121,
-          0.000696
+          0.004107,
+          0.0006940000000000001
         ],
         "last": [
-          0.00011100000000000001,
-          -0.004678
+          -0.005688,
+          0.0023309999999999997
         ],
-        "jumpAtJoin": 0.005374299999999999,
-        "meanStep": 0.0063971,
+        "jumpAtJoin": 0.009795,
+        "meanStep": 0.0064174,
         "soxFirst10ms": {
-          "maxAmplitude": 0.14455,
-          "minAmplitude": -0.097935,
-          "rms": 0.043986
+          "maxAmplitude": 0.14404,
+          "minAmplitude": -0.09759,
+          "rms": 0.043831
         },
         "soxLast10ms": {
-          "maxAmplitude": 0.074962,
-          "minAmplitude": -0.076354,
-          "rms": 0.033443
+          "maxAmplitude": 0.093622,
+          "minAmplitude": -0.076085,
+          "rms": 0.034151
         }
       }
     },
     "music/teamfight_stem.mp3": {
-      "sha256": "67d121cb922d008875b0700d63a50fb2428300d27e10e0de643931c441d7ebcc",
+      "sha256": "502c3d9c4ad6fa519050be2772dcb68ef3d269d513cbf6768b51279024a97bb1",
       "bytes": 1336676,
       "channels": 2,
       "loop": true,
-      "seconds": 83.4771,
+      "seconds": 83.4783,
       "integrated": -20,
-      "momentary": -11.86,
-      "peak": -2.44,
+      "momentary": -11.82,
+      "peak": -2.4,
       "truePeak": -2.4,
       "correctionDb": 0.44,
       "master": {
         "integrated": -20,
-        "momentary": -11.85,
+        "momentary": -11.83,
         "peak": -2.45,
         "gainDb": -2.45
       },
       "join": {
-        "cutFromSample": 3681437,
-        "lengthSamples": 3681342,
-        "offByMs": -1.12,
+        "cutFromSample": 3681603,
+        "lengthSamples": 3681392,
+        "offByMs": 0.02,
         "first": [
-          -0.016115,
-          0.016161000000000002
+          0.090265,
+          0.039435000000000005
         ],
         "last": [
-          -0.033266000000000004,
-          0.01699
+          0.090103,
+          0.043095
         ],
-        "jumpAtJoin": 0.017151,
-        "meanStep": 0.0039511,
+        "jumpAtJoin": 0.0036602999999999996,
+        "meanStep": 0.0039510000000000005,
         "soxFirst10ms": {
-          "maxAmplitude": 0.242324,
-          "minAmplitude": -0.332959,
-          "rms": 0.11846
+          "maxAmplitude": 0.283386,
+          "minAmplitude": -0.33295,
+          "rms": 0.139202
         },
         "soxLast10ms": {
-          "maxAmplitude": 0.241012,
-          "minAmplitude": -0.333121,
-          "rms": 0.133167
+          "maxAmplitude": 0.250651,
+          "minAmplitude": -0.333111,
+          "rms": 0.130505
         }
       }
     },
     "music/teamfight_stem.ogg": {
-      "sha256": "f656c2bbef4f42b1334f0d06fd18480d90b636a23e005a54eb7e24939825a037",
-      "bytes": 1176083,
+      "sha256": "c3ac48f41bb545074dffae8af0c1db024ef25448894c04accd39c31e4be5ca69",
+      "bytes": 1175735,
       "channels": 2,
       "loop": true,
-      "seconds": 83.4771,
+      "seconds": 83.4783,
       "integrated": -20.04,
-      "momentary": -11.86,
-      "peak": -2.12,
-      "truePeak": -2.1,
+      "momentary": -11.89,
+      "peak": -2.57,
+      "truePeak": -2.6,
       "correctionDb": 0,
       "master": {
         "integrated": -20,
-        "momentary": -11.85,
+        "momentary": -11.83,
         "peak": -2.45,
         "gainDb": -2.45
       },
       "join": {
-        "cutFromSample": 3681437,
-        "lengthSamples": 3681342,
-        "offByMs": -1.12,
+        "cutFromSample": 3681603,
+        "lengthSamples": 3681392,
+        "offByMs": 0.02,
         "first": [
-          -0.016115,
-          0.016161000000000002
+          0.090265,
+          0.039435000000000005
         ],
         "last": [
-          -0.033266000000000004,
-          0.01699
+          0.090103,
+          0.043095
         ],
-        "jumpAtJoin": 0.017151,
-        "meanStep": 0.0039511,
+        "jumpAtJoin": 0.0036602999999999996,
+        "meanStep": 0.0039510000000000005,
         "soxFirst10ms": {
-          "maxAmplitude": 0.242324,
-          "minAmplitude": -0.332959,
-          "rms": 0.11846
+          "maxAmplitude": 0.283386,
+          "minAmplitude": -0.33295,
+          "rms": 0.139202
         },
         "soxLast10ms": {
-          "maxAmplitude": 0.241012,
-          "minAmplitude": -0.333121,
-          "rms": 0.133167
+          "maxAmplitude": 0.250651,
+          "minAmplitude": -0.333111,
+          "rms": 0.130505
         }
       }
     },
@@ -231,7 +231,7 @@
       }
     },
     "music/victory_sting.ogg": {
-      "sha256": "2bf2004be7070a0868a85693d9ef8c612cf32c87e4dcca3a3c260f7d7178dd72",
+      "sha256": "c1ed32242d0b921f65c8a3e6722cdfc26b0fa31a8eed3edb4f515a333c5ad9ca",
       "bytes": 75212,
       "channels": 2,
       "loop": false,

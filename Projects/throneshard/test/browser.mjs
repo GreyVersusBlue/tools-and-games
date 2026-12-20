@@ -311,7 +311,7 @@ try {
     const BAR = (4 * 60) / 92;
     const offGrid = (mu.ramps ?? []).filter((r) => Math.abs((r.at - r.grid) / r.bar - Math.round((r.at - r.grid) / r.bar)) > 1e-6);
     console.log(`        score: audio ${mu.ctx}, ${mu.pieces?.join(' ')}, ${mu.ramps?.length} crossfades (${mu.ramps?.filter((r) => r.stem > 0).length} into a fight)`);
-    ok(Math.abs(mu.theme - 64 * BAR) < 0.05 && Math.abs(2 * mu.stem - mu.theme) < 0.05, 'the theme and the stem decode to 64 and 32 bars', `${mu.theme} s, ${mu.stem} s`);
+    ok(Math.abs(mu.theme - 64 * BAR) < 0.005 && Math.abs(2 * mu.stem - mu.theme) < 0.0005, 'the theme and the stem decode to 64 and exactly 32 bars (under half a millisecond apart)', `${mu.theme} s, ${mu.stem} s`);
     ok(mu.pieces?.[0] === 'theme' && mu.segment === 'stopped', 'the score starts with the theme and stops at the end of the match', `${mu.pieces?.join(' ')}; ${mu.segment}`);
     ok(mu.ramps?.some((r) => r.stem > 0), 'the bots\' fights bring the teamfight stem in at least once');
     ok(offGrid.length === 0, 'every crossfade in the match lands on a bar line', JSON.stringify(offGrid.slice(0, 3)));

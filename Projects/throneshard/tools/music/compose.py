@@ -154,8 +154,8 @@ CHORDS = [
 # ------------------------------------------------------------ laning -------
 # The tune, 32 bars, horn in the first pass (bars 1-32).
 TUNE = [
-    "r:h A3:q D4:q",            # 1  Dm
-    "F4:h. E4:e D4:e",          # 2  Dm
+    "r:h D4:e E4:e F4:q",       # 1  Dm  (rewritten in the TG-112 fix pass: the first version opened 5-1-b3-2-1)
+    "A4:h G4:q E4:q",           # 2  Dm
     "F4:h D4:q Bb3:q",          # 3  Bb
     "C4:h. D4:q",               # 4  Bb
     "G4:h A4:q Bb4:q",          # 5  Gm

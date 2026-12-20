@@ -132,9 +132,31 @@ function combos(matrix) {
 const SKIPPED_RUN = [
   [/^\s*npm\s+(ci|install|i)\b/, 'npm ci/install'],
   [/playwright\s+install\b/, 'playwright install'],
-  [/^\s*sudo\s+apt-get\b/, 'sudo apt-get'],
 ];
-const APT = SKIPPED_RUN[2];
+
+/**
+ * `sudo apt-get` on a command line (TG-112): the runner image installs what huginn already has, and a session here
+ * has no sudo. Line by line: a line made only of `sudo apt-get ...` parts joined by `&&` is dropped; a line that
+ * chains such parts with `&&` into other commands keeps the other commands, in order; a line that mixes
+ * `sudo apt-get` with `;`, `||`, `|`, a subshell or a backslash continuation is kept exactly as written, so it runs
+ * and fails loudly rather than being dropped. Returns { cmd (null when nothing is left), dropped, kept }.
+ */
+export function stripApt(cmd) {
+  const isApt = (part) => /^\s*sudo\s+apt-get\b/.test(part);
+  let dropped = false, kept = false;
+  const out = [];
+  for (const line of String(cmd).split('\n')) {
+    if (!/\bsudo\s+apt-get\b/.test(line)) { out.push(line); continue; }
+    if (/;|\|\||(^|[^|])\|([^|]|$)|`|\$\(|\\\s*$/.test(line)) { out.push(line); kept = true; continue; }
+    const parts = line.split('&&');
+    const rest = parts.filter((p) => !isApt(p));
+    if (rest.length === parts.length) { out.push(line); kept = true; continue; } // `sudo apt-get` not at the head of a part
+    dropped = true;
+    if (rest.length) out.push(rest.map((p) => p.trim()).join(' && '));
+  }
+  const left = out.join('\n');
+  return { cmd: left.trim() ? left : null, dropped, kept };
+}
 const QUIET_USES = /^actions\/(checkout|setup-node|upload-artifact|cache)@/;
 
 function lines(text) {
@@ -179,7 +201,13 @@ export function unitsOf(file, wf) {
         unit.dir = x(w['working-directory'] || '.') || '.';
         unit.install = x(w.install || '');
         unit.timeout = Number(x(w['timeout-minutes'] || 20)) || 20;
-        unit.commands = lines(x(w.commands)).filter(cmd => !(APT[0].test(cmd) && unit.skippedSteps.push(APT[1]))).map(cmd => ({ cmd }));
+        unit.commands = [];
+        for (const line of lines(x(w.commands))) {
+          const a = stripApt(line);
+          if (a.dropped) unit.skippedSteps.push('sudo apt-get');
+          if (a.kept) unit.skippedSteps.push('sudo apt-get kept as written (chained with ;, ||, | or a subshell): it runs and will fail without sudo');
+          if (a.cmd) unit.commands.push({ cmd: a.cmd });
+        }
         if (unit.install) unit.skippedSteps.push(`npm ci in ${unit.install}`);
       } else {
         const defDir = (job.defaults && job.defaults.run && job.defaults.run['working-directory'])
@@ -193,7 +221,11 @@ export function unitsOf(file, wf) {
             continue;
           }
           if (!step.run) continue;
-          const run = x(step.run).replace(/\s+$/, '');
+          const apt = stripApt(x(step.run).replace(/\s+$/, ''));
+          if (apt.dropped) unit.skippedSteps.push('sudo apt-get' + (sdir !== '.' ? ` in ${sdir}` : ''));
+          if (apt.kept) unit.skippedSteps.push('sudo apt-get kept as written (chained with ;, ||, | or a subshell): it runs and will fail without sudo');
+          if (!apt.cmd) continue;
+          const run = apt.cmd;
           if (step.if && /failure\(\)|always\(\)|cancelled\(\)/.test(String(step.if))) {
             unit.skippedSteps.push(`if ${step.if}`);
             continue;

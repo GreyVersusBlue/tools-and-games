@@ -8,10 +8,13 @@
 //      soundfont is 148 MB in RAM): it refuses to start while `pgrep fluidsynth`
 //      finds one
 //   3. a loop is cut out of the second pass, so its start carries the first
-//      pass's tail; both ends sit on a rising zero crossing. The teamfight
-//      stem's end is the quietest crossing within 150 samples (3.4 ms) of
-//      exactly half the laning loop, so two stem loops stay on the theme's
-//      bar grid to within 7 ms a pass
+//      pass's tail. The theme is 64 bars rounded to an even number of
+//      samples and the teamfight stem exactly half that (TG-112 fix pass: the
+//      stem used to be 137 samples short, 3 ms of drift a theme pass);
+//      AudioSystem also sets the stem's loopEnd to half the theme's duration.
+//      The theme starts on the rising zero crossing near its bar line where
+//      the wrap from its last sample back to its first is smoothest; the
+//      stem on the smoothest-wrapping sample, crossing or not (see below)
 //   4. the stings are cut to 5 s with a 5 ms fade in and a 0.8 s fade out
 //   5. gained to -20 LUFS integrated (tools/music/loudness.mjs), then MP3
 //      (128 kbps stereo) and OGG
@@ -100,7 +103,6 @@ function crossings(chs, i, maxD) {
   if (!out.length) throw new Error('no rising zero crossing within ' + maxD + ' samples of ' + i);
   return out;
 }
-const quietest = (xs) => xs.reduce((a, b) => (b.amp + Math.abs(b.d) * 1e-7 < a.amp + Math.abs(a.d) * 1e-7 ? b : a)).k;
 
 function soxStat(wav, a) {
   const r = spawnSync('sox', [wav, '-n', ...a, 'stat'], { encoding: 'utf8' });
@@ -128,9 +130,18 @@ for (const [name, P] of Object.entries(PIECES)) {
   let cut, join_ = null;
   if (P.loop) {
     const L = Math.round(P.seconds * fs);
-    const s = quietest(crossings(channels, L, 200));
-    const want = P.halfOf ? Math.round(loopSamples[P.halfOf] / 2) : L;
-    const e = P.halfOf ? quietest(crossings(channels, s + want, 150)) : quietest(crossings(channels, s + L, 200));
+    // The theme is 64 bars rounded to an even number of samples, the stem exactly half of that. Each starts on a
+    // rising zero crossing within 400 samples of its bar line, the one where the wrap from its last sample back to
+    // its first looks most like a step inside the music: on every channel, the sample after the cut against the
+    // first and the last against the one before the first.
+    const n = P.halfOf ? loopSamples[P.halfOf] / 2 : 2 * Math.round(L / 2);
+    const wrap = (k) => channels.reduce((a, c) => a + Math.abs(c[k + n] - c[k]) + Math.abs(c[k + n - 1] - c[k - 1]), 0);
+    // The stem is loud and wide at its bar line (taiko on the downbeat, the channels in opposite phase), so a
+    // crossing of the summed channels is not a quiet point on either one: it starts on whichever sample within 400
+    // wraps most smoothly, crossing or not (measured: a step of 0.004 at the join against 0.026 on the best crossing).
+    const cands = P.halfOf ? Array.from({ length: 801 }, (_, i) => ({ k: L - 400 + i })) : crossings(channels, L, 400);
+    const s = cands.reduce((a, b) => (wrap(b.k) < wrap(a.k) ? b : a)).k;
+    const e = s + n;
     cut = channels.map((c) => c.slice(s, e));
     loopSamples[name] = e - s;
     join_ = { cutFromSample: s, lengthSamples: e - s, offByMs: r2(((e - s - P.seconds * fs) / fs) * 1000) };
