@@ -53,7 +53,7 @@ the MP3 first and falls back to the OGG.
 | File | Key in `js/audio.js` | Source | Author | Licence | What was done to it |
 | --- | --- | --- | --- | --- | --- |
 | `music/day-bar-band-loop.mp3`, `.ogg` | `musicDay` | original, this repo, CC0: `tools/music/compose.py`, `tools/music/day.mid` | written for this game (Claude, TG-111) | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) | Rendered with FluidSynth and FluidR3_GM, one loop cut out of a second pass on a rising zero crossing, gained to -21 LUFS, MP3 112 kbps stereo and Vorbis q3 (`tools/music/make-music.mjs`). |
-| `music/night-tv-bed-loop.mp3`, `.ogg` | `musicNight` | original, this repo, CC0: `tools/music/compose.py`, `tools/music/night.mid` | written for this game (Claude, TG-111) | CC0 1.0 | The same, through `lowpass=f=3000,aecho` and down to mono, MP3 96 kbps and Vorbis q2. |
+| `music/night-tv-bed-loop.mp3`, `.ogg` | `musicNight` | original, this repo, CC0: `tools/music/compose.py`, `tools/music/night.mid` | written for this game (Claude, TG-111) | CC0 1.0 | The same, through `lowpass=f=3000,aecho` and down to mono, MP3 96 kbps and Vorbis q2. Its -21 LUFS is dual mono, the one channel counted on both speakers, which is how it is heard (`tools/loudness.mjs`); plain `ffmpeg -af ebur128` counts a mono file once and reads it -24.0 LUFS (the OGG -24.1). |
 | `music/q4-swell.mp3`, `.ogg` | `musicSwell` | original, this repo, CC0: `tools/music/compose.py`, `tools/music/swell.mid` | written for this game (Claude, TG-111) | CC0 1.0 | Rendered, cut to 6.00 s with a 0.6 s fade, gained to -21 LUFS, MP3 128 kbps stereo and Vorbis q4. |
 
 Every melody, chord progression and rhythm in the three pieces was written

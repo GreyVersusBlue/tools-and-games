@@ -227,8 +227,11 @@ export class NightEngine {
     }
 
     // the fourth quarter, once, on a game night between kickoff and the
-    // whistle; a clock warped past the whistle skips it. No draw is taken.
-    if (this.gameNight && this.game.started && !this.game.finished && !this.game.q4 && this.t >= Q4_AT * this.hourLenSec) {
+    // whistle; a clock warped past the whistle's hour skips it, whether or not
+    // the whistle itself was blown (a jump from hour 5 to 7, the dev menu's
+    // skip to close, passes hour 6 without the final). No draw is taken.
+    if (this.gameNight && this.game.started && !this.game.finished && !this.game.q4
+      && this.t >= Q4_AT * this.hourLenSec && this.t < 6 * this.hourLenSec) {
       this.game.q4 = true;
       ev.push({ type: "fourthQuarter" });
     }

@@ -57,6 +57,15 @@ ok(beats.map((b) => b[0]).join() === "kickoff,fourthQuarter,final", `the game's 
   const warp = new NightEngine({ crowdTarget: 10, gameNight: true, hourLenSec: 45 });
   const w1 = warp.update(45 * 2 + 1).map((x) => x.type), w2 = warp.update(45 * 4).map((x) => x.type);
   ok(w1.includes("kickoff") && w2.includes("final") && !w2.includes("fourthQuarter"), "a clock warped past the whistle plays no swell after it");
+  // the dev menu's skip to close: from hour 5 straight into hour 7 (the hour-6
+  // final is never blown that way), then on to last call
+  seed(3);
+  const skip = new NightEngine({ crowdTarget: 10, gameNight: true, hourLenSec: 45 });
+  const before = [...skip.update(45 * 2 + 1), ...skip.update(45 * 3)].map((x) => x.type);
+  const jump = skip.update(45 * 2).map((x) => x.type), at = skip.hour, rest = [];
+  for (let t = 0; t < 45 * 2 && !skip.done; t += 0.5) rest.push(...skip.update(0.5).map((x) => x.type));
+  ok(before.includes("kickoff") && !before.includes("fourthQuarter") && at === 7 && ![...jump, ...rest].includes("fourthQuarter"),
+    `a clock jumped from hour 5 into hour 7 plays no swell there or after (hour ${at}; ${jump.join()})`);
 }
 ok(spawns >= 25 && spawns <= 60, `arrivals in a sane band (got ${spawns})`);
 ok(e.served > 0 && e.walkouts === 0, "served counted, zero walkouts under instant service");

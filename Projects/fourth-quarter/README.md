@@ -427,7 +427,7 @@ dedicated CC0 (`audio/SOURCES.md`). **Nobody has heard them.**
 | Piece | Plays | Written | File (MP3 / OGG) | Measured |
 | --- | --- | --- | --- | --- |
 | `musicDay` | the day phase, looped | 64 bars, 118 bpm, E major: overdriven guitar lead and rhythm (GM 30), finger bass (GM 34), drawbar organ (GM 17), kit | `music/day-bar-band-loop`, 130.17 s, 112 kbps stereo | -21.0 LUFS, true peak -8.6 dBTP |
-| `musicNight` | the night, looped | 32 bars, 100 bpm, B-flat major: brass section (GM 62) and a snare cadence, then `lowpass=3000` and an echo so it reads as the screens over the bar | `music/night-tv-bed-loop`, 76.80 s, 96 kbps mono | -21.0 LUFS, true peak -9.5 dBTP |
+| `musicNight` | the night, looped | 32 bars, 100 bpm, B-flat major: brass section (GM 62) and a snare cadence, then `lowpass=3000` and an echo so it reads as the screens over the bar | `music/night-tv-bed-loop`, 76.80 s, 96 kbps mono | -21.0 LUFS as dual mono (as heard, on both speakers; plain `ffmpeg ebur128` reads the mono file -24.0), true peak -9.5 dBTP |
 | `musicSwell` | once, when the fourth quarter starts | 6 s at 120 bpm: a timpani roll (GM 48) from soft to loud into one B-flat brass chord | `music/q4-swell`, 6.00 s, 128 kbps stereo | -21.0 LUFS, true peak -10.9 dBTP |
 
 The three MP3s total 2,843,087 bytes. The sources are `tools/music/compose.py`
@@ -447,7 +447,8 @@ and `beginNight()` for the night bed, and the change is a 3 s crossfade;
 nothing plays until the start click has resumed the context. The engine's
 `fourthQuarter` event (two thirds into hour 5, after the halftime screen; the
 screens' clock reads Q4 from then) plays the swell once over the night bed. The
-kickoff and final-whistle stingers duck the bus 10 dB for 2.5 s.
+kickoff and final-whistle stingers duck the bus 10 dB for 2.5 s. A clock
+warped past hour 6 (the dev menu's skip to close) skips the swell.
 
 At the master volume of 0.8 the day loop plays at -37.8 LUFS, the night bed at
 -42.9 (7 dB over the pub's own bed) and the swell at -39.4, programme loudness.
