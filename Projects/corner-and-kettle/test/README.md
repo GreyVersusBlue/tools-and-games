@@ -7,7 +7,7 @@ decision #13).
 node Projects/corner-and-kettle/test/smoke-sim.mjs     664 assertions, no browser, seeded
 node Projects/corner-and-kettle/test/smoke-save.mjs    278 assertions, no browser
 node Projects/corner-and-kettle/test/balance.mjs       100 seeds × 30 days × 3 players, three bands and the two paces, about 7 minutes (3.5 before #1031)
-node Projects/corner-and-kettle/test/smoke-sound.mjs   64 assertions, no browser
+node Projects/corner-and-kettle/test/smoke-sound.mjs   72 assertions, no browser
 node Projects/corner-and-kettle/test/drive-save.mjs    338 checks, real browser
 ```
 
@@ -211,8 +211,10 @@ and automation call, so the assertions read the graph the module builds, not a
 copy of it: nothing made before `unlock()` or while muted, every cue reaching
 the destination, no square or sawtooth oscillator reaching it without a
 biquad on the way (the shot is two squares, so the rule is never vacuous),
-what steam, blend, the door bell, the coin and the day end are, `resume()` on
-the first gesture, the loop's `loopEnd` at 32 bars rather than the file's
+what steam, blend, the door bell, the coin and the day end are, the bell
+ringing at most once per 0.5 s, `resume()` on the first gesture and the
+gesture listeners staying until the context runs (a fake context refuses the
+first `resume()`, as iOS can), the loop's gain pinned at 0.4, the loop's `loopEnd` at 32 bars rather than the file's
 padded end, and the mute on the music bus. Then the sim's `arrive` event, one
 per customer who joins the line, and the café loop as a file: an MP3, the bytes
 `audio/music/levels.json` describes (SHA-256), -22 ± 1 LUFS, true peak at or
@@ -222,7 +224,10 @@ Each assertion was broken once on purpose and failed by name (#34): the
 shot's low-pass removed, the arrive event removed, `resume()` removed, the
 player unlocked from the start, the loop end at the file's end, the mute
 ignored by the cues and by the music, steam's sweep removed, the bell's upper
-partial removed, `levels.json` set to -24 LUFS, and a byte added to the MP3.
+partial removed, `levels.json` set to -24 LUFS, a byte added to the MP3, the
+bell's 0.5 s gap removed, the listeners dropped after the first tap whatever
+the context's state, and `MUSIC_GAIN` put back to 1.0 (which also fails
+section 21's unmute check).
 Section 21 of `drive-save.mjs` the same way: the coin, the day-end fall and
 the bell each unwired in `ui.js`, the mute handler's `refresh()` and its save
 removed, the first-tap listener removed, and the loop length set to 31 bars.

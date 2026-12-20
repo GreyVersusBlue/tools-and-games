@@ -743,7 +743,10 @@ outside CI on purpose (#353).
 - **Sound.** Shipped on 2026-12-19 (AU04, #1104): steam and blend are
   filtered noise, the door has a bell, a sale a coin, the day an ending, and a
   café loop plays under the mute; nobody has heard it. Left: a separate music
-  switch, if the one mute turns out to be too blunt. The cup and the plates
+  switch, if the one mute turns out to be too blunt. Optional: the three
+  customers a shift opens with and the critic and birthday customers an event
+  brings come in without the door bell (only `spawnCustomer`'s `arrive`
+  rings it). The cup and the plates
   are a Blender sheet now (#808 to #810); the customer is still the 10×14
   sprite pattern, on purpose (#808).
 - **A second shop.** `franchise` costs $5,000, says "Second Location," and
