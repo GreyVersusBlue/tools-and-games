@@ -282,7 +282,10 @@ fourth as #909, the dated shelf, and its fifth as #911, season terms, which
 closed item 3). In the order to take it, each a session of its own: the
 sound, then the texture pop.
 
-1. **The sound.** Nothing in `audio/music/`. **Footsteps shipped on
+1. **The sound.** **Music shipped on 2026-12-20 (AU03, TG-111, #1108)**:
+   three original pieces under `audio/music/` (the day's bar band, the
+   night's TV bed, the fourth quarter's swell) on a music bus with a 3 s
+   crossfade and a duck under the stingers; nobody has heard it. **Footsteps shipped on
    2026-11-06 (TG-37, #1032)**: two CC0 wood takes by TinyWorlds under
    `audio/sfx/footsteps/`, played for the walking crowd through `walk.js`'s
    `Footfalls` (nearest 3, 6 a second, 9 m earshot); nobody has heard them.
@@ -302,11 +305,12 @@ sound, then the texture pop.
    turn if it is wrong is the `TRIM` table and the bands in that suite.
    **Heard: Devon, 2026-10-21 (#1008), FQ-mix: "Done: sounds fine".** The
    levelled mix stands as shipped (crowd 12 to 13 dB down); nothing to turn. A new
-   sound (music) needs a trim, a role in the suite and
-   `node tools/measure-audio.mjs` run where a decoder is, or CI is red.
+   sound needs a trim, a role in the suite and
+   `node tools/measure-audio.mjs` run where a decoder is, or CI is red (the
+   music has its own: `MUSIC_TRIM` and `node tools/music/make-music.mjs`).
    **Web Audio, MP3 siblings, a saved mute and a volume slider shipped on
    2026-12-19 (AU02, #1095)**; nobody has heard it. What is left of the sound
-   is music (AU03) and more footstep takes (AU28).
+   is more footstep takes (AU28).
 2. **The texture pop, and a 512 px tier.** A texture that lands after "Take
    the Floor" still pops in, and the 1k tier is one size for every surface.
    The order-of-magnitude cut itself is done (#201, #622); this is what Devon's
