@@ -35,7 +35,10 @@
 //
 // What it will not do, and says it did not: `npm ci`, `npm install` and
 // `playwright install` steps (this machine has its dependencies and its
-// browsers, and an install has deleted the cached browsers before), `uses:`
+// browsers, and an install has deleted the cached browsers before), `sudo
+// apt-get` lines, in a step or a suite's commands (the runner image lacks
+// what huginn has installed, ffmpeg for Throneshard's test/audio.mjs, and a
+// session here has no sudo: TG-112), `uses:`
 // steps, and `if: failure()` steps. A job whose `install:` folder has no
 // node_modules fails loudly, since CI would have run `npm ci` there.
 //
@@ -129,7 +132,9 @@ function combos(matrix) {
 const SKIPPED_RUN = [
   [/^\s*npm\s+(ci|install|i)\b/, 'npm ci/install'],
   [/playwright\s+install\b/, 'playwright install'],
+  [/^\s*sudo\s+apt-get\b/, 'sudo apt-get'],
 ];
+const APT = SKIPPED_RUN[2];
 const QUIET_USES = /^actions\/(checkout|setup-node|upload-artifact|cache)@/;
 
 function lines(text) {
@@ -174,7 +179,7 @@ export function unitsOf(file, wf) {
         unit.dir = x(w['working-directory'] || '.') || '.';
         unit.install = x(w.install || '');
         unit.timeout = Number(x(w['timeout-minutes'] || 20)) || 20;
-        unit.commands = lines(x(w.commands)).map(cmd => ({ cmd }));
+        unit.commands = lines(x(w.commands)).filter(cmd => !(APT[0].test(cmd) && unit.skippedSteps.push(APT[1]))).map(cmd => ({ cmd }));
         if (unit.install) unit.skippedSteps.push(`npm ci in ${unit.install}`);
       } else {
         const defDir = (job.defaults && job.defaults.run && job.defaults.run['working-directory'])

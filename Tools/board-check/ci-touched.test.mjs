@@ -101,6 +101,8 @@ try {
     check('a skipped schedule-only job prints the command that runs it', /^SKIP +hearth-ci\.yml \/ deep/m.test(off.stdout) && /to run it now: node Tools\/board-check\/ci-touched\.mjs --scheduled --only "hearth-ci\.yml \/ deep"/.test(off.stdout), off.stdout);
     check('--scheduled lists the deep entry and no longer skips it', /^hearth-ci\.yml \/ deep \[decade\]/m.test(on.stdout) && /harness\.mjs decade/.test(on.stdout) && !/^SKIP .*deep/m.test(on.stdout), on.stdout);
   }
+  const ts = units.find(u => u.file === 'site-ci.yml' && /Throneshard/.test(u.label ?? ''));
+  check('a suite\'s sudo apt-get line is skipped and said so; its node commands stay (TG-112)', ts && ts.skippedSteps.includes('sudo apt-get') && !ts.commands.some(c => /apt-get/.test(c.cmd)) && ts.commands.some(c => /test\/data\.mjs/.test(c.cmd)), JSON.stringify(ts && { s: ts.skippedSteps, c: ts.commands }));
   const hg = units.find(u => u.file === 'hearth-ci.yml' && u.jobId === 'gate');
   check('hearth gate skips npm ci and playwright install but keeps the harness runs', hg && hg.skippedSteps.some(s => /npm ci/.test(s)) && hg.skippedSteps.some(s => /playwright install/.test(s)) && hg.commands.some(c => /harness\.mjs determinism/.test(c.cmd)) && hg.dir === 'Projects/hearth/test');
 }
