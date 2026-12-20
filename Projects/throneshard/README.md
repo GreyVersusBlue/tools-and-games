@@ -46,6 +46,9 @@ These use Playwright, which is not vendored: `cd tools && npm i --no-save --no-p
 `node tools/scripts/profile.mjs`, `tools/scripts/botstats.mjs`, `tools/scripts/ai_sim.mjs` — perf / bot behaviour / full bot matches.
 `node tools/scripts/lh_test.mjs` / `match_stats.mjs` (bot last hits, match length, levels, Grimmaw; `DIFF_OVERRIDE` patches difficulty profiles for A/B runs), `bot_modes.mjs` (time in each bot mode), `shadow_motion.mjs` (shadow-map frame sequence), `vfx_capture.mjs` (every ability and rune effect; needs Playwright and a GPU), `vfx_measure.mjs` (how many pixels Piercing Gale and the rune auras change, with and without the effect, on the board-check harness; no GPU needed).
 `node tools/scripts/ws2_perf.mjs <url> [low|medium|high|ultra]` — extended profile (world sub-timings, main/shadow draw calls).
+The music is rebuilt with `node tools/music/make-music.mjs` (python3 + mido, FluidSynth with the FluidR3_GM soundfont,
+ffmpeg, sox; WAVs go to `~/.cache/throneshard-music`, one FluidSynth render at a time); `python3 -I tools/music/compose.py --list`
+prints every piece bar by bar. `test/audio.mjs` fails until `assets/audio/score-levels.json` matches the new files.
 Structures are rebuilt with `tools/blender/structures/build.sh` (Blender 5 + gltf-transform).
 Characters (heroes, creeps, neutrals, Grimmaw, summons) are rebuilt with `tools/blender/characters/build.sh`
 (Quaternius CC0 packs fetched by `tools/blender/characters/fetch_sources.mjs`); preview them with `node tools/scripts/model_gallery.mjs <url>`.

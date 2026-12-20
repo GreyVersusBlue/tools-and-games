@@ -40,3 +40,14 @@ Kill-streak announcer lines (First Blood, Double Kill, ... Mythic) are synthesiz
 2026-12-19 (AU05, #1105): the bed and battle files were re-levelled and the river re-encoded; their sources and CC0 licences are unchanged.
 ambience/forest.mp3  -46.3 -> -24.0 LUFS (gain only)      ambience/river.mp3  -13.2 -> -24.0 LUFS, 96 kbps mono, 4.2 -> 2.1 MB
 music/battle_theme_a.mp3  -10.3 -> -13.0 LUFS (matches town_theme.mp3). Measured levels and bands: levels.json.
+
+2026-12-20 (AU06, #1109): the score is Throneshard's own. Original, written for this game in this repo, CC0:
+music/laning_theme.mp3, .ogg    the laning theme, 64 bars, 92 bpm, D minor (strings, horn, low choir, frame drum)
+music/teamfight_stem.mp3, .ogg  the teamfight stem, 32 bars, 138 bpm in 6/4 on the theme's bar grid (taiko, timpani,
+                                staccato strings); it plays under the theme and comes in on the bar when a fight starts
+music/victory_sting.mp3, .ogg   music/defeat_sting.mp3, .ogg   5 s each, at the end of a match
+Composed note by note in tools/music/compose.py, rendered with FluidSynth and the FluidR3_GM soundfont by
+tools/music/make-music.mjs, each file -20 LUFS (levels in score-levels.json). The game plays the MP3s; the OGGs are
+beside them. The two cynicmusic tracks above (battle_theme_a.mp3, town_theme.mp3) are no longer played: they stay in
+this folder, unused and still CC0 as credited, so the change can be reversed by pointing src/audio/AudioSystem.js
+back at them.
