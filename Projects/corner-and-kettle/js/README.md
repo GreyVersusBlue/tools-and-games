@@ -74,7 +74,7 @@ upgrade, a promotion or training, or calls a `doUnlock()` again.
   liquid and a drizzle tinted by an SVG multiply filter; a plate is one frame
   (`foodSvg`). The sheet is drawn by `tools/blender/cups.py` (#808 to #810);
   `ui.js` loads it once at boot and toasts if it cannot.
-- **`sound.js`** — `createSound(isMuted)`, every sound as a WebAudio beep.
+- **`sound.js`** — `createSound(isMuted)`: every cue synthesized in WebAudio (shot, steam, blend, serve, door bell, coin, day end; a square or sawtooth tone always goes through a low-pass), and the one file, the café loop `audio/music/cafe-loop.mp3`, under the same mute. Nothing sounds before `unlock()`, which `ui.js` calls on the first tap or key and which calls `resume()` (AU04, #1104).
   **Imports nothing.** `isMuted` is a function, asked on each beep, so the mute
   button works mid-shift.
 - **`stations.js`** — `createStations(ctx)`: the seven tabs, the buttons in

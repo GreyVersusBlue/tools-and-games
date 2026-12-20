@@ -740,9 +740,12 @@ outside CI on purpose (#353).
 
 - **Touch.** The suite checks that 375×812 renders; nothing checks that a
   queue card and seven station tabs are actually thumb-sized at that width.
-- **Sound.** Every sound is a `beep()`, the cheapest audible upgrade left. The
-  cup and the plates are a Blender sheet now (#808 to #810); the customer is
-  still the 10×14 sprite pattern, on purpose (#808).
+- **Sound.** Shipped on 2026-12-19 (AU04, #1104): steam and blend are
+  filtered noise, the door has a bell, a sale a coin, the day an ending, and a
+  café loop plays under the mute; nobody has heard it. Left: a separate music
+  switch, if the one mute turns out to be too blunt. The cup and the plates
+  are a Blender sheet now (#808 to #810); the customer is still the 10×14
+  sprite pattern, on purpose (#808).
 - **A second shop.** `franchise` costs $5,000, says "Second Location," and
   grants +10% income. There is no second location.
 - **What the five reshaped recipes left** (#878, 2026-10-05; the five are
