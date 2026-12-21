@@ -124,11 +124,14 @@ jobs:
 
           # The tavern's five click targets under #page, with a real mouse
           # (HISTORY #759): the page lets a click through where it is empty.
+          # The Anathema Archive seal's easter egg (HISTORY #1120): play, stop,
+          # Tab, Enter and Space, and never the card's link.
           - name: Tavern click targets
             dir: Tools/board-check
             install: Tools/board-check
             commands: |
               node check-tavern-clicks.mjs
+              node check-seal-egg.mjs
 
           - name: Anathema Archive
             dir: .

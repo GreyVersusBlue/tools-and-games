@@ -140,7 +140,7 @@
     box-shadow: 0 2px 5px rgba(0,0,0,.5); transition: transform .12s ease;
   }
   .chip:hover { transform: translateY(-1px); }
-  .chip:focus-visible, .tag-ribbon:focus-visible, .suite:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .chip:focus-visible, .tag-ribbon:focus-visible, .suite:focus-visible, #p-seal:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
   .chip .n { color: var(--ink-soft); font-size: .64rem; margin-left: .3rem; }
   .chip[aria-pressed="true"] { color: var(--wax); border-bottom-color: var(--wax); box-shadow: inset 0 -3px 0 rgba(126,42,32,.14), 0 2px 6px rgba(0,0,0,.45); }
   .chip[aria-pressed="true"] .n { color: var(--wax); }
@@ -614,7 +614,7 @@
       <p class="desc">A quick search tool to look up Pathfinder rules and details.</p>
       <div class="reward">REWARD: <b>KNOWLEDGE &amp; CLARITY</b> · UTILITY</div>
       <span class="suite" data-suite tabindex="0" role="button" title="Light up the other PF2e Remaster notices">◆ PF2E REMASTER SUITE</span>
-      <span class="seal" id="p-seal" aria-hidden="true"><svg class="glyph"><use href="#g-scroll"/></svg></span>
+      <span class="seal" id="p-seal" tabindex="0" role="button" aria-label="Wax seal: play or stop a short sound"><svg class="glyph"><use href="#g-scroll"/></svg></span>
     </a>
     <a class="notice" data-preview="assets/previews/campaigns.jpg" href="Pathfinder/campaigns.html">
       <span class="pin" aria-hidden="true"></span>
@@ -2412,15 +2412,33 @@
   });
 
   /* ---------- 6. The barkeep's own joke ---------- */
+  // The seal sits inside a link card, so every activation is kept off the card
+  // (as the data-suite chip does). One activation plays the clip, the next
+  // stops it and rewinds; paused is the state, so the end of the clip resets it.
   var pSeal = document.getElementById("p-seal");
   if (pSeal) {
-    pSeal.addEventListener("click", function (e) {
+    var eggAudio = document.getElementById("easter-egg-audio");
+    if (eggAudio) {
+      eggAudio.volume = 0.4;
+      eggAudio.addEventListener("ended", function () { eggAudio.currentTime = 0; });
+    }
+    var toggleEgg = function (e) {
       e.preventDefault();
       e.stopPropagation();
-      var audio = document.getElementById("easter-egg-audio");
-      if (!audio) return;
-      audio.currentTime = 0;
-      audio.play().catch(function () { /* autoplay policy; harmless */ });
+      if (!eggAudio) return;
+      if (!eggAudio.paused) {
+        eggAudio.pause();
+        eggAudio.currentTime = 0;
+        return;
+      }
+      eggAudio.currentTime = 0;
+      var started = eggAudio.play();
+      if (started && started.catch) started.catch(function () { /* autoplay policy; harmless */ });
+    };
+    pSeal.addEventListener("click", toggleEgg);
+    pSeal.addEventListener("keydown", function (e) {
+      if ((e.key === "Enter" || e.key === " ") && !e.repeat) toggleEgg(e);
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); }
     });
   }
 })();
