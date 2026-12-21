@@ -12,6 +12,10 @@ import * as MapView from './mapview.js';
 import { paintPlat } from './plat.js';
 import { POSTCARD, POSTCARD_FONTS, postcardModel, postcardFileName, paintPostcard } from './postcard.js';
 import { mountSaveBar } from '../../../assets/js/gvb-save.js';
+// AU13: the gate horn, the coin and hammer, the crowd under the day report,
+// the jig on the management screens, and the #hud mute. Cues are called as
+// `sound.<cue>()` so a test can spy on the object (window.__faire.sound).
+import { createAudio, wireGesture, mountMute, cueFor, screenFor, crowdFill } from './audio.js';
 
 // Phase 2: newGame(), not createInitialState() — the latter is deterministic
 // on purpose (see state.js) and would give every first-time player the same
@@ -30,6 +34,9 @@ let state = State.loadState() || State.newGame();
 const ui = { activeTab: 'office', flash: null, readout: null, pendingBuild: null, pendingMove: null, negotiating: null, view: null };
 
 const $ = (sel) => document.querySelector(sel);
+
+const sound = createAudio();
+window.__faire = { sound };
 
 function render() {
   // Stage 21: this used to sit at the very bottom of the function, below the
@@ -58,6 +65,10 @@ function render() {
   // calc(); ui.js already sets the same number on .grounds-map, but a
   // custom property only flows down, and #board is the ancestor.
   board.style.setProperty('--cols', String(currentGridSize(state).cols));
+
+  // AU13: the screen decides what plays. Only a change of screen does
+  // anything, so calling this on every render is free.
+  sound.setScreen(screenFor(state.phase, !!state.lastResult), { fill: crowdFill(state.lastResult) });
 
   if (isTerminal) {
     $('#grounds').innerHTML = '';
@@ -328,6 +339,7 @@ async function savePostcard(el) {
 
 function handleAction(action, el) {
   const id = el.dataset.id;
+  const cashBefore = state.cash;
   let res;
   switch (action) {
     case 'savePostcard':
@@ -531,6 +543,10 @@ function handleAction(action, el) {
     default:
       return;
   }
+  // AU13: the action's cue, if it earned one (cueFor() in audio.js). A
+  // refusal leaves a flash and plays nothing.
+  const cue = cueFor(action, !(res && res.error), cashBefore, state.cash);
+  if (cue) sound[cue]();
   render();
 }
 
@@ -631,4 +647,6 @@ function mountSave() {
 wire();
 wireMap();
 mountSave();
+wireGesture(sound);
+mountMute(sound, document.getElementById('sound-toggle'));
 render();

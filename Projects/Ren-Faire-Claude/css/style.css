@@ -210,6 +210,37 @@ h4 { font-family: var(--font-ui); font-weight: 600; font-size: 1rem; margin: 0; 
   text-underline-offset: 3px;
 }
 .home-link:hover { color: var(--lantern); }
+
+/* AU13: the sound mute sits above the way home in one right-hand column,
+   so the pair is no wider than the wider of the two and the ledger keeps
+   the room it had (a side-by-side pair wrapped the ledger to a second row
+   at 1080px and doubled the HUD's height). */
+.hud-tail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.15rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.hud-tail .home-link { margin-left: 0; align-self: flex-end; padding: 0.1rem 0.2rem; }
+.sound-toggle {
+  min-height: 24px;
+  padding: 0.15rem 0.45rem;
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--brass);
+  background: transparent;
+  border: 1px solid var(--bark-line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.sound-toggle.off { color: var(--vellum-faint); text-decoration: line-through; }
+.sound-toggle:hover { color: var(--lantern); border-color: var(--brass); }
+.sound-toggle:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
 .home-link:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; border-radius: 2px; }
 
 .wordmark {
@@ -1208,6 +1239,9 @@ select {
   /* the link rides in the wordmark row's corner, so the measured HUD height does not change */
   #hud { position: sticky; }
   .home-link { position: absolute; top: 0.45rem; right: 1rem; margin-left: 0; padding: 0.25rem 0.2rem; }
+  /* AU13: the mute rides in the same corner, left of the link, so the HUD height still does not change */
+  .hud-tail { display: contents; }
+  .sound-toggle { position: absolute; top: 0.35rem; right: 6.6rem; }
   #ledger { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem 0.6rem; }
   .ledger-label { font-size: 1rem; }
   .ledger-label.text { font-size: 0.9rem; }

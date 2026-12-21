@@ -194,6 +194,7 @@ jobs:
               node tests/guests.mjs
               node tests/mapview.mjs
               node tests/wiring.mjs
+              node tests/audio.mjs
               node tools/blender/validate.mjs
 
           # Merchant (Projects/Merchant/, built from its own road map outside

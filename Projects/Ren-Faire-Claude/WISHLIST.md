@@ -854,7 +854,10 @@ click. Both are real, neither is what round 2 and round 3 kept finding.
 
 ## What this leaves for a later arc
 
-- **Sound.** Nothing here makes a noise, and a faire is loud.
+- ~~**Sound.** Nothing here makes a noise, and a faire is loud.~~ *Shipped
+  2026-12-21 (#1116, AU13 of the audio wishlist): a gate horn, a coin and a
+  hammer, a crowd bed that swells under the day report, an original jig on
+  the planning desk, and a remembered mute in the HUD. Nobody has heard it.*
 - ~~**A postcard.** The plat at poster size with `summarizeWeekend`'s figures
   stamped on it, downloadable.~~ *Shipped 2026-10-06 (#914): a Save a
   postcard button in the plat's tool row and on the weekend-end stub, a 1200 x 800

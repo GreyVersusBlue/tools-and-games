@@ -1,0 +1,25 @@
+{
+  "jig.mp3": {
+    "bpm": 120,
+    "bars": 32,
+    "frames": 2822400,
+    "seconds": 64.0,
+    "rotated_frames": 1950,
+    "gain_db": -3.8,
+    "mp3_trim_db": 0.4,
+    "wav_lufs": -22.0,
+    "wav_true_peak_dbtp": -10.1,
+    "mp3_lufs": -22.0,
+    "mp3_true_peak_dbtp": -10.1,
+    "join_measured_on": "decoded mp3, max of both channels",
+    "decoded_frames": 2822400,
+    "join_step": 91,
+    "step_p99": 879,
+    "sox_rms_ends": {
+      "first10ms": 0.067882,
+      "last10ms": 0.068377
+    },
+    "mp3_bytes": 1024878,
+    "mp3_sha256": "5419b978cc06f2806b8ab3f28453ac9e88f9fe864f89745d6066123e6d0b0ddd"
+  }
+}
