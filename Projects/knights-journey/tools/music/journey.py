@@ -26,6 +26,9 @@ Six 8-bar sections:
   C   33-40  the lute alone, low, no drum Dm Dm C C | F G Am Am
   A'' 41-48  the tune again, home        Dm C G Am | F G C Dm
 Bar 48 ends on E4, a step below bar 1's F4, so the loop runs straight round.
+Bars 1, 9 and 41 open F4 A4 C5 D5 (b3 5 b7 1), a leap up the Dm7 chord: the
+first version stepped F G A (b3 4 5) in 3/4, which is the opening gesture of
+Greensleeves, and the verifier asked for it gone (TG-114 fix pass).
 
     python3 -I tools/music/journey.py            writes both .mid files here
     python3 -I tools/music/journey.py --notes    prints the note list
@@ -72,7 +75,7 @@ assert len(CHORDS) == BARS
 # The tune, bar by bar: (beat, length in beats, note). Three beats a bar.
 TUNE = [
     # A 1-8
-    [(0, 1, 'F4'), (1, .5, 'G4'), (1.5, .5, 'A4'), (2, 1, 'D5')],
+    [(0, 1, 'F4'), (1, .5, 'A4'), (1.5, .5, 'C5'), (2, 1, 'D5')],
     [(0, 1.5, 'C5'), (1.5, .5, 'B4'), (2, 1, 'A4')],
     [(0, 1, 'B4'), (1, .5, 'A4'), (1.5, .5, 'G4'), (2, 1, 'D5')],
     [(0, 2, 'C5'), (2, 1, 'A4')],
@@ -81,7 +84,7 @@ TUNE = [
     [(0, .5, 'G4'), (.5, .5, 'F4'), (1, 1, 'E4'), (2, 1, 'G4')],
     [(0, 3, 'D4')],
     # A' 9-16
-    [(0, 1, 'F4'), (1, .5, 'G4'), (1.5, .5, 'A4'), (2, 1, 'D5')],
+    [(0, 1, 'F4'), (1, .5, 'A4'), (1.5, .5, 'C5'), (2, 1, 'D5')],
     [(0, 1.5, 'E5'), (1.5, .5, 'D5'), (2, 1, 'C5')],
     [(0, 1, 'B4'), (1, .5, 'D5'), (1.5, .5, 'C5'), (2, 1, 'B4')],
     [(0, 3, 'A4')],
@@ -117,7 +120,7 @@ TUNE = [
     [(0, 1, 'E4'), (1, 1, 'A4'), (2, 1, 'C5')],
     [(0, 1, 'A4'), (1, 1, 'G4'), (2, 1, 'E4')],
     # A'' 41-48
-    [(0, 1, 'F4'), (1, .5, 'G4'), (1.5, .5, 'A4'), (2, 1, 'D5')],
+    [(0, 1, 'F4'), (1, .5, 'A4'), (1.5, .5, 'C5'), (2, 1, 'D5')],
     [(0, 1.5, 'C5'), (1.5, .5, 'B4'), (2, 1, 'A4')],
     [(0, 1, 'B4'), (1, .5, 'A4'), (1.5, .5, 'G4'), (2, 1, 'D5')],
     [(0, 2, 'C5'), (2, 1, 'E5')],

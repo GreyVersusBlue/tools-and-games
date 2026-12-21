@@ -184,17 +184,19 @@ try {
         }
       }
     }
-    let total = 0, high = 0;
+    let total = 0, high = 0, click = 0;
     for (let k = 1; k < n / 2; k++) {
       const e = re[k] ** 2 + im[k] ** 2;
       total += e;
       if (k * rate / n > 150) high += e;
+      if (k * rate / n > 1000) click += e;
     }
     let peak = 0;
     for (const v of x) peak = Math.max(peak, Math.abs(v));
-    return { share: high / total, peakDb: 20 * Math.log10(peak) };
+    return { share: high / total, clickShare: click / total, peakDb: 20 * Math.log10(peak) };
   });
   ok(hb.share >= 0.2, `the heartbeat has at least 20% of its energy above 150 Hz (${(hb.share * 100).toFixed(1)}%)`);
+  ok(hb.clickShare >= 0.01, `and at least 1% above 1 kHz, the 2 kHz click (${(hb.clickShare * 100).toFixed(1)}%)`);
   ok(hb.peakDb <= -3, `and peaks at or below -3 dBFS (${hb.peakDb.toFixed(1)})`);
 
   ok(page.__errs.length === 0, `no page errors (${page.__errs.join(" | ")})`);

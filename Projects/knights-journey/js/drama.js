@@ -53,7 +53,7 @@ export const ENDING_TONE = {
   G1: "victory",      // twenty riders as one, an apple passed round
   G3: "victory",      // the Elite Knight teaching a first lesson
   G5: "victory",      // every skill together saved the village
-  G6: "bittersweet",  // never the best at anything, but always the one who answers
+  G6: "victory",      // the one they can always count on: "its own kind of mastery"
   G7: "victory",      // people follow whoever stays beside them
   H1: "victory",      // the trap sprung, a legend made
   H3: "victory",      // the perfect plan, not a drop of blood

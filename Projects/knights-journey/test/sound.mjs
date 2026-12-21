@@ -49,6 +49,10 @@ for (const id of ends) {
 }
 for (const id of Object.keys(ENDING_TONE)) ok(STORY.scenes[id]?.ending, `ENDING_TONE names only endings (${id})`);
 for (const t of STING_TONES) ok(Object.values(ENDING_TONE).includes(t), `at least one ending gets the ${t} sting`);
+{
+  const tally = Object.values(ENDING_TONE).reduce((m, t) => ({ ...m, [t]: (m[t] ?? 0) + 1 }), {});
+  ok(tally.victory === 17 && tally.bittersweet === 3 && tally.sad === 1, `17 victory, 3 bittersweet, 1 sad (${JSON.stringify(tally)})`);
+}
 ok(ENDING_TONE.F15 === "sad", "the Burdened Knight, who hides the truth, gets the sad sting");
 
 // ---- each cue builds sound that reaches the output ----

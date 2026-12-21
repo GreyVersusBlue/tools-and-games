@@ -110,20 +110,21 @@ def piece(name, bpm):
     run('sox', W(f'{name}-mixed.wav'), W(f'{name}-level.wav'), 'gain', f'{gain_db:.3f}')
     level = read(W(f'{name}-level.wav'))
 
+    # the start: a zero crossing of the left channel in the first 50 ms where
+    # both channels move least from sample to sample (a gentle slope), and
+    # the right channel is near zero too
     best, best_cost = 0, None
     for f in range(1, int(RATE * 0.05)):
         l0, l1 = level[(f - 1) * 2], level[f * 2]
         if (l0 < 0) != (l1 < 0) or l1 == 0:
-            cost = abs(l1) + abs(level[f * 2 + 1])
+            slope = max(abs(l1 - l0), abs(level[f * 2 + 1] - level[(f - 1) * 2 + 1]))
+            cost = slope + abs(l1) + abs(level[f * 2 + 1])
             if best_cost is None or cost < best_cost:
                 best, best_cost = f, cost
     loop = level[best * 2:] + level[:best * 2]
     write(W(f'{name}-loop.wav'), loop)
 
     lufs, tp = loudness(W(f'{name}-loop.wav'))
-    jump = max(abs(loop[0] - loop[-2]), abs(loop[1] - loop[-1]))
-    steps = sorted(abs(loop[k + 2] - loop[k]) for k in range(0, len(loop) - 2, 2))
-    p99 = steps[int(len(steps) * 0.99)]
 
     ends = {}
     for tag, trim in (('first10ms', ['trim', '0', '0.01']), ('last10ms', ['trim', f'{(loop_frames - 441) / RATE:.6f}'])):
@@ -140,12 +141,24 @@ def piece(name, bpm):
             break
         trim += TARGET_LUFS - mp3_lufs
 
+    # the join, measured on the MP3 as a player decodes it (ffmpeg honours
+    # the encoder's gapless header, as Chromium does): the step from the last
+    # sample to the first, against the music's own 99th-percentile step,
+    # each the larger of the two channels
+    run('ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', mp3, '-c:a', 'pcm_s16le', W(f'{name}-decoded.wav'))
+    dec = read(W(f'{name}-decoded.wav'))
+    jump = max(abs(dec[0] - dec[-2]), abs(dec[1] - dec[-1]))
+    steps = sorted(max(abs(dec[k + 2] - dec[k]), abs(dec[k + 3] - dec[k + 1])) for k in range(0, len(dec) - 3, 2))
+    p99 = steps[int(len(steps) * 0.99)]
+    decoded_frames = len(dec) // 2
+
     out = {
         'bpm': bpm, 'bars': BARS, 'frames': loop_frames, 'seconds': loop_frames / RATE,
         'rotated_frames': best, 'gain_db': round(gain_db, 2), 'mp3_trim_db': round(trim, 2),
         'wav_lufs': lufs, 'wav_true_peak_dbtp': tp,
         'mp3_lufs': mp3_lufs, 'mp3_true_peak_dbtp': mp3_tp,
-        'join_step': jump, 'step_p99': p99, 'sox_rms_ends': ends,
+        'join_measured_on': 'decoded mp3, max of both channels',
+        'decoded_frames': decoded_frames, 'join_step': jump, 'step_p99': p99, 'sox_rms_ends': ends,
     }
     if not (TARGET_LUFS - 1 <= mp3_lufs <= TARGET_LUFS + 1) or mp3_tp > MAX_TP:
         print(json.dumps(out))

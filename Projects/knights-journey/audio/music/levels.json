@@ -5,40 +5,44 @@
     "frames": 5292000,
     "seconds": 120.0,
     "rotated_frames": 1457,
-    "gain_db": -0.8,
-    "mp3_trim_db": 0.4,
-    "wav_lufs": -22.0,
-    "wav_true_peak_dbtp": -7.9,
+    "gain_db": -0.9,
+    "mp3_trim_db": 0.5,
+    "wav_lufs": -22.1,
+    "wav_true_peak_dbtp": -8.0,
     "mp3_lufs": -22.0,
     "mp3_true_peak_dbtp": -8.0,
-    "join_step": 60,
-    "step_p99": 746,
+    "join_measured_on": "decoded mp3, max of both channels",
+    "decoded_frames": 5292000,
+    "join_step": 83,
+    "step_p99": 765,
     "sox_rms_ends": {
-      "first10ms": 0.054966,
-      "last10ms": 0.074552
+      "first10ms": 0.054337,
+      "last10ms": 0.073698
     },
     "mp3_bytes": 1920983,
-    "mp3_sha256": "724176d63eac311d9f8348eb7a82f510a3819e8854de4782b164ae0c32873585"
+    "mp3_sha256": "33a5ebd699a44989c67a45b3b1732ca2a1a3415d1c3a793af2f386bc36956c27"
   },
   "journey-danger.mp3": {
     "bpm": 60,
     "bars": 48,
     "frames": 6350400,
     "seconds": 144.0,
-    "rotated_frames": 513,
-    "gain_db": -0.8,
-    "mp3_trim_db": 0.5,
+    "rotated_frames": 720,
+    "gain_db": -0.7,
+    "mp3_trim_db": 0.4,
     "wav_lufs": -22.0,
-    "wav_true_peak_dbtp": -8.3,
+    "wav_true_peak_dbtp": -8.2,
     "mp3_lufs": -22.0,
-    "mp3_true_peak_dbtp": -8.2,
-    "join_step": 484,
-    "step_p99": 495,
+    "mp3_true_peak_dbtp": -8.3,
+    "join_measured_on": "decoded mp3, max of both channels",
+    "decoded_frames": 6350400,
+    "join_step": 150,
+    "step_p99": 501,
     "sox_rms_ends": {
-      "first10ms": 0.09827,
-      "last10ms": 0.104569
+      "first10ms": 0.104263,
+      "last10ms": 0.111062
     },
     "mp3_bytes": 2305087,
-    "mp3_sha256": "f68e79011e5e319ae5471efb3c90ee1899fb7d1d6cd91a18e468c8994691481e"
+    "mp3_sha256": "ea251c4745c985fda44e3900ef4eb99b6d9e53cb1296a09e3b5e60d65fc89cf9"
   }
 }

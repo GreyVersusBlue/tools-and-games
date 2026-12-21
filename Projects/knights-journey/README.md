@@ -19,7 +19,7 @@ to collect. Devon's story; the prose is canon and is not edited here.
 | `art/thumbs/` | **Generated** 320x180 scene thumbnails for the map. Run `python3 -I tools/make-thumbs.py` after replacing any scene. |
 | `js/drama.js` | Which scenes are timed (and their cautious fallback), which feel dangerous, the chapter-card lines, and each ending's tone for its sting. Hand-written; the story text is not touched. |
 | `js/sound.js` | Heartbeat, wax seal, candle-out, page turn, prop sparkle and the three ending stings (victory, bittersweet, sad), synthesised with Web Audio; and the music, which crossfades between the calm and danger arrangements on the scenes `drama.js` tags dangerous and fades out under an ending's sting. Off by default (D2); nothing is made before the first click or key press. |
-| `audio/music/` | `journey.mp3` (48 bars of 3/4, 72 bpm, 120 s) and `journey-danger.mp3` (the same tune at 60 bpm, 144 s), each -22 LUFS, 128 kbps; `levels.json` is what `tools/music/render.py` measured. |
+| `audio/music/` | `journey.mp3` (48 bars of 3/4, 72 bpm, 120 s) and `journey-danger.mp3` (the same tune at 60 bpm, 144 s), each -22 LUFS, 128 kbps; `levels.json` is what `tools/music/render.py` measured (the loop join on the decoded MP3). |
 | `tools/music/` | `journey.py` composes both pieces note by note (`--notes` prints every bar) and writes the `.mid` files; `render.py` renders them with FluidR3_GM, cuts the loops and encodes the MP3s. WAVs stay in `~/.cache/`. |
 | `tools/render-cues.mjs` | Renders every synthesised cue offline in Chromium to WAV and prints its peak. |
 | `js/mystery.js` | The six clue props on the Mystery Board; the three `key` ones must match the secret gate in the canon repo's `game/gates.json`. |
