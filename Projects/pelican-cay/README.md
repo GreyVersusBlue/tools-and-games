@@ -46,6 +46,11 @@ the first pick.
 
 Keep these when editing the story.
 
+Sound follows them too (#1122). Every decision option and Check answer makes the
+same tap, which is told nothing about the choice. The ending's sting counts
+strong Checks (4, 2 to 3, 0 to 1) and never looks at the systems picked, and
+none of the three is a losing sound.
+
 ## Where things live
 
 | File | What it is |
@@ -53,12 +58,16 @@ Keep these when editing the story.
 | `js/story.js` | The canon: scenes, decisions, checks and feedback, meters, reactions, cards, endings, glossary. Hand-written. `[[term]]` or `[[shown|term]]` marks a glossary word. |
 | `js/engine.js` | The rules with no DOM: runs, routing, grading, rewind, `repair`. |
 | `js/main.js` | The page. |
-| `js/music.js` | Four original tunes and five sound effects, synthesized with Web Audio. No audio files. |
+| `js/music.js` | Four original tunes with two lead lines each, six sound effects and three ending stings, synthesized with Web Audio. No audio files. |
+| `tools/LEADS.md` | Every lead line and sting as notes, for checking that none is a known tune. `test/audio.mjs` keeps it equal to the code. |
+| `tools/render-cues.mjs` | Renders each chorus, effect and sting to WAV in Chromium and prints its level. |
 | `art/` | The scene and ending art (WebP, from Devon's generated PNGs) and six faces cropped from the character sheet. |
 | `photos/` | The twelve card photos from Wikimedia Commons, all public domain or CC (licenses checked 2026-12-18; each card shows its credit and links its file page). |
 | `fonts/` | Fraunces, Lora, Kalam, vendored (#17). |
 | Saves | `pelican-cay-save` (the run, endings found, cards seen) and `pelican-cay-settings` (music on/off). Never change either key (#36). |
 | `test/smoke.mjs` | Data shape, balanced meters, every file the story names, the glossary, typed-answer grading, all 1,296 pick and Check combinations routed to the right scene and ending, the rewind, and `repair`. In Site CI. |
+| `test/audio.mjs` | In plain Node: which line each chorus plays, the ending tiers, a sting holding the next track back, mute. In Site CI. |
+| `test/audio-browser.mjs` | In Chromium: one identical tap for every choice, the sting for a whole game at each tier, the saved mute, and the levels. Needs `Tools/board-check`'s install. In Site CI. |
 
 ## Notes
 

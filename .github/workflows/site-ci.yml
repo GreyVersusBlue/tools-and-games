@@ -245,10 +245,15 @@ jobs:
           # Story data (meters balanced, every card/photo/face/art file, the
           # glossary), every one of the 1,296 pick and CHECK combinations routed
           # to the right scene and ending, the rewind, and the save's repair.
+          # audio.mjs is the lead lines taking turns, in plain Node;
+          # audio-browser.mjs is the tap, the stings and the levels (#1122).
           - name: Pelican Cay
             dir: Projects/pelican-cay
+            install: Tools/board-check
             commands: |
               node test/smoke.mjs
+              node test/audio.mjs
+              node test/audio-browser.mjs
 
           # The page itself: loads, plays a full journey, takes a road not
           # taken, survives a reload, opens the secret road, draws the teacher

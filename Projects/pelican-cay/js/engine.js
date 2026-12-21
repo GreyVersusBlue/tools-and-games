@@ -156,6 +156,13 @@ export function endingFor(path) {
   return start && end ? `${start}_${end}` : null;
 }
 
+// Which sting an ending gets: how many of the four CHECKs were strong. It reads
+// the CHECKs only, never the picks, because no system is the winning one.
+export function endingTier(path) {
+  const strong = path.filter(p => p.check && TIERS[p.check.tier].strong).length;
+  return strong === 4 ? "bright" : strong >= 2 ? "warm" : "gentle";
+}
+
 // Move on from the CHECK feedback: the next scene, or the ending.
 export function advance(state) {
   const run = state.run;
