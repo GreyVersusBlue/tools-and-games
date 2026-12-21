@@ -23,17 +23,18 @@ import * as A from "../audio.js";
 import { SAVE_KEY } from "../save-config.js";
 
 let pass = 0, fail = 0;
-const ok = (label, cond, detail = "") => {
+const ok = (cond, label, detail = "") => {
   if (cond) { pass++; console.log(`  ok    ${label}`); }
   else { fail++; console.log(`  FAIL  ${label}${detail ? "  " + detail : ""}`); }
 };
-const eq = (label, a, b) => ok(label, JSON.stringify(a) === JSON.stringify(b), `got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
+const eq = (label, a, b) => ok(JSON.stringify(a) === JSON.stringify(b), label, `got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
 const group = t => console.log(`\n${t}`);
 
 const story = loadStory();
 const { paths } = story.enumerate();
 const pageSrc = fs.readFileSync(PAGE, "utf8");
-const audioSrc = fs.readFileSync(path.join(GAME_DIR, "audio.js"), "utf8");
+// audio.js with its comments taken out: a comment that says "no Math.random" is not a call to it
+const audioSrc = fs.readFileSync(path.join(GAME_DIR, "audio.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/ .*$/gm, "");
 
 /** The state a player is looking at on each step of a path (step 0 is a fresh game). */
 const shownStates = p => p.steps.map((st, i) => (i === 0 ? story.initialState() : JSON.parse(p.steps[i - 1].after)));
