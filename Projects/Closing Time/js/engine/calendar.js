@@ -1,6 +1,6 @@
 // calendar.js — the day-by-day spine: advancing time, resolving milestones, deadlines, weekly ticks.
 import { DB, fmtMoney } from "../data.js";
-import { S, log, save, rand, pick, isWeekend, dayName, weekOf, contentClient, getClientRec, addRep, levelInfo, enrollFinishedCareer } from "../state.js";
+import { S, log, sfx, save, rand, pick, isWeekend, dayName, weekOf, contentClient, getClientRec, addRep, levelInfo, enrollFinishedCareer } from "../state.js";
 import { weeklyMarketTick } from "./market.js";
 import { maybeFireEvent } from "./events.js";
 import { resolveMilestone } from "./deals.js";
@@ -51,6 +51,7 @@ export function endDay() {
   if (S.careerEnded) return;
   if (S.day >= CAREER_LENGTH_DAYS) { finishCareer(); return; }
   S.day++;
+  sfx("day");
   S.slotsLeft = SLOTS_PER_DAY;
   const monday = (S.day - 1) % 7 === 0;
 

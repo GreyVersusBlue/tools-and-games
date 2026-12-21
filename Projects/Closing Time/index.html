@@ -40,6 +40,9 @@
     <!-- Export / Import, mounted by assets/js/gvb-save.js. In the footer so it
          is reachable from all six desk screens, not just the start modal. -->
     <div id="save-bar"></div>
+    <!-- AU17. Sound starts on (D2); the mute is remembered under its own key,
+         closingTime.sound. The label is a fixed "Mute"; aria-pressed is true while muted. -->
+    <button class="btn btn-sm" id="soundBtn" type="button" aria-pressed="false" title="Mute or unmute the news sounds">Mute</button>
     <button class="btn btn-sm" id="newGameBtn">New career</button>
   </div>
 </footer>

@@ -794,6 +794,18 @@ export function contentClient(rec) { return DB.clients[rec.clientId]; }
 export function log(text, cls = "", kind = undefined, recId = undefined) {
   S.log.unshift({ day: S.day, text, cls, kind, recId });
   if (S.log.length > 300) S.log.pop();
+  sfx("log", cls);
+}
+
+// AU17: the one seam the sound uses. main.js points the hook at js/audio.js;
+// with no hook (every node suite, every simulator) sfx() does nothing, and the
+// hook is never handed game state and never touches rand(). Kinds: "log"
+// (with the line's class), "deal" (a contract signed), "day" (End day).
+let sfxHook = null;
+export function setSfxHook(fn) { sfxHook = typeof fn === "function" ? fn : null; }
+export function sfx(kind, cls) {
+  if (!sfxHook) return;
+  try { sfxHook(kind, cls); } catch (e) { /* a sound must never stop the game */ }
 }
 
 export function scheduleItem(day, label, type, ref) {

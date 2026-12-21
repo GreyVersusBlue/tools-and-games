@@ -398,6 +398,8 @@ jobs:
             commands: |
               node tools/smoke.mjs
               node tools/browser.mjs
+              node tools/audio.mjs
+              node tools/audio-browser.mjs
 
           - name: Archived teaching tools
             dir: .

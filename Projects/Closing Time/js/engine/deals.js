@@ -1,6 +1,6 @@
 // deals.js — buyer-side flow: viewings, offers, NPC listing-agent negotiation, contingencies, closing.
 import { DB, fmtMoney } from "../data.js";
-import { S, uid, log, addRep, addXP, addCash, rand, randInt, randRange, scheduleItem, unschedule, contentClient, isWeekend, getClientRec } from "../state.js";
+import { S, uid, log, sfx, addRep, addXP, addCash, rand, randInt, randRange, scheduleItem, unschedule, contentClient, isWeekend, getClientRec } from "../state.js";
 import { trueValue, appraisalFor, marketHeat, bumpKnowledge, knowledgeEdge } from "./market.js";
 import { checkReveals, fitScore, satisfactionDelta, patienceTick, rollReferral } from "./clients.js";
 import { financingType, DEFAULT_FINANCING } from "./financing.js";
@@ -207,6 +207,7 @@ export function pickHook(agent, key) {
 }
 
 export function acceptDeal(deal) {
+  sfx("deal");
   const rec = getClientRec(deal.clientRecId);
   const listing = DB.listings[deal.listingId];
   deal.stage = "underContract";
