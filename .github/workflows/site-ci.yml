@@ -326,6 +326,7 @@ jobs:
               node test/physics.mjs
               node test/levelcode.mjs
               node test/generator.mjs
+              node test/audio.mjs
               node test/browser.mjs
               node tools/blender/validate.mjs
 

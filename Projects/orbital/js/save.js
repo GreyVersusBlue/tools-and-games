@@ -29,9 +29,17 @@ const isRecord = s => !!s && typeof s === "object" && !Array.isArray(s);
 // dropped, so a hand-edited file cannot put NaN stars on the sector map. A key
 // this build has no level for is kept: a pack that is not loaded today may be
 // tomorrow, which is what saving by key was for.
+//
+// One field is not a level: `muted`, the sound switch (AU10, #1112), written
+// as `true` only when the player has turned sound off and absent otherwise, so
+// a save from before it, and every save of a player who never touched the
+// switch, is byte for byte what it was. No level key can collide with it: a
+// level key has a `#` in it. Anything but `true` under it is dropped, which
+// is the game's own default, sound on.
 export function repair(state) {
   const out = {};
   for (const [k, v] of Object.entries(isRecord(state) ? state : {})) {
+    if (k === "muted") { if (v === true) out.muted = true; continue; }
     if (typeof v === "number" && Number.isFinite(v) && v >= 1) out[k] = Math.floor(v);
   }
   return out;

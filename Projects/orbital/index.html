@@ -36,6 +36,7 @@
       <div class="lvl-sub"><span id="attempts">0</span> attempts · best <span class="stars" id="hudStars">☆☆☆</span></div>
     </div>
     <div class="controls">
+      <button id="btnMute" aria-pressed="false" title="Sound on or off (M)">Sound on</button>
       <button id="btnReset" title="Reset shot (R)">Reset</button>
       <button id="btnRemix" class="remix" title="Open this shared sector in the editor">Remix</button>
       <button id="btnLevels" title="Sector map (Esc)">Sectors</button>
@@ -137,6 +138,7 @@
      to keep their place in line behind it: game.js reads the save as it loads. -->
 <script type="module" src="js/save.js"></script>
 <script defer src="js/physics.js"></script>
+<script defer src="js/audio.js"></script>
 <script defer src="js/levels/pack-01-basics.js"></script>
 <script defer src="js/levels/pack-02-deepspace.js"></script>
 <script defer src="js/levelcode.js"></script>
