@@ -85,14 +85,15 @@ export function cueFor(ev) {
   }
 }
 
-// Per-cue trims, set from the offline measure (tools/render-cues.mjs): each cue
-// peaks at -7.0 dBFS (within 0.2 dB) through the master and the ceiling, so they
-// sit well inside 3 dB of each other and 3 dB or more under full scale. Equal
-// peaks are not equal loudness: a hit is a 0.1 s knock and a victory rings for
-// a second, and their LUFS differ accordingly (levels.json in the review folder).
+// Per-cue trims, set from the offline measure (tools/render-cues.mjs): every cue
+// peaks within 3 dB of the others and 3 dB or more under full scale (rule 2 of
+// the audio wishlist matches PEAKS, not loudness, so a hit's 0.1 s knock reads
+// quieter than a victory that rings). Hit and crit are the most frequent cues
+// and the quietest by LUFS, so they are lifted about 2.7 dB over the rest (-4.3
+// dBFS against -7.0), as far as the 3 dB spread allows.
 const TRIM = {
-  crit: 0.62,
-  hit: 0.62,
+  crit: 0.86,
+  hit: 0.86,
   miss: 2.51,
   fumble: 0.64,
   chime: 0.81,

@@ -124,7 +124,7 @@ other event (hints, `slept`, `acted`, plain log lines) makes no sound.
 All of it is synthesized in the browser (no files, no music). Nothing is made before the first
 press or key, which also calls `resume()`. A mute sits in the command column under End Turn;
 sound starts on, and the choice is remembered under its own key, `absalom-inheritance-sound`
-(the save and its key are untouched). With storage blocked or no Web Audio the game runs on, silent.
+(the save and its key are untouched). Levels match on peak, not loudness (the wishlist's rule: every cue peaks under -3 dBFS and within 3 dB of the rest), so a short knock reads quieter than a ringing chord; hit and crit, the most frequent cues, are lifted about 2.7 dB over the others for that reason. With storage blocked or no Web Audio the game runs on, silent.
 `node Projects/absalom-inheritance/test/sound.mjs` and `test/sound-browser.mjs` guard it, and
 `node Projects/absalom-inheritance/tools/render-cues.mjs <dir>` renders and measures every cue.
 

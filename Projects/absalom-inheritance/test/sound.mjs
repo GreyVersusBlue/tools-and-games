@@ -187,6 +187,26 @@ console.log("a recorded run");
   ok(unmapped.length > 0 && unmapped.some(e => e.type === "hint") && unmapped.some(e => e.type === "log"), `${unmapped.length} unmapped events (hints, plain log lines, initiative) made no cue`);
   ok(!called.some(([, ev]) => ev.type === "hint" || ev.type === "acted" || ev.type === "slept"), "no cue for hint, acted or slept");
   ok(!called.some(([id, ev]) => id === "chime" && ev.actor !== "pc"), "the chime is for the PC's turn only");
+  // The other ending: a recorded DEFEAT, replayed the same way.
+  let lost = null, lostSeed = 0;
+  for (lostSeed = 1000; lostSeed < 1060 && !lost; lostSeed++) {
+    const g = createGame({ content: resolved, rng: makeRng(lostSeed) });
+    const rec = [];
+    g.on(ev => rec.push(ev));
+    if (playThrough(g).outcome === "defeat") lost = rec;
+  }
+  ok(!!lost, `a recorded defeat (seed ${lostSeed - 1})`);
+  const { s: sl } = made();
+  const calledL = [];
+  sl.play = (id, ev) => { calledL.push([id, ev]); return id; };
+  for (const ev of lost) sl.handle(ev);
+  eq(calledL.length, lost.filter(e => S.cueFor(e) !== null).length, "the defeat run: one cue call per mapped event, none for the rest");
+  const endsL = calledL.filter(([, ev]) => ev.type === "end");
+  // broken on purpose: mapping every end to "victory" -> this and the table row failed
+  eq(endsL.map(([id]) => id), ["defeat"], "its end event called the defeat cue, once");
+  ok(!calledL.some(([id]) => id === "victory"), "and no victory");
+  const everyId = new Set([...called, ...calledL].map(([id]) => id));
+  eq([...S.CUE_IDS].filter(id => !everyId.has(id)), [], "between the two recorded runs, every one of the 18 cues was called (fumble and cond-off included)");
   // handle() is fire-and-forget: it returns without throwing even when the cue does
   const { s: s2 } = made();
   s2.play = () => { throw new Error("boom"); };

@@ -69,6 +69,15 @@ try {
     ok("and resumed it", (await page.evaluate(() => window.__resumes)) >= 1);
 
     group("the mute button");
+    // The button must not push the command buttons around: their tops are the same with it and without it.
+    // broken on purpose: giving #btn-sound a margin-top and putting it first made the tops differ
+    const tops = await page.evaluate(() => {
+      const t = () => [...document.querySelectorAll("#cmd-col > button")].filter(b => b.id !== "btn-sound").map(b => Math.round(b.getBoundingClientRect().top));
+      const b = document.getElementById("btn-sound"), next = b.nextSibling, par = b.parentNode;
+      const withIt = t(); par.removeChild(b); const without = t(); par.insertBefore(b, next);
+      return { withIt, without };
+    });
+    ok("at 1280 px the command buttons' tops are the same with and without the Sound button", tops.withIt.length > 3 && JSON.stringify(tops.withIt) === JSON.stringify(tops.without), JSON.stringify(tops));
     const col = await page.evaluate(() => {
       const kids = [...document.querySelectorAll("#cmd-col > button")];
       return { last: kids[kids.length - 1] && kids[kids.length - 1].id, prev: kids[kids.length - 2] && kids[kids.length - 2].id,
@@ -99,7 +108,7 @@ try {
     // A spy on the module's own cue call, and a recorder on the engine's bus.
     // The whole adventure is played on the page by the autopilot the suites use.
     // The page's game rolls with Math.random, so a run can end early or in defeat
-    // without taking a stairway; try fresh games until one is won (at most 8).
+    // without taking a stairway; try fresh games until one is won and has shown every event type (at most 12).
     const liveRun = () => page.evaluate(async () => {
       const A = window.__absalom, g = A.game;
       const S = await import("/Projects/absalom-inheritance/js/sound.js");
@@ -115,7 +124,8 @@ try {
       return { outcome: r.outcome, events: seen.length, types, spied, mapped, ms: Math.round(performance.now() - t0), ids: S.CUE_IDS };
     });
     let live = await liveRun();
-    for (let n = 1; n < 8 && live.outcome !== "victory"; n++) {
+    const WANT = ["turn", "moved", "ability", "condition", "died", "woke", "mode", "area", "gate", "lore", "end"];
+    for (let n = 1; n < 12 && !(live.outcome === "victory" && WANT.every(t => live.types[t])); n++) {
       await page.evaluate(() => { localStorage.removeItem("absalom-inheritance-save-v1"); });
       await page.reload({ waitUntil: "load" });
       await begin(page);
