@@ -142,6 +142,23 @@ console.log("Two wells, sampled every step");
   ok(!b.probe.toneOn, "a level with only a repulsor has no tone");
 }
 
+/* ---------------------------------- the pad makes room for the tone */
+console.log("The pad and the tone");
+{
+  const { a, log } = made(); a.unlock();
+  const bus = log.ctx.nodes.find(n => n.kind === "gain" && n.gain.calls.some(c => c[0] === "linearRampToValueAtTime"));
+  const hp = log.ctx.nodes.find(n => n.kind === "filter" && n.out.includes(bus));
+  ok(hp && hp.type === "highpass" && hp.frequency.value >= 250 && hp.frequency.value <= 320,
+    "the pad is high-passed at 250 to 320 Hz, clear of the tone's low octave", hp && `${hp.type} ${hp.frequency.value}`);
+  const last = () => bus.gain.calls.filter(c => c[0] === "setTargetAtTime").pop();
+  ok(!last(), "the pad is at its level with no tone");
+  a.setTone(220); a.setTone(230); a.setTone(240);
+  ok(last() && Math.abs(last()[1] - S.PAD_GAIN * 0.5) < 1e-9, "while the tone sounds the pad ducks 6 dB", String(last() && last()[1]));
+  ok(bus.gain.calls.filter(c => c[0] === "setTargetAtTime").length === 1, "once, not on every frame");
+  a.gravityEnd();
+  ok(Math.abs(last()[1] - S.PAD_GAIN) < 1e-9, "and is restored when the flight ends", String(last()[1]));
+}
+
 /* ---------------------------------------------- the cues are different */
 console.log("The cues");
 {

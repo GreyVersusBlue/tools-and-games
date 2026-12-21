@@ -11,7 +11,8 @@
      gravity  while the probe flies, a quiet tone: a sine and its fifth, through
               a lowpass, at -30 dB, pitched by how far the probe is from the
               nearest well (surface distance, closer is higher)
-     pad      a beatless C Lydian bed: six sines with glass partials, each on
+     pad      a beatless C Lydian bed (high-passed at 300 Hz, and ducked 6 dB
+              while the gravity tone sounds): six sines with glass partials, each on
               its own slow gain LFO (periods 19 to 47 s), nothing in time
 
    Nothing is made before the first pointer or key press (only unlock() makes the
@@ -34,7 +35,11 @@
   const TONE_MIN_HZ = 110, TONE_OCTAVES = 2;    // 110 Hz far off, 440 Hz at the surface
   const TONE_REACH = 360;                       // logical px of surface distance that count
   const TICK_GAP = 1 / 16;                      // seconds between aim ticks, at most
-  const PAD_GAIN = 0.125;                       // set from the offline measure: -22 LUFS
+  const PAD_GAIN = 0.172;                        // set from the offline measure: -22 LUFS after the high-pass
+  // The pad shares 110 to 500 Hz with the gravity tone, which is 14 dB under it
+  // there. So the pad has no body under PAD_HP_HZ (its low voices still
+  // contribute their partials), and while the tone sounds the pad ducks 6 dB.
+  const PAD_HP_HZ = 300, PAD_DUCK = 0.5;
   // C Lydian: C D E F# G A B. The bed holds C G D E F# B, the scale's colour
   // note (F#) on top of a C-G fifth. [Hz, gain, LFO period in s]
   const PAD_NOTES = [
@@ -70,7 +75,7 @@
   } = {}) {
     let ctx = null, master = null, noise = null, unavailable = false;
     let isMuted = !!muted, lastTick = -1;
-    let tone = null, padStarted = false;
+    let tone = null, padStarted = false, padBus = null, ducked = false;
     // What the page asked for last, for the tests: the cue ids in order, the
     // tone pitch and whether it is sounding.
     const probe = { cues: [], toneHz: 0, toneOn: false, ticks: 0, blocked: 0 };
@@ -225,6 +230,10 @@
       probe.toneHz = hz || 0; probe.toneOn = hz != null;
       if (!ctx) return;
       try {
+        if (padBus && (hz != null) !== ducked) {   // duck the pad under the tone, restore it after
+          ducked = hz != null;
+          padBus.gain.setTargetAtTime(ducked ? PAD_GAIN * PAD_DUCK : PAD_GAIN, now(), ducked ? 0.25 : 0.8);
+        }
         if (!tone) { if (hz == null) return; tone = makeTone(); }
         const t = now();
         if (hz == null) { tone.gn.gain.setTargetAtTime(0, t, 0.08); return; }
@@ -247,9 +256,11 @@
       padStarted = true;
       const bus = ctx.createGain();
       bus.gain.setValueAtTime(0, now());
-      bus.gain.linearRampToValueAtTime(PAD_GAIN, now() + 6);
+      bus.gain.linearRampToValueAtTime(ducked ? PAD_GAIN * PAD_DUCK : PAD_GAIN, now() + 6);
+      padBus = bus;
       const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3000; lp.Q.value = 0.4;
-      lp.connect(bus); bus.connect(master);
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = PAD_HP_HZ; hp.Q.value = 0.7;
+      lp.connect(hp); hp.connect(bus); bus.connect(master);
       PAD_NOTES.forEach(([hz, amp, period]) => {
         const v = ctx.createGain(); v.gain.value = amp * 0.6;
         v.connect(lp);
@@ -289,6 +300,6 @@
     };
   }
 
-  g.OrbitalSound = { create, toneHzFor, wellDistance, TONE_GAIN, TONE_DB, TICK_GAP, PAD_GAIN, PAD_NOTES,
+  g.OrbitalSound = { create, toneHzFor, wellDistance, TONE_GAIN, TONE_DB, TICK_GAP, PAD_GAIN, PAD_HP_HZ, PAD_DUCK, PAD_NOTES,
     CUES: ["launch", "win", "crash", "lost"] };
 })(typeof globalThis !== "undefined" ? globalThis : this);

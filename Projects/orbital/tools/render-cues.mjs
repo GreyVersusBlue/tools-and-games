@@ -33,7 +33,7 @@ const RATE = 44100;
 // [name, seconds to render, kind]
 const JOBS = [
   ['launch', 1.0, 'cue'], ['win', 2.2, 'cue'], ['crash', 0.9, 'cue'], ['lost', 2.4, 'cue'], ['tick', 0.15, 'cue'],
-  ['tick-fast', 1.0, 'cue'], ['tone', 8.0, 'tone'], ['pad', 60.0, 'pad'],
+  ['tick-fast', 1.0, 'cue'], ['tone', 8.0, 'tone'], ['pad', 60.0, 'pad'], ['flight', 30.0, 'flight'],
 ];
 
 function wav(samples) {
@@ -45,6 +45,14 @@ function wav(samples) {
   for (let i = 0; i < samples.length; i++)
     buf.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), 44 + i * 2);
   return buf;
+}
+// RMS (dB) of the 100 to 700 Hz band of a stretch of a file: the band the
+// gravity tone and the pad share.
+function bandRms(file, start, end) {
+  const r = spawnSync('ffmpeg', ['-nostats', '-i', file, '-af',
+    `atrim=start=${start}:end=${end},highpass=f=100,lowpass=f=700,astats=metadata=1:reset=0`, '-f', 'null', '-'], { encoding: 'utf8' });
+  const m = [...(r.stderr || '').matchAll(/RMS level dB:\s+(-?[\d.]+)/g)].pop();
+  return m ? +m[1] : null;
 }
 function ebur128(file) {
   const r = spawnSync('ffmpeg', ['-nostats', '-i', file, '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' });
@@ -68,6 +76,12 @@ try {
       const a = S.create({ makeContext: () => off });
       a.prepare();
       if (kind === 'pad') a.unlock();
+      else if (kind === 'flight') {
+        // the pad alone for 12 s, then a steady 220 Hz tone (a probe holding
+        // its distance from a well) to the end: the pad's duck under it
+        a.unlock();
+        off.suspend(12).then(() => { a.setTone(220); off.resume(); });
+      }
       else if (kind === 'tone') {
         // a flyby: surface distance 360 down to 0 and back over 6 s, the pitch
         // set every 50 ms the way game.js sets it once a frame
@@ -114,6 +128,17 @@ try {
     if (flag) bad++;
     console.log(`${name.padEnd(10)} peak ${db.toFixed(1)} dBFS  ${e.lufs} LUFS  tp ${e.truePeak}${name === 'tick-fast' ? '  pips ' + ticks : ''}${flag ? '  FAIL ' + flag : ''}`);
   }
+  // the tone against the pad in their shared band, in flight
+  const f = path.join(OUT, 'flight.wav');
+  const padAlone = bandRms(f, 8, 12), mix = bandRms(f, 18, 30);
+  const toneBand = bandRms(path.join(OUT, 'tone.wav'), 0.3, 6.2);
+  const dur = Math.pow(10, mix / 10) - Math.pow(10, toneBand / 10);   // pad + tone power, less the tone's
+  const padDucked = 10 * Math.log10(Math.max(dur, 1e-12));
+  levels.band100to700 = { padRmsDb: padAlone, padDuckedRmsDb: Math.round(padDucked * 10) / 10, toneRmsDb: toneBand,
+    toneOverPadInFlightDb: Math.round((toneBand - padDucked) * 10) / 10, mixInFlightRmsDb: mix };
+  console.log('band 100-700 Hz RMS: pad', padAlone, 'dB, pad ducked in flight', levels.band100to700.padDuckedRmsDb,
+    'dB, tone', toneBand, 'dB, tone minus pad in flight', levels.band100to700.toneOverPadInFlightDb, 'dB');
+  if (!(levels.band100to700.toneOverPadInFlightDb >= -8)) { bad++; console.log('  FAIL the tone is more than 8 dB under the pad in its band'); }
   fs.writeFileSync(path.join(OUT, 'levels.json'), JSON.stringify(levels, null, 2) + '\n');
   await page.close();
 } finally {
