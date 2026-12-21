@@ -24,8 +24,8 @@ Original on steel, then flute. Variation on marimba.
 | 6 | B7 | B5:2 A5:2 F#5:2 D#5:2 | F#5:1 r:1 A5:1 B5:1 D#5:4 |
 | 7 | C | E5:3 G5:1 E5:2 C5:2 | E5:2 r:1 D5:1 C5:2 G4:2 |
 | 8 | D7 | D5:6 r:2 | A4:1 C5:1 D5:1 F#5:1 A5:2 r:2 |
-| 9 | C | E5:2 G5:2 C6:3 B5:1 | G5:3 E5:1 C5:2 E5:2 |
-| 10 | G | B5:2 G5:2 D5:4 | D5:3 B4:1 G4:4 |
+| 9 | C | E5:2 G5:2 C6:3 B5:1 | C5:2 r:1 G5:1 E5:2 A5:2 |
+| 10 | G | B5:2 G5:2 D5:4 | G5:2 r:1 D5:1 B4:4 |
 | 11 | Am | C5:2 E5:2 A5:2 G5:2 | A4:1 B4:1 C5:1 E5:1 A5:2 E5:2 |
 | 12 | D | F#5:2 E5:2 D5:4 | F#5:2 D5:1 E5:1 A4:4 |
 | 13 | G | B4:2 D5:2 G5:2 B5:2 | B5:2 r:1 F#5:1 G5:2 D5:2 |
@@ -71,7 +71,7 @@ Original on flute, then flute. Variation on steel.
 | 7 | A | C#5:4 E5:4 | A4:2 C#5:2 G5:2 E5:2 |
 | 8 | A7 | A4:8 | E5:6 r:2 |
 | 9 | Bb | D5:4 F5:2 Bb5:2 | F5:2 D5:2 Bb5:4 |
-| 10 | F | A5:4 F5:4 | C6:3 A5:1 F5:4 |
+| 10 | F | A5:4 F5:4 | A5:1 C6:3 F5:4 |
 | 11 | Gm | G5:2 Bb5:2 A5:2 G5:2 | D5:2 G5:2 Bb5:3 A5:1 |
 | 12 | Dm | F5:8 | A5:6 r:2 |
 | 13 | Bb | D5:2 F5:2 G5:4 | r:2 D5:2 F5:4 |
@@ -110,6 +110,6 @@ The tier counts strong Checks and never looks at which systems were picked.
 
 | Sting | Strong Checks | Notes | Chord under the last note |
 | --- | --- | --- | --- |
-| bright | 4 of 4 | F5:1 A5:1 C6:2 B5:1 G5:1 D6:2 E6:6 | C5 G5 C6 |
-| warm | 2 or 3 | A4:2 C5:1 D5:1 F5:2 D5:2 E5:6 | C5 G5 |
+| bright | 4 of 4 | F5:2 A5:1 C6:1 B5:1 G5:1 D6:2 E6:6 | C5 G5 C6 |
+| warm | 2 or 3 | A4:2 D5:1 C5:1 F5:2 D5:2 E5:6 | C5 G5 |
 | gentle | 0 or 1 | G5:3 F5:1 D5:2 A4:2 C5:6 | E4 G4 |
