@@ -318,7 +318,8 @@ new one.
 **Surface and accessibility**
 - The hint bar follows the room, the log marks reactions and conditions, the
   heir draws in her build's own colours and the keyboard says why it refuses
-  (Phase 8). What there still is not: **no sound, no settings, no difficulty
+  (Phase 8). Sound arrived with AU12 (an SFX bank on the engine's events and a mute; no
+  music). What there still is not: **no settings, no difficulty
   selection**, and **no visual regression harness** — `test/browser.mjs`
   asserts DOM and counts pixels of a known colour, which is not the same as
   noticing that the board looks wrong. A golden-image pipeline is the only

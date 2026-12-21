@@ -406,6 +406,7 @@ taking a new one.
 | 8191 | `Projects/throneshard/tools/scripts/vfx_measure.mjs` (`VFX_PORT` moves it) |
 | 8190 | `Projects/Merchant/test/journey.mjs` |
 | 8193 | `Projects/Merchant/test/layout.mjs` |
+| 8198 | `Projects/absalom-inheritance/tools/render-cues.mjs` |
 | 8199 | `Projects/torchbearer/tools/render-cues.mjs` |
 
 8127 is doubled and always has been: `tools.mjs` and Integer Foundry's suite are
