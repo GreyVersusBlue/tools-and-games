@@ -146,7 +146,7 @@ export class Soundscape {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = 0.9;
+    this.master.gain.value = this.muted ? 0 : 0.9;   // a remembered mute starts silent (AU16)
     // The fog filter: everything the walker hears passes through this.
     this._fogFilter = ctx.createBiquadFilter();
     this._fogFilter.type = 'lowpass';

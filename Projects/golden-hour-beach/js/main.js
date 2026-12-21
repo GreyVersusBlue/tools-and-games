@@ -9,6 +9,7 @@ import { loadAnimals } from './animals.js';
 import { loadPieces } from './pieces.js';
 import { WalkControls } from './controls.js';
 import { Soundscape } from './audio.js';
+import { browserStorage, loadMuted, saveMuted } from './mutestore.js';
 import { buildFootprints } from './footprints.js';
 import { buildSkyNight } from './skynight.js';
 import { buildCampfire, CAMP } from './campfire.js';
@@ -206,6 +207,10 @@ buildTerrain(scene);
 buildProps(scene, pieces);
 const ocean = buildOcean(scene, sun);
 const audio = new Soundscape();
+// The mute is remembered across reloads (AU16). Applied here, before the start
+// button wires audio: init() builds the master gain at 0 when this is set.
+const siteStorage = browserStorage();
+audio.setMuted(loadMuted(siteStorage));
 const wildlife = buildWildlife(scene, audio, animals);
 const controls = new WalkControls(camera, canvas, groundHeight);
 controls.pos.set(0, 0, 14);   // start on dry sand, sea ahead
@@ -312,9 +317,11 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 const muteBtn = document.getElementById('mute-btn');
+muteBtn.innerHTML = audio.muted ? '&#128263;' : '&#128266;';
 muteBtn.addEventListener('click', e => {
   e.stopPropagation();
   audio.setMuted(!audio.muted);
+  saveMuted(siteStorage, audio.muted);
   muteBtn.innerHTML = audio.muted ? '&#128263;' : '&#128266;';
 });
 
@@ -454,6 +461,9 @@ tick();
 // teleport moves the walker, info reads the renderer's draw counts.
 if (new URLSearchParams(location.search).has('debug')) {
   window.__gh = {
+    // The remembered mute (AU16): the soundscape's own flag, for test/mute.mjs.
+    muted: () => audio.muted,
+    masterGain: () => (audio.master ? audio.master.gain.value : null),
     setSunT(s) {
       sunT = THREE.MathUtils.clamp(s, 0, SUN_TOTAL);
       // The moon crosses nightT 0.25 around t=840 in real play; give the scrub

@@ -36,7 +36,7 @@ export class Soundscape {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = 0.9;
+    this.master.gain.value = this.muted ? 0 : 0.9;   // a remembered mute starts silent (AU16)
     // master → muffle → destination. The muffle is wide open on land and
     // closes down as a wader gets toward knee depth — the world going soft
     // around your legs.

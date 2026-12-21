@@ -161,6 +161,7 @@ them to their claims.
 node test/smoke.mjs
 node test/gltf-loader.mjs   # after `npm ci` in Tools/board-check
 node test/animals.mjs       # the same
+node test/mute.mjs          # the remembered mute (golden-hour.muted), port 8182
 node tools/blender/validate.mjs
 ```
 

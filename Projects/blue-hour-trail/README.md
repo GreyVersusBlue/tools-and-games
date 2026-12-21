@@ -124,6 +124,14 @@ node test/animals.mjs
 node test/props.mjs
 ```
 
+`test/mute.mjs` (port 8181) holds the remembered mute (`blue-hour.muted`): it mutes,
+reloads and finds the walk still muted, unmutes and reloads, and runs the same
+visit with storage blocked. Same harness; no new sound, only a saved boolean:
+
+```
+node test/mute.mjs
+```
+
 `test/browser.mjs` is the other half: it serves the site, boots the real page in
 real Chromium through `?debug`, and checks the things arithmetic can't see —
 draw budget, the fog cycle, the climb, the cairn names, the logbook overlay,

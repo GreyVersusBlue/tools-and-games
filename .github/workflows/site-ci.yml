@@ -297,6 +297,7 @@ jobs:
               node test/gltf-loader.mjs
               node test/animals.mjs
               node test/props.mjs
+              node test/mute.mjs
               node tools/blender/validate.mjs
 
           - name: Golden Hour
@@ -307,6 +308,7 @@ jobs:
               node test/gltf-loader.mjs
               node test/animals.mjs
               node test/props.mjs
+              node test/mute.mjs
               node tools/blender/validate.mjs
 
           - name: Integer Foundry

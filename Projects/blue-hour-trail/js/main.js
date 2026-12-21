@@ -13,6 +13,7 @@ import { createDread } from './dread.js';
 import { buildLogbook } from './logbook.js';
 import { WalkControls } from './controls.js';
 import { Soundscape } from './audio.js';
+import { browserStorage, loadMuted, saveMuted } from './mutestore.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -167,6 +168,10 @@ const props = buildProps(scene, pieces);
 const creek = buildCreek(scene);
 const atmosphere = buildAtmosphere(scene);
 const audio = new Soundscape();
+// The mute is remembered across reloads (AU16). Applied here, before the start
+// button wires audio: init() builds the master gain at 0 when this is set.
+const siteStorage = browserStorage();
+audio.setMuted(loadMuted(siteStorage));
 const wildlife = buildWildlife(scene, audio, animals);
 const dread = createDread(scene, audio);
 const controls = new WalkControls(camera, canvas);
@@ -174,7 +179,7 @@ const logbook = buildLogbook(scene, controls);
 
 // The mountain remembers your last walk — grant 3, session 4. See ghost.js
 // and the prompt file's amendment before touching this. Not a save.
-const ghost = createGhost(window.localStorage);
+const ghost = createGhost(siteStorage);
 // Clocked on weatherT — world seconds, not wall seconds — so the gait the
 // ghost remembers is the gait the piece PLAYED, even when a slow tab runs
 // the world under the dt clamp at a fraction of real time.
@@ -306,9 +311,11 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 const muteBtn = document.getElementById('mute-btn');
+muteBtn.innerHTML = audio.muted ? '&#128263;' : '&#128266;';
 muteBtn.addEventListener('click', e => {
   e.stopPropagation();
   audio.setMuted(!audio.muted);
+  saveMuted(siteStorage, audio.muted);
   muteBtn.innerHTML = audio.muted ? '&#128263;' : '&#128266;';
 });
 
@@ -372,6 +379,9 @@ tick();
 // piece itself opens any of them.
 if (new URLSearchParams(location.search).has('debug')) {
   window.__bh = {
+    // The remembered mute (AU16): the soundscape's own flag, for test/mute.mjs.
+    muted: () => audio.muted,
+    masterGain: () => (audio.master ? audio.master.gain.value : null),
     // The fog cycle is this piece's sun. Scrubbing it is how you see the thick
     // phase and the clear one in the same run.
     setWeatherT(t) {
