@@ -12,6 +12,14 @@
 # after every choice, and the scroll to the top stayed smooth under
 # prefers-reduced-motion.
 #
+# The sound (AU21, #1123) has two more files. test/audio.mjs is plain Node: the
+# drone as a pure function of the story state, stepped down a real dire path, the
+# driver against a fake AudioContext (no context before a gesture, resume(), a
+# click that is the same every time, the mute and its guarded storage, a hidden
+# tab). test/audio-browser.mjs renders audio.js's graph in Chromium's
+# OfflineAudioContext (the runner has no ffmpeg) and measures it, then plays the
+# real page: levels, no click, the dire turn, the mute across reloads.
+#
 # It borrows Tools/board-check's harness, the way Absalom's browser.mjs does
 # (#880), and suite.yml's `install` gives the job that folder's `npm ci`; it
 # runs from the repo root. smoke.mjs is not repeated here: site-ci.yml runs it.
@@ -60,3 +68,5 @@ jobs:
       install: Tools/board-check
       commands: |
         node Projects/the-fracture-cycle/test/browser.mjs
+        node Projects/the-fracture-cycle/test/audio.mjs
+        node Projects/the-fracture-cycle/test/audio-browser.mjs
