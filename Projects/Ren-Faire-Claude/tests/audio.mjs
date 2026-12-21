@@ -268,14 +268,19 @@ const shared = new Map();
   // 3. the mute
   const btn = doc.getElementById('sound-toggle');
   assert(!!btn && doc.querySelector('#hud').contains(btn), 'the mute is a button in #hud');
-  assert(btn && btn.getAttribute('aria-pressed') === 'false' && btn.textContent === 'Sound on', 'the mute reads Sound on, not pressed (D2: sound starts ON)');
+  // The accessible name is the text and never changes; only aria-pressed
+  // says the state (a swapping label read "Sound off, pressed").
+  const nameOf = (el) => el.getAttribute('aria-label') ?? el.textContent.trim();
+  assert(btn && btn.tagName === 'BUTTON' && nameOf(btn) === 'Mute' && !btn.hasAttribute('aria-label'), 'the mute is a native button whose name is its text, Mute');
+  assert(btn && btn.getAttribute('aria-pressed') === 'false', 'the mute starts not pressed (D2: sound starts ON)');
   const saveBefore = shared.get(SAVE_KEY);
   click(btn);
   assert(sound.isMuted(), 'clicking the mute mutes');
   assert(ctx.gains[0].gain.value === 0, 'the mute takes the master gain to 0');
   assert(shared.get(A.SOUND_KEY) === '{"muted":true}', 'the mute is saved under faire-weekend-sound');
   assert(shared.get(SAVE_KEY) === saveBefore, 'the mute leaves the save untouched');
-  assert(btn.getAttribute('aria-pressed') === 'true' && btn.textContent === 'Sound off', 'the button says Sound off, pressed');
+  assert(btn.getAttribute('aria-pressed') === 'true', 'the pressed mute says aria-pressed true');
+  assert(nameOf(btn) === 'Mute' && !btn.hasAttribute('aria-label'), 'the pressed mute keeps its name, Mute');
   assert(t.errors.length === 0, `no listener threw on the page (${t.errors.map(e => (e.detail || e).message).join('; ')})`);
 }
 {
@@ -283,11 +288,12 @@ const shared = new Map();
   const t = await boot({ storage: memoryStorage(shared) });
   assert(t.sound && t.sound.isMuted(), 'the mute survives a reload');
   const btn = t.doc.getElementById('sound-toggle');
-  assert(btn && btn.getAttribute('aria-pressed') === 'true', 'after the reload the button still reads muted');
+  assert(btn && btn.getAttribute('aria-pressed') === 'true' && btn.textContent.trim() === 'Mute', 'after the reload the button is Mute, still pressed');
   t.click('[data-tab="backstage"]');
   assert(t.made[0] && t.made[0].gains[0].gain.value === 0, 'after the reload the master is made at 0');
   t.click(btn);
   assert(!t.sound.isMuted() && shared.get(A.SOUND_KEY) === '{"muted":false}', 'unmuting is saved too');
+  assert(btn.getAttribute('aria-pressed') === 'false' && btn.textContent.trim() === 'Mute', 'unmuted, the button is Mute, not pressed');
 }
 
 // ---------------------------------------------------------------------

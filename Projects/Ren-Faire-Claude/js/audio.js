@@ -405,16 +405,17 @@ export function wireGesture(a, target = document) {
   return wake;
 }
 
-/** The HUD mute: a real button, its label and aria-pressed kept in step. */
+/** The HUD mute: a native button whose name is always "Mute" (its text),
+ *  with aria-pressed true while muted. A name that swapped between "Sound
+ *  on" and "Sound off" beside a flipping aria-pressed read as "Sound off,
+ *  pressed" to a screen reader; Torchbearer's fix pass (TG-116) settled on
+ *  this pattern and this copies it. */
 export function mountMute(a, btn) {
   if (!btn) return () => {};
   const paint = () => {
     const m = a.isMuted();
     btn.setAttribute('aria-pressed', m ? 'true' : 'false');
-    btn.setAttribute('aria-label', m ? 'Sound off' : 'Sound on');
-    btn.title = m ? 'Sound off (click to turn on)' : 'Sound on (click to mute)';
-    btn.textContent = m ? 'Sound off' : 'Sound on';
-    btn.classList.toggle('off', m);
+    btn.title = m ? 'Sound is off (click to turn it on)' : 'Sound is on (click to mute)';
   };
   btn.addEventListener('click', () => { a.setMuted(!a.isMuted()); paint(); });
   paint();

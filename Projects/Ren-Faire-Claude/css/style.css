@@ -238,8 +238,9 @@ h4 { font-family: var(--font-ui); font-weight: 600; font-size: 1rem; margin: 0; 
   border-radius: 3px;
   cursor: pointer;
 }
-.sound-toggle.off { color: var(--vellum-faint); text-decoration: line-through; }
+.sound-toggle[aria-pressed="true"] { color: var(--bark); background: var(--brass); border-color: var(--brass); }
 .sound-toggle:hover { color: var(--lantern); border-color: var(--brass); }
+.sound-toggle[aria-pressed="true"]:hover { color: var(--bark); background: var(--lantern); }
 .sound-toggle:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
 .home-link:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; border-radius: 2px; }
 
