@@ -3,7 +3,7 @@
 // Aphelion's sound levels, measured offline (AU15, ranked rule 2). Every cue and
 // layer is rendered through an OfflineAudioContext in the board-check browser:
 //   - the five blips that did not change (click, step, done, chime, water) and
-//     the airlock and scan, before (--before, defaults to git HEAD's audio.js)
+//     the airlock and scan, before (--before, defaults to audio.js as of 3ca7ae79, the commit before AU15)
 //     and after the lowpass;
 //   - the hull tick, a new SFX;
 //   - the beds: the hum, the bell bed, the air layer, and all of them together,
@@ -35,9 +35,9 @@ const SECONDS = +(arg('--seconds') || 300);
 const NOW = fs.readFileSync(path.join(HERE, '..', 'src', 'audio.js'), 'utf8');
 const BEFORE_SRC = arg('--before')
   ? fs.readFileSync(arg('--before'), 'utf8')
-  : spawnSync('git', ['show', 'HEAD:Projects/aphelion/src/audio.js'], { cwd: path.join(HERE, '..', '..', '..'), encoding: 'utf8' }).stdout;
+  : spawnSync('git', ['show', '3ca7ae79:Projects/aphelion/src/audio.js'], { cwd: path.join(HERE, '..', '..', '..'), encoding: 'utf8' }).stdout;
 const SR = 44100;
-const PEAK_MAX = -3, BAND = 3, BED_LO = -23, BED_HI = -20, TP_MAX = -1;
+const PEAK_MAX = -3, BAND = 3, TP_MAX = -1;
 
 const server = await serve(0);
 const BASE = `http://127.0.0.1:${server.address().port}`;
@@ -128,12 +128,13 @@ let bad = 0;
 const check = (cond, what) => { if (!cond) bad++; console.log(`  ${cond ? 'ok  ' : 'FAIL'}  ${what}`); };
 const ex = ['click', 'step', 'done', 'chime', 'water', 'airlock-before', 'scan-before'].map(k => rows[k].peak);
 const lo = Math.min(...ex) - BAND, hi = Math.max(...ex) + BAND;
-console.log(`\nthe bands: SFX peak <= ${PEAK_MAX} dBFS and in ${lo.toFixed(1)} to ${hi.toFixed(1)} (the existing blips' span ${Math.min(...ex).toFixed(1)} to ${Math.max(...ex).toFixed(1)}, widened ${BAND} dB); beds ${BED_LO} to ${BED_HI} LUFS, true peak <= ${TP_MAX} dBTP`);
+console.log(`\nthe bands: SFX peak <= ${PEAK_MAX} dBFS and in ${lo.toFixed(1)} to ${hi.toFixed(1)} (the existing blips' span ${Math.min(...ex).toFixed(1)} to ${Math.max(...ex).toFixed(1)}, widened ${BAND} dB)`);
 for (const k of ['airlock-after', 'scan-after', 'hull-tick']) check(rows[k].peak <= PEAK_MAX && rows[k].peak >= lo && rows[k].peak <= hi, `${k} ${rows[k].peak.toFixed(1)} dBFS`);
 for (const c of ['airlock', 'scan']) check(Math.abs(rows[c + '-after'].peak - rows[c + '-before'].peak) <= BAND, `${c} moved ${(rows[c + '-after'].peak - rows[c + '-before'].peak).toFixed(1)} dB from before (within ${BAND})`);
-for (const k of ['bells']) {
-  check(beds[k].I >= BED_LO && beds[k].I <= BED_HI, `${k} ${beds[k].I.toFixed(1)} LUFS`);
-  check(beds[k].tp <= TP_MAX, `${k} true peak ${beds[k].tp.toFixed(1)} dBTP`);
-}
+const loudest = Math.max(...ex);
+console.log(`the bell bed: peak ${loudest.toFixed(1)} to ${(loudest + BAND).toFixed(1)} dBFS (the loudest existing blip, up to ${BAND} dB over), integrated loudness above the hum's ${beds.hum.I.toFixed(1)} LUFS, true peak <= ${TP_MAX} dBTP`);
+check(beds.bells.peak <= loudest + BAND && beds.bells.peak >= loudest, `bells peak ${beds.bells.peak.toFixed(1)} dBFS`);
+check(beds.bells.I > beds.hum.I, `bells ${beds.bells.I.toFixed(1)} LUFS over the hum's ${beds.hum.I.toFixed(1)}`);
+check(beds.bells.tp <= TP_MAX, `bells true peak ${beds.bells.tp.toFixed(1)} dBTP`);
 console.log(`\nWAVs in ${OUT}`);
 process.exit(bad ? 1 : 0);

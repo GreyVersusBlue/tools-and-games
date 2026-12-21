@@ -35,7 +35,7 @@ export const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
 // its bands). Peak amplitude of one bell's fundamental, and the gains of the
 // air layer and the hull tick.
 export const BELL_GAIN = 0.9;       // one bell voice, before the bed gain
-export const BED_FULL = 0.28;       // the bed's gain at comfort 1
+export const BED_FULL = 0.13;       // the bed's gain at comfort 1
 export const AIR_FULL = 0.05;       // the air layer's gain at comfort 1
 export const TICK_GAIN = 0.06;      // the hull tick's thunk
 export const TICK_CLICK = 0.05;     // and its metal click
