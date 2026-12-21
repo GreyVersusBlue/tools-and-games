@@ -177,6 +177,22 @@ console.log("a burst of rolls");
   const n0 = log.ctx.nodes.length; s.roll(12, 2);
   ok(sources(since(log.ctx, n0)).length > 0, "a roll after the queue has drained sounds again");
 }
+console.log("a context that is not running");
+{
+  const { s, log } = made(); s.unlock();
+  log.ctx.state = "suspended"; log.ctx.currentTime = 0;
+  const starts = [];
+  for (let i = 0; i < 6; i++) { const n0 = log.ctx.nodes.length; s.roll(12, 2); const cl = sources(since(log.ctx, n0)); starts.push(cl.length ? Math.min(...cl.map(n => n.started)) : null); }
+  ok(starts.every(t => t === starts[0] && t !== null), "on a suspended context every roll is placed at the clock, none pushed out or dropped", JSON.stringify(starts));
+  eq(s.probe.dropped, 0, "...and none counted as dropped");
+  log.ctx.state = "running";
+  const n0 = log.ctx.nodes.length; s.roll(12, 2);
+  ok(Math.min(...sources(since(log.ctx, n0)).map(n => n.started)) < 0.5, "when it runs again the first roll is held at most one gap (0.45 s) behind the last, not six");
+  log.ctx.currentTime = 0;
+  s.roll(12, 2); s.roll(12, 2); log.ctx.currentTime = -5;   // a clock that jumped back
+  const n1 = log.ctx.nodes.length; s.roll(12, 2);
+  ok(Math.min(...sources(since(log.ctx, n1)).map(n => n.started)) < -4.9, "a clock that jumps back starts the spacing again");
+}
 console.log("the mute");
 {
   const st = memStorage();
@@ -258,7 +274,7 @@ console.log("the page's seams");
 ok(/import \{ createSound \} from "\.\/torchbearer\/js\/audio\.js"/.test(html), "torchbearer.html imports the module relatively");
 ok(/rollSeal\(title,d20,math,deg\)\{\s*if\(this\.sound\) this\.sound\.roll\(d20,deg\);/.test(html), "rollSeal calls the sound first, before it draws anything");
 ok(/if\(this\.sound&&id!==this\.sceneId\) this\.sound\.page\(\);[^\n]*\n\s*this\.sceneId=id;/.test(html), "gotoScene turns the page when the scene changes, before it records the new one");
-ok(/id="btn-sound"/.test(html) && /id="btn-sound"[^>]*>Sound on</.test(html), "the topbar has the Sound button, labelled on to begin with");
+ok(/<button[^>]*id="btn-sound"[^>]*aria-pressed="false"[^>]*>Mute</.test(html), "the topbar has a native Mute button, aria-pressed false to begin with");
 ok(/<div id="topbar">[\s\S]*id="btn-sound"[\s\S]*<div class="screen active" id="screen-title">/.test(html), "...in the topbar, which every screen shows, not in the title screen");
 
 console.log(`\n${pass} passed, ${fail} failed`);

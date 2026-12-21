@@ -64,7 +64,7 @@ export function createSound({
 } = {}) {
   let ctx = null, master = null, noise = null, unavailable = false;
   let isMuted = muted === undefined ? readMuted(storage) : !!muted;
-  let lastRollAt = -1;
+  let lastRollAt = -Infinity;
   // What the page asked for, for the tests: the cue ids in order.
   const probe = { cues: [], pages: 0, rolls: 0, dropped: 0, saveFailed: 0 };
 
@@ -240,6 +240,10 @@ export function createSound({
     if (isMuted || !ctx) return id;
     try {
       const t = now();
+      // A context that is not running (suspended, or the tab in the background) has a
+      // clock that stands still, so the spacing would climb with every roll and
+      // everything after would be dropped. Start the burst clock again instead.
+      if (ctx.state !== "running" || lastRollAt > t + 1.5) lastRollAt = -Infinity;
       const at = Math.max(t + 0.005, lastRollAt + 0.45);
       if (at - t > 1.5) { probe.dropped++; return id; }
       lastRollAt = at;

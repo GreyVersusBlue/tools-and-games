@@ -487,8 +487,8 @@ select,input[type=file]{background:var(--soot);color:var(--parch);border:1px sol
     <div id="save-bar"></div>
     <a class="tb-btn" id="lnk-all-games" href="/">All games</a>
     <!-- AU11. Sound starts on (D2) and the mute is remembered under its own key,
-         `torchbearer-sound`; the label says the state, not the action. -->
-    <button class="tb-btn" id="btn-sound" type="button" title="Turn the dice and page sounds on or off">Sound on</button>
+         `torchbearer-sound`; the label is a fixed "Mute" and aria-pressed is true while muted. -->
+    <button class="tb-btn" id="btn-sound" type="button" aria-pressed="false" title="Mute or unmute the dice and page sounds">Mute</button>
     <button class="tb-btn" id="btn-to-title">Title</button>
   </div>
   <div id="main" role="main">
@@ -2250,7 +2250,7 @@ const App = {
       this.sound=createSound();
       this.sound.wireGesture(document);
       const sb=document.getElementById("btn-sound");
-      const paint=()=>{ const m=this.sound.muted(); sb.textContent=m?"Sound off":"Sound on"; };
+      const paint=()=>{ const m=this.sound.muted(); sb.setAttribute("aria-pressed",m?"true":"false"); };
       sb.onclick=()=>{ this.sound.setMuted(!this.sound.muted()); paint(); };
       paint();
     }catch(e){ this.sound=null; }

@@ -60,8 +60,8 @@ try {
 
     group("the first gesture");
     const before = await page.evaluate(() => ({ started: window.__torchbearer.sound.started(), resumes: window.__resumes, muted: window.__torchbearer.sound.muted(),
-      label: document.getElementById("btn-sound").textContent }));
-    eq("before any press: no context, no resume, sound on", [before.started, before.resumes, before.muted, before.label], [false, 0, false, "Sound on"]);
+      label: document.getElementById("btn-sound").getAttribute("aria-pressed") }));
+    eq("before any press: no context, no resume, sound on", [before.started, before.resumes, before.muted, before.label], [false, 0, false, "false"]);
     await page.mouse.click(640, 450);
     const after = await until(page, () => window.__torchbearer.sound.started() && window.__resumes > 0 ? { resumes: window.__resumes } : null, 5000);
     ok("the first press makes the context and calls resume()", !!after, JSON.stringify(after));
@@ -131,23 +131,25 @@ try {
     }
 
     group("the mute");
-    const btn = () => page.evaluate(() => ({ label: document.getElementById("btn-sound").textContent, muted: window.__torchbearer.sound.muted(),
+    const btn = () => page.evaluate(() => ({ label: document.getElementById("btn-sound").getAttribute("aria-pressed"), muted: window.__torchbearer.sound.muted(),
       stored: (() => { try { return localStorage.getItem("torchbearer-sound"); } catch (e) { return "blocked"; } })(),
       master: (() => { const c = window.__torchbearer.sound.context(); return c ? "ctx" : "none"; })() }));
-    eq("sound starts on, nothing stored", await btn().then(b => [b.label, b.muted, b.stored]), ["Sound on", false, null]);
+    eq("sound starts on, nothing stored", await btn().then(b => [b.label, b.muted, b.stored]), ["false", false, null]);
+    eq("the button is a native <button> labelled Mute, aria-pressed false while sound is on", await page.evaluate(() => { const b = document.getElementById("btn-sound"); return [b.tagName, b.textContent, b.getAttribute("aria-pressed")]; }), ["BUTTON", "Mute", "false"]);
     await page.click("#btn-sound");
-    eq("a click on the button mutes: label, state and the new key", await btn().then(b => [b.label, b.muted, b.stored]), ["Sound off", true, "off"]);
+    eq("a pressed button keeps its label", await page.evaluate(() => document.getElementById("btn-sound").textContent), "Mute");
+    eq("a click on the button mutes: label, state and the new key", await btn().then(b => [b.label, b.muted, b.stored]), ["true", true, "off"]);
     const saveKeys = await page.evaluate(() => Object.keys(localStorage).sort());
     ok("only the new key was added beside the save's own", saveKeys.includes("torchbearer-sound") && saveKeys.every(k => k === "torchbearer-sound" || k.startsWith("torchbearer") || k.startsWith("gvb")), JSON.stringify(saveKeys));
     const quiet = await page.evaluate(() => { const A = window.__torchbearer, c = A.sound.context(), n0 = c ? c.currentTime : 0;
       A.rollSeal("Muted", 20, "m", 3); return A.sound.probe.cues.at(-1); });
     eq("a muted roll is still asked for (and silenced by the module)", quiet, "nat20");
     await page.reload({ waitUntil: "load" }); await ready(page);
-    eq("after a reload the page is still muted", await btn().then(b => [b.label, b.muted, b.stored]), ["Sound off", true, "off"]);
+    eq("after a reload the page is still muted", await btn().then(b => [b.label, b.muted, b.stored]), ["true", true, "off"]);
     await page.click("#btn-sound");
-    eq("a click unmutes and removes the key", await btn().then(b => [b.label, b.muted, b.stored]), ["Sound on", false, null]);
+    eq("a click unmutes and removes the key", await btn().then(b => [b.label, b.muted, b.stored]), ["false", false, null]);
     await page.reload({ waitUntil: "load" }); await ready(page);
-    eq("after another reload it is on", await btn().then(b => [b.label, b.muted, b.stored]), ["Sound on", false, null]);
+    eq("after another reload it is on", await btn().then(b => [b.label, b.muted, b.stored]), ["false", false, null]);
 
     group("the title screen and the narrow topbar");
     await page.click("#btn-to-title");
@@ -179,9 +181,9 @@ try {
       await p2.goto(URL, { waitUntil: "load" });
       const up = await until(p2, () => !!(window.__torchbearer && window.__torchbearer.slot && window.__torchbearer.sound));
       ok("the game starts with localStorage throwing on access", !!up);
-      eq("sound reads as on", await p2.evaluate(() => [window.__torchbearer.sound.muted(), document.getElementById("btn-sound").textContent]), [false, "Sound on"]);
+      eq("sound reads as on", await p2.evaluate(() => [window.__torchbearer.sound.muted(), document.getElementById("btn-sound").getAttribute("aria-pressed")]), [false, "false"]);
       await p2.click("#btn-sound");
-      eq("the button still mutes, for this visit", await p2.evaluate(() => [window.__torchbearer.sound.muted(), document.getElementById("btn-sound").textContent, window.__torchbearer.sound.probe.saveFailed]), [true, "Sound off", 1]);
+      eq("the button still mutes, for this visit", await p2.evaluate(() => [window.__torchbearer.sound.muted(), document.getElementById("btn-sound").getAttribute("aria-pressed"), window.__torchbearer.sound.probe.saveFailed]), [true, "true", 1]);
       await p2.evaluate(s => window.__torchbearer.loadSave(s), fixture);
       const r = await p2.evaluate(() => { const A = window.__torchbearer; A.rollSeal("Blocked", 20, "m", 3); return A.sound.probe.cues.at(-1); });
       eq("and a roll still goes through", r, "nat20");
@@ -206,7 +208,7 @@ try {
       eq("rolls and scene changes run, silent", [r.cues, r.available, r.started], [["nat1", "nat20", "page"], false, false]);
       ok("...and the Chronicle still logged the rolls", r.chronicle >= 2, JSON.stringify(r));
       await p3.click("#btn-sound");
-      eq("the mute button works with nothing to mute", await p3.evaluate(() => document.getElementById("btn-sound").textContent), "Sound off");
+      eq("the mute button works with nothing to mute", await p3.evaluate(() => document.getElementById("btn-sound").getAttribute("aria-pressed")), "true");
       ok("no page error beyond the one warning the module logs about itself", p3.__errs.every(e => /no Web Audio/.test(e)), JSON.stringify(p3.__errs));
     } finally { await p3.close().catch(() => {}); }
   }
