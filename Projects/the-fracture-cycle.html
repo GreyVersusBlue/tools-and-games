@@ -213,6 +213,21 @@
     color:var(--parchment-dim);
   }
   .tracker-chip.have{ color:var(--void); background:var(--ley); border-color:var(--ley); }
+  /* The sound switch (AU21). The label stays "Mute"; aria-pressed says which way it is. */
+  .mute-btn{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    background:rgba(230,221,201,0.05);
+    border:1px solid var(--rule);
+    color:var(--parchment);
+    padding:5px 12px;
+    border-radius:2px;
+    cursor:pointer;
+  }
+  .mute-btn:hover{ color:var(--ley); border-color:var(--ley); }
+  .mute-btn[aria-pressed="true"]{ background:var(--ley); border-color:var(--ley); color:var(--void); }
   #saveControls{
     --gvb-btn-bg: rgba(230,221,201,0.05);
     --gvb-btn-fg: var(--parchment);
@@ -391,6 +406,7 @@
       <span class="tracker-count" id="trackerCount">0 / 7</span>
     </div>
     <div class="tracker-chips" id="trackerChips"></div>
+    <button class="mute-btn" id="muteBtn" type="button" aria-pressed="false" title="Mute or unmute the drone, the clicks and the bells">Mute</button>
     <div id="saveControls"></div>
   </div>
 
@@ -413,6 +429,7 @@
 import { createSaveSlot, mountSaveBar } from "../assets/js/gvb-save.js";
 import { SAVE_KEY, SAVE_VERSION, ENDING_IDS, freshProgress, validateProgress, repairProgress }
   from "./the-fracture-cycle/save-config.js";
+import { createFractureAudio } from "./the-fracture-cycle/audio.js";
 
 (function(){
 
@@ -859,8 +876,32 @@ import { SAVE_KEY, SAVE_VERSION, ENDING_IDS, freshProgress, validateProgress, re
     return '';
   }
 
+  // ---------------- SOUND (AU21) ----------------
+  // Synthesized in the browser (the-fracture-cycle/audio.js). The drone follows
+  // the story state: render() hands it the state on every draw, so a restart or
+  // a fresh load puts it where it belongs and replays nothing. The one-shots
+  // (click, shimmer, bell) are called only from a click on a choice. Sound
+  // starts on; the Mute button is remembered under its own key. The context is
+  // made on the first gesture, which also calls resume(); nothing here reads
+  // or changes the story state.
+  const audio = createFractureAudio();
+  window.__fractureAudio = audio;
+  const muteBtn = document.getElementById('muteBtn');
+  const paintMute = () => muteBtn.setAttribute('aria-pressed', audio.muted() ? 'true' : 'false');
+  paintMute();
+  muteBtn.addEventListener('click', ()=>{
+    audio.unlock();
+    audio.setMuted(!audio.muted());
+    paintMute();
+  });
+  document.addEventListener('pointerdown', audio.unlock, true);
+  document.addEventListener('keydown', audio.unlock, true);
+  document.addEventListener('visibilitychange', ()=> audio.visibility(document.hidden));
+  audio.visibility(document.hidden);
+
   function render(){
     const node = nodes[currentId];
+    audio.follow(state, node.ending ? currentId : null);
     titleEl.textContent = node.title;
     titleEl.className = 'node-title' + (state.align<=-2 && !node.ending ? ' dire-tone':'');
     let html = node.text;
@@ -892,8 +933,13 @@ import { SAVE_KEY, SAVE_VERSION, ENDING_IDS, freshProgress, validateProgress, re
       btn.className = 'choice-btn';
       btn.innerHTML = '<span class="choice-mark">'+ (opt.mark||'→') +'</span><span>'+opt.label+'</span>';
       btn.addEventListener('click', ()=>{
+        const held = state.fragments.length;
         if(opt.effect) opt.effect(state);
         currentId = opt.next;
+        audio.unlock();
+        audio.click();
+        if(state.fragments.length > held) audio.shimmer(state.fragments[state.fragments.length-1]);
+        if(nodes[currentId].ending) audio.bell();
         renderStatus();
         render();
         arrive();
