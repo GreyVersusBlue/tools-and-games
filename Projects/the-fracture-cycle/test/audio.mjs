@@ -129,7 +129,8 @@ function fakeContext() {
   const calls = { resume: 0, suspend: 0, made: 0 };
   let id = 0;
   const param = (node, name, value = 0) => ({
-    value,
+    get value() { return value; },
+    set value(v) { value = v; log.push([node, name, "value", v]); },
     setValueAtTime(v, t) { log.push([node, name, "set", v, t]); return this; },
     linearRampToValueAtTime(v, t) { log.push([node, name, "lin", v, t]); return this; },
     exponentialRampToValueAtTime(v, t) { log.push([node, name, "exp", v, t]); return this; },
@@ -255,9 +256,10 @@ group("the mute: silences everything, persists, guarded storage");
 {
   const boom = () => { throw new Error("blocked"); };
   const blocked = { getItem: boom, setItem: boom, removeItem: boom };
-  ok(A.readMuted(blocked) === false && A.readMuted(boom) === false && A.readMuted(null) === false && A.readMuted(() => null) === false,
+  const safe = f => { try { return f(); } catch (e) { return "threw: " + e.message; } };
+  ok(safe(() => A.readMuted(blocked)) === false && safe(() => A.readMuted(boom)) === false && safe(() => A.readMuted(null)) === false && safe(() => A.readMuted(() => null)) === false,
     "blocked, throwing or missing storage reads as not muted");
-  ok(A.writeMuted(blocked, true) === false && A.writeMuted(boom, false) === false && A.writeMuted(null, true) === false, "writing to it fails quietly");
+  ok(safe(() => A.writeMuted(blocked, true)) === false && safe(() => A.writeMuted(boom, false)) === false && safe(() => A.writeMuted(null, true)) === false, "writing to it fails quietly");
   const r = rig({ storage: () => blocked });
   r.audio.unlock();
   let threw = false;
