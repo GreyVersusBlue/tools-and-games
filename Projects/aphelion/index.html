@@ -66,6 +66,14 @@
     user-select: none; pointer-events: none;
     opacity: 0.9;
   }
+  #sound-toggle {
+    margin-top: 10px; pointer-events: auto; cursor: pointer;
+    font: inherit; letter-spacing: 0.08em; color: var(--ink-dim);
+    background: rgba(16,20,28,0.5); border: 1px solid rgba(240,230,210,0.25);
+    border-radius: 3px; padding: 3px 9px;
+  }
+  #sound-toggle[aria-pressed="true"] { color: var(--amber); border-color: rgba(255,179,103,0.55); text-decoration: line-through; }
+  #sound-toggle:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
   .gauge { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .gauge label { width: 44px; letter-spacing: 0.08em; }
   .bar { width: 110px; height: 4px; background: rgba(240,230,210,0.12); border-radius: 2px; overflow: hidden; }
@@ -198,6 +206,9 @@
     <div id="daybox">DAY 1 · 08:00</div>
     <div id="inv"></div>
     <div id="signal"></div>
+    <!-- AU15: the mute. A native button named "Mute" by its text, always; src/audio.js's
+         mountMute() sets aria-pressed true while muted. M does the same. -->
+    <button type="button" id="sound-toggle" aria-pressed="false">Mute</button>
   </div>
 
   <div id="dot"></div>

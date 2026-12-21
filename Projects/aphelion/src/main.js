@@ -6,7 +6,7 @@ import { state, initSystems, save, load, aphelionSlot } from './state.js';
 import { buildWorld, updatePlantMesh, addCurioMesh } from './ship.js';
 import { PlayerControls } from './controls.js';
 import * as UI from './ui.js';
-import { initAudio, sfx, setHumLevel } from './audio.js';
+import { initAudio, sfx, setHumLevel, audio, mountMute } from './audio.js';
 import { mountSaveBar } from '../../../assets/js/gvb-save.js';
 
 const MINUTES_PER_SECOND = 2;          // 1 real second = 2 in-game minutes
@@ -194,6 +194,8 @@ async function interact(it) {
   }
 }
 
+const paintMute = mountMute(audio, document.getElementById('sound-toggle'));
+
 document.addEventListener('keydown', async (e) => {
   if (e.code === 'Tab') {
     e.preventDefault();
@@ -202,6 +204,10 @@ document.addEventListener('keydown', async (e) => {
     controls.enabled = !open && !busy;
     if (open) { UI.renderLogbook(logData); document.exitPointerLock(); }
     else renderer.domElement.requestPointerLock();
+  }
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    audio.toggleMute();       // the HUD button repaints itself from this
+    paintMute();
   }
   if (e.code === 'KeyE' && controls.enabled) {
     const it = pickInteractable();

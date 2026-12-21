@@ -29,6 +29,7 @@ Then open `http://localhost:8000`.
 | Mouse, or Arrow keys | Look |
 | E | Interact (repairs are multi-step — keep pressing E) |
 | Tab | Open/close logbook |
+| M | Mute / unmute the sound (remembered; the HUD's Mute button does the same once Esc has freed the pointer) |
 | Space / Shift | Rise / descend (EVA only) |
 
 Arrow-key look works whether or not pointer lock is held, for anyone who can't
@@ -54,7 +55,8 @@ src/
   controls.js       first-person + EVA movement, collision, arrow-key look
   state.js          game state + persistence (assets/js/gvb-save.js)
   ui.js             HUD, prompts, CERES toasts, logbook, fades
-  audio.js          procedural WebAudio (hum, chimes, clicks) — no audio files
+  audio.js          procedural WebAudio: hum, chimes, clicks, a sparse bell bed, an air
+                    layer, a hull tick, and the remembered mute — no audio files
 data/
   rooms.json        hull bounds, room list, partition/doorway layout
   systems.json      ship systems: decay rates, panel positions, repair steps
@@ -68,9 +70,16 @@ libs/               vendored three.module.js (r160), and in addons/ three@0.160.
 test/
   smoke-state.mjs   node test/smoke-state.mjs — save slot + repair/validate
   desktop-input.mjs node test/desktop-input.mjs — no touch or gamepad scheme (Q40)
+  audio.mjs         node test/audio.mjs — the sound's node graph against a stub context
+  mute.mjs          node test/mute.mjs — the HUD mute on the real page, across a reload
   gltf-loader.mjs   node test/gltf-loader.mjs — the loader parses a hand-built GLB
                     in Chromium; needs `npm ci` in Tools/board-check first
 ```
+
+Sound starts on. The mute is saved under its own key, `aphelion-sound`
+(`{"muted":true}`), beside the save and never inside it. `node tools/audio-levels.mjs`
+renders every cue and bed offline in the board-check browser and measures them
+(it needs ffmpeg and runs under the suites lock).
 
 ## Extending it
 
