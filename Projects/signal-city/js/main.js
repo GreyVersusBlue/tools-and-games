@@ -309,9 +309,10 @@ class Game {
   playDay(yesterday, boxes = null) {
     const r = this.run;
     this.play(loadout(dayLevel(r.seed, r.day), this.bought()), daySeed(r.seed, r.day));
-    if (yesterday) carryOver(yesterday, this.world);
-    if (yesterday && boxesOn(r.day) > boxesOn(r.day - 1)) this.sound.ping(performance.now() / 1000, 'box');   // a new box (AU14)
-    else if (boxes) applyBoxes(boxes, this.world);
+    if (yesterday) {
+      carryOver(yesterday, this.world);
+      if (boxesOn(r.day) > boxesOn(r.day - 1)) this.sound.ping(performance.now() / 1000, 'box');   // a new box (AU14)
+    } else if (boxes) applyBoxes(boxes, this.world);
     if (yesterday || boxes) { this.buildTiming(); this.buildRules(); }
     this.save.endless.pending = { seed: r.seed, day: r.day, days: r.days, points: r.points, boxes: boxesOf(this.world) };
     this.slot.save(this.save);

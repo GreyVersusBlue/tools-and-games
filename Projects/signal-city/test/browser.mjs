@@ -1460,9 +1460,15 @@ try {
       for (const d of [2, 3, 10, 11]) { const n = window.__cues.length; g.run.day = d; g.playDay(g.world); days[d] = window.__cues.slice(n).map(c => c[0] + ':' + c[1]).join(); }
       g.run.day = 5; const n = window.__cues.length; g.playDay(null, g.world ? (g.world.controllers.map(() => null)) : null);
       out.resume = window.__cues.length - n;
+      // yesterday wins over a boxes argument: a day with no new box, yesterday's yellow 3.3, a save's 9
+      g.run.day = 11;
+      const y = g.world; y.controllers[0].setTiming({ yellow: 3.3 });
+      g.playDay(y, y.controllers.map(c => ({ timing: { ...c.timing, yellow: 9 }, rules: [] })));
+      out.yellow = g.world.controllers[0].timing.yellow;
       return { ...out, days };
     });
     ok(box.day1 === 0 && box.days[2] === 'ping:box' && box.days[3] === 'ping:box' && box.days[10] === 'ping:box' && box.days[11] === '', 'endless pings when a day brings a new box (days 2, 3 and 10 do; the full district\'s day 11 does not; day 1 does not)', JSON.stringify(box));
+    ok(box.yellow === 3.3, 'a day that follows yesterday takes yesterday\'s timing, not a boxes argument\'s (the else binds to carryOver)', String(box.yellow));
     ok(box.resume === 0, 'and resuming a day from the save pings nothing', String(box.resume));
     ok(errors.length === 0, 'with nothing on the console', errors.join(' | '));
   });
