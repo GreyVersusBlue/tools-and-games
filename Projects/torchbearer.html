@@ -486,6 +486,9 @@ select,input[type=file]{background:var(--soot);color:var(--parch);border:1px sol
          raised against The Fourth Quarter. -->
     <div id="save-bar"></div>
     <a class="tb-btn" id="lnk-all-games" href="/">All games</a>
+    <!-- AU11. Sound starts on (D2) and the mute is remembered under its own key,
+         `torchbearer-sound`; the label says the state, not the action. -->
+    <button class="tb-btn" id="btn-sound" type="button" title="Turn the dice and page sounds on or off">Sound on</button>
     <button class="tb-btn" id="btn-to-title">Title</button>
   </div>
   <div id="main" role="main">
@@ -568,6 +571,7 @@ import { PROF_VAL, ABILITIES, SKILLS, CHAR_LEVEL, MAX_LEVEL, levelOf, Dice, acti
          finalizeCharacter, skillMod, assuranceFloor, assuranceDegree, advancesUpTo, grantsAt,
          XP_PER_LEVEL, canLevelUp, awardFor, featChoices, skillIncreaseOptions, advanceMissing, spellChoices, levelDC } from "./torchbearer/js/rules.js";
 import { createTorchSlot } from "./torchbearer/js/save.js";
+import { createSound } from "./torchbearer/js/audio.js";
 import { newCombat, heroCombatant as buildHero, companionCombatant as buildCompanion, companionAt, REACTIONS } from "./torchbearer/js/combat.js";
 import { esc, cap } from "./torchbearer/js/text.js";
 import { fetchLibrary, fetchPack } from "./torchbearer/js/library.js";
@@ -2210,7 +2214,7 @@ const Combat = Object.assign(newCombat(), {
    APP SHELL: title, scenes, chronicle, saves, pack loading
    ============================================================ */
 const App = {
-  hero:null, heroCb:null, companions:[], adv:null, sceneId:null, flags:{}, chronicle:[],
+  sound:null, hero:null, heroCb:null, companions:[], adv:null, sceneId:null, flags:{}, chronicle:[],
   dailyLuckUsed:false, xp:0, slot:null, library:[],
   /* Phase 7, and the save's three new fields. `campaignId` names the record
      the hero is walking, or null for a one-shot; `campaignFlags` is what its
@@ -2239,6 +2243,17 @@ const App = {
        this function was quietly swallowing — leaving Resume disabled forever
        with no explanation. */
     this.slot=createTorchSlot();
+    /* AU11: the sound. Nothing is made until the first press (wireGesture), the
+       mute is read from its own key and a blocked storage or a missing Web Audio
+       leaves the game running silent, so none of this can stop init. */
+    try{
+      this.sound=createSound();
+      this.sound.wireGesture(document);
+      const sb=document.getElementById("btn-sound");
+      const paint=()=>{ const m=this.sound.muted(); sb.textContent=m?"Sound off":"Sound on"; };
+      sb.onclick=()=>{ this.sound.setMuted(!this.sound.muted()); paint(); };
+      paint();
+    }catch(e){ this.sound=null; }
     document.getElementById("btn-new-hero").onclick=()=>Builder.open();
     /* Mid-campaign the button is the board, not the picker: the road the hero
        is already on is what "begin" means then, and the picker is one button
@@ -2389,6 +2404,7 @@ const App = {
   redrawChronicle(){ const c=document.getElementById("chronicle"); if(!c) return;
     c.innerHTML=this.chronicle.map(e=>`<div class="chron-entry ${e.cls||""}">${e.html}</div>`).join(""); c.scrollTop=c.scrollHeight; },
   rollSeal(title,d20,math,deg){
+    if(this.sound) this.sound.roll(d20,deg);
     const sealCls=d20===20||deg===3?"crit":d20===1||deg===0?"fumble":"";
     const html=`<div class="seal ${sealCls}">${d20}</div><div class="roll-detail">
       <div class="rd-title">${esc(title)}</div><div class="rd-math">${esc(math)}</div>
@@ -2536,6 +2552,7 @@ const App = {
     if(id==="END"){ this.leaveAdventure(); return; }
     const sc=this.adv.scenes[id];
     if(!sc){ this.toast("Missing scene: "+id); return; }
+    if(this.sound&&id!==this.sceneId) this.sound.page();   // a scene turns; re-drawing the same one does not
     this.sceneId=id;
     // onEnter
     if(sc.onEnter){
