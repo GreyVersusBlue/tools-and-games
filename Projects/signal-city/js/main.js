@@ -13,7 +13,7 @@ import { LEVELS, levelById } from './levels/pack-01.js';
 import { gridLevel, districtLevel } from './grid.js';
 import { makeSlot, recordResult, recordEndless, totalStars } from './save.js';
 import { SHOP, shopItem, isOpen, nextLevel, owned, wallet, canBuy, buy, applies, loadout, endlessOpen, ENDLESS_AFTER } from './campaign.js';
-import { dayLevel, daySeed, carryOver, boxesOf, applyBoxes, DAY_SECONDS } from './endless.js';
+import { dayLevel, daySeed, carryOver, boxesOf, applyBoxes, boxesOn, DAY_SECONDS } from './endless.js';
 import { mountSaveBar } from '../../../assets/js/gvb-save.js';
 import { waveModel, WaveHistory, drawWave } from './wave.js';
 import { legDir } from './network.js';
@@ -280,6 +280,7 @@ class Game {
 
   buy(id) {
     if (!buy(this.save, id).ok) return;
+    this.sound.ping(performance.now() / 1000, 'buy');    // an unlock (AU14)
     this.slot.save(this.save);
     this.buildLevelSelect();
   }
@@ -309,6 +310,7 @@ class Game {
     const r = this.run;
     this.play(loadout(dayLevel(r.seed, r.day), this.bought()), daySeed(r.seed, r.day));
     if (yesterday) carryOver(yesterday, this.world);
+    if (yesterday && boxesOn(r.day) > boxesOn(r.day - 1)) this.sound.ping(performance.now() / 1000, 'box');   // a new box (AU14)
     else if (boxes) applyBoxes(boxes, this.world);
     if (yesterday || boxes) { this.buildTiming(); this.buildRules(); }
     this.save.endless.pending = { seed: r.seed, day: r.day, days: r.days, points: r.points, boxes: boxesOf(this.world) };
@@ -501,6 +503,7 @@ class Game {
     this.state = 'ended';
     this.result = score(this.world);
     const r = this.result;
+    this.sound.jingle(performance.now() / 1000, r.survived);    // the day's end (AU14)
     $('retryBtn').textContent = 'Again';
     if (this.level.endless) return this.endDay();
     if (!this.level.sandbox) {

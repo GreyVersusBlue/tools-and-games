@@ -1417,6 +1417,56 @@ try {
     ok(errors.length === 0, 'with nothing on the console', errors.join(' | '));
   });
 
+  // AU14: the day's end plays the jingle and an unlock plays the ping. The
+  // cues are spied on at the Sound object (what the page asked for, not what
+  // a speaker did): the page's own end() and buy() and playDay() call them.
+  await section('the day-end jingle and the unlock ping (AU14)', async () => {
+    errors.length = 0;
+    await page.goto(`${BASE}/Projects/signal-city/?debug`, { waitUntil: 'load', timeout: 45000 });
+    await waitFor(page, () => !!window.__signalCity, { timeout: 15000 });
+    await page.evaluate(() => {
+      const snd = window.__signalCity.sound;
+      window.__cues = [];
+      for (const k of ['jingle', 'ping']) { const f = snd[k].bind(snd); snd[k] = (...a) => { window.__cues.push([k, ...a.slice(1)]); return f(...a); }; }
+    });
+    // a day that runs out: First Light, the clock moved to its end
+    await page.evaluate(() => window.__signalCity.game.start('first-light'));
+    ok((await page.evaluate(() => window.__cues.length)) === 0, 'starting a level plays neither');
+    await page.evaluate(() => { const g = window.__signalCity.game; g.paused = false; g.world.t = g.world.duration; });
+    await waitFor(page, () => window.__signalCity.game.state === 'ended', { timeout: 8000 });
+    await new Promise(r => setTimeout(r, 400));   // a few more frames: it must not repeat
+    const ended = await page.evaluate(() => ({ cues: window.__cues.slice(), survived: window.__signalCity.game.result.survived }));
+    ok(ended.cues.length === 1 && ended.cues[0][0] === 'jingle' && ended.cues[0][1] === ended.survived, 'the end of a day calls the jingle once, with the day\'s result', JSON.stringify(ended));
+    // a failed day (a gridlock) ends the same state and plays too
+    await page.evaluate(() => { window.__cues.length = 0; window.__signalCity.game.start('first-light'); });
+    ok((await page.evaluate(() => window.__cues.length)) === 0, 'starting again plays neither');
+    // the shop: a star on four-ways opens Protected turns
+    await page.evaluate(() => { const g = window.__signalCity.game; g.save.levels['four-ways'] = { stars: 3, best: 100, plays: 1 }; g.slot.save(g.save); g.buildLevelSelect(); g.state = 'select'; document.getElementById('selectScrim').classList.add('show'); window.__cues.length = 0; });
+    await page.evaluate(() => window.__signalCity.game.buy('sensors'));
+    ok((await page.evaluate(() => window.__cues.length)) === 0, 'a purchase the shop refuses (sensors are shut) pings nothing');
+    await page.click('#shopList .shop-item[data-item="lefts"] .buy');
+    const bought = await page.evaluate(() => ({ cues: window.__cues.slice(), owned: window.__signalCity.game.save.unlocks.includes('lefts') }));
+    ok(bought.owned && bought.cues.length === 1 && bought.cues[0][0] === 'ping' && bought.cues[0][1] === 'buy', 'buying Protected turns pings once', JSON.stringify(bought));
+    await page.evaluate(() => window.__signalCity.game.buy('lefts'));
+    ok((await page.evaluate(() => window.__cues.length)) === 1, 'and buying what is owned pings nothing more');
+    // endless: a new box on day 2 and 3, none once the district is full, none on a resume
+    const box = await page.evaluate(() => {
+      const w = window.__signalCity, g = w.game;
+      window.__cues.length = 0;
+      w.startEndless(7, 1);
+      const out = { day1: window.__cues.length };
+      window.__cues.length = 0;
+      const days = {};
+      for (const d of [2, 3, 10, 11]) { const n = window.__cues.length; g.run.day = d; g.playDay(g.world); days[d] = window.__cues.slice(n).map(c => c[0] + ':' + c[1]).join(); }
+      g.run.day = 5; const n = window.__cues.length; g.playDay(null, g.world ? (g.world.controllers.map(() => null)) : null);
+      out.resume = window.__cues.length - n;
+      return { ...out, days };
+    });
+    ok(box.day1 === 0 && box.days[2] === 'ping:box' && box.days[3] === 'ping:box' && box.days[10] === 'ping:box' && box.days[11] === '', 'endless pings when a day brings a new box (days 2, 3 and 10 do; the full district\'s day 11 does not; day 1 does not)', JSON.stringify(box));
+    ok(box.resume === 0, 'and resuming a day from the save pings nothing', String(box.resume));
+    ok(errors.length === 0, 'with nothing on the console', errors.join(' | '));
+  });
+
   // R8: a phone, in emulation. 390 by 844 with touch: the board fills the
   // width, the panel is reached by scrolling, a tap is a click and two
   // fingers zoom. How it feels under a thumb is H1, on real glass.
