@@ -103,6 +103,8 @@ const steepest = (x, a = 0, b = x.length) => { let m = 0; for (let i = Math.max(
     ok(s <= worst * 1.5, `${n}: steepest step over the whole render is ${db(s).toFixed(1)} dBFS, no worse than the settled bed's ${db(worst).toFixed(1)} (+3.5 dB)`);
   }
   const stops = audio["drone-stops"];
+  const drop = db(Math.sqrt(seg(stops, 8.0, 8.03).reduce((m, v) => m + v * v, 0))) - db(Math.sqrt(seg(stops, 7.97, 8.0).reduce((m, v) => m + v * v, 0)));
+  ok(drop >= -3, `the instant the drone is told to stop it is only ${drop.toFixed(1)} dB lower than the instant before: it fades, it does not cut`);
   ok(peakOf(stops, 10.5 * RATE) < -80, `the drone is silent a few seconds after it stops (${peakOf(stops, 10.5 * RATE).toFixed(1)} dBFS)`);
   ok(peakOf(audio["drone-calm"], 0, 0.02 * RATE) < -50, `the first 20 ms of a drone is at most ${peakOf(audio["drone-calm"], 0, 0.02 * RATE).toFixed(1)} dBFS: it fades in, it does not start`);
 }
