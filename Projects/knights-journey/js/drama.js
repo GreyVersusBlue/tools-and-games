@@ -31,3 +31,31 @@ export const CARDS = {
   D11: "A secret mission. Tell no one.",
   G9: "Night falls on Blackthorn. Someone inside the walls is lying.",
 };
+
+// The tone of each ending, for the sting that plays when the player reaches
+// it (sound.js: victory, bittersweet or sad). The story data has no tone, so
+// each was read from the ending's own last paragraphs (AU09, 2026-12-20).
+// test/smoke.mjs checks that every ending has one and nothing else does.
+export const ENDING_TONE = {
+  E2: "victory",      // friends carry the new captain off the yard, laughing
+  E4: "victory",      // the courtyard erupts: proven worthy of knighthood
+  E6: "victory",      // a shared win, bread passed round the pot
+  F1: "bittersweet",  // a gift found alone; the solitary road may open, not yet
+  F6: "victory",      // the bandits beaten, the village singing
+  F8: "victory",      // enemies turned allies; Red Jack salutes
+  F10: "victory",     // the lords sign one page
+  F12: "victory",     // a plain sword earned by your own road
+  F14: "bittersweet", // the truth told at a cost: "not always an easy path"
+  F15: "sad",         // a knight with darkness within, the truth kept hidden
+  F16: "victory",     // trusted for wisdom; a young page is answered kindly
+  F18: "victory",     // the medallion, and tomorrow's work met gladly
+  F20: "victory",     // the courtyard fills, unasked, with people who respect you
+  G1: "victory",      // twenty riders as one, an apple passed round
+  G3: "victory",      // the Elite Knight teaching a first lesson
+  G5: "victory",      // every skill together saved the village
+  G6: "victory",      // the one they can always count on: "its own kind of mastery"
+  G7: "victory",      // people follow whoever stays beside them
+  H1: "victory",      // the trap sprung, a legend made
+  H3: "victory",      // the perfect plan, not a drop of blood
+  S4: "bittersweet",  // the castle saved, and almost no one will ever know
+};

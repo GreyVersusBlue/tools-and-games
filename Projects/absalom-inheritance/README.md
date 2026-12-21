@@ -28,6 +28,7 @@ absalom-inheritance/
   assets/sprites/             tiles.png and figures.png with their atlases, rendered in Blender
   tools/blender/              the sheets' pipeline: common.py, tiles.py, figures.py, budget.json,
                               and validate.mjs, the style sheet as a check (Node, no Blender)
+  js/sound.js                 the sound bank: events to cues, synthesized in the browser, one mute
   js/ui.js                    panels, log, modals, keyboard, save bar
   js/main.js                  boot and wiring
   test/smoke.mjs              1,404 assertions
@@ -38,6 +39,11 @@ absalom-inheritance/
                               table of a hit-and-hide driver with the settling heal on and off
   test/baseline.json          the numbers the last commit measured, rewritten with --write-baseline
   test/autopilot.mjs          a competent player, shared by both suites
+  test/sound.mjs              the sound bank under Node: the event-to-cue table, a recorded run replayed
+                              through it, a fake AudioContext, the mute, blocked storage, no Web Audio
+  test/sound-browser.mjs      the same on the real page: a live run's events reach their cues, the first
+                              press resumes the context, the mute survives a reload
+  tools/render-cues.mjs       every cue rendered offline, peaks and loudness measured (not a build step)
   test/browser.mjs            the surface, in headless Chromium: the hint bar, the log's colours,
                               the build's own colours on the heir, a keyboard that answers when it refuses,
                               four picker cards stacking to one column at 375px, a per-build
@@ -105,6 +111,22 @@ node Projects/absalom-inheritance/test/balance.mjs 2000 \
 That flag exists because every phase that touched balance had written the same thirty-line
 throwaway script — deep-copy the pack, delete one field, re-run the batch — and then thrown it
 away again.
+
+## Sound
+
+`js/sound.js` is a second subscriber on the engine's bus (`main.js` hands it every event beside
+`ui.js`'s own). `cueFor(event)` is the whole mapping: a log line with a degree is a crit, hit, miss
+or fumble (initiative and flat checks are silent), your turn is a chime, a walk is footfalls (at
+most six a second), a creature's ability a spell, a condition going on or off, a death, something
+waking, combat opening and closing, a stairway, the gate, a lore page turning, and the end. Every
+other event (hints, `slept`, `acted`, plain log lines) makes no sound.
+
+All of it is synthesized in the browser (no files, no music). Nothing is made before the first
+press or key, which also calls `resume()`. A mute sits in the command column under End Turn;
+sound starts on, and the choice is remembered under its own key, `absalom-inheritance-sound`
+(the save and its key are untouched). Levels match on peak, not loudness (the wishlist's rule: every cue peaks under -3 dBFS and within 3 dB of the rest), so a short knock reads quieter than a ringing chord; hit and crit, the most frequent cues, are lifted about 2.7 dB over the others for that reason. With storage blocked or no Web Audio the game runs on, silent.
+`node Projects/absalom-inheritance/test/sound.mjs` and `test/sound-browser.mjs` guard it, and
+`node Projects/absalom-inheritance/tools/render-cues.mjs <dir>` renders and measures every cue.
 
 Both also run in CI, on `.github/workflows/absalom-ci.yml`, against any commit that touches this
 folder, the shell page or `assets/js/gvb-save.js`. Before that they ran in a session's terminal

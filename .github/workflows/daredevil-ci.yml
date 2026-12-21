@@ -11,11 +11,11 @@
 # Three jobs, cheapest first, and the two slow ones wait on the cheap one so a
 # broken cast table does not spend forty minutes of browser time to say so:
 #
-#   suite        smoke-save, flags and graph — plain Node, no browser, no
+#   suite        smoke-save, flags, graph and audio — plain Node, no browser, no
 #                dependency, ~15 seconds for 246 + 7 assertions and a 232-scene
 #                graph walk over 103,443 relationship states
 #   browser      smoke-page (plays to an ending three times, then drives four
-#                endings from their outcome scene) and verify-touch-375
+#                endings from their outcome scene), smoke-audio and verify-touch-375
 #                (375px, touch-emulated pointer input) — ~30 minutes
 #   transcripts  the nine committed runs, replayed and compared — one job per
 #                run, in parallel, ~4 minutes each
@@ -93,6 +93,13 @@ jobs:
       - name: graph (orphans, dead routes, scenes no relationship state reaches)
         run: node Projects/daredevil/test/graph.mjs
 
+      # AU08: js/audio.js against a recording fake AudioContext, and the hub
+      # theme's MP3 against its measured levels (hash, -22 LUFS, true peak,
+      # 32 bars, 128 kbps stereo). No ffmpeg needed: the levels were measured
+      # when the file was made, and the hash holds the file to them.
+      - name: audio (the sound module, the theme file)
+        run: node Projects/daredevil/test/audio.mjs
+
   browser:
     name: smoke-page + touch at 375px
     needs: suite
@@ -123,6 +130,13 @@ jobs:
       # in the wishlist rather than pretended at here (#294).
       - name: verify-touch-375
         run: node Projects/daredevil/test/verify-touch-375.mjs
+
+      # AU08: the sound in the real page, by spying on the object engine.js
+      # calls: the engine at three speeds, a sting per result band, the
+      # landing and crash, the choice click, the theme on the hub only, every
+      # cue's offline peak, and the mute across a reload. About a minute.
+      - name: smoke-audio
+        run: node Projects/daredevil/test/smoke-audio.mjs
 
   transcripts:
     name: transcript · ${{ matrix.run }}

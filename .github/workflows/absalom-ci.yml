@@ -106,6 +106,7 @@ jobs:
       working-directory: Projects/absalom-inheritance
       commands: |
         node test/smoke.mjs
+        node test/sound.mjs
         node test/balance.mjs 2000
         node tools/blender/validate.mjs
 
@@ -117,3 +118,4 @@ jobs:
       install: Tools/board-check
       commands: |
         node Projects/absalom-inheritance/test/browser.mjs
+        node Projects/absalom-inheritance/test/sound-browser.mjs

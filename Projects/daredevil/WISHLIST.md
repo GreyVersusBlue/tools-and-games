@@ -799,7 +799,9 @@ this up needs a phone, not a session:
 
 ## What this leaves for a later arc
 
-- **Audio.** The game has none: no engine note, no crowd, no fork seal.
+- **More audio.** AU08 (audio wishlist, 2026-12-20) added the engine, wind,
+  landings, four result stings, choice clicks, a hub theme and a saved mute
+  (`js/audio.js`). Still none: a crowd, a fork seal, music under the endings.
 - **A second protagonist axis.** `familyOrigin` is a fork the game forgot; a
   version where it matters is a different game, not a phase.
 - **Scene-level authoring tooling.** Nothing renders a scene outside the game,

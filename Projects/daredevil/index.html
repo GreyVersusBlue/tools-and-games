@@ -304,6 +304,24 @@ canvas{ display:block; width:100%; height:auto; touch-action:none; }
 .chapter-desc{ font-size:14px; color:var(--cream-dim); max-width:380px; line-height:1.6; margin-bottom:30px; }
 .chapter-rule{ height:2px; background:linear-gradient(90deg,transparent,var(--orange),transparent); width:200px; margin:0 auto 28px; }
 
+/* The mute (AU08): fixed in the top right corner over every screen, 44px
+   tall for a thumb. */
+.sound-toggle{ position:fixed; top:8px; right:8px; z-index:1100; width:44px; height:44px; padding:0;
+  display:flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid var(--line);
+  background:rgba(26,17,10,.85); color:var(--cream-dim); cursor:pointer; }
+.sound-toggle:hover, .sound-toggle:focus-visible{ border-color:var(--orange); color:var(--cream); }
+.sound-toggle .slash{ display:none; }
+.sound-toggle.off{ color:var(--cream-faint); }
+.sound-toggle.off .wave{ display:none; }
+.sound-toggle.off .slash{ display:inline; }
+/* room for it beside the two things that reach the top right corner: the
+   hub's title wraps short of it, and the stunt run's context card stops
+   short of it (at 375 px the card's border ran under the button).
+   Only where they reach it: the hub column is 700 px and the stunt column
+   900 px, centred, so above about 800 and 970 px wide they stop short of it. */
+@media (max-width:840px){ .hub-header{ padding-right:52px; } }
+@media (max-width:1000px){ .mg-context{ margin-right:48px; } }
+
 /* ================================================================
    HUB SCREEN (Free Roam)
    ================================================================ */
@@ -374,6 +392,9 @@ canvas{ display:block; width:100%; height:auto; touch-action:none; }
 </style>
 </head>
 <body>
+
+<!-- The HUD mute (AU08). Outside every screen so it is there on all of them. -->
+<button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="false" aria-label="Sound on" title="Sound on"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="slash" d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 
 <!-- ============================================================ TITLE -->
 <div id="screen-title" class="screen-layer active">

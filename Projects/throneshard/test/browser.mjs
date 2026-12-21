@@ -169,6 +169,16 @@ try {
       g.renderer.render = () => {};
       g.composer = null;
       g.fixedDt = 0.05;
+      // The score (AU06): every crossfade AudioSystem schedules, and the end-of-match cue. The audio clock runs on the
+      // wall, not on the stepped game, so these are checked for where they land, not for when.
+      const au = g.audio, MU = (window.__music = { ramps: [], cues: [] });
+      const ramp = au._rampScore.bind(au);
+      au._rampScore = (at, gains) => { const d = au.music.director; MU.ramps.push({ at, grid: d?.gridStart, bar: d?.bar, stem: gains.stem }); ramp(at, gains); };
+      const play = au.play.bind(au);
+      au.play = (name, o) => {
+        if (name === 'victory' || name === 'defeat') MU.cues.push({ name, decoded: au.buffers.get(`music/${name}_sting.mp3`) instanceof AudioBuffer });
+        return play(name, o);
+      };
       // What the bots do with the two newest heroes: casts by ability, and what each kit hands out.
       const me = g.player.hero, ally = g.heroes.find((h) => h.team === me.team && h.heroId === allyId);
       const K = (window.__kit = { casts: {}, allyCasts: {}, told: 0, shoved: 0, counselled: 0, slowed: 0, disarmed: 0, shared: 0 });
@@ -292,6 +302,20 @@ try {
       };
     }, ALLY);
     ok(after.endShown, 'the victory/defeat screen is shown');
+
+    // The score through the whole bot match (AU06).
+    const mu = await page.evaluate(() => {
+      const a = window.game.audio, m = a.music, d = m.director;
+      return { ctx: a.ctx?.state, pieces: d?.pieces.map((p) => p.piece), segment: d?.segment, theme: m.buffers?.theme?.duration, stem: m.buffers?.stem?.duration, ...window.__music };
+    });
+    const BAR = (4 * 60) / 92;
+    const offGrid = (mu.ramps ?? []).filter((r) => Math.abs((r.at - r.grid) / r.bar - Math.round((r.at - r.grid) / r.bar)) > 1e-6);
+    console.log(`        score: audio ${mu.ctx}, ${mu.pieces?.join(' ')}, ${mu.ramps?.length} crossfades (${mu.ramps?.filter((r) => r.stem > 0).length} into a fight)`);
+    ok(Math.abs(mu.theme - 64 * BAR) < 0.005 && Math.abs(2 * mu.stem - mu.theme) < 0.0005, 'the theme and the stem decode to 64 and exactly 32 bars (under half a millisecond apart)', `${mu.theme} s, ${mu.stem} s`);
+    ok(mu.pieces?.[0] === 'theme' && mu.segment === 'stopped', 'the score starts with the theme and stops at the end of the match', `${mu.pieces?.join(' ')}; ${mu.segment}`);
+    ok(mu.ramps?.some((r) => r.stem > 0), 'the bots\' fights bring the teamfight stem in at least once');
+    ok(offGrid.length === 0, 'every crossfade in the match lands on a bar line', JSON.stringify(offGrid.slice(0, 3)));
+    ok(mu.cues?.length === 1 && mu.cues[0].decoded, 'the match ends on one sting, played from its file', JSON.stringify(mu.cues));
     ok(/Victory|Defeat/.test(after.endText), 'the end screen says Victory or Defeat');
     ok(after.kills > 0, 'heroes died along the way', `${after.kills} kills`);
     ok(Math.min(...after.levels) >= 6, 'every hero reached level 6', `levels ${after.levels.join(',')}`);

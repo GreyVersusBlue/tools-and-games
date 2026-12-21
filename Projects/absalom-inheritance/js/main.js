@@ -7,9 +7,18 @@ import { createGame } from "./game.js";
 import { createRenderer, loadSprites } from "./render.js";
 import { mountUI, pickCharacter } from "./ui.js";
 import { makeSaveSlot, SAVE_KEY } from "./save.js";
+import { createSound, mountMuteButton } from "./sound.js";
 
 const boot = async () => {
   const status = document.getElementById("hint");
+
+  // The sound bank, made before the character picker so the press that begins
+  // a game is the press that unlocks it. It makes nothing until the first
+  // press or key (browsers refuse earlier), reads and writes only its own key,
+  // and every failure inside it is its own: with no Web Audio or blocked
+  // storage the game runs on, silent.
+  const sound = createSound();
+  sound.wireGesture(window);
 
   // Which adventures this game ships, and the one being played.
   let manifest, entry;
@@ -109,6 +118,12 @@ const boot = async () => {
     },
   });
 
+  // A second subscriber on the engine's bus, beside ui.js's, and the mute in
+  // the command column. Before begin(), so a fight a save reopens into is
+  // heard from its first turn.
+  game.on(ev => sound.handle(ev));
+  mountMuteButton(document.getElementById("cmd-col"), sound);
+
   if (loaded) {
     ui.replayLog();
     ui.announce("Save loaded.");
@@ -145,7 +160,7 @@ const boot = async () => {
 
   // Handy for a driver script, and for anyone poking at it in a console. Read
   // only: nothing in the game reads these back.
-  window.__absalom = { game, renderer, slot, content, pack, manifest, entry, SAVE_KEY };
+  window.__absalom = { game, renderer, slot, content, pack, manifest, entry, SAVE_KEY, sound };
 };
 
 boot();

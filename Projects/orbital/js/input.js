@@ -10,12 +10,19 @@ const pointerAt = e => toWorld(e.clientX, e.clientY);
 function beginAim(e) {
   if (mode !== "aim") return;
   activeId = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-  dragging = true; dragStart = pointerAt(e); aim = null; plan = [];
+  dragging = true; dragStart = pointerAt(e); aim = null; plan = []; tickKey = "";
   e.preventDefault();
+}
+// The aim tick: one per step of the pull, 4 degrees or a sixteenth of the
+// power, so a slow drag ticks and a still hand does not. audio.js caps the rate.
+let tickKey = "";
+function aimTick() {
+  const key = Math.round(planAng / 0.07) + ":" + Math.round(planPow * 16);
+  if (key !== tickKey) { tickKey = key; sound.tick(planPow); }
 }
 function moveAim(e) {
   if (!dragging || e.pointerId !== activeId || mode !== "aim") return;
-  const w = pointerAt(e); aim = { dx: w.x - dragStart.x, dy: w.y - dragStart.y }; computePlan();
+  const w = pointerAt(e); aim = { dx: w.x - dragStart.x, dy: w.y - dragStart.y }; computePlan(); aimTick();
   e.preventDefault();
 }
 function endAim(fire) {
@@ -40,6 +47,7 @@ function keyHandler(e) {
   // both handlers see the same Escape — edKey went back to the draft while
   // this one opened the sector map on top of it.
   if (edOn) return;
+  if ((e.key === "m" || e.key === "M") && !e.ctrlKey && !e.metaKey && !e.altKey) { setMuted(!sound.muted()); return; }
   if (e.key === "r" || e.key === "R") { if (mode !== "fly") { resetProbe(); mode = "aim"; } return; }
   if (e.key === "Escape") { toggleLevels(); return; }
   // With the sector map up the keys belong to its buttons. Space on a focused
@@ -58,7 +66,7 @@ function keyHandler(e) {
   else if (e.key === "ArrowDown") len = Math.max(0, len - 12);
   else if (e.key === " ") { e.preventDefault(); launch(); return; }
   else return;
-  e.preventDefault(); aim = { dx: Math.cos(a) * len, dy: Math.sin(a) * len }; computePlan();
+  e.preventDefault(); aim = { dx: Math.cos(a) * len, dy: Math.sin(a) * len }; computePlan(); aimTick();
 }
 
 function initInput() {

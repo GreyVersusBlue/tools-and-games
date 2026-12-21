@@ -1,11 +1,11 @@
 # Daredevil's `js/` — module map
 
-Seven ES modules, no bundler, no build step. `index.html` loads exactly one of
+Eight ES modules, no bundler, no build step. `index.html` loads exactly one of
 them directly (`<script type="module" src="./js/engine.js">`); the rest are
 imported.
 
 ```
-cast.js  <- nothing        money.js <- nothing        stunt.js <- nothing
+cast.js  <- nothing        money.js <- nothing        stunt.js <- nothing    audio.js <- nothing
    ^                          ^                           ^
    |                          |                           |
 save.js  <- cast.js           |                           |
@@ -17,8 +17,22 @@ state.js <- save.js (re-exports cast.js)                  |
 scenes.js <- state.js, money.js                           |
    ^                          |                           |
    |                          |                           |
-engine.js <- scenes.js, state.js, save.js, money.js, stunt.js
+engine.js <- scenes.js, state.js, save.js, money.js, stunt.js, audio.js
 ```
+
+- **`audio.js`** — the sound (AU08 of the audio wishlist). Synthesized in the
+  browser: the engine (a sawtooth pair through a lowpass, 60-220 Hz on the
+  bike's speed), the wind (noise whose lowpass opens with airtime), the landing
+  thump, the crash crunch, a sting per result band (perfect, messy, clipped,
+  crash; `bandOf()` sorts a run's result into one) and a choice click. The hub
+  theme is the rendered `audio/music/hub-theme.mp3` (made by `tools/music/`),
+  played on the hub screen only, so a dialogue scene is silent. Nothing is made
+  before the first pointer or key press, which calls `resume()`. One master
+  gain; the HUD mute (`#sound-toggle`) takes it to 0 and is saved under its own
+  key, `daredevil-sound` (the save's key is untouched, #36). Imports nothing;
+  `createAudio()` takes its context and storage as arguments, so
+  `test/audio.mjs` runs it in Node against a recording fake. engine.js calls
+  it as `audio.<cue>()` so `test/smoke-audio.mjs` can spy on the object.
 
 - **`cast.js`** — the six characters as one table (Phase 3): id, display
   name, legal states in order, a label per state, which state means never met,

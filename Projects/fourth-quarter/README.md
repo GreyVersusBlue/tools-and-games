@@ -83,8 +83,8 @@ python3 -m http.server 8000
 - **1× / 2×** in the score bug set the night sim clock (movement stays real-time).
   They are DOM buttons, so pointer lock has to be released (Esc) before one is
   clickable — worth knowing if you ever drive this page from a script.
-- The 🔊 next to the speed buttons mutes everything — one-shots and the bar-bed
-  loop alike (`setMuted()`/`isMuted()` in `js/audio.js`) — and the slider beside
+- The 🔊 next to the speed buttons mutes everything — one-shots, the bar-bed
+  loop and the music alike (`setMuted()`/`isMuted()` in `js/audio.js`) — and the slider beside
   it sets the master volume (dragging it up from a mute unmutes). Both are saved
   in the campaign (`campaign.sound`, `{ muted, volume }`) through the save slot,
   so a reload keeps them and "New Game (wipe save)" leaves them alone. How loud
@@ -243,7 +243,7 @@ table and this week's fixtures.
   `node test/smoke-supply.mjs`, `node test/smoke-staff.mjs`,
   `node test/smoke-shelf.mjs`, `node test/smoke-season.mjs`,
   `node test/smoke-footfalls.mjs`, `node test/smoke-mix.mjs` (the mix, below),
-  `node test/smoke-sound.mjs` (the saved mute and volume, the MP3s, binds one port) and
+  `node test/smoke-sound.mjs` (the saved mute and volume, the MP3s, the music bus, binds one port) and
   `node test/gltf-loader.mjs` (CI runs every `test/*.mjs`).
   `test/crowd-floor.mjs` is the busy floor `smoke-crowd.mjs` runs and is not
   a suite; `test/fixtures/season.mjs` is the bot that plays a seeded season
@@ -412,12 +412,53 @@ register, a landed QTE, a panel) are 11 to 17 dB quieter at the same knob
 than they were, which is the price of levelling to the quiet files: turn the
 speakers up. The volume slider and the saved mute arrived with AU02 (#1095).
 
-`test/smoke-mix.mjs` (237) recomputes the table from `levels.json`, from
+`test/smoke-mix.mjs` (290 with the music's 53) recomputes the table from `levels.json`, from
 `gainFor()` and the master and from the call sites it reads out of `js/`, and fails when a
 role leaves its band, when a file's hash is not the measured one, or when a
 call site passes a volume it does not know about. After replacing or adding a
 sound, run `node tools/measure-audio.mjs` where a decoder is, then
 `node test/smoke-mix.mjs --table` for this table.
+
+## The music
+
+AU03 (TG-111, #1108), 2026-12-20. Three pieces, composed for this game and
+dedicated CC0 (`audio/SOURCES.md`). **Nobody has heard them.**
+
+| Piece | Plays | Written | File (MP3 / OGG) | Measured |
+| --- | --- | --- | --- | --- |
+| `musicDay` | the day phase, looped | 64 bars, 118 bpm, E major: overdriven guitar lead and rhythm (GM 30), finger bass (GM 34), drawbar organ (GM 17), kit | `music/day-bar-band-loop`, 130.17 s, 112 kbps stereo | -21.0 LUFS, true peak -8.6 dBTP |
+| `musicNight` | the night, looped | 32 bars, 100 bpm, B-flat major: brass section (GM 62) and a snare cadence, then `lowpass=3000` and an echo so it reads as the screens over the bar | `music/night-tv-bed-loop`, 76.80 s, 96 kbps mono | -21.0 LUFS as dual mono (as heard, on both speakers; plain `ffmpeg ebur128` reads the mono file -24.0), true peak -9.5 dBTP |
+| `musicSwell` | once, when the fourth quarter starts | 6 s at 120 bpm: a timpani roll (GM 48) from soft to loud into one B-flat brass chord | `music/q4-swell`, 6.00 s, 128 kbps stereo | -21.0 LUFS, true peak -10.9 dBTP |
+
+The three MP3s total 2,843,087 bytes. The sources are `tools/music/compose.py`
+(python3 -I with mido; `--list` prints each piece bar by bar, chord and melody)
+and the `.mid` files beside it; `node tools/music/make-music.mjs` renders them
+with FluidSynth and FluidR3_GM (one render at a time on the machine), cuts each
+loop out of a second pass on a rising zero crossing so it joins its own tail,
+gains it to -21 LUFS, encodes MP3 and OGG, and writes `audio/music-levels.json`
+(hash, size, loudness, sample and true peak, and the join: its end samples and
+`sox stat` of its first and last 10 ms). The WAVs stay in `~/.cache/fq-music/`.
+
+In the game they play on a music bus: `BufferSource -> the piece's gain node
+(MUSIC_TRIM: day 0.18, night 0.10, swell 0.15, and the crossfade) -> the music
+bus (the duck) -> the master gain node`, so the mute and the volume slider
+govern the music as they do everything else. `enterDay()` asks for the day loop
+and `beginNight()` for the night bed, and the change is a 3 s crossfade;
+nothing plays until the start click has resumed the context. The engine's
+`fourthQuarter` event (two thirds into hour 5, after the halftime screen; the
+screens' clock reads Q4 from then) plays the swell once over the night bed. The
+kickoff and final-whistle stingers duck the bus 10 dB for 2.5 s. A clock
+warped past hour 6 (the dev menu's skip to close) skips the swell.
+
+At the master volume of 0.8 the day loop plays at -37.8 LUFS, the night bed at
+-42.9 (7 dB over the pub's own bed) and the swell at -39.4, programme loudness.
+The order ding (-26.0, loudest 400 ms) is 8.5 dB over the day loop at its
+loudest 400 ms, 11.9 over the night bed, 9.8 over the swell, 7.7 over the night
+bed and the swell together and 6.9 over a crossfade with both loops at full
+level. `test/smoke-mix.mjs` holds those to 6 dB and the files to -21 +-1 LUFS
+and to their hashes; `test/smoke-sound.mjs` plays the graph into a stub that
+records every ramp; `tools/browser-check.mjs` reads the module the page runs
+for the day loop, the night bed and the swell at their moments.
 
 ## Textures
 

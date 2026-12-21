@@ -206,6 +206,11 @@ Hotkeys are rebindable: `input.keybinds` (`src/input/Keybinds.js`: `codeFor(acti
 `CameraController`: MOBA camera (~60° pitch), edge-pan, arrow keys, middle-drag, wheel zoom, space to center/lock (F1 double
 tap), `focus(x, z)` (used by minimap), clamps to map.
 `AudioSystem`: `play(name, {position, volume, rate})` positional falloff relative to camera target, music, listens to bus.
+Music (AU06, #1109): `src/audio/musicState.js` holds the fight flag (two enemy heroes within 16 units of the player's
+hero, or the player's hero hurt by an enemy hero in the last 3 s) and `MusicDirector`, which AudioSystem runs every frame:
+the laning theme and the teamfight stem loop on one bar grid, the stem fades in on the next bar line of a fight, a state
+lasts at least 8 s, and the procedural pad is the interlude between theme passes. The music dips under announcer lines.
+Sources and renders: `tools/music/` (`compose.py --list` prints every bar).
 Hero audio identity: `HERO_AUDIO` in AudioSystem.js maps heroId → {voice set, attack flavour, rate}; unknown heroes get a
 deterministic fallback (or set `def.audio = {voice, attack, rate, castCat}` / `def.gender`). Voice clips live in
 `public/assets/audio/voice/<set>/{cast,ult,grunt,death}_N.ogg` (built by `scripts/audio/build_voice_assets.py`, CC0).

@@ -1,0 +1,252 @@
+{
+  "what": "Throneshard's own score (AU06): the laning theme, the teamfight stem and the two stings, composed in tools/music/compose.py, rendered with FluidSynth and FluidR3_GM, cut, gained and encoded by tools/music/make-music.mjs. LUFS by tools/music/loudness.mjs on the decoded file (integrated = programme loudness, momentary = the loudest 400 ms), peak = sample peak in dBFS, truePeak = ffmpeg ebur128 in dBTP. join (the loops): where the cut was taken, its first and last samples, the jump across the join against the mean step between samples, and sox stat of the first and last 10 ms of the master WAV. test/audio.mjs reads this, fails if a file's hash is not the one here, and re-measures each file with ffmpeg.",
+  "target": -20,
+  "encoder": "ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers",
+  "synth": "FluidSynth runtime version 2.4.8, FluidR3_GM.sf2",
+  "files": {
+    "music/defeat_sting.mp3": {
+      "sha256": "811c602712c355478cd2b251b47f407b19a6126fcb0e479242c002d6fbd8570f",
+      "bytes": 81127,
+      "channels": 2,
+      "loop": false,
+      "seconds": 5,
+      "integrated": -20,
+      "momentary": -18.41,
+      "peak": -10.08,
+      "truePeak": -10.1,
+      "correctionDb": 0.44,
+      "master": {
+        "integrated": -20,
+        "momentary": -18.4,
+        "peak": -10.16,
+        "gainDb": -5.02
+      }
+    },
+    "music/defeat_sting.ogg": {
+      "sha256": "77f38de3b6cd2887d6b8174bf53a4e98e153e5f799a4e8d39bd678e8a9b76c29",
+      "bytes": 71362,
+      "channels": 2,
+      "loop": false,
+      "seconds": 5,
+      "integrated": -20.04,
+      "momentary": -18.44,
+      "peak": -10.29,
+      "truePeak": -10.3,
+      "correctionDb": 0,
+      "master": {
+        "integrated": -20,
+        "momentary": -18.4,
+        "peak": -10.16,
+        "gainDb": -5.02
+      }
+    },
+    "music/laning_theme.mp3": {
+      "sha256": "8cac5778c3ecf61ead5479a9b06f5757faabfb05c1ca0a6516ba8ff3cfbedf28",
+      "bytes": 2672474,
+      "channels": 2,
+      "loop": true,
+      "seconds": 166.9566,
+      "integrated": -20,
+      "momentary": -15.98,
+      "peak": -8.39,
+      "truePeak": -8.4,
+      "correctionDb": 0.44,
+      "master": {
+        "integrated": -20,
+        "momentary": -15.98,
+        "peak": -8.41,
+        "gainDb": -0.83
+      },
+      "join": {
+        "cutFromSample": 7362818,
+        "lengthSamples": 7362784,
+        "offByMs": 0.03,
+        "first": [
+          0.004107,
+          0.0006940000000000001
+        ],
+        "last": [
+          -0.005688,
+          0.0023309999999999997
+        ],
+        "jumpAtJoin": 0.009795,
+        "meanStep": 0.0064174,
+        "soxFirst10ms": {
+          "maxAmplitude": 0.14404,
+          "minAmplitude": -0.09759,
+          "rms": 0.043831
+        },
+        "soxLast10ms": {
+          "maxAmplitude": 0.093622,
+          "minAmplitude": -0.076085,
+          "rms": 0.034151
+        }
+      }
+    },
+    "music/laning_theme.ogg": {
+      "sha256": "f7c5b3a52a33fdd7d9b216b4d3a96bdb3070309f730d5ff5d40c30c0fd648138",
+      "bytes": 2409528,
+      "channels": 2,
+      "loop": true,
+      "seconds": 166.9566,
+      "integrated": -20.02,
+      "momentary": -15.98,
+      "peak": -8.46,
+      "truePeak": -8.5,
+      "correctionDb": 0,
+      "master": {
+        "integrated": -20,
+        "momentary": -15.98,
+        "peak": -8.41,
+        "gainDb": -0.83
+      },
+      "join": {
+        "cutFromSample": 7362818,
+        "lengthSamples": 7362784,
+        "offByMs": 0.03,
+        "first": [
+          0.004107,
+          0.0006940000000000001
+        ],
+        "last": [
+          -0.005688,
+          0.0023309999999999997
+        ],
+        "jumpAtJoin": 0.009795,
+        "meanStep": 0.0064174,
+        "soxFirst10ms": {
+          "maxAmplitude": 0.14404,
+          "minAmplitude": -0.09759,
+          "rms": 0.043831
+        },
+        "soxLast10ms": {
+          "maxAmplitude": 0.093622,
+          "minAmplitude": -0.076085,
+          "rms": 0.034151
+        }
+      }
+    },
+    "music/teamfight_stem.mp3": {
+      "sha256": "502c3d9c4ad6fa519050be2772dcb68ef3d269d513cbf6768b51279024a97bb1",
+      "bytes": 1336676,
+      "channels": 2,
+      "loop": true,
+      "seconds": 83.4783,
+      "integrated": -20,
+      "momentary": -11.82,
+      "peak": -2.4,
+      "truePeak": -2.4,
+      "correctionDb": 0.44,
+      "master": {
+        "integrated": -20,
+        "momentary": -11.83,
+        "peak": -2.45,
+        "gainDb": -2.45
+      },
+      "join": {
+        "cutFromSample": 3681603,
+        "lengthSamples": 3681392,
+        "offByMs": 0.02,
+        "first": [
+          0.090265,
+          0.039435000000000005
+        ],
+        "last": [
+          0.090103,
+          0.043095
+        ],
+        "jumpAtJoin": 0.0036602999999999996,
+        "meanStep": 0.0039510000000000005,
+        "soxFirst10ms": {
+          "maxAmplitude": 0.283386,
+          "minAmplitude": -0.33295,
+          "rms": 0.139202
+        },
+        "soxLast10ms": {
+          "maxAmplitude": 0.250651,
+          "minAmplitude": -0.333111,
+          "rms": 0.130505
+        }
+      }
+    },
+    "music/teamfight_stem.ogg": {
+      "sha256": "c3ac48f41bb545074dffae8af0c1db024ef25448894c04accd39c31e4be5ca69",
+      "bytes": 1175735,
+      "channels": 2,
+      "loop": true,
+      "seconds": 83.4783,
+      "integrated": -20.04,
+      "momentary": -11.89,
+      "peak": -2.57,
+      "truePeak": -2.6,
+      "correctionDb": 0,
+      "master": {
+        "integrated": -20,
+        "momentary": -11.83,
+        "peak": -2.45,
+        "gainDb": -2.45
+      },
+      "join": {
+        "cutFromSample": 3681603,
+        "lengthSamples": 3681392,
+        "offByMs": 0.02,
+        "first": [
+          0.090265,
+          0.039435000000000005
+        ],
+        "last": [
+          0.090103,
+          0.043095
+        ],
+        "jumpAtJoin": 0.0036602999999999996,
+        "meanStep": 0.0039510000000000005,
+        "soxFirst10ms": {
+          "maxAmplitude": 0.283386,
+          "minAmplitude": -0.33295,
+          "rms": 0.139202
+        },
+        "soxLast10ms": {
+          "maxAmplitude": 0.250651,
+          "minAmplitude": -0.333111,
+          "rms": 0.130505
+        }
+      }
+    },
+    "music/victory_sting.mp3": {
+      "sha256": "37c010c2830eabebbd95ba3500f2dfe079904c962990f90fccb66242726f0f96",
+      "bytes": 81127,
+      "channels": 2,
+      "loop": false,
+      "seconds": 5,
+      "integrated": -20,
+      "momentary": -18.57,
+      "peak": -10.13,
+      "truePeak": -10.1,
+      "correctionDb": 0.44,
+      "master": {
+        "integrated": -20,
+        "momentary": -18.59,
+        "peak": -10.05,
+        "gainDb": -8.43
+      }
+    },
+    "music/victory_sting.ogg": {
+      "sha256": "c1ed32242d0b921f65c8a3e6722cdfc26b0fa31a8eed3edb4f515a333c5ad9ca",
+      "bytes": 75212,
+      "channels": 2,
+      "loop": false,
+      "seconds": 5,
+      "integrated": -20.03,
+      "momentary": -18.63,
+      "peak": -10.08,
+      "truePeak": -10.1,
+      "correctionDb": 0,
+      "master": {
+        "integrated": -20,
+        "momentary": -18.59,
+        "peak": -10.05,
+        "gainDb": -8.43
+      }
+    }
+  }
+}

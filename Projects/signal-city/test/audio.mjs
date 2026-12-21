@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const load = f => import(pathToFileURL(path.join(HERE, '..', 'js', f)).href);
-const { Sound, HORN_CAP, HORNS } = await load('audio.js');
+const { Sound, HORN_CAP, HORNS, HORN_CUTOFF, HORN_DETUNE, JINGLES, PING } = await load('audio.js');
 const { World } = await load('sim.js');
 const { levelById } = await load('levels/pack-01.js');
 
@@ -20,6 +20,26 @@ const ok = (cond, what, detail = '') => {
   else { failed++; console.log(`  FAIL  ${what}${detail ? '  ' + detail : ''}`); }
 };
 const group = name => console.log(`\n${name}`);
+
+// The oscillators of a context whose raw wave can reach its destination
+// without passing a lowpass (a square or a saw only; sine and triangle are
+// already soft). AU14: this must be none.
+function unfiltered(ctx) {
+  const bad = [];
+  for (const o of ctx.nodes) {
+    if (o.kind !== 'osc' || !['square', 'sawtooth'].includes(o.type)) continue;
+    const seen = new Set();
+    const walk = n => {
+      if (!n || seen.has(n)) return false;
+      seen.add(n);
+      if (n === ctx.destination) return true;
+      if (n.kind === 'filter' && n.type === 'lowpass') return false;   // a lowpass ends the path
+      return (n.out || []).some(walk);
+    };
+    if (walk(o)) bad.push(o);
+  }
+  return bad;
+}
 
 // The stub: every node is an object whose params take any automation call,
 // and the context counts what it made and what was started.
@@ -32,14 +52,17 @@ class Param {
 }
 let contexts = 0;
 class StubCtx {
-  constructor() { contexts++; this.state = 'running'; this.currentTime = 0; this.sampleRate = 8000; this.destination = {}; this.made = {}; this.started = 0; }
+  constructor() { contexts++; this.state = 'running'; this.currentTime = 0; this.sampleRate = 8000; this.destination = { kind: 'destination', out: [] }; this.made = {}; this.started = 0; this.nodes = []; }
   node(kind, extra = {}) {
     this.made[kind] = (this.made[kind] || 0) + 1;
     const ctx = this;
-    return { kind, connect() {}, start() { ctx.started++; }, stop() {}, ...extra };
+    // every node keeps what it was connected to, so the suite can walk the graph
+    const n = { kind, out: [], connect(to) { n.out.push(to); return to; }, start() { ctx.started++; }, stop() {}, ...extra };
+    ctx.nodes.push(n);
+    return n;
   }
   createGain() { return this.node('gain', { gain: new Param(1) }); }
-  createOscillator() { return this.node('osc', { frequency: new Param(440), type: 'sine' }); }
+  createOscillator() { return this.node('osc', { frequency: new Param(440), detune: new Param(0), type: 'sine' }); }
   createBiquadFilter() { return this.node('filter', { frequency: new Param(350), type: 'lowpass' }); }
   createStereoPanner() { return this.node('pan', { pan: new Param(0) }); }
   createBufferSource() { return this.node('source', { buffer: null, loop: false }); }
@@ -82,7 +105,64 @@ group('the horn cap');
   ok(HORNS.trucker.notes[0] < HORNS.standard.notes[1] && HORNS.aggressive.times > 1 && HORNS.aggressive.len < HORNS.standard.len, 'the trucker\'s horn is the low one, the aggressive driver\'s short and repeated');
   const before = s.ctx.made.osc;
   s.horn('trucker', 5);
-  ok(s.ctx.made.osc - before === HORNS.trucker.notes.length, 'a horn is one oscillator per note of its archetype', `${s.ctx.made.osc - before}`);
+  ok(s.ctx.made.osc - before === 2 * HORNS.trucker.notes.length, 'a horn is a detuned pair of oscillators per note of its archetype', `${s.ctx.made.osc - before}`);
+}
+
+group('the horns are soft (AU14)');
+
+{
+  const s = new Sound({ Ctx: StubCtx });
+  s.start();
+  let t = 0;
+  for (const a of Object.keys(HORNS)) s.horn(a, t += 2);
+  const raw = s.ctx.nodes.filter(n => n.kind === 'osc' && ['square', 'sawtooth'].includes(n.type)).length;
+  ok(raw > 0, 'the nine horns include square and sawtooth voices to check', `${raw} raw voices`);
+  const bad = unfiltered(s.ctx);
+  ok(bad.length === 0, 'no square or sawtooth reaches the output without a lowpass', `${bad.length} unfiltered`);
+  const lps = s.ctx.nodes.filter(n => n.kind === 'filter' && n.type === 'lowpass');
+  ok(lps.length === Object.keys(HORNS).length && lps.every(f => f.frequency.value === HORN_CUTOFF && HORN_CUTOFF >= 2000 && HORN_CUTOFF <= 3000), `one lowpass per horn, at ${HORN_CUTOFF} Hz`, `${lps.length} filters`);
+  // each note is a pair either side of its pitch: the archetype keeps its notes
+  const s2 = new Sound({ Ctx: StubCtx });
+  s2.start();
+  let pitchOk = true, pairOk = true;
+  for (const [a, h] of Object.entries(HORNS)) {
+    const from = s2.ctx.nodes.length;
+    s2.horn(a, 10 + Object.keys(HORNS).indexOf(a) * 2);
+    const oscs = s2.ctx.nodes.slice(from).filter(n => n.kind === 'osc');
+    for (const f of h.notes) {
+      const pair = oscs.filter(o => o.frequency.value === f);
+      if (pair.length !== 2 || pair.map(o => o.detune.value).sort((x, y) => x - y).join() !== `${-HORN_DETUNE},${HORN_DETUNE}`) pairOk = false;
+    }
+    if (oscs.length !== 2 * h.notes.length || oscs.some(o => o.type !== h.wave)) pitchOk = false;
+  }
+  ok(pitchOk && pairOk && HORN_DETUNE > 0 && HORN_DETUNE <= 15, `each note keeps its archetype's pitch and wave as a pair detuned by ${HORN_DETUNE} cents either way`);
+  // and the whole of a seeded Rush Hour, siren and bed included
+  const w = new World(levelById('rush-hour'), 1);
+  const s3 = new Sound({ Ctx: StubCtx });
+  s3.start();
+  for (let i = 0; i < levelById('rush-hour').duration * 60 && !w.over; i++) { w.step(); s3.take(w, w.t, { x0: -60, x1: 60 }); w.events.length = 0; }
+  ok(s3.played.some(p => p.kind === 'siren-start') && s3.ctx.nodes.filter(n => n.kind === 'osc').length > 20 && unfiltered(s3.ctx).length === 0, 'and nothing in a Rush Hour (horns, siren, crash, chirp) is an unfiltered square or saw', `${s3.ctx.nodes.filter(n => n.kind === 'osc').length} oscillators`);
+}
+
+group('the day-end jingle and the unlock ping (AU14)');
+
+{
+  contexts = 0;
+  const s = new Sound({ Ctx: StubCtx });
+  ok(!s.jingle(1, true) && !s.ping(1) && s.played.length === 0 && contexts === 0, 'before the first input neither plays and neither makes a context');
+  s.start();
+  const o0 = s.ctx.made.osc || 0;
+  ok(s.jingle(2, true) && s.played.at(-1).kind === 'jingle' && s.played.at(-1).survived === true, 'a survived day plays the jingle');
+  ok(s.ctx.made.osc - o0 === JINGLES.clear.notes.length, 'one voice per note', `${s.ctx.made.osc - o0}`);
+  ok(s.jingle(3, false) && s.played.at(-1).survived === false && JINGLES.lost.notes[2] < JINGLES.lost.notes[0] && JINGLES.clear.notes[3] > JINGLES.clear.notes[0], 'a lost day plays its own, falling; the survived one rises');
+  const o1 = s.ctx.made.osc;
+  ok(s.ping(4, 'buy') && s.played.at(-1).kind === 'ping' && s.played.at(-1).why === 'buy', 'an unlock plays the ping');
+  ok(s.ctx.made.osc - o1 === 2 && PING.freq > 1000, 'a bell and its quiet octave', `${s.ctx.made.osc - o1} voices`);
+  ok(unfiltered(s.ctx).length === 0 && s.ctx.nodes.filter(n => n.kind === 'osc' && !['sine', 'triangle'].includes(n.type)).length === 0, 'the jingle and the ping are sines and triangles only');
+  const off = new Sound({ Ctx: StubCtx, enabled: false });
+  ok(!off.jingle(1, true) && !off.ping(1) && off.played.length === 0, 'with the sound switched off neither plays');
+  s.setEnabled(false);
+  ok(!s.jingle(9, true) && !s.ping(9) && s.played.filter(p => p.t >= 9).length === 0, 'and switched off after the first input, neither plays');
 }
 
 group('a seeded Rush Hour: what it asks to play');

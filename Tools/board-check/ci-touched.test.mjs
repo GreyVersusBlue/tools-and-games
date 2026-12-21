@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseYaml } from './ci-yaml.mjs';
-import { globToRegExp, expand, loadUnits, whySelected, unitsOf, HARNESS_FILES } from './ci-touched.mjs';
+import { globToRegExp, expand, loadUnits, whySelected, unitsOf, HARNESS_FILES, stripApt } from './ci-touched.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -100,6 +100,26 @@ try {
     const off = ct([]), on = ct(['--scheduled', '--only', 'hearth-ci.yml / deep [decade]']);
     check('a skipped schedule-only job prints the command that runs it', /^SKIP +hearth-ci\.yml \/ deep/m.test(off.stdout) && /to run it now: node Tools\/board-check\/ci-touched\.mjs --scheduled --only "hearth-ci\.yml \/ deep"/.test(off.stdout), off.stdout);
     check('--scheduled lists the deep entry and no longer skips it', /^hearth-ci\.yml \/ deep \[decade\]/m.test(on.stdout) && /harness\.mjs decade/.test(on.stdout) && !/^SKIP .*deep/m.test(on.stdout), on.stdout);
+  }
+  const ts = units.find(u => u.file === 'site-ci.yml' && /Throneshard/.test(u.label ?? ''));
+  check('a suite\'s sudo apt-get line is skipped and said so; its node commands stay (TG-112)', ts && ts.skippedSteps.includes('sudo apt-get') && !ts.commands.some(c => /apt-get/.test(c.cmd)) && ts.commands.some(c => /test\/data\.mjs/.test(c.cmd)), JSON.stringify(ts && { s: ts.skippedSteps, c: ts.commands }));
+  {
+    // stripApt never drops a command silently (TG-112 fix pass)
+    const a = stripApt('sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg');
+    check('stripApt: a line of sudo apt-get parts alone is dropped', a.cmd === null && a.dropped && !a.kept, JSON.stringify(a));
+    const b = stripApt('sudo apt-get install -y ffmpeg && node test/data.mjs');
+    check('stripApt: sudo apt-get && node ... keeps the node command', b.cmd === 'node test/data.mjs' && b.dropped, JSON.stringify(b));
+    const c = stripApt('sudo apt-get install -y ffmpeg; node test/data.mjs');
+    check('stripApt: sudo apt-get chained with ; is kept as written and said so', c.cmd === 'sudo apt-get install -y ffmpeg; node test/data.mjs' && c.kept && !c.dropped, JSON.stringify(c));
+    const d = stripApt('sudo apt-get install -y ffmpeg || true\nnode x.mjs');
+    check('stripApt: || is kept as written; the next line is untouched', d.cmd === 'sudo apt-get install -y ffmpeg || true\nnode x.mjs' && d.kept, JSON.stringify(d));
+    const e = stripApt('node a.mjs && sudo apt-get install x && node b.mjs');
+    check('stripApt: an apt part in the middle of an && chain goes, both sides stay', e.cmd === 'node a.mjs && node b.mjs', JSON.stringify(e));
+    const f = stripApt('node test/data.mjs');
+    check('stripApt: a line without sudo apt-get is untouched', f.cmd === 'node test/data.mjs' && !f.dropped && !f.kept, JSON.stringify(f));
+    const wf = parseYaml('on: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: sudo apt-get install -y sox && node t.mjs\n      - run: sudo apt-get install -y sox\n');
+    const [u] = unitsOf('x.yml', wf);
+    check('a step that chains sudo apt-get into node keeps the node command; a bare apt step is skipped', u && u.commands.length === 1 && u.commands[0].cmd === 'node t.mjs' && u.skippedSteps.includes('sudo apt-get'), JSON.stringify(u && { c: u.commands, s: u.skippedSteps }));
   }
   const hg = units.find(u => u.file === 'hearth-ci.yml' && u.jobId === 'gate');
   check('hearth gate skips npm ci and playwright install but keeps the harness runs', hg && hg.skippedSteps.some(s => /npm ci/.test(s)) && hg.skippedSteps.some(s => /playwright install/.test(s)) && hg.commands.some(c => /harness\.mjs determinism/.test(c.cmd)) && hg.dir === 'Projects/hearth/test');

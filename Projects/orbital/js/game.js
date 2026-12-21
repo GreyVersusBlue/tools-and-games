@@ -23,6 +23,25 @@ const starsFor = a => a <= 1 ? 3 : a <= 3 ? 2 : 1;
 function starStr(n) { let s = ""; for (let i = 0; i < 3; i++) s += i < n ? "★" : "☆"; return s; }
 const starMarkup = n => starStr(n).replace(/☆/g, '<span class="off">☆</span>');
 
+// ---- sound ----
+// js/audio.js makes nothing until the first press (it listens for one), and
+// the mute is a field in the save (`muted`, js/save.js), so it comes back with
+// the stars and goes out with Export. A save that cannot be written still
+// mutes for the session: the switch is on the page, the field is only memory.
+const sound = OrbitalSound.create({ muted: !!progress.muted });
+sound.wireGesture(window);
+function paintMute() {
+  const b = document.getElementById("btnMute"), m = sound.muted();
+  b.textContent = m ? "Sound off" : "Sound on";
+  b.setAttribute("aria-pressed", m ? "true" : "false");
+}
+function setMuted(m) {
+  sound.setMuted(m);
+  if (m) progress.muted = true; else delete progress.muted;
+  OrbitalSave.save(progress);
+  paintMute();
+}
+
 // ---- canvas / view ----
 const cv = document.getElementById("cv");
 const ctx = cv.getContext("2d");
@@ -93,6 +112,7 @@ function loadShared(level, packName) {
 function resetProbe() {
   probe = { x: L.start.x, y: L.start.y }; vel = { x: 0, y: 0 }; flyState = null;
   trail = []; plan = []; aim = null; tSim = 0; mode = "aim";
+  sound.gravityEnd();
   if (typeof hideNext === "function") hideNext();
 }
 function updateHUD() {
@@ -132,6 +152,7 @@ function launch() {
   vel = { x: Math.cos(planAng) * sp, y: Math.sin(planAng) * sp };
   flyState = { x: probe.x, y: probe.y, vx: vel.x, vy: vel.y, t: 0, lock: 0, jumped: false };
   mode = "fly"; attempts++; updateHUD(); trail = []; tSim = 0;
+  sound.cue("launch");
   document.getElementById("hint").style.opacity = "0";
 }
 function stepFly() {
@@ -144,9 +165,11 @@ function stepFly() {
   }
   trail.push({ x: probe.x, y: probe.y });
   if (trail.length > 140) trail.shift();
+  sound.gravity(L, flyState);   // the quiet tone: higher the nearer a well
 }
 function win() {
   mode = "done"; won = true;
+  sound.gravityEnd(); sound.cue("win");
   if (L.key && (!progress[L.key] || attempts < progress[L.key])) { progress[L.key] = attempts; OrbitalSave.save(progress); }
   updateHUD(); burst(L.goal.x, L.goal.y, "goal");
   flash("MARKER REACHED", "win");
@@ -166,6 +189,7 @@ function advance() {
 }
 function fail(kind) {
   mode = "done";
+  sound.gravityEnd(); sound.cue(kind === "CRASH" ? "crash" : "lost");
   burst(probe.x, probe.y, "warm");
   if (!reduced) shake = 10;
   flash(kind === "CRASH" ? "IMPACT" : "LOST TO SPACE", "fail");
@@ -257,13 +281,16 @@ function closeLevels() { lvlScrim.classList.remove("show"); }
 function toggleLevels() { lvlScrim.classList.contains("show") ? closeLevels() : openLevels(); }
 
 // ---- init ----
+document.getElementById("btnMute").addEventListener("click", e => { setMuted(!sound.muted()); e.currentTarget.blur(); });
+paintMute();
 document.getElementById("btnNext").addEventListener("click", advance);
 document.getElementById("btnLevels").addEventListener("click", openLevels);
 document.getElementById("btnClose").addEventListener("click", closeLevels);
 document.getElementById("btnReset").addEventListener("click", () => { if (mode !== "fly") { resetProbe(); mode = "aim"; } });
 document.getElementById("btnWipe").addEventListener("click", () => {
   if (!confirm("Erase all saved progress? Every sector's stars will be reset. This can't be undone.")) return;
-  progress = {}; OrbitalSave.save(progress); buildGrid(); updateHUD();
+  progress = progress.muted ? { muted: true } : {};   // the sound switch is not progress
+  OrbitalSave.save(progress); buildGrid(); updateHUD();
 });
 document.getElementById("btnStart").addEventListener("click", () => {
   document.getElementById("introScrim").classList.remove("show"); loadLevel(0);
@@ -273,7 +300,7 @@ lvlScrim.addEventListener("click", e => { if (e.target === lvlScrim) closeLevels
 // imported file replaces the campaign; the bar writes it once this returns.
 OrbitalSave.mountBar(document.getElementById("saveBar"), {
   getState: () => progress,
-  setState: p => { progress = p; buildGrid(); updateHUD(); },
+  setState: p => { progress = p; sound.setMuted(!!p.muted); paintMute(); buildGrid(); updateHUD(); },
 });
 
 window.addEventListener("resize", () => { resize(); checkOrient(); });

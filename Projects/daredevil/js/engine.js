@@ -32,6 +32,20 @@ import {
 // imports nothing: three scales are three sets of numbers derived from one
 // count, provable under plain Node.
 import { GEO, SCALES, stuntTuning, canRetry, RETRY_CONDITION_COST } from './stunt.js';
+// Sound (AU08 of the audio wishlist): the engine, wind, landings, the four
+// result stings, choice clicks and the hub theme, under one saved mute. See
+// audio.js. Calls go through `audio.<cue>` so a test can spy on the object.
+import { createAudio, wireGesture, mountMute, bandOf } from './audio.js';
+const audio = createAudio();
+wireGesture(audio);
+mountMute(audio, document.getElementById('sound-toggle'));
+// A story or hub choice clicks. One listener for the three kinds of choice
+// button; a locked or spent one does not.
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.choice-btn, .choicebtn, .hub-card');
+  if (!b || b.disabled || b.classList.contains('disabled') || b.classList.contains('completed')) return;
+  audio.click();
+}, true);
 
 // Relationship gates on hub cards are data too (Phase 3): a card may carry
 // `_needs: { id: [state, ...] }`, and these are the lists the four hubs share.
@@ -60,6 +74,8 @@ function showScreen(id){
   Object.values(screens).forEach(s=>s.classList.remove('active'));
   if(screens[id]) screens[id].classList.add('active');
   window.scrollTo(0,0);
+  // The theme plays on the hub and nowhere else; a dialogue scene is silent.
+  audio.setScreen(id);
   // 'panel' is persisted by goToScene, which is the thing that knows the scene
   // id. Title, setup, the stat-update card and the minigame are all transient:
   // a reload during any of them should land on the scene or hub around it, not
@@ -880,6 +896,12 @@ window.addEventListener('resize',()=>{ if(mgActive&&screens.minigame.classList.c
 function showMgResult(res){
   cancelAnimationFrame(mgRafId);
   GS.minigameResult = res;
+  // The stunt run's result card lands with its band's sting; the engine is
+  // already off. The Recovery and Work the Crowd have no sting.
+  audio.runStop();
+  // Milestone 3 calls a clean triumph at 85, not Milestone 1's 80, so its
+  // perfect sting starts where its perfect scene does.
+  if(mgCurrentId === 'run') audio.sting(bandOf(res, GS.afterMinigameHandler === handleStuntRunM3 ? 85 : 80));
   const v=document.getElementById('rVerdict'); v.textContent=res.result; v.className='verdict '+res.result.toLowerCase();
   document.getElementById('rScore').textContent=res.score;
   document.getElementById('rDetail').textContent=res.details;
@@ -1929,6 +1951,9 @@ function createStuntRun(opts){
         // the same on every scale, so the run says what they are rather than
         // leaving 485 and -18 hard-coded in test/drive-daredevil.mjs.
         greenC:GREEN_C,targetTh:TARGET_ANG,vmax:VMAX,tier:round(T.tier*100)/100};
+      // The engine follows the bike's speed (through the air, its speed along
+      // the arc), and the wind opens with the time off the ground.
+      audio.run({ phase, speed: phase==='air' ? Math.hypot(vx,vy) : v, vmax: VMAX, airT });
       for(const p of dust){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=200*dt; p.life-=dt; }
       dust=dust.filter(p=>p.life>0);
       if(shakeT>0)shakeT-=dt;
@@ -1981,12 +2006,12 @@ function createStuntRun(opts){
         const score=clamp(round(54+(1-Math.abs(err)/TOL)*20+approachScore*0.08+styleBonus),0,100);
         landRes={result:'SUCCESS',score,approach:approachScore,air:airScore,landing:round(lerp(60,100,1-Math.abs(err)/TOL)),
           details:'Cleared the '+S.unit+' and landed '+(Math.abs(err)<TOL*0.4?'dead level':(err>0?'a touch nose-high':'a touch nose-down'))+(flips>=1?(' '+flips+(flips>1?' flips!':' flip!')):''),crashMsg:''};
-        v=Math.hypot(vx,vy)*0.85; shakeT=0.25; setPhase('runout'); return; }
+        v=Math.hypot(vx,vy)*0.85; shakeT=0.25; audio.land(false); setPhase('runout'); return; }
       if(Math.abs(err)<=TOL*1.75){
         const score=clamp(round(42+(1-(Math.abs(err)-TOL)/(TOL*0.75))*16+approachScore*0.05+balFrac*8),35,66);
         landRes={result:'PARTIAL',score,approach:approachScore,air:airScore,landing:round(lerp(58,30,(Math.abs(err)-TOL)/(TOL*0.75))),
           details:'Rode out a rough landing — came down '+(err>0?'nose-high':'nose-down')+' and fought it.',crashMsg:''};
-        v=Math.hypot(vx,vy)*0.7; shakeT=0.4; setPhase('runout'); return; }
+        v=Math.hypot(vx,vy)*0.7; shakeT=0.4; audio.land(true); setPhase('runout'); return; }
       this._crash('angle');
     },
     _crash(kind){
@@ -1994,6 +2019,7 @@ function createStuntRun(opts){
       landRes={crashMsg:msg,approach:approachScore};
       crashSpin=(th<0?-1:1)*rnd(420,260)*sign(th||1); vy=Math.max(vy,40); shakeT=0.6;
       for(let i=0;i<14;i++)dust.push({x:cx,y:cy+WR,vx:rnd(160,-160),vy:-rnd(180,40),life:rnd(.8,.3)});
+      audio.crash();
       setPhase('crashing');
     },
     _finishRun(res){ this.finish(res); },
@@ -2311,6 +2337,8 @@ window.__dd = {
   // move in this game already lives:
   //   __dd.launchMinigame('run', 'buses', r => console.log(r))
   launchMinigame, SCALES, stuntTuning,
+  // AU08: the sound object, so a test can spy on its cues.
+  audio,
   get scene(){ return currentScene; },
   get mg(){ return mgActive; },
 };

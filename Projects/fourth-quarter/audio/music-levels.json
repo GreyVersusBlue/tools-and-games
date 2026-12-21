@@ -1,0 +1,218 @@
+{
+  "what": "The Fourth Quarter's music (AU03): three original pieces, composed in tools/music/compose.py, rendered with FluidSynth and FluidR3_GM, cut, gained and encoded by tools/music/make-music.mjs. LUFS by tools/loudness.mjs on the decoded file (integrated = programme loudness, momentary = the loudest 400 ms), peak = sample peak in dBFS, truePeak = ffmpeg ebur128 in dBTP. join (the loops): where the cut was taken, its first and last samples, the jump across the join against the mean step between samples, and sox stat of the first and last 10 ms of the master WAV. test/smoke-mix.mjs reads this and fails if a file's hash is not the one here.",
+  "target": -21,
+  "encoder": "ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers",
+  "synth": "FluidSynth runtime version 2.4.8, FluidR3_GM.sf2",
+  "files": {
+    "audio/music/day-bar-band-loop.mp3": {
+      "sha256": "afdf33336f34e17b17fc4a8ae1819e0dbafe60086df037fca7e369dc5b686f81",
+      "bytes": 1823494,
+      "kbps": 112,
+      "channels": 2,
+      "loop": true,
+      "seconds": 130.17,
+      "integrated": -21,
+      "momentary": -17.68,
+      "peak": -8.64,
+      "truePeak": -8.6,
+      "correctionDb": 0.44,
+      "master": {
+        "integrated": -21,
+        "momentary": -17.69,
+        "peak": -8.65,
+        "gainDb": -6.08
+      },
+      "join": {
+        "cutFromSample": 5740592,
+        "lengthSamples": 5740607,
+        "offByMs": 3,
+        "first": [
+          -0.00044,
+          0.006504
+        ],
+        "last": [
+          -0.003942,
+          -0.002941
+        ],
+        "jumpAtJoin": 0.009445499999999999,
+        "meanStep": 0.0109195,
+        "soxFirst10ms": {
+          "maxAmplitude": 0.181664,
+          "minAmplitude": -0.112816,
+          "rms": 0.068853
+        },
+        "soxLast10ms": {
+          "maxAmplitude": 0.144079,
+          "minAmplitude": -0.131055,
+          "rms": 0.056748
+        }
+      }
+    },
+    "audio/music/day-bar-band-loop.ogg": {
+      "sha256": "203333c58aa7e8ec6e601b20c4200ec287c0923ac22d78f3a49e4cc48f59a002",
+      "bytes": 1689873,
+      "kbps": null,
+      "channels": 2,
+      "loop": true,
+      "seconds": 130.17,
+      "integrated": -21.06,
+      "momentary": -17.72,
+      "peak": -8.94,
+      "truePeak": -8.9,
+      "correctionDb": 0,
+      "master": {
+        "integrated": -21,
+        "momentary": -17.69,
+        "peak": -8.65,
+        "gainDb": -6.08
+      },
+      "join": {
+        "cutFromSample": 5740592,
+        "lengthSamples": 5740607,
+        "offByMs": 3,
+        "first": [
+          -0.00044,
+          0.006504
+        ],
+        "last": [
+          -0.003942,
+          -0.002941
+        ],
+        "jumpAtJoin": 0.009445499999999999,
+        "meanStep": 0.0109195,
+        "soxFirst10ms": {
+          "maxAmplitude": 0.181664,
+          "minAmplitude": -0.112816,
+          "rms": 0.068853
+        },
+        "soxLast10ms": {
+          "maxAmplitude": 0.144079,
+          "minAmplitude": -0.131055,
+          "rms": 0.056748
+        }
+      }
+    },
+    "audio/music/night-tv-bed-loop.mp3": {
+      "sha256": "c606dd00df039b25731e558f6a18858308fb7d7d71bb8251e9dd7cdd8f019b42",
+      "bytes": 922584,
+      "kbps": 96,
+      "channels": 1,
+      "loop": true,
+      "seconds": 76.8,
+      "integrated": -21,
+      "momentary": -15.95,
+      "peak": -9.54,
+      "truePeak": -9.5,
+      "correctionDb": 0.45,
+      "master": {
+        "integrated": -21,
+        "momentary": -15.95,
+        "peak": -9.55,
+        "gainDb": -3.2
+      },
+      "join": {
+        "cutFromSample": 3387048,
+        "lengthSamples": 3386891,
+        "offByMs": 0.25,
+        "first": [
+          0.000077
+        ],
+        "last": [
+          -0.005598
+        ],
+        "jumpAtJoin": 0.0056752999999999994,
+        "meanStep": 0.007701,
+        "soxFirst10ms": {
+          "maxAmplitude": 0.155443,
+          "minAmplitude": -0.223876,
+          "rms": 0.081941
+        },
+        "soxLast10ms": {
+          "maxAmplitude": 0.111677,
+          "minAmplitude": -0.10196,
+          "rms": 0.041062
+        }
+      }
+    },
+    "audio/music/night-tv-bed-loop.ogg": {
+      "sha256": "a0e21b1ba3e5bb7f1eaaae2c10d6825f1bdae8dae9c95aa0e13e9feddc5e2ea8",
+      "bytes": 477163,
+      "kbps": null,
+      "channels": 1,
+      "loop": true,
+      "seconds": 76.8,
+      "integrated": -21.04,
+      "momentary": -15.91,
+      "peak": -9.44,
+      "truePeak": -9.4,
+      "correctionDb": 0,
+      "master": {
+        "integrated": -21,
+        "momentary": -15.95,
+        "peak": -9.55,
+        "gainDb": -3.2
+      },
+      "join": {
+        "cutFromSample": 3387048,
+        "lengthSamples": 3386891,
+        "offByMs": 0.25,
+        "first": [
+          0.000077
+        ],
+        "last": [
+          -0.005598
+        ],
+        "jumpAtJoin": 0.0056752999999999994,
+        "meanStep": 0.007701,
+        "soxFirst10ms": {
+          "maxAmplitude": 0.155443,
+          "minAmplitude": -0.223876,
+          "rms": 0.081941
+        },
+        "soxLast10ms": {
+          "maxAmplitude": 0.111677,
+          "minAmplitude": -0.10196,
+          "rms": 0.041062
+        }
+      }
+    },
+    "audio/music/q4-swell.mp3": {
+      "sha256": "bee0e19753d4ef499674699663e7ea2775ff6ba6a01cfeed1b253796e4459417",
+      "bytes": 97009,
+      "kbps": 128,
+      "channels": 2,
+      "loop": false,
+      "seconds": 6,
+      "integrated": -21.01,
+      "momentary": -17.36,
+      "peak": -10.94,
+      "truePeak": -10.9,
+      "correctionDb": 0.42,
+      "master": {
+        "integrated": -21,
+        "momentary": -17.36,
+        "peak": -11.94,
+        "gainDb": -11.94
+      }
+    },
+    "audio/music/q4-swell.ogg": {
+      "sha256": "5da7c5d5d88f21e674e4da53204fa7853074d3b495c977f275f9893af337181a",
+      "bytes": 79296,
+      "kbps": null,
+      "channels": 2,
+      "loop": false,
+      "seconds": 6,
+      "integrated": -20.99,
+      "momentary": -17.38,
+      "peak": -10.98,
+      "truePeak": -11,
+      "correctionDb": 0.11,
+      "master": {
+        "integrated": -21,
+        "momentary": -17.36,
+        "peak": -11.94,
+        "gainDb": -11.94
+      }
+    }
+  }
+}

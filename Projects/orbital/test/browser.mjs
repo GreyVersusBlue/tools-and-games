@@ -720,6 +720,156 @@ try {
     await page.evaluate(() => { window.__cenObs.disconnect(); OrbitalGen.makeCensus = OrbitalGen.__raw; edLeave(); });
   });
 
+  // AU10 (#1112). The cues are watched where the game calls them: `sound.cue`
+  // is wrapped, so what is asserted is that the real flight's own win, crash
+  // and out-of-bounds paths ask for three different cues, and not that a sound
+  // came out (no speaker in CI; levels are tools/render-cues.mjs's, and the
+  // graph each cue builds is test/audio.mjs's).
+  const spyOn = () => page.evaluate(() => {
+    window.__cues = []; window.__tone = [];
+    if (!window.__spied) {
+      window.__spied = true;
+      const cue = sound.cue.bind(sound), grav = sound.gravity.bind(sound);
+      sound.cue = (id, a) => { window.__cues.push(id); return cue(id, a); };
+      sound.gravity = (lv, st) => {
+        grav(lv, st);
+        window.__tone.push({ d: OrbitalSound.wellDistance(lv, st), hz: sound.probe.toneHz, on: sound.probe.toneOn });
+      };
+    }
+  });
+  /** Load a made-up sector as a shared one and fire from its start. */
+  const flyShot = async (level, dx, dy, until) => {
+    await page.evaluate(([lv, dx, dy]) => {
+      loadShared(lv, 'Sound test');
+      aim = { dx, dy }; computePlan(); launch();
+    }, [level, dx, dy]);
+    await waitFor(page, until, { timeout: 60000, polling: 100 });
+  };
+
+  await section('Sound: a win, a crash and a loss each ask for their own cue', async () => {
+    await boot(page, null);
+    await begin(page);
+    await spyOn();
+    const base = { name: 'Sound', sub: '', goal: { x: 900, y: 580, r: 40 } };
+    // a win: the marker a few pixels off the probe's line
+    await flyShot({ ...base, start: { x: 100, y: 320 }, goal: { x: 160, y: 320, r: 40 }, bodies: [] },
+      260, 0, () => mode === 'done' && won);
+    const win = await page.evaluate(() => window.__cues.slice());
+    t.ok(JSON.stringify(win) === '["launch","win"]', 'a win launches, then chimes', JSON.stringify(win));
+    await spyOn();
+    // a crash into the nearer of two wells, with the tone sampled every frame
+    await flyShot({ ...base, start: { x: 60, y: 320 },
+      bodies: [{ type: 'planet', x: 260, y: 320, r: 40, mass: 58 }, { type: 'planet', x: 260, y: 600, r: 40, mass: 58 }] },
+      104, 0, () => window.__cues.length >= 2);
+    const crash = await page.evaluate(() => window.__cues.slice());
+    t.ok(JSON.stringify(crash) === '["launch","crash"]', 'a crash launches, then thuds', JSON.stringify(crash));
+    const tone = await page.evaluate(() => window.__tone.slice());
+    await waitFor(page, () => mode === 'aim', { timeout: 10000 });
+    await spyOn();
+    // lost to space: off the left edge
+    await flyShot({ ...base, start: { x: 20, y: 320 }, bodies: [] }, -260, 0, () => window.__cues.length >= 2);
+    const lost = await page.evaluate(() => window.__cues.slice());
+    t.ok(JSON.stringify(lost) === '["launch","lost"]', 'a loss to space launches, then fades out', JSON.stringify(lost));
+    t.ok(new Set([win[1], crash[1], lost[1]]).size === 3, 'win, crash and lost-to-space are three different cues',
+      [win[1], crash[1], lost[1]].join(', '));
+
+    // The tone on that crash, a frame at a time (#53 does not reach it: the
+    // order of the samples is asserted, not a time).
+    t.ok(tone.length >= 10 && tone.every(x => x.on), 'the tone sounded on every frame of the flight', `${tone.length} frames`);
+    t.ok(tone.every(x => Math.abs(x.hz - 110 * Math.pow(2, 2 * Math.min(Math.max(1 - x.d / 360, 0), 1))) < 1e-6),
+      'each frame\'s pitch is the distance to the nearest well through the tone curve');
+    let ordered = true;
+    const bd = tone.slice().sort((p, q) => p.d - q.d);
+    for (let i = 1; i < bd.length; i++) if (bd[i].hz > bd[i - 1].hz + 1e-9) ordered = false;
+    t.ok(ordered && tone[0].d > tone.at(-1).d && tone.at(-1).hz > tone[0].hz,
+      'closing on a well raises it', `${tone[0].hz.toFixed(0)} Hz at ${tone[0].d.toFixed(0)} px to ${tone.at(-1).hz.toFixed(0)} Hz at ${tone.at(-1).d.toFixed(0)} px`);
+    const stopped = await page.evaluate(() => sound.probe.toneOn);
+    t.ok(!stopped, 'and it is off once the flight is over');
+  });
+
+  await section('Sound: the aim tick, from the real pointer events', async () => {
+    await boot(page, null);
+    await begin(page);
+    await page.evaluate(() => { window.__t = []; const k = sound.tick.bind(sound); sound.tick = p => { window.__t.push(p); return k(p); }; });
+    // a drag across the field, in small moves
+    await page.mouse.move(400, 400); await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(400 + i * 12, 400 - i * 6);
+    const during = await page.evaluate(() => window.__t.length);
+    t.ok(during >= 3, 'dragging ticks as the pull changes', `${during} ticks over 10 moves`);
+    await page.mouse.move(520, 340); await page.mouse.move(520, 340);
+    const still = await page.evaluate(() => window.__t.length);
+    await page.mouse.move(520, 340);
+    t.ok(await page.evaluate(() => window.__t.length) === still, 'and a still hand is silent');
+    await page.mouse.up();
+  });
+
+  await section('Sound: the mute is on the HUD and survives a reload', async () => {
+    await boot(page, null);
+    const btn = () => page.evaluate(() => { const b = document.getElementById('btnMute');
+      return { text: b.textContent, pressed: b.getAttribute('aria-pressed'), muted: sound.muted() }; });
+    let b = await btn();
+    t.ok(b.text === 'Sound on' && b.pressed === 'false' && !b.muted, 'sound starts on, with a visible switch', JSON.stringify(b));
+    t.ok(await onDisk(page) === null, 'and a save nobody has written to stays unwritten');
+    await begin(page);
+    await page.click('#btnMute');
+    b = await btn();
+    t.ok(b.text === 'Sound off' && b.pressed === 'true' && b.muted, 'pressing it mutes and says so', JSON.stringify(b));
+    t.ok(await onDisk(page) === '{"muted":true,"__v":2}', 'the mute is a field in the existing save', String(await onDisk(page)));
+    await page.reload({ waitUntil: 'load', timeout: 45000 });
+    await page.waitForSelector('#btnStart');
+    b = await btn();
+    t.ok(b.muted && b.text === 'Sound off', 'a reload comes back muted', JSON.stringify(b));
+    // a win while muted keeps the field beside the stars; the save is one object
+    await page.evaluate(() => { progress['basics#0'] = 1; OrbitalSave.save(progress); });
+    t.ok(await onDisk(page) === '{"muted":true,"basics#0":1,"__v":2}', 'it sits beside the stars', String(await onDisk(page)));
+    // Reset progress wipes the stars and not the switch
+    await begin(page);
+    await openMap(page);
+    const asked = await answering(page, true, () => page.click('#btnWipe'));
+    t.ok(asked && await onDisk(page) === '{"muted":true,"__v":2}', 'Reset progress wipes the stars and leaves the switch', String(await onDisk(page)));
+    await page.click('#btnClose');
+    // and the M key is the same switch, back on
+    await page.keyboard.press('m');
+    b = await btn();
+    t.ok(!b.muted && b.text === 'Sound on' && await onDisk(page) === '{"__v":2}', 'M turns it back on, and the field goes', JSON.stringify(b) + ' ' + await onDisk(page));
+    await page.reload({ waitUntil: 'load', timeout: 45000 });
+    await page.waitForSelector('#btnStart');
+    t.ok(!(await btn()).muted, 'and that comes back too');
+    // a save written before the field existed is a save with sound on
+    await boot(page, { 'basics#0': 2, 'basics#1': 1 });
+    t.ok(!(await btn()).muted && await page.evaluate(() => progress['basics#1']) === 1, 'a save from before the switch loads, sound on');
+    // a hand-edited one cannot put a string where the boolean goes
+    await boot(page, { 'basics#0': 2, muted: 'yes' });
+    t.ok(!(await btn()).muted && await page.evaluate(() => !('muted' in progress)), 'and muted: "yes" is dropped by repair');
+  });
+
+  await section('Sound: no Web Audio and no storage, and the game still runs', async () => {
+    const p2 = await prepPage(browser, BASE, { width: 1320, height: 800, dsf: 1 });
+    const hold = () => {
+      window.AudioContext = undefined; window.webkitAudioContext = undefined; window.OfflineAudioContext = undefined;
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+    };
+    try {
+      if (p2.evaluateOnNewDocument) await p2.evaluateOnNewDocument(hold); else await p2.addInitScript(hold);
+      await p2.goto(BASE + PAGE_URL, { waitUntil: 'load', timeout: 45000 });
+      await p2.waitForSelector('#btnStart');
+      await waitFor(p2, () => typeof SPRITES !== 'undefined' && SPRITES.atlas !== null, { timeout: 15000 });
+      await p2.click('#btnStart');
+      const info = await p2.evaluate(() => ({ shown: document.getElementById('introScrim').classList.contains('show'),
+        avail: sound.available(), started: sound.started(), name: L.name }));
+      t.ok(!info.shown && info.name === 'First Light', 'the game starts', JSON.stringify(info));
+      t.ok(!info.avail || !info.started, 'with no sound made', JSON.stringify(info));
+      await p2.click('#btnMute');
+      t.ok(await p2.evaluate(() => sound.muted() && document.getElementById('btnMute').textContent === 'Sound off'),
+        'the switch still works for the session (nothing to save it to)');
+      await p2.evaluate(() => { const a = Math.atan2(L.goal.y - L.start.y, L.goal.x - L.start.x);
+        aim = { dx: Math.cos(a) * OrbitalPhysics.MAXDRAG, dy: Math.sin(a) * OrbitalPhysics.MAXDRAG }; computePlan(); launch(); });
+      await waitFor(p2, () => mode === 'done', { timeout: 60000, polling: 250 });
+      t.ok(await p2.evaluate(() => won), 'a flight flies and wins in silence');
+      t.ok(p2.__errs.length === 0, 'with no page error', p2.__errs.slice(0, 3).join(' | '));
+    } finally { await p2.close().catch(() => {}); }
+  });
+
   await section('Clean', async () => {
     t.ok(page.__errs.length === 0, 'no page or console errors', page.__errs.slice(0, 3).join(' | '));
     const offsite = [...new Set(page.__blocked)];

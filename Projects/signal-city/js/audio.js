@@ -7,7 +7,11 @@
 //   horn      a 'honk' event, voiced by the driver's archetype: the trucker's
 //             low two-note air horn, the aggressive driver's short and
 //             repeated. At most HORN_CAP in any second of wall time, so Rush
-//             Hour's surge is a jam and not a noise; the rest are dropped
+//             Hour's surge is a jam and not a noise; the rest are dropped.
+//             Every note is a detuned pair (HORN_DETUNE cents each way, so
+//             the pitch is the archetype's and the pair beats slowly) and
+//             the lot goes through a lowpass at HORN_CUTOFF, so a square or
+//             a saw never reaches the output raw (AU14)
 //   click     the relay in the cabinet, once for every box whose signal
 //             changed stage or phase since the last frame (capped too)
 //   siren     while an emergency vehicle is on the map: louder and higher as
@@ -18,6 +22,9 @@
 //   chirp     the push-button: a 'call' (a button pressed) or a 'walk' (the
 //             WALK coming up)
 //   bed       a filtered noise whose level follows the cars on the map
+//   jingle    the day's end (the page's `ended` state): four rising notes
+//             when the day was survived, three falling when it was not
+//   ping      a box unlocked: a shop purchase, or a new box on an endless day
 //
 // The context is made on the first input (`start`), never before: a page
 // may not start audio on its own. `settings.sound` in the save is the mute
@@ -30,6 +37,18 @@ export const CLICK_CAP = 6;         // relay clicks in any one second (a distric
 export const SIREN_NEAR = 30;       // metres from its box at which the siren is at full level
 export const SIREN_FAR = 160;       // and at which it is at its quietest
 export const BED_FULL = 40;         // cars on the map at which the traffic bed is at full level
+export const HORN_CUTOFF = 2500;    // Hz: the lowpass every horn goes through
+export const HORN_DETUNE = 7;       // cents each way: a horn's note is a pair this far either side of its pitch
+export const HORN_TRIM = 0.5;       // a pair is twice the voices, so each horn's envelope is trimmed to leave its peak where the single voice had it (measured, tools/audio-levels.mjs)
+
+// The day-end jingle: notes in Hz, a note every STEP seconds, each ringing
+// for RING. Sine and triangle only, so nothing here needs a filter. The
+// ping is one bell-like sine and a quiet octave.
+export const JINGLES = {
+  clear: { notes: [523.25, 659.25, 783.99, 1046.5], step: 0.11, ring: 0.5, gain: 0.16 },
+  lost:  { notes: [440, 349.23, 293.66], step: 0.16, ring: 0.45, gain: 0.14 },
+};
+export const PING = { freq: 1318.5, ring: 0.4, gain: 0.16 };
 
 // The horns: notes in Hz, each note's length, how many times the figure
 // repeats, the gap between repeats, and the wave.
@@ -131,25 +150,80 @@ export class Sound {
     const h = HORNS[archetype] || HORNS.standard;
     const t0 = this.ctx.currentTime;
     const g = this.ctx.createGain();
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = HORN_CUTOFF;
+    lp.connect(g);
     g.connect(this.master);
+    const peak = h.gain * HORN_TRIM;
     g.gain.setValueAtTime(0, t0);
     for (let k = 0; k < h.times; k++) {
       const a = t0 + k * (h.len + h.gap);
       g.gain.setValueAtTime(0, a);
-      g.gain.linearRampToValueAtTime(h.gain, a + 0.01);
-      g.gain.setValueAtTime(h.gain, a + h.len - 0.02);
+      g.gain.linearRampToValueAtTime(peak, a + 0.01);
+      g.gain.setValueAtTime(peak, a + h.len - 0.02);
       g.gain.linearRampToValueAtTime(0, a + h.len);
     }
     const end = t0 + h.times * (h.len + h.gap);
     for (const f of h.notes) {
-      const o = this.ctx.createOscillator();
-      o.type = h.wave;
-      o.frequency.value = f;
-      o.connect(g);
-      o.start(t0);
-      o.stop(end);
+      for (const cents of [-HORN_DETUNE, HORN_DETUNE]) {
+        const o = this.ctx.createOscillator();
+        o.type = h.wave;
+        o.frequency.value = f;
+        if (o.detune) o.detune.value = cents;
+        o.connect(lp);
+        o.start(t0);
+        o.stop(end);
+      }
     }
     this.played.push({ kind: 'horn', t: now, archetype });
+    return true;
+  }
+
+  // The day's end: the page calls it from end(), once, whatever the result.
+  // A survived day rises, a lost one falls.
+  jingle(now, survived = true) {
+    if (!this.live) return false;
+    const j = survived ? JINGLES.clear : JINGLES.lost;
+    const t0 = this.ctx.currentTime;
+    j.notes.forEach((f, i) => {
+      const a = t0 + i * j.step;
+      const last = i === j.notes.length - 1;
+      const o = this.ctx.createOscillator();
+      o.type = survived ? 'triangle' : 'sine';
+      o.frequency.value = f;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, a);
+      g.gain.linearRampToValueAtTime(j.gain, a + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, a + (last ? j.ring * 1.6 : j.ring));
+      o.connect(g); g.connect(this.master);
+      o.start(a);
+      o.stop(a + (last ? j.ring * 1.6 : j.ring) + 0.02);
+    });
+    this.played.push({ kind: 'jingle', t: now, survived });
+    return true;
+  }
+
+  // A box unlocked: one soft bell. `why` is 'buy' (the shop) or 'box' (a new
+  // box on an endless day).
+  ping(now, why = 'buy') {
+    if (!this.live) return false;
+    const t0 = this.ctx.currentTime;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(PING.gain, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + PING.ring);
+    g.connect(this.master);
+    [[PING.freq, 1], [PING.freq * 2, 0.25]].forEach(([f, k]) => {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const v = this.ctx.createGain();
+      v.gain.value = k;
+      o.connect(v); v.connect(g);
+      o.start(t0);
+      o.stop(t0 + PING.ring + 0.02);
+    });
+    this.played.push({ kind: 'ping', t: now, why });
     return true;
   }
 

@@ -267,7 +267,7 @@ console.log("\n5. The save");
   const gameSrc = fs.readFileSync(path.join(JS, "game.js"), "utf8");
   check("game.js reads and writes through the slot and nothing else",
     !/localStorage/.test(gameSrc) && gameSrc.includes("OrbitalSave.load()") &&
-    gameSrc.split("OrbitalSave.save(progress)").length === 3);
+    gameSrc.split("OrbitalSave.save(progress)").length === 4);   // a win, Reset progress, the mute (#1112)
 }
 
 // ============================================================

@@ -152,7 +152,7 @@ await ormundChecks({ ok, load });
 const { tobrenChecks } = await import('./tobren.mjs');
 await tobrenChecks({ ok, load });
 
-// The bed and music levels, the river's size and the bird calls (audio.mjs, AU05).
+// The bed and music levels, the river's size and the bird calls (audio.mjs, AU05), and the score (AU06).
 const { audioChecks } = await import('./audio.mjs');
 await audioChecks({ ok, load, root: ROOT });
 

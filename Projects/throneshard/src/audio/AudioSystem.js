@@ -6,6 +6,10 @@
 // Everything works without any files: every sound has a synthesized fallback.
 
 import { riverMixAt, riverGain, forestGain, birdDue, BIRD_GAIN_FILE, BIRD_GAIN_SYNTH } from './ambienceMix.js';
+import {
+  MusicDirector, fightFlag, heroBehind, THEME_BARS, XFADE_SECONDS, THEME_FADE_SECONDS, SCORE_FILES, STING_FILES,
+  VOICE_DUCK, VOICE_DUCK_ATTACK, VOICE_DUCK_RELEASE,
+} from './musicState.js';
 
 const BASE = 'assets/audio/';
 const range = (prefix, n, ext = 'ogg', from = 0) => Array.from({ length: n }, (_, i) => `sfx/${prefix}${i + from}.${ext}`);
@@ -60,8 +64,9 @@ const SOUNDS = {
   first_blood: { synth: 'firstBlood', vol: 0.9, max: 1, gap: 1, bus: 'ui', prio: 5 },
   kill_sting: { files: ['sfx/jingle_pizzi_03.ogg'], synth: 'killSting', vol: 0.55, max: 1, gap: 0.8, bus: 'ui', prio: 4 },
   streak: { synth: 'streak', vol: 0.8, max: 1, gap: 1, bus: 'ui', prio: 5 },
-  victory: { synth: 'victory', vol: 1, max: 1, gap: 2, bus: 'ui', prio: 6 },
-  defeat: { synth: 'defeat', vol: 1, max: 1, gap: 2, bus: 'ui', prio: 6 },
+  // AU06: the score's own stings (tools/music/compose.py), on the music bus; the synth is the fallback until they load
+  victory: { files: [`${STING_FILES.victory}.mp3`], synth: 'victory', vol: 0.8, max: 1, gap: 2, bus: 'music', prio: 6 },
+  defeat: { files: [`${STING_FILES.defeat}.mp3`], synth: 'defeat', vol: 0.8, max: 1, gap: 2, bus: 'music', prio: 6 },
   grimmaw: { files: range('big_explosion_', 2), synth: 'bigExplosion', vol: 0.9, max: 1, gap: 1, prio: 4 },
   grimmaw_roar: { files: ['creature/roar_0.ogg', 'creature/roar_2.ogg'], synth: 'roar', vol: 0.9, rate: 0.7, max: 1, gap: 0.8, prio: 4, reverb: true },
   // hero attack flavours (see HERO_AUDIO)
@@ -197,7 +202,8 @@ const ANNOUNCER_STINGS = {
   ruthless: 'streak', legendary: 'streak', mythic: 'streak', shutdown: 'kill_sting',
 };
 
-const MUSIC_TRACKS = ['music/town_theme.mp3', 'music/battle_theme_a.mp3'];
+// The two CC0 tracks (music/town_theme.mp3, music/battle_theme_a.mp3) stopped being the soundtrack with AU06 (#1109).
+// They stay in the folder, unused, so the change can be reversed; the score is src/audio/musicState.js.
 const AMBIENCE = { forest: 'ambience/forest.mp3', river: 'ambience/river.mp3' };
 const MAX_VOICES = 28;
 const BUSES = ['music', 'sfx', 'ambience', 'ui', 'voice'];
@@ -224,7 +230,9 @@ export class AudioSystem {
     this.settings = { master: 0.8, music: 0.45, sfx: 0.9, ambience: 0.5, ui: 0.8, voice: 0.9, muted: false };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('throneshard.audio') || '{}')); } catch {}
     this._pending = [];
-    this.music = { src: null, gain: null, index: 0, nextAt: 0, pad: null };
+    this.music = { director: null, nextAt: 0, pad: null, theme: null, stem: null, buffers: null, loading: false, stopped: false };
+    this._heroHitAt = -Infinity; // game time the player's hero last took damage from an enemy hero (the fight flag)
+    this._heroDealtAt = -Infinity; // and last dealt damage to one
     this.amb = {};
     this.SOUND_NAMES = Object.keys(SOUNDS);
     this._lastErr = 0;
@@ -263,6 +271,8 @@ export class AudioSystem {
     this.master.connect(this.comp).connect(c.destination);
     this.buses = {};
     for (const b of BUSES) { this.buses[b] = c.createGain(); this.buses[b].connect(this.master); }
+    // the score and the pad go through this gain, which dips under the announcer (VOICE_DUCK)
+    this.musicOut = c.createGain(); this.musicOut.connect(this.buses.music);
     // shared reverb send for big sounds
     this.reverb = c.createConvolver();
     this.reverb.buffer = this._impulse(2.2, 2.5);
@@ -401,6 +411,7 @@ export class AudioSystem {
     }
     const voice = { name, end: now + dur + 0.1, prio, gain: out, stop };
     this.voices.push(voice);
+    if (name.startsWith('ann_')) this._duckMusicForVoice(now, dur);
     setTimeout(() => { try { out.disconnect(); node.disconnect(); } catch {} }, (dur + 0.6) * 1000);
     return voice;
   }
@@ -490,52 +501,130 @@ export class AudioSystem {
     }
   }
 
-  playMusic(index = this.music.index) {
-    this.music.index = index;
-    this.music.stopped = false;
-    this.music.nextAt = 0;
+  // ------------------------------------------------------------------ the score (AU06)
+  // src/audio/musicState.js decides; this plays. The laning theme and the teamfight stem start together and loop on
+  // one bar grid; a fight fades the stem up on the next bar line. The procedural pad is the interlude between passes.
+  playMusic() {
+    const m = this.music;
+    m.stopped = false;
+    if (m.director?.segment === 'stopped') m.director = null;
+    m.nextAt = 0;
   }
   stopMusic(fade = 2) {
     const m = this.music;
     const c = this.ctx;
     if (!c) return;
     m.stopped = true;
-    if (m.gain) m.gain.gain.setTargetAtTime(0, c.currentTime, fade / 3);
-    if (m.src) { const s = m.src; m.src = null; try { s.stop(c.currentTime + fade + 0.5); } catch {} }
+    if (m.director) m.director.stop(c.currentTime);
+    this._fadeScore(c.currentTime, fade);
     if (m.pad) { m.pad.stop(fade); m.pad = null; }
     m.nextAt = Infinity;
   }
 
-  async _nextTrack() {
-    const c = this.ctx, m = this.music;
-    m.nextAt = Infinity; // busy
-    const path = MUSIC_TRACKS[m.index % MUSIC_TRACKS.length];
-    m.index++;
-    const buf = await this._loadStream(path);
-    if (m.stopped) return;
-    if (!buf) {
-      // procedural evolving pad instead
-      if (!m.pad) m.pad = this._pad();
-      m.nextAt = Infinity;
-      return;
-    }
-    const g = c.createGain(); g.gain.setValueAtTime(0, c.currentTime);
-    g.gain.linearRampToValueAtTime(0.55, c.currentTime + 3);
-    g.connect(this.buses.music);
-    const s = c.createBufferSource(); s.buffer = buf; s.connect(g); s.start();
-    m.src = s; m.gain = g;
-    // after the track ends: pad interlude for ~40-70s then the next track
-    s.onended = () => {
-      if (m.src !== s) return;
-      m.pad = m.pad ?? this._pad(40 + Math.random() * 30);
-      m.nextAt = c.currentTime + 45 + Math.random() * 30;
-    };
+  // The fight flag right now (musicState.fightFlag on the live game).
+  fightNow() {
+    const g = this.game;
+    return fightFlag({ hero: g.player?.hero, heroes: g.heroes, gameTime: g.time, lastHitAt: this._heroHitAt, lastDealtAt: this._heroDealtAt });
   }
 
+  async _loadScore() {
+    const m = this.music;
+    const one = async (base) => (await this._loadStream(`${base}.mp3`)) ?? (await this._loadStream(`${base}.ogg`));
+    const [theme, stem] = await Promise.all([one(SCORE_FILES.theme), one(SCORE_FILES.stem)]);
+    m.buffers = theme && stem ? { theme, stem } : null;
+    return !!m.buffers;
+  }
+
+  _musicTick() {
+    const c = this.ctx, m = this.music;
+    if (m.stopped || this.game.matchOver) return;
+    if (!m.director) {
+      if (c.currentTime < m.nextAt || m.loading) return;
+      m.loading = true;
+      this._loadScore().then((ok) => {
+        m.loading = false;
+        if (m.stopped || m.director) return;
+        if (!ok) { m.pad = m.pad ?? this._pad(); m.nextAt = Infinity; return; } // no files: the pad alone, as before
+        m.director = new MusicDirector({ bar: m.buffers.theme.duration / THEME_BARS });
+        this._applyMusic(m.director.start(c.currentTime + 0.05, this.fightNow()));
+      });
+      return;
+    }
+    this._applyMusic(m.director.update(c.currentTime, this.fightNow()));
+  }
+
+  _applyMusic(actions) {
+    const c = this.ctx, m = this.music;
+    for (const a of actions) {
+      if (a.type === 'start') {
+        this._fadeScore(a.at, 0.3);
+        if (m.pad) { m.pad.stop(4); m.pad = null; }
+        this._startScore(a.at, a.gains);
+      } else if (a.type === 'gains') {
+        this._rampScore(a.at, a.gains);
+      } else if (a.type === 'interlude') {
+        this._fadeScore(a.at, THEME_FADE_SECONDS);
+        if (!m.pad) m.pad = this._pad(Math.max(10, a.until - c.currentTime));
+      } else if (a.type === 'stop') {
+        this._fadeScore(a.at, 1.5);
+      }
+    }
+  }
+
+  _startScore(at, gains) {
+    const c = this.ctx, m = this.music;
+    for (const k of ['theme', 'stem']) {
+      const g = c.createGain();
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(gains[k], at + 1.5);
+      g.connect(this.musicOut);
+      const s = c.createBufferSource(); s.buffer = m.buffers[k]; s.loop = true;
+      // the stem loops at exactly half the theme, whatever a decoder does to its last few samples (no drift)
+      if (k === 'stem') { s.loopStart = 0; s.loopEnd = m.buffers.theme.duration / 2; }
+      s.connect(g); s.start(at);
+      m[k] = { src: s, gain: g };
+    }
+  }
+
+  // A crossfade that starts on the bar line `at` and lasts one beat.
+  _rampScore(at, gains) {
+    for (const k of ['theme', 'stem']) {
+      const v = this.music[k];
+      if (!v) continue;
+      const p = v.gain.gain;
+      if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(at); else { p.cancelScheduledValues(at); p.setValueAtTime(p.value, at); }
+      p.linearRampToValueAtTime(gains[k], at + XFADE_SECONDS);
+    }
+  }
+
+  _fadeScore(at, sec) {
+    const m = this.music;
+    for (const k of ['theme', 'stem']) {
+      const v = m[k];
+      if (!v) continue;
+      m[k] = null;
+      const p = v.gain.gain;
+      try {
+        if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(at); else { p.cancelScheduledValues(at); p.setValueAtTime(p.value, at); }
+        p.linearRampToValueAtTime(0, at + sec);
+        v.src.stop(at + sec + 0.1);
+      } catch {}
+      v.src.onended = () => { try { v.gain.disconnect(); } catch {} };
+    }
+  }
+
+  // The music dips under an announcer line (VOICE_DUCK, about -8 dB) and comes back after it.
+  _duckMusicForVoice(t, dur) {
+    const p = this.musicOut?.gain;
+    if (!p) return;
+    p.cancelScheduledValues(t);
+    p.setTargetAtTime(VOICE_DUCK, t, VOICE_DUCK_ATTACK / 3);
+    p.setTargetAtTime(1, t + dur, VOICE_DUCK_RELEASE / 3);
+  }
   // Slowly evolving ambient pad (chord progression with filtered detuned saws). Returns {stop(fade)}.
   _pad(lengthSec = Infinity) {
     const c = this.ctx;
-    const out = c.createGain(); out.gain.value = 0; out.connect(this.buses.music); out.connect(this.reverbSend);
+    const out = c.createGain(); out.gain.value = 0; out.connect(this.musicOut ?? this.buses.music); out.connect(this.reverbSend);
     out.gain.linearRampToValueAtTime(0.16, c.currentTime + 6);
     const flt = c.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 700; flt.Q.value = 0.7; flt.connect(out);
     const lfo = c.createOscillator(); lfo.frequency.value = 0.05; const lg = c.createGain(); lg.gain.value = 350;
@@ -589,8 +678,8 @@ export class AudioSystem {
       }
     }
     this._pumpAnnouncer();
-    // music scheduler
-    if (c.currentTime >= this.music.nextAt && !g.matchOver) this._nextTrack();
+    // the score: the fight flag, bar-aligned crossfades, the pad between passes (musicState.js)
+    if (!g.matchOver) this._musicTick();
     // ambience mix: river near x == z
     const l = this.listener();
     if (l) {
@@ -650,6 +739,14 @@ export class AudioSystem {
       const pk = String(unit.data?.projectileKind ?? unit.def?.projectile ?? unit.modelKind ?? '');
       const bowish = /arrow|bow|ranger|archer|wind|vesna|pell|final_round|gun|bullet/i.test(pk) || (unit.def?.primary === 'agi');
       this.play(bowish ? 'bow' : 'magic_shot', { position: pos(unit), volume: v });
+    });
+
+    // the fight flag's other half: the player's hero hurt by an enemy hero (or its illusion or summon), or hurting one
+    bus.on('unit:damaged', ({ unit, source }) => {
+      const h = heroBehind(source);
+      if (!h) return;
+      if (isPlayer(unit)) { if (h.team !== unit.team) this._heroHitAt = g.time; return; }
+      if (isPlayer(h) && unit?.kind === 'hero' && unit.team !== h.team && !unit.isIllusion && !unit.data?.isIllusion) this._heroDealtAt = g.time;
     });
 
     bus.on('unit:attackLanded', ({ unit, target, crit }) => {
@@ -1252,3 +1349,6 @@ const SYNTH = {
     return { dur: 5.8 };
   },
 };
+
+// The sound table, read by test/audio.mjs (the announcer and sting gains in the offline mix, AU06).
+export const SOUND_DEFS = SOUNDS;

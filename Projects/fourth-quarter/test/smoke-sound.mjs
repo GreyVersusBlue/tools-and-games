@@ -10,6 +10,11 @@
 //      audio context on the start overlay's click, and index.html has the slider
 //      beside #muteBtn.
 //   5. no file in js/ calls localStorage: the storage probe is the slot's.
+//   6. AU03 (TG-111): the music, played into a stub Web Audio graph that
+//      records every ramp: nothing before the start click, the day loop after
+//      it, a 3 s crossfade to the night bed, the swell on the music bus, a
+//      -10 dB duck for 2.5 s under each stinger, the mute and the volume over
+//      it all; and main.js asking for each at its phase and its event.
 // Binds one port on 127.0.0.1 for the second.
 
 import http from "node:http";
@@ -17,7 +22,7 @@ import { readFileSync, existsSync, statSync, createReadStream, readdirSync } fro
 import { dirname, join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as C from "../js/campaign.js";
-import { files } from "../js/audio.js";
+import { files, musicFiles } from "../js/audio.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let pass = 0, fail = 0;
@@ -57,7 +62,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 try {
-  for (const [key, f] of Object.entries(files())) {
+  for (const [key, f] of Object.entries({ ...files(), ...musicFiles() })) {
     const res = await fetch(base + f.mp3), body = Buffer.from(await res.arrayBuffer());
     // an MP3 starts with an ID3 tag or a frame sync (0xFFEx/0xFFFx); the Xing/LAME header ffmpeg writes is in the first frame
     ok(res.status === 200 && res.headers.get("content-type") === "audio/mpeg" && body.length > 500 && (body.toString("latin1", 0, 3) === "ID3" || (body[0] === 0xff && (body[1] & 0xe0) === 0xe0)), `${key}: ${f.mp3} returns 200 and is an MP3 (${res.status}, ${body.length} bytes)`);
@@ -91,6 +96,93 @@ ok(/\$\("#startBtn"\)\.addEventListener\("click", \(\) => \{\s*audio\.resume\(\)
 // ---- 5. no raw localStorage in js/ ----
 const raw = readdirSync(join(ROOT, "js")).filter((f) => f.endsWith(".js") && /\blocalStorage\b|\bsessionStorage\b/.test(code(readFileSync(join(ROOT, "js", f), "utf8"))));
 ok(raw.length === 0, "no file in js/ touches localStorage: the slot's probe is the only way in" + (raw.length ? " (" + raw.join(", ") + ")" : ""));
+
+// ---- 6. the music (AU03) ----
+{
+  const nodes = [], sources = [];
+  const param = (value) => {
+    const p = { value, log: [],
+      setValueAtTime(v, t) { p.log.push(["set", +v.toFixed(4), t]); },
+      linearRampToValueAtTime(v, t) { p.log.push(["ramp", +v.toFixed(4), t]); p.value = v; },
+      setTargetAtTime(v, t) { p.log.push(["target", v, t]); p.value = v; },
+      cancelScheduledValues(t) { p.log.push(["cancel", t]); } };
+    return p;
+  };
+  class Ctx {
+    constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = { dest: true }; }
+    createGain() { const g = { gain: param(1), connect(n) { g.to = n; return n; } }; nodes.push(g); return g; }
+    createBufferSource() { const s = { buffer: null, loop: false, started: 0, stoppedAt: null, start() { s.started++; }, stop(t) { s.stoppedAt = t ?? 0; }, connect(n) { s.to = n; return n; } }; sources.push(s); return s; }
+    decodeAudioData(ab) { return Promise.resolve({ url: ab.url }); }
+    resume() { this.state = "running"; return Promise.resolve(); }
+  }
+  globalThis.AudioContext = Ctx;
+  globalThis.fetch = async (url) => { const ab = new ArrayBuffer(8); ab.url = url; return { ok: true, status: 200, arrayBuffer: async () => ab }; };
+  const flush = () => new Promise((r) => setTimeout(r, 5));
+  const A = await import("../js/audio.js?music");
+  const M = A.musicFiles();
+  const playing = () => sources.filter((s) => s.started && s.stoppedAt === null && s.buffer && /\/music\//.test(s.buffer.url));
+  const chainOf = (s) => ({ piece: s.to, bus: s.to && s.to.to, master: s.to && s.to.to && s.to.to.to });
+
+  A.setMusic("musicDay");
+  await flush();
+  ok(A.musicNow() === "musicDay" && sources.length === 0 && A.contextState() === "none", "asking for the day loop before the start click records it and builds nothing");
+  await A.resume(); await flush();
+  const day = playing();
+  ok(day.length === 1 && day[0].buffer.url === M.musicDay.mp3 && day[0].loop, `the start click starts the day loop, looped, from its MP3 (${day.map((s) => s.buffer.url)})`);
+  const dc = chainOf(day[0]);
+  ok(dc.piece.gain.log.some((e) => e[0] === "ramp" && e[1] === A.MUSIC_TRIM.musicDay && e[2] === 3), "it fades in to its trim over 3 s");
+  ok(dc.bus && dc.bus.gain.value === 1 && dc.master && dc.master.to && dc.master.to.dest, "through the music bus, at 1, into the master and out");
+  ok(A.musicHistory().join() === "musicDay", "the module's record has the day loop");
+  ok(sources.some((s) => s.buffer && s.buffer.url === M.musicSwell.mp3) === false && !A.musicHistory().includes("musicSwell"), "and no swell yet");
+
+  // the master governs it: the mute, then the slider
+  A.setMuted(true); const mutedGain = dc.master?.gain?.value; A.setMuted(false);
+  A.setMasterVolume(0.3); const slid = dc.master?.gain?.value; A.setMasterVolume(A.MASTER);
+  ok(mutedGain === 0 && slid === 0.3 && dc.master?.gain?.value === A.MASTER, "the mute takes the music to 0 at the master, and the slider sets it, as for every other sound");
+
+  // day to night: a 3 s crossfade
+  A.setMusic("musicNight"); await flush();
+  const night = playing().filter((s) => s.buffer.url === M.musicNight.mp3);
+  ok(night.length === 1 && night[0].loop && chainOf(night[0]).bus === dc.bus, "the night asks for the TV bed and it starts on the same bus");
+  ok(chainOf(night[0]).piece.gain.log.some((e) => e[0] === "ramp" && e[1] === A.MUSIC_TRIM.musicNight && e[2] === 3), "fading in to its trim over 3 s");
+  ok(dc.piece.gain.log.some((e) => e[0] === "ramp" && e[1] === 0 && e[2] === 3) && Math.abs(day[0].stoppedAt - 3.05) < 1e-9, `while the day loop fades to 0 over the same 3 s and stops after it (${day[0].stoppedAt})`);
+  A.setMusic("musicNight"); await flush();
+  ok(sources.filter((s) => s.buffer && s.buffer.url === M.musicNight.mp3).length === 1, "asking for the night again starts nothing new");
+  ok(A.musicHistory().join() === "musicDay,musicNight", "the record reads day, then night");
+
+  // the fourth quarter's swell, once, on the bus
+  A.playSwell(); await flush();
+  const sw = sources.filter((s) => s.buffer && s.buffer.url === M.musicSwell.mp3);
+  ok(sw.length === 1 && sw[0].started === 1 && !sw[0].loop && chainOf(sw[0]).bus === dc.bus && chainOf(sw[0]).piece.gain.value === A.MUSIC_TRIM.musicSwell, "playSwell() plays the swell once, at its trim, on the music bus");
+  A.setMuted(true); A.playSwell(); await flush(); A.setMuted(false);
+  ok(sources.filter((s) => s.buffer && s.buffer.url === M.musicSwell.mp3).length === 1, "and not while muted");
+
+  // the duck: each stinger, and nothing else
+  const low = +Math.pow(10, -10 / 20).toFixed(4);
+  for (const key of ["stingerKickoff", "stingerFinal"]) {
+    dc.bus.gain.log.length = 0;
+    const before = A.duckCount();
+    A.playSfx(key); await flush();
+    const L = dc.bus.gain.log, ramps = L.filter((e) => e[0] === "ramp");
+    ok(A.duckCount() === before + 1 && ramps.length === 2 && ramps[0][1] === low && ramps[1][1] === 1, `${key} ducks the music bus to ${low} (-10 dB) and brings it back to 1 (${JSON.stringify(L)})`);
+    ok(L.some((e) => e[0] === "set" && e[1] === low && e[2] === 2.5) && ramps[0][2] <= 0.1 && ramps[1][2] > 2.5, `and holds it there until 2.5 s`);
+  }
+  for (const key of ["orderDing", "ticketReady", "crowdCheer", "uiClick"]) {
+    const before = A.duckCount(); A.playSfx(key); await flush();
+    ok(A.duckCount() === before, `${key} does not duck the music`);
+  }
+  A.setMusic(null); await flush();
+  ok(A.musicNow() === null && night[0].stoppedAt !== null, "no music asked for fades the night bed out and stops it");
+}
+
+// ---- 6b. main.js asks for each piece at its phase and its event ----
+{
+  const fn = (name) => (main.match(new RegExp("function " + name + "\\(\\)\\s*\\{([\\s\\S]*?)\\n\\}")) || [])[1] || "";
+  ok(/audio\.setMusic\("musicDay"\)/.test(fn("enterDay")) && !/setMusic/.test(fn("beginNight").replace(/audio\.setMusic\("musicNight"\)/, "")), "enterDay() asks for the day loop");
+  ok(/audio\.setMusic\("musicNight"\)/.test(fn("beginNight")) && !/musicDay/.test(fn("beginNight")), "beginNight() asks for the night bed");
+  ok(/case "fourthQuarter":[^\n]*audio\.playSwell\(\)/.test(main) && (main.match(/audio\.playSwell\(/g) || []).length === 1, "the engine's fourthQuarter event plays the swell, and nothing else does");
+  ok(/case "kickoff":[^\n]*audio\.playSfx\("stingerKickoff"\)/.test(main) && /case "final":[\s\S]{0,200}audio\.playSfx\("stingerFinal"\)/.test(main), "the stingers the music ducks under are still played on kickoff and the final whistle");
+}
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
