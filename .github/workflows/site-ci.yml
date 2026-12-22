@@ -255,6 +255,15 @@ jobs:
               node test/audio.mjs
               node test/audio-browser.mjs
 
+          # smoke.mjs plays every track through the rules in Node; browser.mjs
+          # clicks a whole audit through the page and hits every hotspot.
+          - name: The Glutmas Audit
+            dir: Projects/glutmas-audit
+            install: Tools/board-check
+            commands: |
+              node test/smoke.mjs
+              node test/browser.mjs
+
           # The page itself: loads, plays a full journey, takes a road not
           # taken, survives a reload, opens the secret road, draws the teacher
           # map and the charter. Added after a load-order crash passed smoke.

@@ -1,0 +1,109 @@
+// browser.mjs: The Glutmas Audit in real Chromium. smoke.mjs checks the rules;
+// this checks that the page loads, that a whole audit can be clicked through,
+// that a reload keeps your place, and that every hotspot can actually be hit.
+//   node test/browser.mjs            (needs npm ci in Tools/board-check)
+//   SHOTS=<folder> node test/browser.mjs     also saves pictures to look at
+import path from "node:path";
+import { serve, launch, prepPage } from "../../../Tools/board-check/harness.mjs";
+
+const server = await serve(0), base = `http://127.0.0.1:${server.address().port}`, GAME = `${base}/Projects/glutmas-audit/`;
+const browser = await launch();
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.error("FAIL:", m); } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const SHOTS = process.env.SHOTS;
+
+async function open(view, seed) {
+  const page = await prepPage(browser, base, view), errors = [];
+  page.on("pageerror", e => errors.push(String(e.message ?? e)));
+  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto(GAME, { waitUntil: "load" });
+  if (seed) { await page.evaluate(async s => { const { createSaveSlot } = await import("/assets/js/gvb-save.js"); createSaveSlot({ game: "glutmas-audit", key: "glutmas-audit-save", version: 1, validate: () => true, repair: x => x, defaults: () => ({}) }).save(s); }, seed); await page.goto(GAME, { waitUntil: "load" }); }
+  await sleep(300);
+  const t = {
+    page, errors,
+    shot: async n => { if (SHOTS) { await sleep(350); await page.screenshot({ path: path.join(SHOTS, n + ".png") }); } },
+    has: s => page.evaluate(s => !!document.querySelector(s), s),
+    text: s => page.evaluate(s => document.querySelector(s)?.textContent ?? "", s),
+    click: async label => { const hit = await page.evaluate(l => { const b = [...document.querySelectorAll("main button")].find(b => !b.disabled && b.offsetParent && b.textContent.trim().startsWith(l)); b?.click(); return !!b; }, label); ok(hit, `a button says "${label}"`); await sleep(20); },
+    talk: () => page.evaluate(() => { let n = 0; while (document.querySelector("#stage.talking") && n < 80) { document.querySelector("#panel .go").click(); n++; } return n; }),
+    phase: () => page.evaluate(() => { const o = JSON.parse(localStorage.getItem("glutmas-audit-save")); return (o.state ?? o.data ?? o).run?.phase; }),
+    wide: () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  };
+  return t;
+}
+// Clicks through one whole audit, start to ruling.
+async function audit(g, ally, ruling, shots) {
+  const s = n => shots ? g.shot(shots + n) : null;
+  await g.talk(); await s("02-arrival"); await g.click("Walk into town"); await g.talk(); await s("03-room");
+  let v = 0; const route = ["pub", "exchange", "mistletoe", "returns", "sleighs", "bank", "toyworks"];
+  for (let guard = 0; guard < 60 && (await g.phase()) !== "ending"; guard++) {
+    const p = await g.phase();
+    ok((await g.wide()) <= 0, `nothing scrolls sideways in ${p}`);
+    if (p === "room") { 
+      await g.page.evaluate(() => [...document.querySelectorAll(".chip")].find(b => b.textContent === "The telegraph").click()); await sleep(20);
+      if (v === 0) await s("04-telegram"); ok(await g.has(".telegram"), "the telegram opens"); await g.click("Fold it away");
+      await g.click((await g.page.evaluate(() => document.body.innerText.includes("Go to the hearing"))) ? "Go to the hearing" : "Go out");
+      if ((await g.phase()) === "map" && v === 0) await s("05-map");
+    } else if (p === "map") { const id = route[v++]; await g.page.evaluate(i => document.querySelector(`.pin[data-id="${i}"]`).click(), id); await sleep(20); ok((await g.phase()) === "loc", "went to " + id); }
+    else if (p === "loc" || p === "mid" || p === "climax") {
+      if (v === 2) await s("06-speech"); await g.talk(); const loc = p === "loc";
+      if (v === 2) await s("07-explore"); if (!loc) await s("08-" + p);
+      for (const c of await g.page.evaluate(() => [...document.querySelectorAll(".looks .chip")].map(b => b.textContent).filter(t => !t.startsWith("Talk")))) { await g.click(c); if (v === 2 && c === "Rolling ladder") await s("09-found"); await g.talk(); }
+      if (loc && await g.has('.spot[data-id="goose"]')) { await g.page.evaluate(() => document.querySelector('.spot[data-id="goose"]').click()); await sleep(20); await g.talk(); }
+      if (loc) { await g.click("Talk to"); if (v === 2) await s("10-talk"); await g.page.evaluate(() => document.querySelector(".ask").click()); await g.talk(); await g.click("Look around"); }
+      await g.click(loc ? "Finish up here" : "Step in"); if (v === 2) await s("11-choice");
+      await g.page.evaluate(() => document.querySelector(".ask").click()); await sleep(20); await g.talk(); await g.click(loc ? "Leave" : "Go to bed");
+    } else if (p === "pitch") { await g.talk(); await s("12-allies"); await g.page.evaluate(k => [...document.querySelectorAll(".ally")].find(b => b.dataset.ally === k).click(), ally); await sleep(20); await g.talk(); await g.click("Side with"); await g.talk(); }
+    else if (p === "hearing") { await g.talk(); await s("13-ruling"); await g.click(ruling); await sleep(50); }
+  }
+  ok((await g.phase()) === "ending", "the audit ends"); await s("14-ending");
+}
+
+try {
+  { // a whole audit on a desktop, with a reload in the middle
+    const g = await open({ width: 1366, height: 768, dsf: 1 });
+    await g.shot("d-01-title"); await g.click("Begin the audit"); await audit(g, "bank", "Stamp it: APPROVED", "d-");
+    ok((await g.text("#sheet h1")) === "The Long Thaw", "endorsing the Bank gives The Long Thaw");
+    ok(await g.page.evaluate(() => document.querySelectorAll("#sheet section li").length === 12), "the summary lists all twelve places, been or missed");
+    await g.page.evaluate(() => document.querySelector('[data-do="ornaments"]').click()); await g.shot("d-15-ornaments");
+    ok(await g.page.evaluate(() => document.querySelectorAll(".orns li:not(.none)").length >= 10), "ornaments collected on the way are in the drawer");
+    await g.page.evaluate(() => document.querySelector("#dlg").close());
+    await g.page.goto(GAME, { waitUntil: "load" }); await sleep(200);
+    ok((await g.text("#orn-count")) !== "0/36", "a reload keeps the ornaments");
+    ok(g.errors.length === 0, "no errors: " + g.errors.join(" | ")); await g.page.close();
+  }
+  const run = { day: 1, used: 0, visits: [], sol: 10, mer: 10, ally: null, phase: "map", loc: null, clicked: [], telegrams: [], picks: {}, ruling: null };
+  const seed = (r, more = {}) => ({ run: { ...run, ...r }, orns: [], clues: [], ends: [], geese: [], places: [], coat: false, audits: 1, ...more });
+  { // a phone: the map falls back to a list, and nothing overflows
+    const g = await open({ width: 390, height: 844, dsf: 2 }, seed({}));
+    await g.click("Continue Monday"); await g.shot("m-01-map"); ok((await g.wide()) <= 0, "the map fits a phone");
+    await g.page.evaluate(() => [...document.querySelectorAll(".places .chip")].find(b => b.textContent === "Pudding Exchange").click()); await sleep(30);
+    await g.shot("m-02-speech"); await g.talk(); await g.shot("m-03-explore"); ok((await g.wide()) <= 0, "a location fits a phone");
+    ok(g.errors.length === 0, "no errors on a phone: " + g.errors.join(" | ")); await g.page.close();
+  }
+  { // the secret ending, from a save with the clues and the coat
+    const visits = ["pub", "bank", "baths", "enough"].map(id => ({ id, v: "before", pick: 0 })).concat(["pub", "bank", "common"].map(id => ({ id, v: "after", pick: 0 })));
+    const g = await open({ width: 1366, height: 768, dsf: 1 }, seed({ day: 5, visits, ally: "guild", phase: "hearing", picks: { mid: 0, climax: 0 } }, { clues: ["receipt", "wax", "quilt", "letter"], coat: true }));
+    await g.click("Continue Friday"); await g.talk(); await g.click("Take off your coat"); await sleep(50);
+    ok((await g.text("#sheet h1")) === "The Third Column", "the coat leads to The Third Column"); ok(g.errors.length === 0, "no errors in the secret ending: " + g.errors.join(" | ")); await g.page.close();
+  }
+  { // every hotspot can be hit with a real pointer somewhere inside it
+    const g = await open({ width: 1366, height: 768, dsf: 1 });
+    const { HOTSPOTS } = await import("../js/hotspots.js"), { LOCATIONS } = await import("../js/locations.js");
+    for (const l of LOCATIONS) for (const v of ["before", "after"]) {
+      const k = `loc_${String(l.n).padStart(2, "0")}_${l.id}_${v}`; if (!HOTSPOTS[k]) continue;
+      const visits = v === "before" ? [{ id: l.id, v, pick: null }] : [...["pub", "bank", "baths", "enough"].map(id => ({ id, v: "before", pick: 0 })), { id: l.id, v, pick: null }];
+      const h = await open({ width: 1366, height: 768, dsf: 1 }, seed({ day: v === "before" ? 1 : 3, ally: v === "before" ? null : "guild", phase: "loc", loc: l.id, visits, clicked: [l.before.objects[0][0]] }));
+      await h.click("Continue"); await sleep(60);
+      const blocked = await h.page.evaluate(() => [...document.querySelectorAll(".spot")].filter(b => { const r = b.getBoundingClientRect(); for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) if (document.elementFromPoint(r.left + r.width * i / 8, r.top + r.height * j / 8) === b) return false; return true; }).map(b => b.dataset.id));
+      ok(blocked.length === 0, `${k}: hotspots buried under others: ${blocked}`);
+      if (SHOTS) { await h.page.addStyleTag({ content: '.spot{border-color:#ff0!important}.spot[data-label]::after{opacity:1!important}.spot.secret{border-color:#f0f!important}' }); const e = await h.page.$("#stage"); await sleep(150); await e.screenshot({ path: path.join(SHOTS, `h-${k}.png`) }); }
+      await h.page.close();
+    }
+    await g.page.close();
+  }
+} catch (e) { fail++; console.error("FAIL: the suite stopped:", e); }
+await browser.close(); server.close();
+console.log(`glutmas-audit browser: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

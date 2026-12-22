@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Glutmas Audit — greyversusblue</title>
+<!-- Not on the board yet: remove this line and add the notice when the art is finished. -->
+<meta name="robots" content="noindex">
+<link rel="preload" href="fonts/radley-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/alegreya-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="title">
+<header class="bar">
+  <button class="brand" type="button" data-do="title">The Glutmas Audit</button>
+  <nav aria-label="Game">
+    <a class="tool" href="../../">Board</a>
+    <button class="tool" type="button" data-do="notebook" aria-haspopup="dialog">Notebook</button>
+    <button class="tool" type="button" data-do="ornaments" aria-haspopup="dialog">Ornaments <span id="orn-count">0/36</span></button>
+    <button class="tool" type="button" data-do="spots" id="spots-btn" aria-pressed="false" title="Mark the things you can click">Spots</button>
+    <button class="tool" type="button" data-do="music" id="music-btn" aria-pressed="true"><span class="label">Music on</span></button>
+  </nav>
+</header>
+<main>
+  <noscript><p>The Glutmas Audit needs JavaScript to play.</p></noscript>
+  <div id="status" class="status"></div>
+  <div id="stage" class="stage"></div>
+  <div id="panel" class="panel"></div>
+  <article id="sheet" class="sheet" hidden></article>
+</main>
+<div id="toasts" class="toasts" role="status"></div>
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <form method="dialog"><button class="close" aria-label="Close">Close</button></form>
+  <div id="dlg-body"></div>
+</dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

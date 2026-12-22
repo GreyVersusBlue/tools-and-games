@@ -44,6 +44,9 @@
     "Pelican Cay": {
       "owns": ["Projects/pelican-cay/"]
     },
+    "The Glutmas Audit": {
+      "owns": ["Projects/glutmas-audit/"]
+    },
     "Daredevil": {
       "owns": ["Projects/daredevil/", "Projects/daredevil_r4.html"]
     },
