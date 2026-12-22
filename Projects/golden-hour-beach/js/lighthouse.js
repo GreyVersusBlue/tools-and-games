@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundHeight } from './field.js';
+import { HORN_AT } from './audio.js';
 
 // The lighthouse on the headland top. Phase 1 promised it as a nameless flash
 // on the far horizon; now it is a place you can stand under. The beam is a
@@ -82,7 +83,15 @@ export function buildLighthouse(scene) {
   glare.scale.set(6, 6, 1);
   group.add(glare);
 
-  const state = { group, angle: 0 };
+  // The horn (AU23) follows the beam: once every 4 to 7 turns of the lamp (how
+  // many is `hornTurns()`, which main.js points at the soundscape's own
+  // generator), and only at night. The beam only moves with the frame's dt
+  // (capped in main.js), so a hidden tab cannot owe it a burst of horns.
+  const state = {
+    group, angle: 0, onHorn: null,
+    hornTurns: () => 5.5,
+    nextHornAt: null,         // the beam angle at which the next horn is due
+  };
   const toCam = new THREE.Vector3();
 
   state.update = (dt, nightT, camera) => {
@@ -91,6 +100,14 @@ export function buildLighthouse(scene) {
     // darkening sky.
     state.angle += dt * 0.55;
     beamPivot.rotation.y = state.angle;
+    if (state.nextHornAt === null) state.nextHornAt = state.angle + state.hornTurns() * Math.PI * 2;
+    if (state.angle >= state.nextHornAt) {
+      state.nextHornAt = state.angle + state.hornTurns() * Math.PI * 2;
+      if (nightT > HORN_AT) {
+        const d = Math.hypot(camera.position.x - LIGHTHOUSE.x, camera.position.z - LIGHTHOUSE.z);
+        state.onHorn?.(Math.max(0, 1 - d / 700));   // 1 at the tower, 0 from 700 m away
+      }
+    }
     const on = Math.min(1, nightT * 1.8);
     beamMat.opacity = on * 0.055;
     lampRoom.material.emissiveIntensity = on * 1.6;

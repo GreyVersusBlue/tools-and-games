@@ -1,6 +1,6 @@
 {
   "what": "Loudness of every file js/audio.js plays, written by tools/measure-audio.mjs. LUFS by ITU-R BS.1770 (tools/loudness.mjs): integrated is the gated programme loudness and is null under 400 ms, momentary is the loudest 400 ms, peak is the sample peak in dBFS. A mono file is counted on both speakers. test/smoke-mix.mjs reads this and fails if a file's hash is not the one here.",
-  "decoder": "gst-launch-1.0",
+  "decoder": "ffmpeg",
   "files": {
     "audio/ambience/bar-bed-crowded-pub-loop.ogg": {
       "sha256": "f320a01dccfd7d6acd929a708866a897947ef8e6d56069c0922486cd174ccc12",
@@ -83,6 +83,42 @@
       "momentary": -33.7,
       "peak": -12.81
     },
+    "audio/sfx/footsteps/step-wood-c.ogg": {
+      "sha256": "7720f2b3aab82cc24a9819d2073f7581e0975c4313e0a3ffd16764d37624db15",
+      "seconds": 0.23,
+      "channels": 2,
+      "rate": 44100,
+      "integrated": null,
+      "momentary": -40.91,
+      "peak": -20.75
+    },
+    "audio/sfx/footsteps/step-wood-d.ogg": {
+      "sha256": "24d3a02171e00b40a143c8211440710d4efaca970843012ced52cf185faa2b3b",
+      "seconds": 0.24,
+      "channels": 2,
+      "rate": 44100,
+      "integrated": null,
+      "momentary": -40.97,
+      "peak": -22.01
+    },
+    "audio/sfx/footsteps/step-wood-e.ogg": {
+      "sha256": "0effd58c2ad2f80b338605d0883592cccc74f22d0830df148ee328eac6866b09",
+      "seconds": 0.31,
+      "channels": 2,
+      "rate": 44100,
+      "integrated": null,
+      "momentary": -33.73,
+      "peak": -16.52
+    },
+    "audio/sfx/footsteps/step-wood-f.ogg": {
+      "sha256": "5e0d5edaa7eb90d3d10db2c3ab3025f8858d8f9a2b463ae6bbf2a049860c6d0e",
+      "seconds": 0.31,
+      "channels": 2,
+      "rate": 44100,
+      "integrated": null,
+      "momentary": -33.7,
+      "peak": -12.68
+    },
     "audio/sfx/order-ding.ogg": {
       "sha256": "9a612fd2f513d52a296906b41071c990f75defe56be3bee60d2d4e2423b51b8b",
       "seconds": 0.38,
@@ -161,7 +197,7 @@
       "channels": 1,
       "rate": 44100,
       "integrated": null,
-      "momentary": -11.18,
+      "momentary": -11.19,
       "peak": -0.92
     }
   }

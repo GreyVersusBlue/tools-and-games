@@ -93,6 +93,10 @@ body{
 #factory-wrap{flex:1; padding:22px; min-width:0;}
 #sidebar{width:340px; padding:22px 22px 22px 0; flex-shrink:0;}
 
+#sound-btn{min-height:32px; padding:0 12px; margin-right:14px; font:600 11px 'JetBrains Mono',monospace; letter-spacing:0.08em; text-transform:uppercase; color:var(--paper-dim); background:var(--iron-3); border:1px solid var(--iron-3); border-radius:3px; cursor:pointer;}
+#sound-btn[aria-pressed="true"]{color:var(--copper); border-color:var(--copper-dim);}
+#sound-btn:focus-visible{outline:2px solid var(--copper); outline-offset:2px;}
+@media (max-width:600px){ #sound-btn{order:3; margin-right:0;} }
 @media (max-width:600px){ #topbar{flex-wrap:wrap; gap:2px 12px;} .home-link{order:3; margin:0;} }
 @media (max-width:980px){
   #main{flex-direction:column;}
@@ -279,6 +283,7 @@ footer a{color:var(--copper); text-decoration:none;}
 <div id="topbar">
   <h1 class="display">Integer <span>Foundry</span></h1>
   <a class="home-link" href="/">All games</a>
+  <button id="sound-btn" type="button" aria-pressed="false">Sound</button>
   <div id="stats">
     <div class="stat"><span class="label">Ingots</span><span class="val" id="stat-ingots">0</span></div>
     <div class="stat"><span class="label">Orders filled</span><span class="val slag" id="stat-orders">0</span></div>
@@ -330,6 +335,7 @@ import { OP_TILES, MERGE_TILES, boardPlan, minCells, recipe, describeRecipe, rol
          costStandsOut, orderReadout }
   from './integer-foundry/js/targets.js';
 import { DIRS, emptyCell, foundrySlot, makeEmptyGrid } from './integer-foundry/js/state.js';
+import { getSound } from './integer-foundry/js/audio.js';
 
 (function(){
 "use strict";
@@ -358,6 +364,34 @@ const TILE_DEFS = {
 };
 
 const TICK_MS = 550;
+
+/* ===================== SOUND ===================== */
+
+// Opt-in (AU22): off until the player presses "Sound", and the press is what makes
+// the audio context. Every call below is fire-and-forget and can never throw into
+// the game; the module reads no game state and never touches the RNG. With sound
+// off each call returns on its first line, so a tick adds nothing.
+const sound = getSound();
+const sfx = {
+  cue(id){ try{ sound.cue(id); }catch(e){} },
+  deliver(v){ try{ sound.deliver(v); }catch(e){} },
+};
+function mountSoundSwitch(){
+  const btn = document.getElementById('sound-btn');
+  const paint = ()=> btn.setAttribute('aria-pressed', sound.enabled ? 'true' : 'false');
+  paint();
+  btn.addEventListener('click', ()=>{ try{ sound.set(!sound.enabled); }catch(e){} paint(); });
+  // Stored "on": the context still waits for a gesture, and the first one makes it.
+  if(sound.enabled){
+    const first = ()=>{
+      try{ sound.unlock(); }catch(e){}
+      // iOS does not count a pointerdown as the gesture: keep asking until it runs.
+      if(!sound.running) return;
+      ['pointerdown','keydown','touchend'].forEach(ev=>document.removeEventListener(ev, first, true));
+    };
+    ['pointerdown','keydown','touchend'].forEach(ev=>document.addEventListener(ev, first, true));
+  }
+}
 const MAX_OFFLINE_SECONDS = 4*3600;
 const AUTOSAVE_MS = 700;
 
@@ -428,6 +462,7 @@ function init(){
   renderLog();          // a resumed save had a full log and an empty panel until
                         // something new happened: nothing called this on load.
   mountSave();
+  mountSoundSwitch();
   window.addEventListener('resize', onResize);
   setInterval(tick, TICK_MS);
 }
@@ -737,6 +772,7 @@ function onCellClick(x,y){
 
   if(cell.type){
     showToast('Cell occupied. Select "Clear" to remove it first.');
+    sfx.cue('blocked');
     return;
   }
 
@@ -772,6 +808,7 @@ function placeTile(x,y,tool){
     const placed = countPlacedSinks();
     if(placed >= maxSinkSlots()){
       showToast('No free sink slots. Unlock more in the Shop.');
+      sfx.cue('blocked');
       return;
     }
     const used = usedSinkIndices();
@@ -790,6 +827,7 @@ function placeTile(x,y,tool){
   } else {
     cell.type = tool; cell.dir = 'E';
   }
+  sfx.cue('place');
   renderGrid();
   touch(true);
 }
@@ -968,6 +1006,7 @@ function tick(){
       state.lifetimeIngots += reward;
       state.ordersFilled += 1;
       flashCell(x,y,'reward-flash');
+      sfx.deliver(value);
       // rollTarget reads the board, so the next order is one this floor can be
       // built to fill. Naming it in the same line saves a hunt for which sink
       // changed when there are three of them.
@@ -1066,6 +1105,7 @@ function buildShopUI(){
         state.ingots -= cost;
         item.buy(state);
         logMsg(`Purchased: ${item.name}`);
+        sfx.cue('purchase');
         buildPaletteUI();
         buildShopUI();
         renderGrid();
@@ -1110,6 +1150,7 @@ document.getElementById('prestige-btn').addEventListener('click', ()=>{
   state.lifetimeIngots = lifetime;
   state.prestigeCount = prestigeCount;
   logMsg(`Meltdown #${prestigeCount} complete. New multiplier: \u00D7${newMult.toFixed(2)}`);
+  sfx.cue('prestige');
   adoptState();
 });
 

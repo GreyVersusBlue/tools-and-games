@@ -41,7 +41,13 @@
       <div class="subtitle">Grounds Office &middot; v0.20.0</div>
     </div>
     <div id="ledger"></div>
-    <a class="home-link" href="/">All games</a>
+    <!-- AU13: the mute. A native button named "Mute" by its text, always;
+         js/audio.js's mountMute() sets aria-pressed true while muted and
+         saves it under faire-weekend-sound. -->
+    <div class="hud-tail">
+      <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="false">Mute</button>
+      <a class="home-link" href="/">All games</a>
+    </div>
   </header>
 
   <div id="board">

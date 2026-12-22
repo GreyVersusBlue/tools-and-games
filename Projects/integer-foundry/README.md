@@ -11,7 +11,8 @@ integer-foundry/
   fonts/          six woff2 + three OFL licences + README (114 KB)
   js/targets.js   reachable-range arithmetic and the order generator
   js/state.js     state shape, validate, repair, the gvb-save slot
-  test/           two suites and one capture script
+  js/audio.js     the sound: synthesized cues, the pitch map, the opt-in switch (AU22)
+  test/           four suites and one capture script
 ```
 
 ## Why anything moved out of the HTML at all
@@ -37,6 +38,8 @@ order is fillable and the simulator that carries the packet cannot disagree.
 ```
 node Projects/integer-foundry/test/smoke-targets.mjs
 node Projects/integer-foundry/test/browser.mjs
+node Projects/integer-foundry/test/audio.mjs
+node Projects/integer-foundry/test/audio-browser.mjs
 ```
 
 Both exit non-zero on failure. `smoke-targets.mjs` is plain Node — 175 checks
@@ -58,3 +61,22 @@ line works". Nothing here duplicates it.
 `capture-legacy-save.mjs` wrote `test/fixtures/legacy-save-v0.json` off the build
 that existed before session 8. Do not regenerate that file — being written by the
 old code is the entire point of it.
+
+## Sound (AU22)
+
+Off until the player presses **Sound** in the top bar (`aria-pressed`, label
+never changes). The press is the gesture that makes the AudioContext and calls
+`resume()`; the choice is stored under `integer-foundry-sound-v1` through guarded
+storage, and a reload that finds it on waits for the first click or key before
+making the context. With it off no context exists and `tick()` does nothing extra.
+
+`js/audio.js` is synthesized in the browser, no files: a place tick, a soft
+blocked buzz (the two blocked placements), a bell chime for a filled order, and
+purchase and Meltdown stings. The chime's pitch is the delivered value mapped by
+`log2(1 + |value|)` onto twelve steps of the C pentatonic scale (a negative value
+an octave lower, anything huge or odd on the top note), so any value lands on a
+pleasant note. Chimes are throttled on real time to at most four a second, extras
+dropped and never queued, at every speed and when a hidden tab catches up. A
+loaded save, offline progress and a hidden tab play nothing. Peaks: the four
+one-shot cues at -4 dBFS, the chime at -13. `test/audio.mjs` measures them in
+plain Node; `test/audio-browser.mjs` runs the real page with a fake context.

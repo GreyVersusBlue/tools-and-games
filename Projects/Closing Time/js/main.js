@@ -1,12 +1,29 @@
 // main.js — bootstrap: load content, resume or start a new career.
 import { loadAll, contentErrors } from "./data.js";
-import { S, newGame, loadSave, wipeSave, careerSlot, adoptState, enrollFinishedCareer, loadHall, hallBests } from "./state.js";
+import { createSound } from "./audio.js";
+import { S, setSfxHook, newGame, loadSave, wipeSave, careerSlot, adoptState, enrollFinishedCareer, loadHall, hallBests } from "./state.js";
 import { fmtMoney } from "./data.js";
 import { render, toast } from "./ui.js";
 import { mountSaveBar } from "../../../assets/js/gvb-save.js";
 
+/** AU17: sound starts on, nothing is made before the first press, a blocked
+    storage or missing Web Audio leaves the game silent and running. */
+function mountSound() {
+  const btn = document.getElementById("soundBtn");
+  try {
+    const sound = createSound();
+    sound.wireGesture(document);
+    setSfxHook((kind, cls) => sound.event(kind, cls));
+    const paint = () => btn.setAttribute("aria-pressed", sound.muted() ? "true" : "false");
+    btn.onclick = () => { sound.setMuted(!sound.muted()); paint(); };
+    paint();
+    window.__closingSound = sound;
+  } catch (e) { btn.hidden = true; }
+}
+
 async function boot() {
   await loadAll();
+  mountSound();
   mountSave();
   if (loadSave()) { render(); attachNewGame(); }
   else showStartScreen();

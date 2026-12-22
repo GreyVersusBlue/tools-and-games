@@ -11,6 +11,48 @@
 // <audio loop> element or fetch+decodeAudioData of your file, and keep
 // the rest as-is.
 
+//   • Small finds (AU23): a shell's tink, the journal's page turn, the lighthouse's
+//     distant horn, and after dark a very sparse plucked line. None of these
+//     draws Math.random (the game's own cues do; these are deterministic or run
+//     from their own seeded generator), and none is scheduled while the sound is
+//     muted or the context is not running, so nothing queues up behind a hidden
+//     tab or a mute.
+
+// The night line. A pluck every 20 to 40 s, and only once nightT has passed its
+// threshold: the gulls are gone and the crickets are in by then (their own
+// thresholds are 0.5 and 0.4 below). Written from scratch, no tune: the notes
+// walk a D-major pentatonic scale by a seeded random step, so the line has no
+// melody to quote, and the same night always plays the same notes.
+export const NIGHT_PLUCK_AT = 0.6;
+export const NIGHT_PLUCK_MIN = 20, NIGHT_PLUCK_MAX = 40;
+export const NIGHT_PLUCK_SEED = 0x6f1d3a;
+// D4 E4 F#4 A4 B4 D5 E5 F#5 A5, in Hz (equal temperament, A4 = 440).
+export const NIGHT_SCALE = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99, 880.0];
+// The lighthouse horn sounds only once night is this far down (its lamp is full on by 0.56).
+export const HORN_AT = 0.6;
+// The lamp's turns between two horns: 4 to 7, drawn from the module's own generator so the
+// pattern is the same every night and no game random number is spent.
+export const HORN_TURNS_MIN = 4, HORN_TURNS_MAX = 7;
+export const HORN_SEED = 0x1f9c47;
+// A frame's dt is capped at this inside the night line, so a stalled frame can neither skip a
+// timer nor bunch notes, and the gap it draws leaves room for the overshoot (see _pluckGap).
+const DT_CAP = 0.25;
+export const HORN_MIN_GAP = 30;   // seconds of audio-clock between two horns, whatever calls
+// Per shell kind: the pitch of its tink (a stone is not a glass).
+export const TINK_PITCH = { cockle: 1, whelk: 0.84, sanddollar: 1.19, seaglass: 1.5 };
+
+// A small seeded generator (mulberry32). The audio module keeps its own so the
+// night line never draws from the game's random stream.
+export function seededRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export class Soundscape {
   constructor() {
     this.ctx = null;
@@ -29,14 +71,22 @@ export class Soundscape {
     // footstep sound, so footprints land in step with the sound that already
     // exists rather than carrying a second counter of their own.
     this.onFootstep = null;
+    // The night line's own generator and clock (AU23).
+    this._nightRng = seededRng(NIGHT_PLUCK_SEED);
+    this._pluckTimer = null;      // null = not armed: night has not passed its threshold, or we were muted / hidden
+    this._pluckNote = 3;          // index into NIGHT_SCALE
+    this._lastHornAt = -1e9;
+    this._hornRng = seededRng(HORN_SEED);
   }
 
-  init() {
+  // `ctx` is for the offline level tool (tools/audio-levels.mjs) and the tests;
+  // the page never passes one.
+  init(ctx = null) {
     if (this.ctx) return;
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = 0.9;
+    this.master.gain.value = this.muted ? 0 : 0.9;   // a remembered mute starts silent (AU16)
     // master → muffle → destination. The muffle is wide open on land and
     // closes down as a wader gets toward knee depth — the world going soft
     // around your legs.
@@ -236,6 +286,9 @@ export class Soundscape {
         this._owlHoot();
       }
     }
+
+    // The night's plucked line (AU23): its own clock, its own seeded generator.
+    this._tickNightLayer(dt);
 
     // Wind eases off after dark — the day's onshore breeze lying down.
     if (this.windGain) {
@@ -600,6 +653,154 @@ export class Soundscape {
     g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.6);
     src.connect(filt).connect(g).connect(this.master);
     src.start(t0, Math.random() * 2); src.stop(t0 + 0.7);
+  }
+
+  // ---------- Small finds and the night line (AU23) ----------
+
+  // Whether a cue may be scheduled right now: a context that is running (not
+  // suspended behind a hidden tab or a missing gesture) and not muted. A cue
+  // refused here is dropped, never queued, so nothing sounds late in a burst.
+  _live() { return !!this.ctx && this.ctx.state === 'running' && !this.muted; }
+
+  // A shell examined: one small hard tink, two inharmonic partials, the upper one
+  // dying first. Pitch follows the kind (stone, sea glass), so no random draw.
+  shellTink(kind = 'cockle') {
+    if (!this._live()) return false;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    const k = TINK_PITCH[kind] ?? 1;
+    const out = ctx.createGain(); out.gain.value = 1;
+    out.connect(this.master);
+    for (const [f, peak, dur] of [[2350 * k, 0.05, 0.3], [5870 * k, 0.02, 0.1]]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t0);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0003, t0 + dur);
+      osc.connect(g).connect(out);
+      osc.start(t0); osc.stop(t0 + dur + 0.02);
+    }
+    return true;
+  }
+
+  // The journal opening or closing: a paper rustle (band-passed noise sweeping
+  // up) and the soft flap of the leaf settling. A fixed noise offset, no draw.
+  pageTurn() {
+    if (!this._live()) return false;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    const rustle = ctx.createBufferSource();
+    rustle.buffer = this._noiseBuf; rustle.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(1500, t0);
+    bp.frequency.exponentialRampToValueAtTime(4200, t0 + 0.16);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(0.045, t0 + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.22);
+    rustle.connect(bp).connect(g).connect(this.master);
+    rustle.start(t0, 0.5); rustle.stop(t0 + 0.25);
+    const flap = ctx.createBufferSource();
+    flap.buffer = this._noiseBuf; flap.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 520;
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0, t0 + 0.15);
+    g2.gain.linearRampToValueAtTime(0.03, t0 + 0.165);
+    g2.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.26);
+    flap.connect(lp).connect(g2).connect(this.master);
+    flap.start(t0 + 0.15, 1.1); flap.stop(t0 + 0.28);
+    return true;
+  }
+
+  /** How many turns of the lamp until the next horn: 4 to 7, from the module's own generator. */
+  nextHornTurns() { return HORN_TURNS_MIN + this._hornRng() * (HORN_TURNS_MAX - HORN_TURNS_MIN); }
+
+  // The lighthouse horn, far off: two G3 saws a slow beat apart (low, but high enough for a small speaker to play) through a lowpass,
+  // a slow swell and a longer fall. `near` 0..1 is how close the walker is (the
+  // lamp is 600 m west of the home beach, so mostly it is far). Only at night,
+  // and never twice inside HORN_MIN_GAP seconds of the audio clock.
+  lighthouseHorn(near = 0.3) {
+    if (!this._live() || this._nightT < HORN_AT) return false;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    if (t0 - this._lastHornAt < HORN_MIN_GAP) return false;
+    this._lastHornAt = t0;
+    const level = 0.8 + 0.2 * Math.max(0, Math.min(1, near));
+    const peak = 0.0162 * level;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.Q.value = 0.7;
+    lp.frequency.value = 700 + 100 * level;   // open enough that the harmonics (300-700 Hz) get past the night beds and a small speaker
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + 0.4);
+    g.gain.setValueAtTime(peak, t0 + 1.3);
+    g.gain.exponentialRampToValueAtTime(0.0004, t0 + 2.6);
+    lp.connect(g).connect(this.master);
+    for (const f of [196, 197.5]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, t0);
+      osc.frequency.linearRampToValueAtTime(f * 0.96, t0 + 2.6);
+      osc.connect(lp);
+      osc.start(t0); osc.stop(t0 + 2.7);
+    }
+    return true;
+  }
+
+  // A hidden tab or a lost gesture: forget the night line's countdown, so the
+  // next note is a fresh 20 to 40 s away and not owed.
+  pauseNight() { this._pluckTimer = null; }
+
+  // How long until the next pluck: 20 to 40 s, drawn from the module's own
+  // generator. The top is trimmed by one frame's cap, because the timer is only
+  // checked once a frame and can overshoot by up to that much.
+  _pluckGap() {
+    return NIGHT_PLUCK_MIN + this._nightRng() * (NIGHT_PLUCK_MAX - NIGHT_PLUCK_MIN - DT_CAP);
+  }
+
+  _tickNightLayer(dt) {
+    if (this._nightT <= NIGHT_PLUCK_AT || !this._live()) { this._pluckTimer = null; return; }
+    if (this._pluckTimer === null) { this._pluckTimer = this._pluckGap(); return; }
+    this._pluckTimer -= Math.min(dt, DT_CAP);
+    if (this._pluckTimer <= 0) {
+      this._pluck();
+      this._pluckTimer = this._pluckGap();
+    }
+  }
+
+  // One kalimba-like note: a sine with a short bright tine partial on top. The
+  // pitch takes a seeded step of one or two places along the pentatonic scale
+  // from the last one, never repeating it.
+  _pluck() {
+    const rng = this._nightRng;
+    let step = ((rng() * 4) | 0) - 2;           // -2 -1 0 1
+    if (step >= 0) step++;                       // -2 -1 1 2
+    let n = this._pluckNote + step;
+    if (n < 0) n = -n;                           // bounce off the bottom...
+    if (n > NIGHT_SCALE.length - 1) n = 2 * (NIGHT_SCALE.length - 1) - n;   // ...and the top
+    if (n === this._pluckNote) n += n < NIGHT_SCALE.length - 1 ? 1 : -1;
+    this._pluckNote = n;
+    const f = NIGHT_SCALE[n];
+    const pan = (rng() * 2 - 1) * 0.5;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    const out = ctx.createGain(); out.gain.value = 1;
+    const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (panner) { panner.pan.value = pan; out.connect(panner).connect(this.master); }
+    else out.connect(this.master);
+    for (const [mult, peak, dur] of [[1, 0.014, 2.2], [5.4, 0.004, 0.16]]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f * mult, t0);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0003, t0 + dur);
+      osc.connect(g).connect(out);
+      osc.start(t0); osc.stop(t0 + dur + 0.02);
+    }
+    this.lastPluck = { index: n, hz: f };
+    return this.lastPluck;
   }
 
   startPlane() {

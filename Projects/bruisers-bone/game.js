@@ -29,15 +29,65 @@ function tone(f, dur = .35, type = "sine", vol = .15, when = 0){
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .05);
 }
-function bark(){
-  const a = ac(); if(!a) return;
-  [0, .2].forEach(w => {
-    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + w;
-    o.type = "sawtooth"; o.frequency.setValueAtTime(560, t); o.frequency.exponentialRampToValueAtTime(170, t + .15);
-    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + .17);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t + .2);
-  });
+const SND = window.BBSound;
+const cues = [];                       // what was actually played, newest last (capped); the tests read it
+const bufCache = new Map();
+const playing = new Set();             // fanfare and bed sources, so mute can stop them
+function cue(name, arg){ cues.push([name, arg]); if(cues.length > 80) cues.shift(); }
+function buf(a, key, make){
+  const k = key + "@" + a.sampleRate; let b = bufCache.get(k);
+  if(!b){ const d = make(a.sampleRate); if(!d) return null; b = a.createBuffer(1, d.length, a.sampleRate); b.getChannelData(0).set(d); bufCache.set(k, b); }
+  return b;
 }
+function playBuf(a, b, when = 0, loop = false, gainNode = null){
+  const src = a.createBufferSource(); src.buffer = b; src.loop = loop;
+  src.connect(gainNode || a.destination); src.start(a.currentTime + when);
+  playing.add(src); src.onended = () => playing.delete(src);
+  return src;
+}
+function stopSounds(){ playing.forEach(s => { try{ s.stop(); }catch(e){} }); playing.clear(); }
+// The bark: two saw sweeps through a 1.8 kHz low-pass with a sine body, peak near bell and blip (sound.js).
+function bark(){
+  const a = ac(); if(!a || !SND) return;
+  const b = buf(a, "bark", SND.renderBark); if(!b) return;
+  playBuf(a, b); cue("bark");
+}
+// Talk blips: one per few typed characters, by speaker (table in sound.js); narration has none.
+let lastBlip = 0;
+function talk(who, text, prev, now){
+  if(!SND || !SND.TALK[who]) return;
+  const st = SND.talkStep(text, prev, now); if(st < 0) return;
+  const a = ac(); if(!a) return;
+  if(performance.now() - lastBlip < 40) return;
+  const b = buf(a, "talk-" + who + "-" + st, r => SND.renderTalk(who, st, r)); if(!b) return;
+  lastBlip = performance.now(); playBuf(a, b); cue("talk", who);
+}
+// The found-it fanfare: 8 bars, clarinet, tuba and woodblock, a beat after the bark.
+function fanfare(){
+  const a = ac(); if(!a || !SND) return;
+  const b = buf(a, "fanfare", SND.renderFanfare); if(!b) return;
+  playBuf(a, b, 0.5); cue("fanfare");
+}
+// The hallway bed: a hum and a clock at -40 dBFS in the two hallways, only after a gesture, only while the
+// tab is visible and the sound is on.
+let gesture = false, bed = null;
+function wantBed(){ return gesture && !S.mute && !document.hidden && gmOpen() && (cur === "west" || cur === "east"); }
+function syncBed(){
+  if(wantBed()){
+    if(bed) return;
+    const a = ac(); if(!a || !SND) return;
+    const b = buf(a, "bed", SND.renderBed); if(!b) return;
+    const g = a.createGain(); g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.linearRampToValueAtTime(1, a.currentTime + 0.6); g.connect(a.destination);
+    bed = {g, src: playBuf(a, b, 0, true, g)}; cue("bed", "on");
+  } else if(bed){
+    const x = bed; bed = null;
+    try{ x.g.gain.cancelScheduledValues(0); x.g.gain.setValueAtTime(x.g.gain.value, AC.currentTime); x.g.gain.linearRampToValueAtTime(0.0001, AC.currentTime + 0.25); x.src.stop(AC.currentTime + 0.3); }catch(e){}
+    playing.delete(x.src); cue("bed", "off");
+  }
+}
+const onGesture = () => { gesture = true; ["pointerdown","keydown","touchstart"].forEach(t => document.removeEventListener(t, onGesture, true)); syncBed(); };
+["pointerdown","keydown","touchstart"].forEach(t => document.addEventListener(t, onGesture, true));
+document.addEventListener("visibilitychange", syncBed);
 function howl(){ const a = ac(); if(!a) return; const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
   o.type = "triangle"; o.frequency.setValueAtTime(300, t); o.frequency.linearRampToValueAtTime(620, t + .6); o.frequency.linearRampToValueAtTime(480, t + 1.6);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.18, t + .1); g.gain.exponentialRampToValueAtTime(.0001, t + 1.8);
@@ -96,7 +146,7 @@ function say(lines){
       nm.textContent = W.n; ch.innerHTML = ""; full = text; shown = 0; tx.textContent = "";
       clearInterval(timer);
       if(reduce()) return done();
-      timer = setInterval(() => { shown += 2; tx.textContent = full.slice(0, shown); if(shown >= full.length) done(); }, 20);
+      timer = setInterval(() => { const was = shown; shown += 2; tx.textContent = full.slice(0, shown); talk(who, full, was, Math.min(shown, full.length)); if(shown >= full.length) done(); }, 20);
     }
     function done(){
       clearInterval(timer); timer = null; tx.textContent = full;
@@ -267,7 +317,7 @@ function go(id, push = true){
   view.scrollTop = 0;
   if(sc.dark){ root.addEventListener("pointermove", e => { const r = root.getBoundingClientRect(); root.style.setProperty("--mx", (e.clientX - r.left) + "px"); root.style.setProperty("--my", (e.clientY - r.top) + "px"); }); }
   sc.bind && sc.bind(root);
-  hud();
+  hud(); syncBed();
   if(fresh && cnt(S.seen) > 1) chip(`🗺 New place found: ${sc.title} (${cnt(S.seen)}/${SCENE_TOTAL})`);
   if(sc.enter) setTimeout(() => { if(cur === id && !talking) sc.enter(fresh); }, 450);
 }
@@ -283,6 +333,7 @@ function openGame(id, ev){
 function closeGame(){
   gm.classList.remove("open","site"); document.body.classList.remove("gm-lock"); cur = null; hist = [];
   try{ speechSynthesis.cancel(); }catch(e){}
+  syncBed();
   syncTracker();
 }
 function hud(){
@@ -304,7 +355,7 @@ gm.querySelector(".gm-hud").addEventListener("click", async e => {
   if(a === "exit") closeGame();
   else if(a === "back"){ const p = hist.pop(); if(p) go(p, false); }
   else if(a === "hall") go(["east","art","music","science","nurse","lounge","boiler","doghouse","bellroom"].includes(cur) ? "east" : "west");
-  else if(a === "mute"){ S.mute = !S.mute; saveG(); hud(); }
+  else if(a === "mute"){ S.mute = !S.mute; saveG(); if(S.mute) stopSounds(); syncBed(); hud(); }
   else if(a === "sniff") await say([objective()]);
 });
 view.addEventListener("pointermove", e => {
@@ -976,7 +1027,7 @@ async function trophyCase(){
     return;
   }
   await say([["","You press your face to the glass. Behind the 1987 Spelling Bee trophy... something long. Something beautiful."],["bruiser","Is that... IS THAT..."],["","The case isn’t even locked. It never was."]]);
-  bark(); S.done = true; F.doneAt = Date.now(); give("bone"); take("note"); saveG(); syncTracker();
+  bark(); fanfare(); S.done = true; F.doneAt = Date.now(); give("bone"); take("note"); saveG(); syncTracker();
   try{ confetti(true); }catch(e){}
   const r = await say([["bruiser","MY BONE!!! MY BEAUTIFUL BONE!!!"],["","Bruiser does six laps around the West Hall. Mrs. Pruitt pokes her head out of the office, sees what’s happening, and quietly goes back in."],
     ["bruiser","You did it. You actually did it. I’m going to chew this for six straight hours."],
@@ -1092,6 +1143,6 @@ syncTracker();
 if(!S.started && S.snoozed !== todayIso()) setTimeout(() => { if(!talking && !document.querySelector("dialog[open]")) offerHunt(); }, 2500);
 
 // Testing aid: open any scene with #scene=name
-window.__bruiser = {go:id => openGame(id), state:() => S};
+window.__bruiser = {go:id => openGame(id), state:() => S, cues};
 })();
 

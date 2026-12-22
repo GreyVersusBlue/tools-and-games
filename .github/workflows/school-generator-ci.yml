@@ -104,6 +104,12 @@ jobs:
       - name: Tool smoke test
         run: node test/tools/run.mjs
 
+      # AU27 (HISTORY #1128): the saved walk's remembered volume (also from a
+      # page whose storage throws) and the editor tick's off-by-default
+      # toggle, on real pages with a counting AudioContext stub. About two minutes.
+      - name: Sound controls
+        run: node test/tools/sound.mjs
+
       - name: Keep the failing captures
         if: failure()
         uses: actions/upload-artifact@v4

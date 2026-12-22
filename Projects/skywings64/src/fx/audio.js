@@ -27,7 +27,7 @@ export class AudioManager {
   _build(ctx) {
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this._volMaster;
+    this.master.gain.value = this.muted ? 0 : this._volMaster;
     this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -14;
     this.comp.ratio.value = 4;

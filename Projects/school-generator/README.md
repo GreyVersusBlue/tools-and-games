@@ -40,7 +40,7 @@ either.
 
 ## Tests
 
-Three passes. The first needs nothing but Node; the other two need a browser
+Three passes, plus a short sound check, below. The first needs nothing but Node; the other two need a browser
 and are optional tooling — a machine without Playwright loses those, not the
 suite.
 
@@ -48,6 +48,7 @@ suite.
 node --test 'test/*.test.mjs'      # 2,000+ assertions over every pure module
 node test/visual/run.mjs           # the printed sheets and the editor chrome
 node test/tools/run.mjs            # the drawing tools and the walk, on the real page — and what the boot costs
+node test/tools/sound.mjs          # the saved walk's remembered volume and the editor's optional tick (AU27)
 ```
 
 The glob in the first one is not decoration: `node --test test/` resolves the

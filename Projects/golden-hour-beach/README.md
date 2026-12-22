@@ -67,6 +67,22 @@ Or push the folder to a GitHub Pages repo as-is — no build step.
   hold-and-release stone throw.
 - Speaker icon toggles sound; the book icon opens the journal.
 
+**Small sounds, and a night line** (AU23, #1125). Examining a shell tinks (a
+small hard two-partial ring, its pitch set by the kind: whelk lowest, sea glass
+highest). Opening or closing the journal turns a page. At night, once every
+4 to 7 turns of the lighthouse beam (about 46 to 80 s, drawn from the module's
+own generator), the lighthouse sounds a distant horn (G3, open enough to carry
+over the night beds), a little quieter the further west you are. And once night has fallen
+(`nightT` past 0.6) a very sparse kalimba-like pluck comes every 20 to 40 s, on
+the notes of a D-major pentatonic scale, walking a step or two from the last.
+The pluck runs on its own seeded generator in `audio.js`, so it draws nothing
+from `Math.random` and the same night plays the same notes. A mute, a context
+that is not running (a hidden or suspended tab) and a hidden tab's return
+schedule nothing and owe nothing: a cue that cannot play is dropped, never
+queued. The sea is untouched (#1008). Tests: `test/audio.mjs` (Node, stub
+context), `test/audio-browser.mjs` (real events in Chromium); levels:
+`node tools/audio-levels.mjs`.
+
 Nothing here needs aiming, so nothing here requires the mouse to be captured.
 
 **East of the pier there is a bar** (#953): a ridge of sand 13 m out, about
@@ -161,6 +177,7 @@ them to their claims.
 node test/smoke.mjs
 node test/gltf-loader.mjs   # after `npm ci` in Tools/board-check
 node test/animals.mjs       # the same
+node test/mute.mjs          # the remembered mute (golden-hour.muted), port 8182
 node tools/blender/validate.mjs
 ```
 

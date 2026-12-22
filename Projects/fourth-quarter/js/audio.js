@@ -44,6 +44,12 @@ const SFX = {
   stormOut:       "sfx/events/patron-storm-out.ogg",
   footstepA:      "sfx/footsteps/step-wood-a.ogg",
   footstepB:      "sfx/footsteps/step-wood-b.ogg",
+  // AU28: four more takes, each one of the two above moved by under 3 % in
+  // pitch, trimmed and EQ'd (tools/derive-steps.mjs, audio/SOURCES.md)
+  footstepC:      "sfx/footsteps/step-wood-c.ogg",
+  footstepD:      "sfx/footsteps/step-wood-d.ogg",
+  footstepE:      "sfx/footsteps/step-wood-e.ogg",
+  footstepF:      "sfx/footsteps/step-wood-f.ogg",
   stingerKickoff: "sfx/events/stinger-kickoff.ogg",
   stingerFinal:   "sfx/events/stinger-final-whistle.ogg",
 };
@@ -100,6 +106,13 @@ export const TRIM = {
   // 1.9 dB of headroom in case Devon wants them louder.
   footstepA:      0.80,
   footstepB:      0.36,
+  // the four derived takes, each within 0.2 dB of the take it came from
+  // (audio/derived-steps.json), so each keeps that take's trim: C and D are
+  // A's, E and F are B's, nudged by what they measured
+  footstepC:      0.81,
+  footstepD:      0.81,
+  footstepE:      0.36,
+  footstepF:      0.36,
   barBed:         0.08,
   // the two QTE loops, level with each other and as they were (0.55)
   sizzle:         0.60,
@@ -231,12 +244,49 @@ export function playSfx(key, vol = 1) {
   });
 }
 
-let stepFlip = false;
-/** One footfall: the two takes alternate. vol is walk.js Footfalls's number
- *  (0-1, falling with distance); the mute and the trim are playSfx's. */
-export function playStep(vol = 1) {
-  stepFlip = !stepFlip;
-  playSfx(stepFlip ? "footstepA" : "footstepB", vol);
+// AU28. Six takes of the one step. Each walker (every patron, every member of
+// the staff, and the player) never hears the same take twice running, and the
+// choice is made here, with a little generator of its own: the game's seeded
+// random numbers (engine.js's rnd) are never drawn from, so a seeded night plays
+// the same with the sound on or off.
+export const STEP_TAKES = ["footstepA", "footstepB", "footstepC", "footstepD", "footstepE", "footstepF"];
+
+/** The index of the next take: any of `n` but `last` (-1 for the first step
+ *  of a walker), with `r` in [0, 1) deciding which. */
+export function pickTake(last, r, n = STEP_TAKES.length) {
+  if (last < 0 || last >= n) return Math.min(n - 1, Math.floor(r * n));
+  const k = Math.min(n - 2, Math.floor(r * (n - 1)));
+  return k >= last ? k + 1 : k;
+}
+
+// mulberry32 on its own state, seeded once with a constant: no Math.random and
+// no draw from the game's generator, and the same walk picks the same takes.
+let stepSeed = 0x51ed270b;
+function stepRandom() {
+  stepSeed = (stepSeed + 0x6d2b79f5) >>> 0;
+  let t = stepSeed;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const lastTake = new WeakMap();   // walker object -> the take it last made
+let lastPlayerTake = -1;
+
+/** The take a walker should make now, remembered so it is not the next one too.
+ *  `who` is the walker's own object (a patron, a staff body), or the string
+ *  "player". */
+export function nextStepTake(who) {
+  const isObj = who !== null && typeof who === "object";
+  const last = isObj ? (lastTake.get(who) ?? -1) : lastPlayerTake;
+  const i = pickTake(last, stepRandom());
+  if (isObj) lastTake.set(who, i); else lastPlayerTake = i;
+  return STEP_TAKES[i];
+}
+
+/** One footfall. vol is walk.js's number (0-1, falling with distance for the
+ *  crowd, PLAYER_STEP_VOL for the player); the mute and the trim are playSfx's. */
+export function playStep(vol = 1, who = null) {
+  playSfx(nextStepTake(who ?? "player"), vol);
 }
 
 /**

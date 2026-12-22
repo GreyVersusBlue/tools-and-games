@@ -7,7 +7,7 @@ import {
 } from "./story.js";
 import {
   SAVE_VERSION, freshState, repair, newRun, sceneView, decide, canRewind, rewind,
-  toCheck, answerCheck, advance, cardId, shuffled,
+  toCheck, answerCheck, advance, cardId, shuffled, endingTier,
 } from "./engine.js";
 import { music } from "./music.js";
 
@@ -418,6 +418,7 @@ document.addEventListener("click", ev => {
   }
   if (!state.run || showTitle) return;
   if (t.dataset.pick && state.run.phase === "decide") {
+    music.sfx("tap");
     lastDecision = decide(state, t.dataset.pick);
     if (lastDecision.newCard) music.sfx("card");
     save(); render(); return;
@@ -432,10 +433,12 @@ document.addEventListener("click", ev => {
   }
   if (a === "to-check") { toCheck(state); lastFeedback = null; save(); render(); return; }
   if (t.dataset.answer !== undefined && state.run.phase === "check") {
+    music.sfx("tap");
     submitAnswer(Number(t.dataset.answer)); return;
   }
   if (a === "advance" && state.run.phase === "feedback") {
     const out = advance(state);
+    if (out.ending) music.sting(endingTier(state.run.path));
     lastDecision = out.ending ? { newEnding: out.newEnding } : null;
     lastFeedback = null;
     save(); render(); return;

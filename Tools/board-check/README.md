@@ -403,6 +403,9 @@ taking a new one.
 | 8177 | `Projects/torchbearer/test/browser.mjs` |
 | 8179 | `Projects/golden-hour-beach/test/bar.mjs` |
 | 8178 | `Projects/Closing Time/tools/browser.mjs` |
+| 8180 | `Projects/aphelion/test/mute.mjs` |
+| 8183 | `Projects/the-fracture-cycle/test/audio-browser.mjs` |
+| 8184 | `Projects/skywings64/test/audio.mjs` |
 | 8191 | `Projects/throneshard/tools/scripts/vfx_measure.mjs` (`VFX_PORT` moves it) |
 | 8190 | `Projects/Merchant/test/journey.mjs` |
 | 8193 | `Projects/Merchant/test/layout.mjs` |

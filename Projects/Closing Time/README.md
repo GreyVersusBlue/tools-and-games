@@ -25,6 +25,8 @@ and gets no row: the hall is a hall of years, not of attempts. A career that fin
 hall existed is filed the first time it loads, under an id derived from its bytes, so loading it
 twice files it once.
 
+**Sound** (synthesized, no files; `js/audio.js`): news makes a sound by its log class (milestone, bad, rep, xp), a signed deal plays keys and a stamp, End day turns a page, and a burst plays one cue. The footer's **Mute** button (beside Export save) silences it and is remembered under `closingTime.sound`; sound starts on, and nothing is made until the first press. Tests: `node tools/audio.mjs` (Node) and `node tools/audio-browser.mjs` (page).
+
 A save that fails to parse, or parses into something that isn't a career, is refused: you land on
 the brokerage-choice screen with Import still available, rather than booting on it. Everything
 that loads goes through `repairCareer()` in `js/state.js`, which fills in fields added to the game

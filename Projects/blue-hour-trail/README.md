@@ -19,6 +19,23 @@ out of the wind half a minute in, thickens with the fog, sours with the
 altitude, and every couple of minutes lets a lonely horn phrase fall back
 down to the root.
 
+**The ending, and a music slider** (AU24, #1126). Reaching the bench at the
+trail's end is a visit to the ending: over 6 s the drone's minor third (F)
+rises a semitone to F#, so D minor becomes D major, the minor 2nd and the
+tritone that sour the summit fall away with it, and then one low cello-like
+note (D2) sounds. It happens once per visit, not per frame, and the note never sounds twice inside 90 s; walking 20 m away
+ends the visit (the drone drifts back to minor over 12 s) and walking back up
+starts another. A page that starts at the lookout arrives silently. The horn
+phrase is held back while the drone is resolved (its flat 2nd and flat 3rd
+would grate on the major third), and a phrase already sounding is faded. Beside
+the mute is a slider labelled Music (a native range input, so the arrow keys,
+Home, End, PageUp and PageDown work, and only those keys stop at it, so they do not turn the camera and W and F still do their work; it gives up focus when the pointer lets go; a stored level is rounded to the step of 5). It scales the drone, the
+horn and the ending's note together and nothing else, is stored under
+`blue-hour.music` (guarded, like the mute's `blue-hour.muted`, which is
+untouched), and at 100 is a gain of exactly 1, so the mix is what it was.
+Tests: `test/audio.mjs` (Node, stub context), `test/audio-browser.mjs`
+(Chromium); levels: `node tools/audio-levels.mjs`.
+
 ## What's out there
 
 - A trail benched into the hillside, packed dirt blended into forest floor
@@ -122,6 +139,14 @@ if `js/pieces.js` would load without it:
 ```
 node test/animals.mjs
 node test/props.mjs
+```
+
+`test/mute.mjs` (port 8181) holds the remembered mute (`blue-hour.muted`): it mutes,
+reloads and finds the walk still muted, unmutes and reloads, and runs the same
+visit with storage blocked. Same harness; no new sound, only a saved boolean:
+
+```
+node test/mute.mjs
 ```
 
 `test/browser.mjs` is the other half: it serves the site, boots the real page in

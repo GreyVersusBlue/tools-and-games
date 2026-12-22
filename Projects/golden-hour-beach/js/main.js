@@ -9,6 +9,7 @@ import { loadAnimals } from './animals.js';
 import { loadPieces } from './pieces.js';
 import { WalkControls } from './controls.js';
 import { Soundscape } from './audio.js';
+import { browserStorage, loadMuted, saveMuted } from './mutestore.js';
 import { buildFootprints } from './footprints.js';
 import { buildSkyNight } from './skynight.js';
 import { buildCampfire, CAMP } from './campfire.js';
@@ -206,6 +207,10 @@ buildTerrain(scene);
 buildProps(scene, pieces);
 const ocean = buildOcean(scene, sun);
 const audio = new Soundscape();
+// The mute is remembered across reloads (AU16). Applied here, before the start
+// button wires audio: init() builds the master gain at 0 when this is set.
+const siteStorage = browserStorage();
+audio.setMuted(loadMuted(siteStorage));
 const wildlife = buildWildlife(scene, audio, animals);
 const controls = new WalkControls(camera, canvas, groundHeight);
 controls.pos.set(0, 0, 14);   // start on dry sand, sea ahead
@@ -312,9 +317,11 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 const muteBtn = document.getElementById('mute-btn');
+muteBtn.innerHTML = audio.muted ? '&#128263;' : '&#128266;';
 muteBtn.addEventListener('click', e => {
   e.stopPropagation();
   audio.setMuted(!audio.muted);
+  saveMuted(siteStorage, audio.muted);
   muteBtn.innerHTML = audio.muted ? '&#128263;' : '&#128266;';
 });
 
@@ -359,6 +366,12 @@ skynight.journal = journal;
 shells.onExamine = shell => journal.foundShell(shell.name);
 const regions = buildRegions(controls, journal);
 const events = buildEvents(scene, audio, skynight, journal);
+// AU23: the journal's page turn and the lighthouse's horn, each on its own event.
+journal.onTurn = () => audio.pageTurn();
+lighthouse.onHorn = near => audio.lighthouseHorn(near);
+lighthouse.hornTurns = () => audio.nextHornTurns();
+// A hidden tab has no frames, so nothing owes the night line a note when it comes back.
+document.addEventListener('visibilitychange', () => { if (document.hidden) audio.pauseNight(); });
 const sandcastles = buildSandcastles(scene, interact, controls, camera, audio, ocean, pieces);
 
 // Photo mode: H hides every piece of chrome. The journal frames what you saw;
@@ -454,6 +467,13 @@ tick();
 // teleport moves the walker, info reads the renderer's draw counts.
 if (new URLSearchParams(location.search).has('debug')) {
   window.__gh = {
+    // The remembered mute (AU16): the soundscape's own flag, for test/mute.mjs.
+    muted: () => audio.muted,
+    masterGain: () => (audio.master ? audio.master.gain.value : null),
+    // AU23: the soundscape and lighthouse, so test/audio-browser.mjs can spy on the cues.
+    audio,
+    lighthouse,
+    shells: shells.shells.map(s => ({ x: s.home.x, z: s.home.z, kind: s.kind, name: s.name })),
     setSunT(s) {
       sunT = THREE.MathUtils.clamp(s, 0, SUN_TOTAL);
       // The moon crosses nightT 0.25 around t=840 in real play; give the scrub
