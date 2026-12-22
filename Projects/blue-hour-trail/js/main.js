@@ -333,7 +333,14 @@ musicVol.addEventListener('input', () => {
   audio.setMusicLevel(+musicVol.value);
   saveMusic(siteStorage, audio.musicLevel);
 });
-musicVol.addEventListener('keydown', e => e.stopPropagation());
+// Only the slider's own keys stop here; W, A, S, D, F and the rest still reach the walk.
+const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+musicVol.addEventListener('keydown', e => { if (SLIDER_KEYS.has(e.code)) e.stopPropagation(); });
+// A slider dragged with the pointer gives focus back when the pointer lets go, so it does not hold the keys afterwards.
+let sliderDrag = false;
+musicVol.addEventListener('pointerdown', () => { sliderDrag = true; });
+document.addEventListener('pointerup', () => { if (sliderDrag) { sliderDrag = false; musicVol.blur(); } }, true);
+document.addEventListener('pointercancel', () => { if (sliderDrag) { sliderDrag = false; musicVol.blur(); } }, true);
 for (const ev of ['click', 'mousedown', 'pointerdown', 'touchstart', 'touchmove', 'touchend']) {
   musicWrap.addEventListener(ev, e => e.stopPropagation());
 }

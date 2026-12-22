@@ -122,6 +122,24 @@ try {
   ok(v.value === '80' && v.level === 80 && v.stored === '80', 'four presses of the left arrow take it to 80 and store it', JSON.stringify(v));
   ok(Math.abs(v.stage - 0.64) < 0.01, 'the music stage follows (80 is 0.64)', v.stage.toFixed(3));
   ok((await page.evaluate(() => window.__bh.yaw())) === yaw0, 'and the camera did not turn');
+  // W and F reach the walk while the slider has focus (they were dead before).
+  const keyFlow = await page.evaluate(() => {
+    const down = c => document.getElementById('music-vol').dispatchEvent(new KeyboardEvent('keydown', { code: c, bubbles: true, cancelable: true }));
+    const up = c => document.getElementById('music-vol').dispatchEvent(new KeyboardEvent('keyup', { code: c, bubbles: true }));
+    const seen = {};
+    const spy = e => { seen[e.code] = true; };
+    document.addEventListener('keydown', spy);
+    for (const c of ['KeyW', 'KeyF', 'ArrowLeft', 'Home', 'PageUp']) down(c);
+    document.removeEventListener('keydown', spy);
+    for (const c of ['KeyW', 'KeyF', 'ArrowLeft', 'Home', 'PageUp']) up(c);
+    return seen;
+  });
+  ok(keyFlow.KeyW === true && keyFlow.KeyF === true, 'W and F still reach the walk while the slider has focus', JSON.stringify(keyFlow));
+  ok(!keyFlow.ArrowLeft && !keyFlow.Home && !keyFlow.PageUp, 'and the slider\'s own keys do not');
+  // the pointer lets go: focus is given back
+  await page.evaluate(() => { const el = document.getElementById('music-vol'); el.focus(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); });
+  ok(await page.evaluate(() => document.activeElement !== document.getElementById('music-vol')), 'letting go of the slider with the pointer blurs it');
+  await page.evaluate(() => document.getElementById('music-vol').focus());
   await page.keyboard.press('Home'); await frames(page, 20);
   v = await sl();
   ok(v.value === '0' && v.stage < 0.01 && v.stored === '0', 'Home silences the music (0)', JSON.stringify(v));

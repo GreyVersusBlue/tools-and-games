@@ -146,7 +146,17 @@ group('then one low cello note, once');
   ok(near(x.sc.musicState().resolve, 0, 1e-9) && near(lastTarget(x.sc._droneOsc.f3.detune), 2, 0.5), 'leaving drifts the drone back to minor');
   x.sc.arriveLookout();
   frames(x, 7);
-  ok(x.sc.musicState().cellos === 2, 'the next visit gets its own note');
+  ok(x.sc.musicState().cellos === 2, 'the next visit, two minutes on, gets its own note');
+  // pacing in and out: the drone resolves each time, the note is not repeated inside 90 s
+  const y0 = make();
+  frames(y0, 2); y0.sc.arriveLookout(); frames(y0, 7);
+  ok(y0.sc.musicState().cellos === 1, 'a visit: one note');
+  y0.sc.leaveLookout(); frames(y0, 14); y0.sc.arriveLookout(); frames(y0, 7);
+  ok(near(y0.sc.musicState().resolve, 1, 1e-9) && y0.sc.musicState().cellos === 1, 'back 14 s later the drone resolves again but the note is not repeated');
+  y0.sc.leaveLookout(); frames(y0, 20); y0.sc.arriveLookout(); frames(y0, 7);
+  ok(y0.sc.musicState().cellos === 1, 'a third visit inside the 90 s is quiet too (about 60 s after the note)');
+  y0.sc.leaveLookout(); frames(y0, 40); y0.sc.arriveLookout(); frames(y0, 7);
+  ok(y0.sc.musicState().cellos === 2, 'once 90 s have passed since the note, the next visit gets its own');
   // walking away before the move finishes: no note at the foot of the mountain
   const y = make();
   frames(y, 2); y.sc.arriveLookout(); frames(y, 3); y.sc.leaveLookout(); frames(y, 30);
@@ -224,6 +234,11 @@ group('the music stage and its slider');
   ok(saveMusic(store, 35) === true && store.d[MUSIC_KEY] === '35' && loadMusic(store) === 35, 'the level is stored and read back');
   ok(MUSIC_KEY === 'blue-hour.music' && MUSIC_KEY !== MUTE_KEY && MUTE_KEY === 'blue-hour.muted', 'under its own new key; the mute key is as it was');
   saveMusic(store, 400); ok(store.d[MUSIC_KEY] === '100', 'a write is clamped to 0-100');
+  for (const [raw, want] of [['37', 35], ['38', 40], ['2', 0], ['3', 5], ['98', 100], ['100', 100], ['0', 0], ['55', 55], ['62', 60], ['63', 65]]) {
+    store.d[MUSIC_KEY] = raw;
+    ok(loadMusic(store) === want && loadMusic(store) % 5 === 0, `a stored ${raw} is rounded to the slider's step: ${want}`);
+  }
+  saveMusic(store, 37); ok(store.d[MUSIC_KEY] === '35', 'a write is rounded to the step too');
   for (const bad of ['', 'loud', '-5', '101', '1e2', '35.5', null]) { store.d[MUSIC_KEY] = bad; if (bad === null) delete store.d[MUSIC_KEY]; ok(loadMusic(store) === 100, `a stored ${JSON.stringify(bad)} reads as full`); }
   const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   ok(loadMusic(blocked) === 100 && saveMusic(blocked, 20) === false && loadMusic(null) === 100 && saveMusic(null, 20) === false, 'blocked or missing storage: full, and no throw');
@@ -241,7 +256,8 @@ group('the page wires the slider');
   ok(/<label[^>]*id="music-wrap"[^>]*for="music-vol"[\s\S]*<span>Music<\/span>[\s\S]*<input type="range" id="music-vol"[^>]*aria-label="Music volume"[^>]*>/.test(html), 'a native range input, labelled Music, with an aria-label');
   ok(/min="0"[^>]*max="100"|max="100"[^>]*min="0"/.test(html.match(/<input type="range"[^>]*>/)[0]) && /value="100"/.test(html), 'it runs 0 to 100 and starts at 100');
   ok(html.indexOf('id="mute-btn"') < html.indexOf('id="music-wrap"') && /#music-wrap\s*{[^}]*right: 66px/.test(css), 'it sits beside the mute button');
-  ok(/musicVol\.addEventListener\('keydown', e => e\.stopPropagation\(\)\)/.test(main), 'its arrow keys are kept from turning the camera');
+  ok(/SLIDER_KEYS = new Set\(\['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'\]\)/.test(main) && /keydown', e => \{ if \(SLIDER_KEYS\.has\(e\.code\)\) e\.stopPropagation\(\); \}\)/.test(main), 'only its own keys (arrows, Home, End, PageUp, PageDown) are stopped, not every key');
+  ok(/pointerup', \(\) => \{ if \(sliderDrag\) \{ sliderDrag = false; musicVol\.blur\(\)/.test(main), 'and it lets go of focus when the pointer lets go of it');
   ok(/saveMusic\(siteStorage, audio\.musicLevel\)/.test(main) && /audio\.setMusicLevel\(loadMusic\(siteStorage\)\)/.test(main), 'it saves on input and loads before the audio is built');
   ok(/audio\.arriveLookout\(\)/.test(main) && /audio\.leaveLookout\(\)/.test(main) && /ending\.update\(controls\.pos\.x, controls\.pos\.z\)/.test(main), 'main.js calls the ending from the arrival event, not from a per-frame state');
 }

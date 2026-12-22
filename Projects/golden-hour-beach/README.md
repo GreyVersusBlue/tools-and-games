@@ -70,8 +70,9 @@ Or push the folder to a GitHub Pages repo as-is — no build step.
 **Small sounds, and a night line** (AU23, #1125). Examining a shell tinks (a
 small hard two-partial ring, its pitch set by the kind: whelk lowest, sea glass
 highest). Opening or closing the journal turns a page. At night, once every
-four turns of the lighthouse beam (about 46 s), the lighthouse sounds a low
-distant horn, quieter the further west you are. And once night has fallen
+4 to 7 turns of the lighthouse beam (about 46 to 80 s, drawn from the module's
+own generator), the lighthouse sounds a distant horn (G3, open enough to carry
+over the night beds), a little quieter the further west you are. And once night has fallen
 (`nightT` past 0.6) a very sparse kalimba-like pluck comes every 20 to 40 s, on
 the notes of a D-major pentatonic scale, walking a step or two from the last.
 The pluck runs on its own seeded generator in `audio.js`, so it draws nothing

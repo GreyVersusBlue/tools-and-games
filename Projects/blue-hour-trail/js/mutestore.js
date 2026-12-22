@@ -37,6 +37,8 @@ export function saveMuted(storage, muted) {
 // whole number, 0 to 100, as the slider shows it. Anything unreadable, missing
 // or out of range is full (100), which is the level the music always had.
 export const MUSIC_KEY = 'blue-hour.music';
+// The slider's step. A stored value is rounded to a multiple of it, so what the slider shows and what the gain does agree.
+export const MUSIC_STEP = 5;
 
 export function loadMusic(storage) {
   try {
@@ -44,7 +46,7 @@ export function loadMusic(storage) {
     const raw = storage.getItem(MUSIC_KEY);
     if (raw === null || !/^\d{1,3}$/.test(raw)) return 100;
     const n = +raw;
-    return n >= 0 && n <= 100 ? n : 100;
+    return n >= 0 && n <= 100 ? Math.min(100, Math.round(n / MUSIC_STEP) * MUSIC_STEP) : 100;
   } catch { return 100; }
 }
 
@@ -52,7 +54,7 @@ export function loadMusic(storage) {
 export function saveMusic(storage, level) {
   try {
     if (!storage) return false;
-    storage.setItem(MUSIC_KEY, String(Math.max(0, Math.min(100, Math.round(level)))));
+    storage.setItem(MUSIC_KEY, String(Math.max(0, Math.min(100, Math.round(level / MUSIC_STEP) * MUSIC_STEP))));
     return true;
   } catch { return false; }
 }

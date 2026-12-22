@@ -18,6 +18,7 @@ const { Soundscape, NIGHT_SCALE } = A;
 
 // The spec's numbers, written here and not imported: a test that reads its bounds from the module it checks cannot catch the module moving them (#34).
 const MIN = 20, MAX = 40, THRESHOLD = 0.6;
+const HORN_TURNS_LO = 4, HORN_TURNS_HI = 7;      // the lamp's turns between two horns
 // D major pentatonic, D4 to A5, in pitch classes: D E F# A B.
 const PENTA_PC = new Set([2, 4, 6, 9, 11]);
 const pitchClass = hz => ((Math.round(69 + 12 * Math.log2(hz / 440)) % 12) + 12) % 12;
@@ -203,6 +204,34 @@ group('update() runs the night line each frame');
   sc.setNight(1);
   for (let i = 0; i < 3600; i++) { ctx.currentTime += 1 / 30; sc.update(1 / 30, 0, false, 0); }
   ok(ticks === 3600 && notes.length >= 3, 'every update() frame ticks it, and notes come out of the real loop', `${ticks} ticks, ${notes.length} notes in two minutes`);
+}
+
+group('the horn comes every 4 to 7 turns, from the module\'s own generator');
+{
+  const { sc } = make();
+  const turns = Array.from({ length: 600 }, () => sc.nextHornTurns());
+  ok(turns.every(x => x >= HORN_TURNS_LO && x <= HORN_TURNS_HI), 'six hundred draws, all inside 4 to 7 turns', `${Math.min(...turns).toFixed(2)} to ${Math.max(...turns).toFixed(2)}`);
+  ok(Math.min(...turns) < HORN_TURNS_LO + 0.3 && Math.max(...turns) > HORN_TURNS_HI - 0.3, 'and they use the whole range, not one value');
+  ok(new Set(turns.map(x => x.toFixed(3))).size > 500, 'varied: no two draws in a row are the same pattern');
+  const again = make().sc;
+  ok(Array.from({ length: 20 }, () => again.nextHornTurns()).join() === turns.slice(0, 20).join(), 'the same night draws the same intervals');
+  const draws = countRandom(() => { const s = make().sc; for (let i = 0; i < 50; i++) s.nextHornTurns(); });
+  const base = countRandom(() => { make(); });
+  ok(draws === base, 'and draws no Math.random', `${draws} / ${base}`);
+}
+
+group('the horn is made to be heard: open filter, a fundamental a small speaker can play');
+{
+  const { sc, ctx } = make();
+  sc.setNight(1);
+  const n0 = ctx.nodes.length;
+  sc.lighthouseHorn(0.2);
+  const made = ctx.nodes.slice(n0);
+  const lp = made.find(n => n.kind === 'filter' && n.type === 'lowpass');
+  ok(lp && lp.frequency.value >= 700, 'its lowpass is 700 Hz or higher', lp && `${lp.frequency.value} Hz`);
+  const f0 = made.filter(n => n.kind === 'osc').map(o => o.frequency.value);
+  ok(f0.length === 2 && f0.every(f => f >= 180 && f <= 260), 'two tones, both at 180 Hz or above (a small speaker plays them) and under 260', f0.join(', '));
+  ok(Math.abs(f0[0] - f0[1]) < 5, 'close enough to share one third-octave band, so their power adds where the night beds are');
 }
 
 group('the cues, each on its own call');

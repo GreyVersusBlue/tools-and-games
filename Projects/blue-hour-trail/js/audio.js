@@ -133,6 +133,7 @@ export const RESOLVE_SECONDS = 6;      // D minor to D major
 export const UNRESOLVE_SECONDS = 12;   // and back, slowly, once the walker has left
 export const THIRD_CENTS = 100;        // F3 to F#3
 export const CELLO_HZ = 73.42;         // D2, the drone's own floor
+export const CELLO_GAP = 90;           // seconds of audio clock between two cello notes, however often the walker comes and goes
 
 /** The music slider's 0..100 as a gain: a squared curve, and 100 is exactly 1, the level the music always had. */
 export function musicGain(level) { const v = Math.max(0, Math.min(100, level)) / 100; return v * v; }
@@ -142,6 +143,7 @@ export class Soundscape {
     this.ctx = null;
     this.muted = false;
     this.musicLevel = 100;       // the slider, 0..100 (AU24)
+    this._lastCelloAt = -1e9;    // audio-clock time of the last cello note
     this._res = null;            // the resolution at the lookout: { t0, p0, dir, secs, cello }
     this.master = null;
     this._birdTimer = 6;
@@ -538,7 +540,9 @@ export class Soundscape {
     const p = this._resolveP(t);
     if (this._res && this._res.dir > 0 && p >= 1 && !this._res.cello) {
       this._res.cello = true;               // once per visit, live or not: a muted visit does not owe the note later
-      if (this._live()) this._cello();
+      // ...and never twice inside CELLO_GAP: a walker pacing in and out of the radius still gets the drone's
+      // resolution each time, but the note is a rare thing.
+      if (this._live() && t - this._lastCelloAt >= CELLO_GAP) { this._lastCelloAt = t; this._cello(); }
     }
     this._droneOsc.f3.detune.setTargetAtTime(2 + THIRD_CENTS * p, t, 0.05);
     const d2 = 0.045 + fogT * 0.012;

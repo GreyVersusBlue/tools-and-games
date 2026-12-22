@@ -23,13 +23,13 @@ down to the root.
 trail's end is a visit to the ending: over 6 s the drone's minor third (F)
 rises a semitone to F#, so D minor becomes D major, the minor 2nd and the
 tritone that sour the summit fall away with it, and then one low cello-like
-note (D2) sounds. It happens once per visit, not per frame; walking 20 m away
+note (D2) sounds. It happens once per visit, not per frame, and the note never sounds twice inside 90 s; walking 20 m away
 ends the visit (the drone drifts back to minor over 12 s) and walking back up
 starts another. A page that starts at the lookout arrives silently. The horn
 phrase is held back while the drone is resolved (its flat 2nd and flat 3rd
 would grate on the major third), and a phrase already sounding is faded. Beside
 the mute is a slider labelled Music (a native range input, so the arrow keys,
-Home and End work, and they do not turn the camera). It scales the drone, the
+Home, End, PageUp and PageDown work, and only those keys stop at it, so they do not turn the camera and W and F still do their work; it gives up focus when the pointer lets go; a stored level is rounded to the step of 5). It scales the drone, the
 horn and the ending's note together and nothing else, is stored under
 `blue-hour.music` (guarded, like the mute's `blue-hour.muted`, which is
 untouched), and at 100 is a gain of exactly 1, so the mix is what it was.

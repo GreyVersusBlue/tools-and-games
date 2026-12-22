@@ -30,6 +30,10 @@ export const NIGHT_PLUCK_SEED = 0x6f1d3a;
 export const NIGHT_SCALE = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99, 880.0];
 // The lighthouse horn sounds only once night is this far down (its lamp is full on by 0.56).
 export const HORN_AT = 0.6;
+// The lamp's turns between two horns: 4 to 7, drawn from the module's own generator so the
+// pattern is the same every night and no game random number is spent.
+export const HORN_TURNS_MIN = 4, HORN_TURNS_MAX = 7;
+export const HORN_SEED = 0x1f9c47;
 // A frame's dt is capped at this inside the night line, so a stalled frame can neither skip a
 // timer nor bunch notes, and the gap it draws leaves room for the overshoot (see _pluckGap).
 const DT_CAP = 0.25;
@@ -72,6 +76,7 @@ export class Soundscape {
     this._pluckTimer = null;      // null = not armed: night has not passed its threshold, or we were muted / hidden
     this._pluckNote = 3;          // index into NIGHT_SCALE
     this._lastHornAt = -1e9;
+    this._hornRng = seededRng(HORN_SEED);
   }
 
   // `ctx` is for the offline level tool (tools/audio-levels.mjs) and the tests;
@@ -709,7 +714,10 @@ export class Soundscape {
     return true;
   }
 
-  // The lighthouse horn, far off: two low tones a third apart through a lowpass,
+  /** How many turns of the lamp until the next horn: 4 to 7, from the module's own generator. */
+  nextHornTurns() { return HORN_TURNS_MIN + this._hornRng() * (HORN_TURNS_MAX - HORN_TURNS_MIN); }
+
+  // The lighthouse horn, far off: two tones a major third apart (G3 and B3: low, but high enough for a small speaker to play) through a lowpass,
   // a slow swell and a longer fall. `near` 0..1 is how close the walker is (the
   // lamp is 600 m west of the home beach, so mostly it is far). Only at night,
   // and never twice inside HORN_MIN_GAP seconds of the audio clock.
@@ -718,18 +726,18 @@ export class Soundscape {
     const ctx = this.ctx, t0 = ctx.currentTime;
     if (t0 - this._lastHornAt < HORN_MIN_GAP) return false;
     this._lastHornAt = t0;
-    const level = 0.6 + 0.4 * Math.max(0, Math.min(1, near));
-    const peak = 0.008 * level;
+    const level = 0.8 + 0.2 * Math.max(0, Math.min(1, near));
+    const peak = 0.0162 * level;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.Q.value = 0.7;
-    lp.frequency.value = 260 + 240 * level;
+    lp.frequency.value = 700 + 100 * level;   // open enough that the harmonics (300-700 Hz) get past the night beds and a small speaker
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t0);
     g.gain.linearRampToValueAtTime(peak, t0 + 0.4);
     g.gain.setValueAtTime(peak, t0 + 1.3);
     g.gain.exponentialRampToValueAtTime(0.0004, t0 + 2.6);
     lp.connect(g).connect(this.master);
-    for (const f of [98, 123.5]) {
+    for (const f of [196, 197.5]) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(f, t0);

@@ -369,6 +369,7 @@ const events = buildEvents(scene, audio, skynight, journal);
 // AU23: the journal's page turn and the lighthouse's horn, each on its own event.
 journal.onTurn = () => audio.pageTurn();
 lighthouse.onHorn = near => audio.lighthouseHorn(near);
+lighthouse.hornTurns = () => audio.nextHornTurns();
 // A hidden tab has no frames, so nothing owes the night line a note when it comes back.
 document.addEventListener('visibilitychange', () => { if (document.hidden) audio.pauseNight(); });
 const sandcastles = buildSandcastles(scene, interact, controls, camera, audio, ocean, pieces);

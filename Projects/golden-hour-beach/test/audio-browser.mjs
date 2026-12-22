@@ -82,7 +82,9 @@ try {
   ok((await calls('pageTurn')).length === 4, 'the book button opens it and Escape closes it: two more');
 
   group('the lighthouse horn follows the beam, at night only');
-  const comeRound = () => page.evaluate(() => { window.__gh.lighthouse.angle = Math.PI * 8 * (Math.floor(window.__gh.lighthouse.angle / (Math.PI * 8)) + 1) - 0.005; });
+  // Bring the beam to a hair before the angle the next horn is due at (the lighthouse says where that is).
+  const comeRound = () => page.evaluate(() => { const l = window.__gh.lighthouse; l.angle = l.nextHornAt - 0.005; });
+  const turnsAhead = () => page.evaluate(() => { const l = window.__gh.lighthouse; return (l.nextHornAt - l.angle) / (Math.PI * 2); });
   await page.evaluate(() => window.__gh.setSunT(0));
   await frames(5);
   await reset();
@@ -99,6 +101,10 @@ try {
   await reset();
   await frames(120);
   ok((await calls('lighthouseHorn')).length === 0, 'and it is not asked again every frame');
+  const gaps = [];  // measured a few frames after each horn, so up to a fifth of a turn has gone by
+  for (let i = 0; i < 5; i++) { await reset(); await comeRound(); await frames(8); if ((await calls('lighthouseHorn')).length !== 1) gaps.push(NaN); gaps.push(await turnsAhead()); }
+  ok(gaps.every(g => g >= 3.7 && g <= 7.01), 'five horns in a row each wait 4 to 7 more turns', gaps.map(g => g.toFixed(2)).join(' '));
+  ok(Math.max(...gaps) - Math.min(...gaps) > 0.3, 'and the waits differ');
 
   group('the night line runs on the real update path');
   const ticks = await page.evaluate(async () => {
