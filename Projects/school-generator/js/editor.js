@@ -115,8 +115,12 @@ const doorKindOf = (k) => DOOR_KINDS.find((d) => d.kind === k) || DOOR_KINDS[0];
 
 export function initEditor({
   canvas, renderApi, getState, onChange, onStatus, onHoleMode, onMeasure,
-  onLiveMeasure, onStairSelect, onAnnoSelect, onAccentMode,
+  onLiveMeasure, onStairSelect, onAnnoSelect, onAccentMode, onPlace,
 }) {
+  // AU27: the optional editor tick. `onPlace('wall' | 'door')` is told when a
+  // wall run or an opening has just been put on the plan; the editor itself
+  // makes no sound and does not know whether anything listens.
+  const placed = (kind) => { if (onPlace) { try { onPlace(kind); } catch { /* fine */ } } };
   // The status line teaches; the measurement rides the cursor. Everything a
   // tool says goes to the status line as it always has, and while a stroke
   // is live the same line is offered to `onLiveMeasure` with the pointer it
@@ -924,6 +928,7 @@ export function initEditor({
       return;
     }
     fire({ structural: true, commit: true });
+    placed('wall');
     // The far end becomes the next anchor: a corridor is four clicks, not eight.
     wallAnchor = target;
     refreshDraft();
@@ -1596,6 +1601,7 @@ export function initEditor({
       ? toggleOpening(target.shape, target.ring, target.seg, target.t, null, doorCutOpts())
       : toggleLineOpening(target.line, target.t, null, doorCutOpts());
     fire({ structural: true, commit: true });
+    if (made) placed('door');
     say(made
       ? `${dk.label} — ${made.w.toFixed(1)}ft, cut into a ${target.len.toFixed(1)}ft wall.`
       : `${dk.label} — no room for it there.`);
@@ -1640,6 +1646,7 @@ export function initEditor({
         ? toggleOpening(d.shape, d.ring, d.seg, d.opening.t, null, doorCutOpts())
         : toggleLineOpening(d.line, d.opening.t, null, doorCutOpts());
       fire({ structural: true, commit: true });
+      if (res) placed('door');
       say(res
         ? `${dk.label} — ${res.w.toFixed(1)}ft, cut into a ${d.len.toFixed(1)}ft wall.`
         : `${dk.label} removed.`);

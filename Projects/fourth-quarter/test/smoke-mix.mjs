@@ -77,10 +77,10 @@ const KEYS = Object.keys(FILES);
 /** The chain a started source feeds: { src, key gain, master gain } */
 const chain = (src) => ({ src, key: src.to, master: src.to && src.to.to });
 
-ok(KEYS.length === 18, `audio.js plays 18 sounds (${KEYS.length})`);
+ok(KEYS.length === 22, `audio.js plays 22 sounds (${KEYS.length})`);
 ok(KEYS.every((k) => typeof audio.TRIM[k] === "number" && audio.TRIM[k] > 0 && audio.TRIM[k] <= 1), "every one has a trim over 0 and no more than 1: " + KEYS.filter((k) => !(audio.TRIM[k] > 0 && audio.TRIM[k] <= 1)).join(" "));
 ok(Object.keys(audio.TRIM).every((k) => FILES[k]), "and the trim table names no sound that is not there: " + Object.keys(audio.TRIM).filter((k) => !FILES[k]).join(" "));
-ok(JSON.stringify(audio.TRIM) === JSON.stringify({"orderDing": 0.28, "ticketReady": 0.6, "cashRegister": 0.25, "qteHit": 0.18, "qteMiss": 0.56, "stingerKickoff": 0.85, "stingerFinal": 0.1, "uiClick": 0.85, "uiOpen": 0.14, "uiClose": 0.14, "crowdGroan": 0.25, "crowdCheer": 0.34, "stormOut": 0.22, "footstepA": 0.8, "footstepB": 0.36, "barBed": 0.08, "sizzle": 0.6, "pour": 0.6}), "the trim table is #942's, value for value: AU02 moved the playback, not the mix");
+ok(JSON.stringify(audio.TRIM) === JSON.stringify({"orderDing": 0.28, "ticketReady": 0.6, "cashRegister": 0.25, "qteHit": 0.18, "qteMiss": 0.56, "stingerKickoff": 0.85, "stingerFinal": 0.1, "uiClick": 0.85, "uiOpen": 0.14, "uiClose": 0.14, "crowdGroan": 0.25, "crowdCheer": 0.34, "stormOut": 0.22, "footstepA": 0.8, "footstepB": 0.36, "footstepC": 0.81, "footstepD": 0.81, "footstepE": 0.36, "footstepF": 0.36, "barBed": 0.08, "sizzle": 0.6, "pour": 0.6}), "the trim table is #942's and AU28's four new takes, value for value: AU02 moved the playback, not the mix");
 ok(audio.MASTER === 0.8, "the master volume is 0.8, as it was");
 ok(audio.getMasterVolume() === 0.8 && audio.masterGain() === 0.8, "and it is what the master gain starts at");
 ok(audio.gainFor("orderDing") === audio.TRIM.orderDing && audio.gainFor("cashRegister", 0.7) === 0.7 * audio.TRIM.cashRegister, "gainFor is the trim and the call site's number multiplied; the master is a node of its own");
@@ -169,10 +169,12 @@ ok(badCalls.length === 0, "every playSfx and startLoop call in js/ names its sou
 ok(calls.length >= 20, `${calls.length} calls read out of js/`);
 // The two footsteps are played by audio.playStep(), which picks the take, so a
 // call site names neither. What is pinned for them is that main.js calls it.
-const STEPS = ["footstepA", "footstepB"];
-const stepCalls = readFileSync(join(ROOT, "js", "main.js"), "utf8").match(/audio\.playStep\(\s*f\.vol\s*\)/g) || [];
+const STEPS = ["footstepA", "footstepB", "footstepC", "footstepD", "footstepE", "footstepF"];
+const mainSrc = readFileSync(join(ROOT, "js", "main.js"), "utf8");
+const stepCalls = mainSrc.match(/audio\.playStep\(\s*f\.vol\s*,\s*f\.body\s*\)/g) || [];
+const playerStepCalls = mainSrc.match(/audio\.playStep\(\s*f\.vol\s*,\s*"player"\s*\)/g) || [];
 ok(KEYS.every((k) => STEPS.includes(k) || calls.some((c) => c.key === k)), "every sound audio.js has is played somewhere: " + KEYS.filter((k) => !STEPS.includes(k) && !calls.some((c) => c.key === k)).join(" "));
-ok(stepCalls.length === 1 && !calls.some((c) => STEPS.includes(c.key)), "and the footsteps are played from one place, main.js's audio.playStep(f.vol), which walk.js's Footfalls feeds");
+ok(stepCalls.length === 1 && playerStepCalls.length === 1 && !calls.some((c) => STEPS.includes(c.key)), "and the footsteps are played from two places in main.js, audio.playStep(f.vol, f.body) which walk.js's Footfalls feeds and audio.playStep(f.vol, \"player\") which PlayerSteps feeds");
 ok(calls.every((c) => (c.fn === "startLoop") === FILES[c.key]?.loop), "loops are started and one-shots are fired, never the other way round");
 ok(calls.every((c) => c.vol <= 1), "no call site turns a sound up past its trim");
 const quieter = calls.filter((c) => c.vol !== 1);
@@ -220,7 +222,7 @@ const ROLE = {
   stingerKickoff: "cue", stingerFinal: "cue",
   uiClick: "ui", uiOpen: "ui", uiClose: "ui",
   crowdGroan: "crowd", crowdCheer: "crowd", stormOut: "crowd", barBed: "bed",
-  footstepA: "step", footstepB: "step",
+  footstepA: "step", footstepB: "step", footstepC: "step", footstepD: "step", footstepE: "step", footstepF: "step",
   sizzle: "work", pour: "work",
 };
 // What played on 2026-10-07, when Devon said "Sound levels are a bit all over
@@ -231,7 +233,7 @@ const OFTEN = {
   qteHit: "a QTE landed", qteMiss: "a QTE missed", stingerKickoff: "once a night", stingerFinal: "once a night",
   uiClick: "buttons, mostly by day", uiOpen: "a panel opened", uiClose: "a panel closed",
   crowdGroan: "once, on a loss, with the whistle", crowdCheer: "once, on a win, with the whistle", stormOut: "every walkout, 13 s each, several at once on a bad night",
-  footstepA: "a body in earshot takes a step, at most 3 at a time and 6 a second", footstepB: "the other take of the same step",
+  footstepA: "a body in earshot takes a step, at most 3 at a time and 6 a second", footstepB: "the other take of the same step", footstepC: "a pitched, trimmed and EQ'd take of A (AU28)", footstepD: "the same, the other way", footstepE: "a take of B (AU28)", footstepF: "the same, the other way",
   barBed: "the whole night", sizzle: "while searing", pour: "while pouring",
 };
 const rows = [];
@@ -247,7 +249,7 @@ for (const key of KEYS) {
   }
 }
 const row = (key) => rows.find((r) => r.key === key); // the loudest the key is played
-ok(rows.length === 19 && KEYS.every((k) => ROLE[k]), `19 rows, a role for each of the 18 sounds and a second row for the staff's register (${rows.length})`);
+ok(rows.length === 23 && KEYS.every((k) => ROLE[k]), `23 rows, a role for each of the 22 sounds and a second row for the staff's register (${rows.length})`);
 
 // ---- the bands ----
 const CUE = -26; // LUFS, the loudest 400 ms of a foreground one-shot at the master volume
@@ -322,7 +324,27 @@ ok(row("crowdGroan").level <= row("stingerFinal").level - 6, "the groan sits at 
 ok(Math.abs(row("footstepA").level - row("footstepB").level) < 1, `the two footstep takes are within 1 dB (${row("footstepA").level.toFixed(1)}, ${row("footstepB").level.toFixed(1)})`);
 ok(Math.max(row("footstepA").level, row("footstepB").level) <= row("stormOut").level - 6, "and both are at least 6 dB under a walkout");
 ok(row("footstepA").level > row("barBed").level && row("footstepA").level < row("barBed").loudest, `a step (${row("footstepA").level.toFixed(1)}) is over the bed's programme loudness (${row("barBed").level.toFixed(1)}) and under its loudest 400 ms (${row("barBed").loudest.toFixed(1)}): in the room, not on top of it`);
-ok(audio.TRIM.footstepA <= 0.9 && audio.TRIM.footstepB <= 0.9, "neither take is at the top of its trim: there is room to turn them up");
+ok(STEPS.every((k) => audio.TRIM[k] <= 0.9), "no take is at the top of its trim: there is room to turn them up");
+// AU28: six takes. All six within 1 dB of each other at the level the game plays
+// them, and each derived take within 1 dB of the recording it came from, as
+// measured by tools/derive-steps.mjs (audio/derived-steps.json) and, here again,
+// from audio/levels.json by hash, so a re-encoded file cannot slip past a stale number.
+const stepLevels = STEPS.map((k) => row(k).level);
+ok(Math.max(...stepLevels) - Math.min(...stepLevels) < 1, `all six footstep takes are within 1 dB of each other at the level played (${stepLevels.map((v) => v.toFixed(1)).join(", ")})`);
+const DERIVED = JSON.parse(readFileSync(join(ROOT, "audio", "derived-steps.json"), "utf8")).takes;
+const SRC_OF = { footstepC: "footstepA", footstepD: "footstepA", footstepE: "footstepB", footstepF: "footstepB" };
+for (const [k, src] of Object.entries(SRC_OF)) {
+  const d = DERIVED[k], own = LEVELS[FILES[k].file], from = LEVELS[FILES[src].file];
+  ok(d && d.file === FILES[k].file && d.from === FILES[src].file, `${k} is derived from ${src}'s recording, as audio/derived-steps.json says`);
+  ok(Math.abs(own.momentary - from.momentary) <= 1, `${k} measures ${own.momentary.toFixed(2)} LUFS, within 1 dB of ${src}'s ${from.momentary.toFixed(2)} (levels.json)`);
+  ok(Math.abs(d.pitchPercent) <= 3 && Math.abs(2 ** (d.pitchCents / 1200) - 1) <= 0.03, `${k}'s pitch is moved ${d.pitchPercent} %, within 3 %`);
+  ok(d.trimSeconds > 0 && d.trimSeconds < 0.02 && d.eq.length > 0 && Math.abs(own.seconds - from.seconds) < 0.05, `${k} is trimmed (${d.trimSeconds} s) and EQ'd (${d.eq}) and is as long as its source within 50 ms`);
+}
+{
+  // they are four different sounds, not copies: distinct bytes, distinct hashes
+  const hashes = STEPS.map((k) => LEVELS[FILES[k].file].sha256);
+  ok(new Set(hashes).size === 6, "the six takes are six different files");
+}
 
 // ---- headroom ----
 // The sets below are what the code fires on one tick over what is already
@@ -394,7 +416,7 @@ ok(audio.DUCK_DB === -10 && audio.DUCK_SEC === 2.5 && audio.CROSSFADE_SEC === 3 
 if (process.argv.includes("--table")) {
   console.log("\n| Sound | Role | Fires | File | File, LUFS | Peak, dBFS | Gain before | Heard before | Gain now | Now, LUFS | Change |");
   console.log("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-  const NEW = ["crowdCheer", "footstepA", "footstepB"]; // added after 2026-10-07, so never heard at the old gains
+  const NEW = ["crowdCheer", "footstepA", "footstepB", "footstepC", "footstepD", "footstepE", "footstepF"]; // added after 2026-10-07, so never heard at the old gains
   for (const r of rows) { const n = NEW.includes(r.key);
     console.log(`| \`${r.key}\`${r.vol < 1 ? " × " + r.vol : ""} | ${r.role} | ${OFTEN[r.key]}${r.vol < 1 ? ", by staff" : ""} | \`${r.file.replace("audio/", "")}\` | ${r.fileLevel.toFixed(1)}${r.loop ? " I" : ""} | ${LEVELS[r.file].peak.toFixed(1)} | ${n ? "new" : +r.was.toFixed(3)} | ${n ? "new" : r.before.toFixed(1)} | ${+r.gain.toFixed(3)} | ${r.level.toFixed(1)} | ${n ? "new" : f1(r.level - r.before) + " dB"} |`); }
 }

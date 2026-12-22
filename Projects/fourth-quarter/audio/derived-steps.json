@@ -1,0 +1,65 @@
+{
+  "what": "The four footstep takes tools/derive-steps.mjs derives from the two CC0 recordings: the move made to each (pitch in cents, trim, EQ, gain) and the level it ended at, loudest 400 ms and sample peak in dB, against its source's. deltaDb is what test/smoke-mix.mjs holds to 1 dB.",
+  "takes": {
+    "footstepC": {
+      "file": "audio/sfx/footsteps/step-wood-c.ogg",
+      "from": "audio/sfx/footsteps/step-wood-a.ogg",
+      "pitchCents": 40,
+      "pitchPercent": 2.34,
+      "trimSeconds": 0.004,
+      "eq": "equalizer 2500 1.0q +2",
+      "gainDb": -0.21,
+      "seconds": 0.23,
+      "momentary": -40.91,
+      "peak": -20.75,
+      "sourceMomentary": -40.81,
+      "sourcePeak": -20.85,
+      "deltaDb": -0.1
+    },
+    "footstepD": {
+      "file": "audio/sfx/footsteps/step-wood-d.ogg",
+      "from": "audio/sfx/footsteps/step-wood-a.ogg",
+      "pitchCents": -45,
+      "pitchPercent": -2.57,
+      "trimSeconds": 0.002,
+      "eq": "equalizer 4000 1.0q -3",
+      "gainDb": 0.12,
+      "seconds": 0.24,
+      "momentary": -40.97,
+      "peak": -22.01,
+      "sourceMomentary": -40.81,
+      "sourcePeak": -20.85,
+      "deltaDb": -0.16
+    },
+    "footstepE": {
+      "file": "audio/sfx/footsteps/step-wood-e.ogg",
+      "from": "audio/sfx/footsteps/step-wood-b.ogg",
+      "pitchCents": 35,
+      "pitchPercent": 2.04,
+      "trimSeconds": 0.003,
+      "eq": "highpass 90",
+      "gainDb": 1.93,
+      "seconds": 0.31,
+      "momentary": -33.73,
+      "peak": -16.52,
+      "sourceMomentary": -33.7,
+      "sourcePeak": -12.81,
+      "deltaDb": -0.03
+    },
+    "footstepF": {
+      "file": "audio/sfx/footsteps/step-wood-f.ogg",
+      "from": "audio/sfx/footsteps/step-wood-b.ogg",
+      "pitchCents": -48,
+      "pitchPercent": -2.73,
+      "trimSeconds": 0.005,
+      "eq": "equalizer 1200 1.0q +2",
+      "gainDb": -0.34,
+      "seconds": 0.31,
+      "momentary": -33.7,
+      "peak": -12.68,
+      "sourceMomentary": -33.7,
+      "sourcePeak": -12.81,
+      "deltaDb": 0.01
+    }
+  }
+}

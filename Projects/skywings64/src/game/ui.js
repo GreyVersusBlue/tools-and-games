@@ -7,19 +7,19 @@ export const VEHICLE_INFO = {
   hangGlider: {
     name: 'HANG GLIDER', kind: 'wind', accent: '#ff7a45',
     hint: 'PRESS SPACE TO LAUNCH',
-    controls: [['W / S', 'Pitch down / up'], ['A / D', 'Bank left / right'], ['Q / E', 'Yaw'], ['SPACE', 'Launch'], ['X', 'Air brake'], ['C', 'Camera'], ['ESC', 'Pause']],
+    controls: [['W / S', 'Pitch down / up'], ['A / D', 'Bank left / right'], ['Q / E', 'Yaw'], ['SPACE', 'Launch'], ['X', 'Air brake'], ['C', 'Camera'], ['ESC', 'Pause'], ['N', 'Sound on / off']],
     blurb: 'Ride thermals and glide. No engine - watch your speed to avoid a stall.',
   },
   gyrocopter: {
     name: 'GYROCOPTER', kind: 'rotor', accent: '#4da3ff',
     hint: 'HOLD SHIFT (OR R) FOR THROTTLE',
-    controls: [['SHIFT / R', 'Throttle up'], ['CTRL / F', 'Throttle down'], ['W / S', 'Pitch'], ['A / D', 'Bank'], ['Q / E', 'Yaw'], ['SPACE', 'Drop bomb'], ['C', 'Camera']],
+    controls: [['SHIFT / R', 'Throttle up'], ['CTRL / F', 'Throttle down'], ['W / S', 'Pitch'], ['A / D', 'Bank'], ['Q / E', 'Yaw'], ['SPACE', 'Drop bomb'], ['C', 'Camera'], ['N', 'Sound on / off']],
     blurb: 'Rotor lift and forward thrust. Cut throttle and flare to land.',
   },
   rocketBelt: {
     name: 'ROCKET BELT', kind: 'rocket', accent: '#7dff5a',
     hint: 'HOLD SHIFT (OR R) TO THRUST',
-    controls: [['SHIFT / R', 'Thrust up'], ['CTRL / F', 'Thrust down'], ['W / S', 'Lean fwd / back'], ['A / D', 'Lean left / right'], ['Q / E', 'Turn'], ['B', 'Boost'], ['C', 'Camera']],
+    controls: [['SHIFT / R', 'Thrust up'], ['CTRL / F', 'Thrust down'], ['W / S', 'Lean fwd / back'], ['A / D', 'Lean left / right'], ['Q / E', 'Turn'], ['B', 'Boost'], ['C', 'Camera'], ['N', 'Sound on / off']],
     blurb: 'Fuel-limited hover jets. Plan hops, feather thrust, and touch down gently.',
   },
 };
@@ -117,7 +117,7 @@ export function titleHTML() {
     <div class="sw-touchnote">BEST ON A COMPUTER WITH A KEYBOARD AND MOUSE</div>
     <a class="sw-home" href="/">ALL GAMES</a>
     <div class="sw-foot">
-      ${prompt(['W', 'A', 'S', 'D'], PAD_DPAD, 'FLY')} ${prompt(['SHIFT', 'CTRL'], P('RT', 'tr') + P('LT', 'tr'), 'THROTTLE')} ${prompt(['SPACE'], PAD_A, 'ACTION')} ${prompt(['C'], P('Y', 'y'), 'CAMERA')} ${prompt(['ESC'], P('☰', 'dp'), 'PAUSE')}
+      ${prompt(['W', 'A', 'S', 'D'], PAD_DPAD, 'FLY')} ${prompt(['SHIFT', 'CTRL'], P('RT', 'tr') + P('LT', 'tr'), 'THROTTLE')} ${prompt(['SPACE'], PAD_A, 'ACTION')} ${prompt(['C'], P('Y', 'y'), 'CAMERA')} ${prompt(['ESC'], P('☰', 'dp'), 'PAUSE')} <span class="sw-prompt"><kbd class="kbd-only">N</kbd><em>SOUND</em></span>
     </div>
   </div>`;
 }
@@ -186,7 +186,7 @@ export function pauseHTML(sandbox) {
     <button data-act="confirm" autofocus>RESUME</button>
     <button data-act="retry">${sandbox ? 'RESPAWN' : 'RETRY'} <small>R</small></button>
     <button data-act="menu">QUIT TO MENU <small>M</small></button>
-    <div class="sw-foot l">${prompt(['ESC'], PAD_B, 'RESUME')} <span class="sw-prompt"><kbd class="kbd-only">O</kbd><em>SETTINGS</em></span></div>
+    <div class="sw-foot l">${prompt(['ESC'], PAD_B, 'RESUME')} <span class="sw-prompt"><kbd class="kbd-only">O</kbd><em>SETTINGS</em></span> <span class="sw-prompt"><kbd class="kbd-only">N</kbd><em>SOUND</em></span></div>
   </div></div>`;
 }
 
@@ -296,7 +296,7 @@ function settingsMarkup() {
     <div class="hd"><h2 id="sw-set-t">SETTINGS</h2><button type="button" class="x" data-close aria-label="Close settings">&times;</button></div>
     <div class="grp"><h3>GRAPHICS</h3>
       <div class="row"><span>Quality</span>${seg('quality', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], s.quality)}</div></div>
-    <div class="grp"><h3>AUDIO</h3>${slider('master', 'Master volume', s.master)}${slider('music', 'Music', s.music)}${slider('sfx', 'Sound effects', s.sfx)}</div>
+    <div class="grp"><h3>AUDIO</h3>${slider('master', 'Master volume', s.master)}${slider('music', 'Music', s.music)}${slider('sfx', 'Sound effects', s.sfx)}${toggle('muted', 'Sound off (N)', s.muted)}</div>
     <div class="grp"><h3>FLIGHT &amp; CAMERA</h3>
       ${slider('shake', 'Camera shake', s.shake)}
       ${toggle('invertPitch', 'Invert pitch', s.invertPitch)}

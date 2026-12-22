@@ -717,7 +717,7 @@ export class Soundscape {
   /** How many turns of the lamp until the next horn: 4 to 7, from the module's own generator. */
   nextHornTurns() { return HORN_TURNS_MIN + this._hornRng() * (HORN_TURNS_MAX - HORN_TURNS_MIN); }
 
-  // The lighthouse horn, far off: two tones a major third apart (G3 and B3: low, but high enough for a small speaker to play) through a lowpass,
+  // The lighthouse horn, far off: two G3 saws a slow beat apart (low, but high enough for a small speaker to play) through a lowpass,
   // a slow swell and a longer fall. `near` 0..1 is how close the walker is (the
   // lamp is 600 m west of the home beach, so mostly it is far). Only at night,
   // and never twice inside HORN_MIN_GAP seconds of the audio clock.

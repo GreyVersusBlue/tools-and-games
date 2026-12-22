@@ -22,6 +22,7 @@ export class Player {
     this.cam.position.set(0, EYE, 3.4);
     this.yaw = Math.PI; this.pitch = 0;
     this.keys = {};
+    this.walked = 0;          // metres covered by the player's own keys, read by takeWalked()
     this.locked = false;
     this.ticket = null;       // ticket being carried
     this.carryMesh = null;
@@ -228,6 +229,7 @@ export class Player {
     // RADIUS, and the eye is re-read off the floor after every step, so the
     // camera climbs the stair and stops at the rail.
     const p = this.cam.position;
+    const x0 = p.x, z0 = p.z;
     const tryAxis = (dx, dz) => {
       const nx = p.x + dx, nz = p.z + dz;
       if (!inBounds(nx, nz, RADIUS)) return;
@@ -240,5 +242,13 @@ export class Player {
     tryAxis(move.x, 0);
     tryAxis(0, move.z);
     p.y = EYE + floorY(p.x, p.z);
+    // AU28: the ground this player's own keys covered, after the walls had their
+    // say (a step into a counter covers none). A push or a teleport changes
+    // pos without coming through here, so it is never counted, and the
+    // footsteps are timed by this number (walk.js PlayerSteps).
+    this.walked += Math.hypot(p.x - x0, p.z - z0);
   }
+
+  /** The metres walked by the player's own keys since the last call. */
+  takeWalked() { const w = this.walked; this.walked = 0; return w; }
 }

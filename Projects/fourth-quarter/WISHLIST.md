@@ -289,7 +289,10 @@ sound, then the texture pop.
    2026-11-06 (TG-37, #1032)**: two CC0 wood takes by TinyWorlds under
    `audio/sfx/footsteps/`, played for the walking crowd through `walk.js`'s
    `Footfalls` (nearest 3, 6 a second, 9 m earshot); nobody has heard them.
-   Not done there: the player's own steps, and any variation by floor.
+   **Six takes and the player's own steps shipped on 2026-12-21 (AU28,
+   #1129)**: four takes derived from the two recordings, no take twice running
+   for any walker or the player, the player's steps at a lower level; nobody has
+   heard them. Not done: variation by floor.
    **The cheer and the groan's OGG shipped on 2026-11-04 (TG-36)**: a Mules
    win plays `crowd-cheer.ogg` ("Well Done" by qubodup, CC0) after the
    whistle, level with the groan, and the groan is `crowd-groan.ogg`, so
@@ -309,8 +312,8 @@ sound, then the texture pop.
    `node tools/measure-audio.mjs` run where a decoder is, or CI is red (the
    music has its own: `MUSIC_TRIM` and `node tools/music/make-music.mjs`).
    **Web Audio, MP3 siblings, a saved mute and a volume slider shipped on
-   2026-12-19 (AU02, #1095)**; nobody has heard it. What is left of the sound
-   is more footstep takes (AU28).
+   2026-12-19 (AU02, #1095)**; nobody has heard it. Nothing of the sound that
+   was listed is left but a listen (ML-88).
 2. **The texture pop, and a 512 px tier.** A texture that lands after "Take
    the Floor" still pops in, and the 1k tier is one size for every surface.
    The order-of-magnitude cut itself is done (#201, #622); this is what Devon's
