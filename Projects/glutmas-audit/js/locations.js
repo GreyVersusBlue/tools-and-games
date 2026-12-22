@@ -376,7 +376,7 @@ export const LOCATIONS = [
       ["wheel", "The chore wheel", ["A spider has done more on this wheel than anybody.", "The little blank ornament still swings from the hub."], "orn"],
       ["cauldron", "Soup cauldron", ["It's just the bay leaf now."]],
       ["greenhouse", "Greenhouse", ["Wendeline has gone. She left a note with one word on it. It's a gardening term, technically."]],
-      ["mugs", "Mug shelf", ["Empty. Every mug is under somebody's cushion."]],
+      ["mugs", "Mug shelf", ["These are the communal ones. Nobody will wash them, because nobody uses them. Everybody's own mug is under their cushion."]],
       ["gourd", "The talking gourd", ["It's been held by the same man since Tuesday. He isn't saying anything. He says that's his point."]],
     ],
     asks: [

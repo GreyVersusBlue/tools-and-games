@@ -1,17 +1,25 @@
 """Turns the full-size PNGs into the game's WebPs and rewrites js/art.js.
-python3 tools/make-art.py <folder of gm_*.png>. Missing pictures are fine: the game shows a placeholder."""
+python3 tools/make-art.py <folder of gm_*.png>"""
 import sys, pathlib
 from PIL import Image
 SRC=pathlib.Path(sys.argv[1]); GAME=pathlib.Path(__file__).resolve().parent.parent; OUT=GAME/'art'; OUT.mkdir(exist_ok=True)
 FACES={'a':dict(vane=(75,90,160),bettina=(281,190,160),hasp=(482,122,160),plumb=(687,180,160),wick=(902,85,180),fennel=(1108,135,160)),
  'b':dict(mags=(95,135,170),philtre=(337,125,160),odd=(585,108,180),quill=(845,118,160),nib=(1062,148,170)),
  'c':dict(bain=(158,58,170),tallow=(440,80,170),dray=(738,75,170),goose=(990,255,190))}
-CLUES=['receipt','pattern','wax','minutes','letter','quilt']; TOOLS=['ledger','stamp','telegram','watch','gloves','whistle']
+CLUES=['receipt','pattern','wax','minutes','letter','quilt']
 have=[]
 def save(im,name,q=80): im.convert('RGB').save(OUT/f'{name}.webp',quality=q,method=6); have.append(name)
 # Where each of the six objects sits on its sheet: center x, center y, half-width, at 1344 wide.
 # Measured by eye (cream on cream defeats detection). A sheet not listed is cut in even squares; add it here once it's looked at.
-CROPS={'ornaments_1':[(315,207,150),(673,210,150),(1069,205,155),(267,548,155),(670,565,155),(1068,563,150)]}
+CROPS={'ornaments_1':[(315,207,150),(673,210,150),(1069,205,155),(267,548,155),(670,565,155),(1068,563,150)],
+ 'ornaments_2':[(297, 214, 165),(664, 214, 147),(1043, 214, 126),(301, 560, 151),(651, 546, 157),(1057, 560, 151)],
+ 'ornaments_3':[(269, 210, 157),(671, 231, 176),(1063, 217, 161),(273, 560, 154),(680, 560, 165),(1065, 550, 154)],
+ 'ornaments_4':[(248, 221, 168),(675, 224, 140),(1085, 206, 165),(258, 545, 154),(655, 556, 161),(1078, 546, 154)],
+ 'ornaments_5':[(266, 203, 162),(672, 210, 168),(1085, 204, 157),(267, 567, 148),(678, 571, 165),(1088, 553, 171)],
+ 'ornaments_6':[(267, 220, 168),(664, 217, 174),(1085, 249, 157),(263, 581, 133),(675, 566, 148),(1065, 566, 112)],
+ 'clues':[(288, 221, 165),(672, 227, 176),(1050, 227, 118),(293, 573, 148),(671, 567, 157),(1053, 566, 146)]}
+# Head boxes in the square portraits: left, top, size, in 380ths.
+HEADS=dict(vane=(95, 25, 190),bettina=(110, 20, 200),hasp=(95, 30, 200),plumb=(95, 30, 200),wick=(100, 15, 220),fennel=(95, 22, 190),mags=(95, 30, 200),philtre=(90, 22, 225),odd=(80, 32, 225),quill=(90, 35, 215),nib=(50, 22, 270),bain=(100, 25, 215),tallow=(90, 22, 220),dray=(95, 25, 205),goose=(70, 30, 250))
 def cells(p,names):
     im=Image.open(p); f=im.width/1344; key=p.stem[3:]
     if key not in CROPS: print('no measured crops for',key,'yet: using even squares')
@@ -28,9 +36,9 @@ for p in sorted(SRC.glob('gm_*.png')):
     if n.startswith('ref_'): continue
     if n.startswith('ornaments_'): b=(int(n[-1])-1)*6; cells(p,[f'orn_{b+i+1:02}' for i in range(6)])
     elif n=='clues': cells(p,['clue_'+c for c in CLUES])
-    elif n=='tools': cells(p,['tool_'+c for c in TOOLS])
+    elif n=='tools': continue   # not used by the game
     elif n.startswith('face_'):
-        im=Image.open(p); w,h=im.size; s=min(w,h)*.62; x,y=(w-s)/2,h*.06
+        im=Image.open(p); w,h=im.size; x,y,s=(v*w/380 for v in HEADS[n[5:]])
         save(im.crop(tuple(round(v) for v in(x,y,x+s,y+s))).resize((240,240),Image.LANCZOS),n,86)
     else:
         im=Image.open(p)

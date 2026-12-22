@@ -4,8 +4,7 @@ A point-and-click holiday comedy about economics, for adults. You are a junior
 auditor with five days to rule on whether a snowbound town may keep a holiday it
 cannot afford. Not tied to any class.
 
-On the board since 2026-12-22 with some art still to come: a missing picture
-shows a placeholder and the scene still plays.
+On the board since 2026-12-22, with all its art in.
 
 ## How a game runs
 

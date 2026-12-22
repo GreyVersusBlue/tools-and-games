@@ -42,6 +42,13 @@ for (const [k, spots] of Object.entries(HOTSPOTS)) {
 for (const a of ART) if (/^(02_|03_|04_|loc_|track_)/.test(a)) ok(HOTSPOTS[a], `${a} has hotspots`);
 ok(Object.keys(MAP).sort().join() === [...E.LOC_IDS, "square"].sort().join(), "the map has every location and the square");
 
+// Every picture the game can ask for exists, so nobody meets a placeholder.
+for (const k of Object.keys(want)) ok(ART.has(k), `a picture for ${k}`);
+for (const e of Object.values(ENDINGS).flatMap(e => e.n ? [e] : [e.endorse, e.dissent])) ok([...ART].some(a => a.startsWith(`end_${String(e.n).padStart(2, "0")}_`)), `a picture for ending ${e.n}`);
+for (const o of ORNAMENTS) ok(ART.has(`orn_${String(o.n).padStart(2, "0")}`), `a picture for ornament ${o.n}`);
+for (const c of Object.keys(CLUES)) ok(ART.has("clue_" + c), `a picture for clue ${c}`);
+for (const a of ["00_title", "01_map", "05_hearing"]) ok(ART.has(a), `a picture for ${a}`);
+
 // ---------------------------------------------------------------- playing
 // Plays one whole audit. `route` lists where to go; "bed" stays in.
 function play(state, ally, ruling, route, { click = true } = {}) {

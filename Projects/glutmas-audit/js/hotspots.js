@@ -29,6 +29,9 @@ export const HOTSPOTS = {
 "loc_12_baths_before": { keeper:[32,34,9.5,56], gold:[20,27.5,16.5,56], plain:[42,27.5,16,56], plank:[63.5,27.5,16.5,56], pipe:[13,8,60,19], towels:[84.5,36,12.5,58], goose:[72,59,11.5,33] },
 "loc_11_common_after": { keeper:[28,37,12,52], pond:[0,63,20,22], post:[20.5,25,5,58], trough:[57,66,15,12], wall:[40,47,28,12], hut:[67,32,27,38], goose:[69.5,14,9.5,20] },
 "loc_12_baths_after": { keeper:[56.5,35,10.5,55], gold:[20,28,16,56], plain:[42,28,16,56], plank:[63.5,28,16.5,56], pipe:[13,9,60,18], towels:[84.5,35,12.5,59], goose:[72.5,60,11,33] },
+"loc_08_planning_after": { keeper:[69,32,15,62], charts:[15,8,40,32], model:[40,49,27,19], tubes:[43.5,33,12,23], trays:[23,34,14,57], mitten:[3,62,21,28], goose:[25,16,11.5,19] },
+"loc_09_enough_before": { keeper:[31.5,40,17,48], wheel:[5,30,17,57], cauldron:[21,39,14,25], greenhouse:[75,17,15,64], mugs:[53,28,14,17], gourd:[55,49,7,28], goose:[79,45,8.5,17] },
+"loc_09_enough_after": { keeper:[32,40,18,47], wheel:[4.5,30,16.5,55], cauldron:[21,38,14,25], greenhouse:[75,17,15,53], mugs:[53,28,13.5,16], gourd:[54.5,48,7.5,28], goose:[79,45,8.5,16] },
 // Track scenes. An object the picture doesn't show is left out here and stays in the list.
 "track_1_exchange_midpoint": { tape:[25,0,45,18], nib:[50,22,17,55], crowd:[70,51,30,33] },
 "track_1_exchange_climax": { half:[35,35,10,27], inside:[55,35,10,27], crowd:[0,46,22,40] },
