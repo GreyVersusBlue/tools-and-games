@@ -325,6 +325,8 @@ jobs:
             commands: |
               node Projects/integer-foundry/test/smoke-targets.mjs
               node Projects/integer-foundry/test/browser.mjs
+              node Projects/integer-foundry/test/audio.mjs
+              node Projects/integer-foundry/test/audio-browser.mjs
 
           # browser.mjs flies one real shot, which costs about ten seconds of wall
           # clock here: Orbital's rAF loop runs at 6 to 7 fps under a
