@@ -416,9 +416,9 @@ What the table says about 2026-10-07:
   patron and staff body and the player, chosen with a small generator of its
   own so the game's seeded numbers are never drawn from. The player's feet are
   `walk.js`'s `PlayerSteps`, one per 0.75 m that the player's own keys
-  covered (`Player.takeWalked()`, after the walls), at 0.3 of the volume a crowd
-  step has at 0 m and under every crowd step inside 3 m. Standing, walking into a
-  counter, a push or a teleport are silent. **Nobody has heard them.**
+  covered (`Player.takeWalked()`, after the walls), at 0.2 of the volume a crowd
+  step has at 0 m and under every crowd step inside 4 m. Standing, walking into a
+  counter, a push or a teleport, and the report screen, are silent. **Nobody has heard them.**
 
 What a gain cannot fix, left as it is: `stinger-kickoff.ogg` peaks at -1.0
 dBFS over a body of -23.6 LUFS, so it is the file that sets the ceiling and
