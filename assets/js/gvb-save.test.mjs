@@ -638,6 +638,7 @@ await (async () => {
     ["Projects/Merchant/", "Merchant"],
     ["Projects/knights-journey/", "Knight's Journey"],
     ["Projects/pelican-cay/", "Pelican Cay"],
+    ["Projects/glutmas-audit/", "The Glutmas Audit"],
   ];
 
   const SKIP = ["node_modules", "/.git/", "/libs/", "assets/js/gvb-save"];
