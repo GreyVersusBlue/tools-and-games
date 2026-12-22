@@ -40,7 +40,7 @@ either.
 
 ## Tests
 
-Three passes (and a short fourth, below). The first needs nothing but Node; the other two need a browser
+Three passes, plus a short sound check, below. The first needs nothing but Node; the other two need a browser
 and are optional tooling — a machine without Playwright loses those, not the
 suite.
 
