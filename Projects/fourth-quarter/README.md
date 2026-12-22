@@ -350,6 +350,10 @@ with each file's SHA-256, because CI has no decoder.
 | `pour` | work | while pouring | `sfx/qte/qte-pour-loop.ogg` | -36.6 I | -8.4 | 0.44 | -43.7 | 0.48 | -42.9 | +0.8 dB |
 | `footstepA` | step | a body in earshot takes a step, at most 3 at a time and 6 a second | `sfx/footsteps/step-wood-a.ogg` | -40.8 | -20.9 | new | new | 0.64 | -44.7 | new |
 | `footstepB` | step | the other take of the same step | `sfx/footsteps/step-wood-b.ogg` | -33.7 | -12.8 | new | new | 0.288 | -44.5 | new |
+| `footstepC` | step | a pitched, trimmed and EQ'd take of A (AU28) | `sfx/footsteps/step-wood-c.ogg` | -40.9 | -20.8 | new | new | 0.648 | -44.7 | new |
+| `footstepD` | step | the same, the other way | `sfx/footsteps/step-wood-d.ogg` | -41.0 | -22.0 | new | new | 0.648 | -44.7 | new |
+| `footstepE` | step | a take of B (AU28) | `sfx/footsteps/step-wood-e.ogg` | -33.7 | -16.5 | new | new | 0.288 | -44.5 | new |
+| `footstepF` | step | the same, the other way | `sfx/footsteps/step-wood-f.ogg` | -33.7 | -12.7 | new | new | 0.288 | -44.5 | new |
 
 What the table says about 2026-10-07:
 
@@ -403,7 +407,18 @@ What the table says about 2026-10-07:
   clips read low): 8.4 dB under a walkout and 5.3 dB over the bed's programme
   loudness, so they are in the room and not on top of it. The player's own
   feet and the staff at their posts do not make a sound. `test/smoke-footfalls.mjs`
-  (16) holds the throttle in Node. **Nobody has heard them.**
+  (41 now, with AU28) holds the throttle, the takes and the player's steps in Node. **Nobody has heard them.**
+  **Six takes and the player's own steps shipped on 2026-12-21 (AU28, #1129).**
+  Four more takes are the two recordings moved by under 3 % in pitch, trimmed
+  and EQ'd with sox (`tools/derive-steps.mjs`, `audio/derived-steps.json`,
+  `audio/SOURCES.md`), each within 0.2 dB of its source. `audio.playStep(vol,
+  who)` picks the take: never the one that walker made last, a walker being each
+  patron and staff body and the player, chosen with a small generator of its
+  own so the game's seeded numbers are never drawn from. The player's feet are
+  `walk.js`'s `PlayerSteps`, one per 0.75 m that the player's own keys
+  covered (`Player.takeWalked()`, after the walls), at 0.3 of the volume a crowd
+  step has at 0 m and under every crowd step inside 3 m. Standing, walking into a
+  counter, a push or a teleport are silent. **Nobody has heard them.**
 
 What a gain cannot fix, left as it is: `stinger-kickoff.ogg` peaks at -1.0
 dBFS over a body of -23.6 LUFS, so it is the file that sets the ceiling and

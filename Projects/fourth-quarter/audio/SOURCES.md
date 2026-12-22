@@ -34,6 +34,24 @@ the archive's `stone01.ogg` or the third wood take are the swaps if they read
 wrong. They are levelled by measurement to -44.6 LUFS (loudest 400 ms), far
 under every cue.
 
+## Derived footstep takes (AU28, TG-128, 2026-12-21)
+
+| File | Key in `js/audio.js` | Derived from | Pitch | Trim | EQ | Gain | Loudest 400 ms vs its source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `sfx/footsteps/step-wood-c.ogg`, `.mp3` | `footstepC` | `step-wood-a.ogg` (TinyWorlds wood01, CC0) | +40 cents (+2.3 %) | 4 ms off the front | peak +2 dB at 2.5 kHz, Q 1 | -0.21 dB | -0.10 dB |
+| `sfx/footsteps/step-wood-d.ogg`, `.mp3` | `footstepD` | `step-wood-a.ogg` | -45 cents (-2.6 %) | 2 ms | dip -3 dB at 4 kHz, Q 1 | +0.12 dB | -0.16 dB |
+| `sfx/footsteps/step-wood-e.ogg`, `.mp3` | `footstepE` | `step-wood-b.ogg` (TinyWorlds wood03, CC0) | +35 cents (+2.0 %) | 3 ms | high-pass 90 Hz | +1.93 dB | -0.03 dB |
+| `sfx/footsteps/step-wood-f.ogg`, `.mp3` | `footstepF` | `step-wood-b.ogg` | -48 cents (-2.7 %) | 5 ms | peak +2 dB at 1.2 kHz, Q 1 | -0.34 dB | +0.01 dB |
+
+Made by `tools/derive-steps.mjs` with sox (`pitch`, `trim`, `equalizer` or
+`highpass`, `gain`) from the two CC0 recordings above: no new recording and no
+new source, so the licence is theirs, CC0. Every pitch move is under 3 % (51
+cents). Each file's gain was set so its loudest 400 ms matches its source's
+within 0.1 dB (`audio/derived-steps.json` has the figures, and
+`test/smoke-mix.mjs` holds them to 1 dB from `audio/levels.json`), then
+written as Vorbis at quality 4 and given an MP3 sibling by `tools/make-mp3.mjs`
+like every other file. Nobody has heard them.
+
 ## Not recorded
 
 The other fourteen files were vendored before anyone wrote their sources

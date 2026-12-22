@@ -328,3 +328,31 @@ export class Footfalls {
     return out;
   }
 }
+
+// ---- the player's own steps (AU28) ----
+//
+// The crowd's feet are Footfalls, which watches positions. The player's are not
+// read off a position at all, because a position can change without a step:
+// `moved` is what Player.takeWalked() reports, the ground the player's own keys
+// covered this frame after the walls had their say. A push, a teleport or the
+// camera put back on its spawn changes the position and reports nothing, so it
+// is never a step; standing, or walking into a counter, reports 0 and is
+// silent. One step per STRIDE metres, never more than one a frame, at
+// PLAYER_STEP_VOL: under every crowd step within 4 m, because they are your own
+// feet and the crowd's are the ones that tell you who is near. Nobody has
+// heard the number.
+
+export const PLAYER_STEP_VOL = 0.3;
+
+export class PlayerSteps {
+  constructor() { this.run = 0; }
+  /** moved: metres the player's keys covered since the last call. Returns
+   *  [{ vol }]: one entry when a stride has been completed, else none. */
+  update(moved) {
+    if (!(moved > 0)) { this.run = 0; return []; }
+    this.run += moved;
+    if (this.run < STRIDE) return [];
+    this.run %= STRIDE;
+    return [{ vol: PLAYER_STEP_VOL }];
+  }
+}
