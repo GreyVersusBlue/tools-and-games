@@ -102,6 +102,9 @@
     #walk-keys ul { list-style: none; }
     #walk-keys li { margin: 5px 0; }
     #walk-keys .what { color: var(--text-dim); }
+    #walk-sound { align-items: center; }
+    #walk-sound label { color: var(--text); font-size: 13px; }
+    #walk-sound input[type="range"] { width: 160px; accent-color: var(--accent); }
     #walk-overlay .row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
     #walk-controls-hint:empty { display: none; }
     body.touch #walk-keys { display: none; }
@@ -223,6 +226,11 @@
         <button id="walk-hunt" class="hidden">⭐ Star hunt — find the hidden stars</button>
         <button id="walk-seated" aria-pressed="false" title="Walk it seated: eye at 48 in, a half-inch threshold, 1:12 at most, and only the doors a chair rolls through">♿ Sit in the chair</button>
         <button id="walk-late" class="hidden">🏃 Late for class</button>
+      </div>
+      <div class="row" id="walk-sound" role="group" aria-label="Sound">
+        <button id="walk-mute" aria-pressed="false">🔊 Sound on</button>
+        <label for="walk-volume">Volume <span id="walk-volume-value">70%</span></label>
+        <input id="walk-volume" type="range" min="0" max="100" step="1" value="70" />
       </div>
       <p style="font-size:11px">
         Made with <a href="https://greyversusblue.com/Projects/school-generator/" style="color:var(--accent)">School Generator</a> —
@@ -89610,6 +89618,76 @@ function initAudio(camera, opts = {}) {
 
 return { initAudio };
 })();
+// ---- js/soundprefs.js ----
+const __m_js_soundprefs_js = (() => {
+
+// soundprefs.js — what a person set on the sound controls, kept across a
+// reload (AU27). Two small records, each under a key of its own, so no
+// existing key moves (locked decision #36):
+//
+//   sg-walk-sound    { volume: 0..1, muted: bool }   the saved standalone walk
+//   sg-editor-tick   "1" or absent                   the editor's placing tick
+//
+// Everything here takes the storage as an argument and never reaches for a
+// global, so a Node test can hand it a Map, a store that throws, or nothing.
+// A saved walk is usually opened from file://, where some browsers refuse
+// even the *property read* `window.localStorage` with a SecurityError, so
+// `storageOf` is the one place that touches it and it never throws.
+//
+// No import: the walk export bundles walk-main.js's import graph, and a
+// leaf module with no imports is the easiest thing for it to carry.
+
+const WALK_SOUND_KEY = 'sg-walk-sound';
+const EDITOR_TICK_KEY = 'sg-editor-tick';
+const DEFAULT_VOLUME = 0.7;   // audio.js's own starting volume
+
+// The storage a page is allowed to use, or null. Never throws.
+function storageOf(win) {
+  try {
+    const s = win && win.localStorage;
+    return s && typeof s.getItem === 'function' && typeof s.setItem === 'function' ? s : null;
+  } catch { return null; }
+}
+
+// Whatever was stored, as the record it must be. This is the repair path:
+// a volume that is not a finite number is the default, one out of range is
+// clamped, and only the boolean `true` means muted.
+function repairWalkSound(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const v = typeof r.volume === 'number' && Number.isFinite(r.volume) ? r.volume : DEFAULT_VOLUME;
+  return { volume: Math.min(1, Math.max(0, v)), muted: r.muted === true };
+}
+
+function loadWalkSound(storage) {
+  try {
+    const text = storage ? storage.getItem(WALK_SOUND_KEY) : null;
+    return repairWalkSound(text ? JSON.parse(text) : null);
+  } catch { return repairWalkSound(null); }
+}
+
+// True when the write took.
+function saveWalkSound(storage, rec) {
+  try {
+    if (!storage) return false;
+    storage.setItem(WALK_SOUND_KEY, JSON.stringify(repairWalkSound(rec)));
+    return true;
+  } catch { return false; }
+}
+
+function loadEditorTick(storage) {
+  try { return !!storage && storage.getItem(EDITOR_TICK_KEY) === '1'; } catch { return false; }
+}
+
+function saveEditorTick(storage, on) {
+  try {
+    if (!storage) return false;
+    if (on) storage.setItem(EDITOR_TICK_KEY, '1'); else storage.removeItem(EDITOR_TICK_KEY);
+    return true;
+  } catch { return false; }
+}
+
+return { WALK_SOUND_KEY, EDITOR_TICK_KEY, DEFAULT_VOLUME, storageOf, repairWalkSound, loadWalkSound, saveWalkSound, loadEditorTick, saveEditorTick };
+})();
 // ---- js/lattice.js ----
 const __m_js_lattice_js = (() => {
 const { CELL, DOOR_W } = __m_js_grid_js;
@@ -98277,6 +98355,7 @@ const { catalogEntry } = __m_js_catalog_js;
 const { initRender } = __m_js_render_js;
 const { initWalkthrough } = __m_js_walkthrough_js;
 const { initAudio } = __m_js_audio_js;
+const { storageOf, loadWalkSound, saveWalkSound } = __m_js_soundprefs_js;
 const { doorEvents } = __m_js_sound_js;
 const { MAX_SHOVE } = __m_js_shove_js;
 const { deserialize } = __m_js_save_load_js;
@@ -98323,6 +98402,7 @@ const { floorBounds } = __m_js_shadow_js;
 // The one convention that matters most here is inherited rather than new:
 // this file is a *shell*, thin over the same modules main.js is thin over.
 // Anything smart enough to test belongs in one of them, not here.
+
 
 
 
@@ -98414,6 +98494,27 @@ function boot() {
   // already in the file, where the page has to wait on a fetch.
   if (builtinFiles.size) renderApi.setBuiltinModels(builtinFiles);
   const audio = initAudio(renderApi.walkCamera, { catalogEntry });
+
+  // AU27: the volume and the mute, kept across a reload under their own key
+  // (`sg-walk-sound`). `storageOf` returns null where the page may not use
+  // storage (some browsers refuse it on file://); then the controls work for
+  // this visit and nothing is kept, which is what they did before.
+  const soundStore = storageOf(window);
+  {
+    const prefs = loadWalkSound(soundStore);
+    audio.setVolume(prefs.volume);
+    audio.setMuted(prefs.muted);
+    const vol = $('walk-volume'), volOut = $('walk-volume-value'), mute = $('walk-mute');
+    const show = () => {
+      if (vol) vol.value = String(Math.round(audio.volume * 100));
+      if (volOut) volOut.textContent = `${Math.round(audio.volume * 100)}%`;
+      if (mute) { mute.setAttribute('aria-pressed', String(audio.muted)); mute.textContent = audio.muted ? '🔇 Sound off' : '🔊 Sound on'; }
+    };
+    const keep = () => saveWalkSound(soundStore, { volume: audio.volume, muted: audio.muted });
+    show();
+    if (vol) vol.addEventListener('input', () => { audio.setVolume(Number(vol.value) / 100); show(); keep(); });
+    if (mute) mute.addEventListener('click', () => { audio.setMuted(!audio.muted); show(); keep(); });
+  }
 
   // The leaves' open/shut fractions between frames, so a latch fires once.
   let doorState = new Map();

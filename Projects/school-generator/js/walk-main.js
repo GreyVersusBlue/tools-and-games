@@ -26,6 +26,7 @@ import { catalogEntry } from './catalog.js';
 import { initRender } from './render.js';
 import { initWalkthrough } from './walkthrough.js';
 import { initAudio } from './audio.js';
+import { storageOf, loadWalkSound, saveWalkSound } from './soundprefs.js';
 import { doorEvents } from './sound.js';
 import { MAX_SHOVE } from './shove.js';
 import { deserialize } from './save-load.js';
@@ -128,6 +129,27 @@ function boot() {
   // already in the file, where the page has to wait on a fetch.
   if (builtinFiles.size) renderApi.setBuiltinModels(builtinFiles);
   const audio = initAudio(renderApi.walkCamera, { catalogEntry });
+
+  // AU27: the volume and the mute, kept across a reload under their own key
+  // (`sg-walk-sound`). `storageOf` returns null where the page may not use
+  // storage (some browsers refuse it on file://); then the controls work for
+  // this visit and nothing is kept, which is what they did before.
+  const soundStore = storageOf(window);
+  {
+    const prefs = loadWalkSound(soundStore);
+    audio.setVolume(prefs.volume);
+    audio.setMuted(prefs.muted);
+    const vol = $('walk-volume'), volOut = $('walk-volume-value'), mute = $('walk-mute');
+    const show = () => {
+      if (vol) vol.value = String(Math.round(audio.volume * 100));
+      if (volOut) volOut.textContent = `${Math.round(audio.volume * 100)}%`;
+      if (mute) { mute.setAttribute('aria-pressed', String(audio.muted)); mute.textContent = audio.muted ? '🔇 Sound off' : '🔊 Sound on'; }
+    };
+    const keep = () => saveWalkSound(soundStore, { volume: audio.volume, muted: audio.muted });
+    show();
+    if (vol) vol.addEventListener('input', () => { audio.setVolume(Number(vol.value) / 100); show(); keep(); });
+    if (mute) mute.addEventListener('click', () => { audio.setMuted(!audio.muted); show(); keep(); });
+  }
 
   // The leaves' open/shut fractions between frames, so a latch fires once.
   let doorState = new Map();

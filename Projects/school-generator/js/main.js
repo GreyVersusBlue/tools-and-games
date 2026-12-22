@@ -19,6 +19,8 @@ import { MAX_SHOVE } from './shove.js';
 import { ROOM_TEMPLATES } from './templates.js';
 import { initRender } from './render.js';
 import { initEditor, WALL_KINDS, DOOR_KINDS } from './editor.js';
+import { createEditorTick } from './editortick.js';
+import { storageOf } from './soundprefs.js';
 import { stairMetrics, linksFrom, elevatorsOn, MAX_RUNS, rampMinRuns, rampRunRise, rampOverRise, RAMP_CTRL, stepRampWidth, stepRampSlope } from './stairs.js';
 import { FLOOR_FINISHES, DEFAULT_FINISH, FACADE_MATERIALS, DEFAULT_FACADE } from './finish.js';
 import {
@@ -488,11 +490,15 @@ function designChanged(info = {}) {
   if (collab.wire) collab.moved = true;
 }
 
+// AU27: the editor is silent unless this is turned on in the Sound panel; off,
+// it makes no AudioContext at all.
+const editorTick = createEditorTick({ storage: storageOf(window) });
 const editor = initEditor({
   canvas,
   renderApi,
   getState: () => state,
   onChange: designChanged,
+  onPlace: (kind) => editorTick.tick(kind),
   // The polygon tools have more to say than a fixed per-tool hint — how many
   // corners are down, how big the room is — so they drive the status line.
   onStatus: (text) => { $('status').textContent = text; },
@@ -4345,6 +4351,8 @@ $('audio-volume').addEventListener('input', (e) => {
   audio.setVolume(Number(e.target.value) / 100);
   $('audio-volume-value').textContent = `${Math.round(audio.volume * 100)}%`;
 });
+$('audio-tick').checked = editorTick.enabled;
+$('audio-tick').addEventListener('change', (e) => editorTick.setEnabled(e.target.checked));
 $('audio-bell').addEventListener('click', () => { audio.ring(); renderAudioReadout(); });
 $('audio-pa').addEventListener('click', () => { paAnnounce(); });
 

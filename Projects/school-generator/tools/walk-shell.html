@@ -102,6 +102,9 @@
     #walk-keys ul { list-style: none; }
     #walk-keys li { margin: 5px 0; }
     #walk-keys .what { color: var(--text-dim); }
+    #walk-sound { align-items: center; }
+    #walk-sound label { color: var(--text); font-size: 13px; }
+    #walk-sound input[type="range"] { width: 160px; accent-color: var(--accent); }
     #walk-overlay .row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
     #walk-controls-hint:empty { display: none; }
     body.touch #walk-keys { display: none; }
@@ -223,6 +226,11 @@
         <button id="walk-hunt" class="hidden">⭐ Star hunt — find the hidden stars</button>
         <button id="walk-seated" aria-pressed="false" title="Walk it seated: eye at 48 in, a half-inch threshold, 1:12 at most, and only the doors a chair rolls through">♿ Sit in the chair</button>
         <button id="walk-late" class="hidden">🏃 Late for class</button>
+      </div>
+      <div class="row" id="walk-sound" role="group" aria-label="Sound">
+        <button id="walk-mute" aria-pressed="false">🔊 Sound on</button>
+        <label for="walk-volume">Volume <span id="walk-volume-value">70%</span></label>
+        <input id="walk-volume" type="range" min="0" max="100" step="1" value="70" />
       </div>
       <p style="font-size:11px">
         Made with <a href="https://greyversusblue.com/Projects/school-generator/" style="color:var(--accent)">School Generator</a> —
