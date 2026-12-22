@@ -13,7 +13,8 @@ import { createDread } from './dread.js';
 import { buildLogbook } from './logbook.js';
 import { WalkControls } from './controls.js';
 import { Soundscape } from './audio.js';
-import { browserStorage, loadMuted, saveMuted } from './mutestore.js';
+import { browserStorage, loadMuted, saveMuted, loadMusic, saveMusic } from './mutestore.js';
+import { createEnding } from './ending.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -172,10 +173,13 @@ const audio = new Soundscape();
 // button wires audio: init() builds the master gain at 0 when this is set.
 const siteStorage = browserStorage();
 audio.setMuted(loadMuted(siteStorage));
+audio.setMusicLevel(loadMusic(siteStorage));   // AU24: the music slider, its own key; 100 is the level the music always had
 const wildlife = buildWildlife(scene, audio, animals);
 const dread = createDread(scene, audio);
 const controls = new WalkControls(camera, canvas);
 const logbook = buildLogbook(scene, controls);
+// The ending (AU24): one arrival per visit to the trail's end, off the bench.
+const ending = createEnding(LAYOUT.bench);
 
 // The mountain remembers your last walk — grant 3, session 4. See ghost.js
 // and the prompt file's amendment before touching this. Not a save.
@@ -319,6 +323,21 @@ muteBtn.addEventListener('click', e => {
   muteBtn.innerHTML = audio.muted ? '&#128263;' : '&#128266;';
 });
 
+// The music slider (AU24): a native range input, so the keyboard works as it
+// should (arrows, Home, End, PageUp/Down) and a screen reader names it. Its
+// arrow keys must not also turn the camera: the walk listens on the document.
+const musicVol = document.getElementById('music-vol');
+const musicWrap = document.getElementById('music-wrap');
+musicVol.value = String(audio.musicLevel);
+musicVol.addEventListener('input', () => {
+  audio.setMusicLevel(+musicVol.value);
+  saveMusic(siteStorage, audio.musicLevel);
+});
+musicVol.addEventListener('keydown', e => e.stopPropagation());
+for (const ev of ['click', 'mousedown', 'pointerdown', 'touchstart', 'touchmove', 'touchend']) {
+  musicWrap.addEventListener(ev, e => e.stopPropagation());
+}
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -351,6 +370,10 @@ function tick() {
   checkCairns(dt);
   updateHeadlamp(dt);
 
+  const visit = ending.update(controls.pos.x, controls.pos.z);
+  if (visit === 'arrive') audio.arriveLookout();
+  else if (visit === 'leave') audio.leaveLookout();
+
   const ck = creekInfo(controls.pos.x, controls.pos.z);
   const wf = LAYOUT.waterfall;
   audio.update(dt, {
@@ -382,6 +405,9 @@ if (new URLSearchParams(location.search).has('debug')) {
     // The remembered mute (AU16): the soundscape's own flag, for test/mute.mjs.
     muted: () => audio.muted,
     masterGain: () => (audio.master ? audio.master.gain.value : null),
+    // AU24: the soundscape and the ending watcher, for test/audio-browser.mjs.
+    audio,
+    ending,
     // The fog cycle is this piece's sun. Scrubbing it is how you see the thick
     // phase and the clear one in the same run.
     setWeatherT(t) {
@@ -394,6 +420,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     density: () => scene.fog.density,
 
     teleport(x, z) { controls.pos.x = x; controls.pos.z = z; },
+    yaw: () => controls.yaw,
     face(yaw, pitch = 0) { controls.yaw = yaw; controls.pitch = pitch; },
     pos: () => ({ x: controls.pos.x, y: controls.pos.y, z: controls.pos.z }),
     surface: () => controls.surface,

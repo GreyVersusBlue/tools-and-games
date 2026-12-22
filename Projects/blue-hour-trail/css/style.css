@@ -139,6 +139,20 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1216; }
 }
 #mute-btn:hover { background: rgba(0,0,0,0.55); }
 
+/* The music slider (AU24), beside the mute. A native range input, so it takes
+   focus, shows a ring and answers the arrow keys without any script. */
+#music-wrap {
+  position: fixed; top: 14px; right: 66px; z-index: 15;
+  height: 42px; padding: 0 14px; border-radius: 21px; box-sizing: border-box;
+  background: rgba(0,0,0,0.35); color: #cfe0e8;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 0.8rem; letter-spacing: 0.04em; user-select: none;
+}
+#music-wrap:hover { background: rgba(0,0,0,0.55); }
+#music-vol { width: 84px; accent-color: #9fbdca; cursor: pointer; }
+#music-vol:focus-visible { outline: 2px solid #cfe0e8; outline-offset: 3px; border-radius: 4px; }
+@media (max-width: 420px) { #music-vol { width: 60px; } }
+
 /* The headlamp toggle — hidden until the lamp is found on the cabin step,
    then it lives under the mute button. Dim until lit. */
 #lamp-btn {

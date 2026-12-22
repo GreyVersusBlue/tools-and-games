@@ -19,6 +19,12 @@
 //     the root above the fog line, and a tritone joins near the summit.
 //     Foreboding, not haunted house: nothing stabs, everything leans.
 //
+//   • The ending (AU24): on arrival at the lookout the drone's minor third
+//     rises a semitone over 6 s (D minor to D major), the unease voices (the
+//     minor 2nd, the tritone) fall away with it, the horn phrase is held back
+//     and one low cello-like note sounds. A music gain stage (the slider beside
+//     the mute) scales the drone, the horn and that note together.
+//
 // The class shape is Golden Hour's Soundscape; the instruments are new.
 
 import { STILL_AIR } from './field.js';
@@ -122,10 +128,21 @@ export function motifPhrase(rand, altT) {
   return notes;
 }
 
+// The ending (AU24), in the numbers the tests also state on their own.
+export const RESOLVE_SECONDS = 6;      // D minor to D major
+export const UNRESOLVE_SECONDS = 12;   // and back, slowly, once the walker has left
+export const THIRD_CENTS = 100;        // F3 to F#3
+export const CELLO_HZ = 73.42;         // D2, the drone's own floor
+
+/** The music slider's 0..100 as a gain: a squared curve, and 100 is exactly 1, the level the music always had. */
+export function musicGain(level) { const v = Math.max(0, Math.min(100, level)) / 100; return v * v; }
+
 export class Soundscape {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.musicLevel = 100;       // the slider, 0..100 (AU24)
+    this._res = null;            // the resolution at the lookout: { t0, p0, dir, secs, cello }
     this.master = null;
     this._birdTimer = 6;
     this._stepPhase = 0;
@@ -141,9 +158,10 @@ export class Soundscape {
     this._musicInfo = null;
   }
 
-  init() {
+  // `ctx` is for the offline level tool and the tests; the page never passes one.
+  init(ctx = null) {
     if (this.ctx) return;
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.9;   // a remembered mute starts silent (AU16)
@@ -160,6 +178,12 @@ export class Soundscape {
   }
 
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+
+  /** The music slider, 0..100. Safe before init(); the stage reads it when built. */
+  setMusicLevel(level) {
+    this.musicLevel = Math.max(0, Math.min(100, +level || 0));
+    if (this._musicLevelGain) this._musicLevelGain.gain.setTargetAtTime(musicGain(this.musicLevel), this.ctx.currentTime, 0.05);
+  }
 
   setMuted(m) {
     this.muted = m;
@@ -233,7 +257,12 @@ export class Soundscape {
     this._musicBus.gain.linearRampToValueAtTime(1, t0 + 35);
     this._musicDuck = ctx.createGain();
     this._musicDuck.gain.value = 1;
-    this._musicDuck.connect(this._musicBus).connect(this.master);
+    // The music level stage (AU24) sits last, so one slider scales the drone,
+    // the horn and the ending's note together and nothing else. At 100 it is a
+    // gain of exactly 1: the music is the level it always was.
+    this._musicLevelGain = ctx.createGain();
+    this._musicLevelGain.gain.value = musicGain(this.musicLevel);
+    this._musicDuck.connect(this._musicBus).connect(this._musicLevelGain).connect(this.master);
     this._musicStart = t0;
 
     // The drone: eight oscillators in D minor, none of them loud enough to
@@ -249,6 +278,7 @@ export class Soundscape {
     this._droneFilter.connect(this._droneGain).connect(this._musicDuck);
 
     this._drone = {};
+    this._droneOsc = {};
     const voice = (name, freq, type, cents = 0) => {
       const osc = ctx.createOscillator();
       osc.type = type;
@@ -259,6 +289,7 @@ export class Soundscape {
       osc.connect(g).connect(this._droneFilter);
       osc.start();
       this._drone[name] = g;
+      this._droneOsc[name] = osc;
     };
     voice('d2a', 73.42, 'sine', -3);      // the floor, always on
     voice('d2b', 73.42, 'triangle', 3);
@@ -300,6 +331,7 @@ export class Soundscape {
     const notes = motifPhrase(Math.random, altT);
 
     const out = ctx.createGain();
+    this._motifOut = out;          // so arriving at the lookout can fade a phrase already sounding
     const delay = ctx.createDelay();
     delay.delayTime.value = 0.36;
     const fb = ctx.createGain(); fb.gain.value = 0.35;
@@ -346,6 +378,81 @@ export class Soundscape {
     }
     bowG.gain.setTargetAtTime(0, st, 1.5);
     bow.stop(st + lastRel + 4);
+    this._motifEnd = st + lastRel + 4;
+  }
+
+  /* ----------------------------------------------------------- the ending */
+
+  /** A context that is running and not muted: the only time a cue may be made. */
+  _live() { return !!this.ctx && this.ctx.state === 'running' && !this.muted; }
+
+  /** 0 (D minor) to 1 (D major): where the resolution stands on the audio clock. */
+  _resolveP(t) {
+    const r = this._res;
+    if (!r) return 0;
+    return Math.max(0, Math.min(1, r.p0 + r.dir * (t - r.t0) / r.secs));
+  }
+
+  /**
+   * The walker has arrived at the lookout. The drone's third rises over
+   * RESOLVE_SECONDS, then one cello note sounds (from update(), when the move
+   * is done and only if the walker is still there). Called once per visit by
+   * main.js, off ending.js; a second call while the visit stands does nothing.
+   * Returns whether a resolution began.
+   */
+  arriveLookout() {
+    if (!this.ctx) return false;
+    const t = this.ctx.currentTime;
+    if (this._res && this._res.dir > 0) return false;
+    this._res = { t0: t, p0: this._resolveP(t), dir: 1, secs: RESOLVE_SECONDS, cello: this._res ? this._res.cello : false };
+    // A phrase already sounding is faded, not left to bump into the new third.
+    if (this._motifOut && this._motifEnd > t) this._motifOut.gain.setTargetAtTime(0, t, 0.5);
+    return true;
+  }
+
+  /** The walker has left the lookout: the drone drifts back to minor, slowly, and the next visit may resolve again. */
+  leaveLookout() {
+    if (!this.ctx || !this._res || this._res.dir < 0) return false;
+    const t = this.ctx.currentTime;
+    this._res = { t0: t, p0: this._resolveP(t), dir: -1, secs: UNRESOLVE_SECONDS, cello: false };
+    return true;
+  }
+
+  /** One low cello-like note: bowed D2, two detuned saws behind a lowpass, a slow attack, a little late vibrato, a long fall. */
+  _cello() {
+    const ctx = this.ctx, t0 = ctx.currentTime + 0.05;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t0);
+    out.gain.linearRampToValueAtTime(0.028, t0 + 0.7);       // the bow takes hold
+    out.gain.setValueAtTime(0.028, t0 + 3.0);
+    out.gain.exponentialRampToValueAtTime(0.0008, t0 + 7.5); // and lets go
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.Q.value = 0.9;
+    lp.frequency.setValueAtTime(260, t0);
+    lp.frequency.linearRampToValueAtTime(620, t0 + 1.2);
+    lp.connect(out).connect(this._musicDuck);
+    const vib = ctx.createOscillator();
+    vib.frequency.value = 5.1;
+    const vibAmt = ctx.createGain();
+    vibAmt.gain.setValueAtTime(0, t0);
+    vibAmt.gain.linearRampToValueAtTime(5, t0 + 2.2);        // cents, arriving late as a player's does
+    vib.connect(vibAmt);
+    vib.start(t0); vib.stop(t0 + 7.7);
+    for (const cents of [-6, 6]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = CELLO_HZ;
+      osc.detune.value = cents;
+      vibAmt.connect(osc.detune);
+      osc.connect(lp);
+      osc.start(t0); osc.stop(t0 + 7.7);
+    }
+    const body = ctx.createOscillator();                      // the octave, soft: the body of the instrument
+    body.type = 'sine'; body.frequency.value = CELLO_HZ * 2;
+    const bodyG = ctx.createGain(); bodyG.gain.value = 0.35;
+    body.connect(bodyG).connect(lp);
+    body.start(t0); body.stop(t0 + 7.7);
+    this._celloCount = (this._celloCount || 0) + 1;
   }
 
   /** Read-only targets for the debug hook and the browser suite. */
@@ -426,21 +533,29 @@ export class Soundscape {
     // out of voices already running, not a stinger.
     const dr = this._drone;
     const set = (g, v, tau = 2) => g.gain.setTargetAtTime(v, t, tau);
+    // The ending (AU24): p runs 0 (D minor) to 1 (D major) on the audio clock.
+    // Everything that leans on the minor key lets go as it rises.
+    const p = this._resolveP(t);
+    if (this._res && this._res.dir > 0 && p >= 1 && !this._res.cello) {
+      this._res.cello = true;               // once per visit, live or not: a muted visit does not owe the note later
+      if (this._live()) this._cello();
+    }
+    this._droneOsc.f3.detune.setTargetAtTime(2 + THIRD_CENTS * p, t, 0.05);
     const d2 = 0.045 + fogT * 0.012;
     set(dr.d2a, d2 * 0.6, 2.5); set(dr.d2b, d2 * 0.4, 2.5);
     const a2 = 0.01 + fogT * 0.018;
     set(dr.a2a, a2 * 0.5, 2.5); set(dr.a2b, a2 * 0.5, 2.5);
     set(dr.d3, fogT * 0.014, 3);
-    set(dr.f3, 0.006 + fogT * 0.01, 3);
-    set(dr.eb2, altT * altT * 0.03, 2);
-    const tritone = Math.max(0, (altT - 0.55) / 0.45) * 0.018 * (watched ? 1.6 : 1);
+    set(dr.f3, 0.006 + fogT * 0.01 + p * 0.014, 3);        // the third, said louder once it is major
+    set(dr.eb2, altT * altT * 0.03 * (1 - p), 2);
+    const tritone = Math.max(0, (altT - 0.55) / 0.45) * 0.018 * (watched ? 1.6 : 1) * (1 - p);
     set(dr.ab2, tritone, 1.5);
     // The headlamp in the music: a barely-there partial two octaves up while
     // it burns. Light as EXPOSURE, not comfort — a thin high presence, the
     // acoustic version of being the brightest thing on the mountain.
     const lampPartial = lamp ? 0.0035 : 0;
     set(dr.d5, lampPartial, 1.2);
-    const droneHz = 900 - fogT * 420 - altT * 180 - (watched ? 120 : 0);
+    const droneHz = 900 - fogT * 420 - altT * 180 - (watched ? 120 * (1 - p) : 0) + 80 * p;
     this._droneFilter.frequency.setTargetAtTime(droneHz, t, 2);
 
     // Ducking: stingers set a timer; the silence beat holds the music down
@@ -460,8 +575,12 @@ export class Soundscape {
     }
 
     // A phrase every couple of minutes, and never while dread has the floor.
-    this._motifTimer -= dt;
-    if (this._motifTimer <= 0) {
+    // At the lookout it is held back (its minor 2nd and flat third would grate
+    // on the major third) and its clock stands still, so the first phrase after
+    // the walker leaves is the one that was coming, not a burst.
+    const resolving = this._res && (this._res.dir > 0 || p > 0);
+    if (!resolving) this._motifTimer -= dt;
+    if (!resolving && this._motifTimer <= 0) {
       this._motifTimer = 70 + Math.random() * 70;
       if (!birdsSilent && !this._duckHeld && this._duckTimer <= 0 &&
           t > this._musicStart + 45) {
@@ -475,12 +594,16 @@ export class Soundscape {
       ducked: this._duckTimer > 0 || this._duckHeld,
       droneHz,
       motifIn: this._motifTimer,
+      resolve: p,
+      thirdCents: 2 + THIRD_CENTS * p,
+      cellos: this._celloCount || 0,
+      musicGain: this._musicLevelGain ? this._musicLevelGain.gain.value : null,
       wind: this._windGain.gain.value,
       still: !!this._stillHeld,
       gustTarget: this._gustTarget,
       voices: {
-        d2, a2, d3: fogT * 0.014, f3: 0.006 + fogT * 0.01,
-        eb2: altT * altT * 0.03, ab2: tritone, d5: lampPartial,
+        d2, a2, d3: fogT * 0.014, f3: 0.006 + fogT * 0.01 + p * 0.014,
+        eb2: altT * altT * 0.03 * (1 - p), ab2: tritone, d5: lampPartial,
       },
     };
   }

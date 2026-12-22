@@ -32,3 +32,27 @@ export function saveMuted(storage, muted) {
     return true;
   } catch { return false; }
 }
+
+// The music level (AU24): a second key, so nobody's mute or mix is touched. One
+// whole number, 0 to 100, as the slider shows it. Anything unreadable, missing
+// or out of range is full (100), which is the level the music always had.
+export const MUSIC_KEY = 'blue-hour.music';
+
+export function loadMusic(storage) {
+  try {
+    if (!storage) return 100;
+    const raw = storage.getItem(MUSIC_KEY);
+    if (raw === null || !/^\d{1,3}$/.test(raw)) return 100;
+    const n = +raw;
+    return n >= 0 && n <= 100 ? n : 100;
+  } catch { return 100; }
+}
+
+/** Remember the music level (0-100). Returns whether the write took. */
+export function saveMusic(storage, level) {
+  try {
+    if (!storage) return false;
+    storage.setItem(MUSIC_KEY, String(Math.max(0, Math.min(100, Math.round(level)))));
+    return true;
+  } catch { return false; }
+}
