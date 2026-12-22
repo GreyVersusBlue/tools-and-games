@@ -185,13 +185,13 @@ function run(f, bodies, seconds, { speed = 1.5, listener = { ...me }, follow = t
   ok(new PlayerSteps().update(-3).length === 0 && new PlayerSteps().update(NaN).length === 0, "a negative or non-number distance is silent");
 }
 {
-  ok(PLAYER_STEP_VOL > 0 && PLAYER_STEP_VOL < 0.5, `the player's steps are at ${PLAYER_STEP_VOL}, under a crowd step`);
-  // a patron three metres away is (1 - 3/9)^2 = 0.44; every patron within three metres is louder than the player
+  ok(PLAYER_STEP_VOL > 0 && PLAYER_STEP_VOL <= 0.2, `the player's steps are at ${PLAYER_STEP_VOL}, under a crowd step`);
+  // a patron four metres away is (1 - 4/9)^2 = 0.31, 3.9 dB over the player's 0.2; every patron within four metres is louder than the player
   const f = new Footfalls();
-  const near = body(3, 0);
+  const near = body(4, 0);
   f.update([near], me, 1 / 60); near.pos.x += STRIDE;
   const heard = f.update([near], me, 1 / 60);
-  ok(heard.length === 1 && heard[0].vol > PLAYER_STEP_VOL, `a patron 3 m off is heard at ${heard[0] && heard[0].vol.toFixed(2)}, over the player's ${PLAYER_STEP_VOL}`);
+  ok(heard.length === 1 && heard[0].vol > PLAYER_STEP_VOL, `a patron 4 m off is heard at ${heard[0] && heard[0].vol.toFixed(2)}, over the player's ${PLAYER_STEP_VOL}`);
 }
 {
   // what feeds PlayerSteps: only the ground the player's own keys covered. A push or a teleport moves pos and nothing else.
@@ -199,8 +199,9 @@ function run(f, bodies, seconds, { speed = 1.5, listener = { ...me }, follow = t
   const slide = player.slice(player.indexOf("  slide(move) {"), player.indexOf("  takeWalked()"));
   ok(/this\.walked \+= Math\.hypot\(p\.x - x0, p\.z - z0\)/.test(slide) && (player.match(/this\.walked \+=/g) || []).length === 1, "player.js adds to `walked` in one place, slide(), as the distance actually moved after the walls");
   ok(!/cam\.position\.(set|copy)|\.pos\.set|\.pos = /.test(slide), "and slide() sets no position outright");
-  ok(/playerSteps\.update\(player\.takeWalked\(\)\)/.test(main), "main.js times the player's steps by player.takeWalked(), not by where the camera is");
-  ok(!/playerSteps\.update\([^)]*pos/.test(main), "and never by a position, which a teleport or a push would move");
+  ok(/playerSteps\.update\(walkedNow\)/.test(main) && /const walkedNow = player\.takeWalked\(\)/.test(main), "main.js times the player's steps by player.takeWalked(), not by where the camera is");
+  ok(/if \(phase !== "report"\) for \(const f of playerSteps\.update\(walkedNow\)\)/.test(main), "and plays none on the report screen, where nobody sees themselves walk, though the walked ground is still taken so it cannot pile up");
+  ok(!/playerSteps\.update\([^)]*\bpos\b/.test(main), "and never by a position, which a teleport or a push would move");
   ok(/const bossBody = \{ get pos\(\) \{ return player\.pos; \}, walking: false, fixed: true \}/.test(main), "the crowd's separate() treats the player as fixed, so nobody pushes them (and a push could not make a step)");
 }
 

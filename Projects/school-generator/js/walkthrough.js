@@ -386,6 +386,11 @@ export function initWalkthrough(camera, domElement, opts = {}) {
 
   document.addEventListener('keydown', (e) => {
     if (!active) return;
+    // A control on the opening sheet (the volume slider, the Sound and seat
+    // buttons) keeps its own keys: arrows move a slider and Space presses a
+    // button. Once the pointer is locked the target is the canvas, so walking
+    // is unchanged.
+    if (e.target && e.target.closest && e.target.closest('#walk-overlay button, #walk-overlay input, #walk-overlay select, #walk-overlay a, #walk-overlay textarea')) return;
     if (e.code === 'KeyF') { ghost = !ghost; vy = 0; grounded = false; reportHud(); return; }
     if (e.code === 'KeyE') { rideElevator(); return; }
     keys.add(moveCode(e.code));

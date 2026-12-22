@@ -342,7 +342,7 @@ export class Footfalls {
 // feet and the crowd's are the ones that tell you who is near. Nobody has
 // heard the number.
 
-export const PLAYER_STEP_VOL = 0.3;
+export const PLAYER_STEP_VOL = 0.2;
 
 export class PlayerSteps {
   constructor() { this.run = 0; }

@@ -116,16 +116,16 @@ try {
   }));
   await openWalk();
   let s = await snap();
-  ok(s.vol === 0.7 && s.muted === false && s.slider === '70' && s.stored === null, 'a first visit starts at 70%, not muted, nothing stored', JSON.stringify(s));
+  ok(s.vol === 0.7 && s.muted === false && s.slider === '70' && s.pressed === 'true' && s.stored === null, 'a first visit starts at 70%, on (aria-pressed true), nothing stored', JSON.stringify(s));
   await wp.evaluate(() => { const v = document.getElementById('walk-volume'); v.value = '30'; v.dispatchEvent(new Event('input', { bubbles: true })); });
   s = await snap();
   ok(Math.abs(s.vol - 0.3) < 1e-9 && s.label === '30%' && JSON.parse(s.stored).volume === 0.3, 'moving the slider sets the walk volume and stores it', s.stored);
   await wp.evaluate(() => document.getElementById('walk-mute').click());
   s = await snap();
-  ok(s.muted === true && s.pressed === 'true' && JSON.parse(s.stored).muted === true && JSON.parse(s.stored).volume === 0.3, 'Mute is stored beside the volume, which stays 0.3', s.stored);
+  ok(s.muted === true && s.pressed === 'false' && JSON.parse(s.stored).muted === true && JSON.parse(s.stored).volume === 0.3, 'Mute is stored beside the volume, which stays 0.3', s.stored);
   await openWalk();
   s = await snap();
-  ok(Math.abs(s.vol - 0.3) < 1e-9 && s.muted === true && s.slider === '30' && s.pressed === 'true', 'after a reload the walk is still at 30% and muted', JSON.stringify(s));
+  ok(Math.abs(s.vol - 0.3) < 1e-9 && s.muted === true && s.slider === '30' && s.pressed === 'false', 'after a reload the walk is still at 30% and muted', JSON.stringify(s));
   ok(s.keys === 'sg-walk-sound', 'it wrote only its own new key', s.keys);
   await wp.evaluate(() => document.getElementById('walk-mute').click());
   await openWalk();
@@ -135,6 +135,30 @@ try {
   await openWalk();
   s = await snap();
   ok(s.vol === 0.7 && s.muted === false, 'a damaged record is repaired to the defaults', JSON.stringify(s));
+  // the sheet's own keys (the walk's key handler used to swallow arrows and Space while it was open)
+  await openWalk();
+  await wp.evaluate(() => { localStorage.removeItem('sg-walk-sound'); });
+  await openWalk();
+  await wp.focus('#walk-volume');
+  await wp.keyboard.press('ArrowLeft'); await wp.keyboard.press('ArrowLeft');
+  s = await snap();
+  ok(s.slider === '68' && Math.abs(s.vol - 0.68) < 1e-9, 'ArrowLeft twice on the focused slider moves it from 70 to 68', s.slider);
+  await wp.keyboard.press('ArrowRight');
+  s = await snap();
+  ok(s.slider === '69' && JSON.parse(s.stored).volume === 0.69, 'ArrowRight moves it up one and that is stored', s.slider);
+  await wp.focus('#walk-mute');
+  await wp.keyboard.press('Space');
+  s = await snap();
+  ok(s.muted === true && s.pressed === 'false', 'Space on the Sound button mutes it', JSON.stringify(s));
+  ok(await wp.evaluate(() => document.getElementById('walk-mute').textContent.trim()) === '🔊 Sound', 'and its label stays "Sound": only aria-pressed changes');
+  await wp.keyboard.press('Space');
+  s = await snap();
+  ok(s.muted === false && s.pressed === 'true', 'Space again unmutes');
+  await wp.focus('#walk-seated');
+  const seat0 = await wp.evaluate(() => document.getElementById('walk-seated').getAttribute('aria-pressed'));
+  await wp.keyboard.press('Space');
+  const seat1 = await wp.evaluate(() => document.getElementById('walk-seated').getAttribute('aria-pressed'));
+  ok(seat0 !== seat1, 'Space presses the sit-in-the-chair button too', `${seat0} to ${seat1}`);
   ok(errors.length === 0, 'no page errors on the walk', errors.join(' | '));
 
   // storage that throws, on the file:// page itself

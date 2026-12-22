@@ -143,7 +143,7 @@ function boot() {
     const show = () => {
       if (vol) vol.value = String(Math.round(audio.volume * 100));
       if (volOut) volOut.textContent = `${Math.round(audio.volume * 100)}%`;
-      if (mute) { mute.setAttribute('aria-pressed', String(audio.muted)); mute.textContent = audio.muted ? '🔇 Sound off' : '🔊 Sound on'; }
+      if (mute) mute.setAttribute('aria-pressed', String(!audio.muted));   // one fixed label, "Sound"; pressed means on
     };
     const keep = () => saveWalkSound(soundStore, { volume: audio.volume, muted: audio.muted });
     show();

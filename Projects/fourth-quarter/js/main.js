@@ -874,7 +874,9 @@ renderer.setAnimationLoop(() => {
     }
     if (!day.panelOpen() && !dev.isOpen()) player.update(dt);
     // your own feet (AU28): timed by the ground your keys covered, so standing, a push and a teleport are silent
-    for (const f of playerSteps.update(player.takeWalked())) audio.playStep(f.vol, "player");
+    // (the report screen covers the room, so nobody sees themselves walk there: no steps, though the keys still move the camera)
+    const walkedNow = player.takeWalked();
+    if (phase !== "report") for (const f of playerSteps.update(walkedNow)) audio.playStep(f.vol, "player");
     hudT += dt;
     if (hudT > 0.12) { hudT = 0; updateHUD(); updateBroadcast(0.12 * (phase === "night" ? speed : 1)); }
   }

@@ -228,7 +228,7 @@
         <button id="walk-late" class="hidden">🏃 Late for class</button>
       </div>
       <div class="row" id="walk-sound" role="group" aria-label="Sound">
-        <button id="walk-mute" aria-pressed="false">🔊 Sound on</button>
+        <button id="walk-mute" aria-pressed="true">🔊 Sound</button>
         <label for="walk-volume">Volume <span id="walk-volume-value">70%</span></label>
         <input id="walk-volume" type="range" min="0" max="100" step="1" value="70" />
       </div>
@@ -86823,6 +86823,11 @@ function initWalkthrough(camera, domElement, opts = {}) {
 
   document.addEventListener('keydown', (e) => {
     if (!active) return;
+    // A control on the opening sheet (the volume slider, the Sound and seat
+    // buttons) keeps its own keys: arrows move a slider and Space presses a
+    // button. Once the pointer is locked the target is the canvas, so walking
+    // is unchanged.
+    if (e.target && e.target.closest && e.target.closest('#walk-overlay button, #walk-overlay input, #walk-overlay select, #walk-overlay a, #walk-overlay textarea')) return;
     if (e.code === 'KeyF') { ghost = !ghost; vy = 0; grounded = false; reportHud(); return; }
     if (e.code === 'KeyE') { rideElevator(); return; }
     keys.add(moveCode(e.code));
@@ -98508,7 +98513,7 @@ function boot() {
     const show = () => {
       if (vol) vol.value = String(Math.round(audio.volume * 100));
       if (volOut) volOut.textContent = `${Math.round(audio.volume * 100)}%`;
-      if (mute) { mute.setAttribute('aria-pressed', String(audio.muted)); mute.textContent = audio.muted ? '🔇 Sound off' : '🔊 Sound on'; }
+      if (mute) mute.setAttribute('aria-pressed', String(!audio.muted));   // one fixed label, "Sound"; pressed means on
     };
     const keep = () => saveWalkSound(soundStore, { volume: audio.volume, muted: audio.muted });
     show();
