@@ -61,6 +61,8 @@ const KNOWN = new Set([
   'knights-journey',
   // 2026-12-18: Pelican Cay (preview cropped from the title art, pc_00_key_gate).
   'pelican-cay',
+  // 2026-12-22: The Glutmas Audit (preview cropped from the title art, gm_00_title).
+  'glutmas-audit',
 ]);
 
 const OUTPUTS = [

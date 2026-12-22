@@ -31,12 +31,15 @@ for (const c of [...E.LOC_IDS, "square_bright", "square_uneasy", "square_crisis"
 const want = { "02_arrival": ARRIVAL.objects, "03_your_room": [...ROOM.objects, ["coat"]] };
 for (const m of ["bright", "uneasy", "crisis"]) want["04_square_" + m] = SQUARE[m].objects;
 for (const l of LOCATIONS) for (const v of ["before", "after"]) want[`loc_${String(l.n).padStart(2, "0")}_${l.id}_${v}`] = [...l[v].objects, ["keeper"], ["goose"]];
+E.ALLIES.forEach((a, i) => { want[`track_${i + 1}_${a}_midpoint`] = TRACKS[a].mid.objects; want[`track_${i + 1}_${a}_climax`] = TRACKS[a].climax.objects; });
 for (const [k, spots] of Object.entries(HOTSPOTS)) {
   ok(ART.has(k), `hotspots for ${k} have a picture`);
-  ok(want[k] && want[k].map(o => o[0]).sort().join() === Object.keys(spots).sort().join(), `${k}: a hotspot for every object and nothing else`);
+  const ids = want[k]?.map(o => o[0]) ?? [];
+  ok(Object.keys(spots).every(id => ids.includes(id)), `${k}: every hotspot is a real object`);
+  if (!k.startsWith("track_")) ok(ids.every(id => spots[id]), `${k}: a hotspot for every object`);
   for (const [id, [x, y, w, h]] of Object.entries(spots)) ok(x >= 0 && y >= 0 && w >= 5 && h >= 8 && x + w <= 100.01 && y + h <= 100.01, `${k}.${id} is inside the picture and big enough`);
 }
-for (const a of ART) if (/^(02_|03_|04_|loc_)/.test(a)) ok(HOTSPOTS[a], `${a} has hotspots`);
+for (const a of ART) if (/^(02_|03_|04_|loc_|track_)/.test(a)) ok(HOTSPOTS[a], `${a} has hotspots`);
 ok(Object.keys(MAP).sort().join() === [...E.LOC_IDS, "square"].sort().join(), "the map has every location and the square");
 
 // ---------------------------------------------------------------- playing
@@ -83,6 +86,7 @@ play(all, "bank", "third", ids.slice(0, 7));
 ok(all.ends.length === 13, "the secret ending");
 ok(ORNAMENTS.every(o => all.orns.includes(o.n)), "all 36 ornaments can be had: missing " + ORNAMENTS.filter(o => !all.orns.includes(o.n)).map(o => o.n));
 ok(Object.keys(CLUES).every(c => all.clues.includes(c)), "all six clues");
+for (const o of ORNAMENTS) ok(o.checked, `ornament ${o.n}'s fact has been source-checked`);
 
 // ---------------------------------------------------------------- the third choice is locked until earned
 {

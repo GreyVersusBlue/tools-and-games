@@ -179,7 +179,7 @@ export const TRACKS = {
       objects: [
         ["painting", "The painting", ["You step closer. It's beautifully done. He's given every single button its own small light."]],
         ["kettle", "The stove and kettle", ["@hasp I come in here in the evenings. It's the only place in town where no one asks me if everything's all right.", "On the shelf by the tea is an ornament: a punch bowl with little legs, walking away."], 20],
-        ["wax", "A drawer in the desk", ["Every keeper of the Bank has taken an impression of the First Button, in case it's stolen. There are nine wax discs, each with the same star.", "You hold one up to the light. Your hand goes to your own coat, and then you can't think why."], null, "wax"],
+        ["wax", "A tin under the armchair", ["Every keeper of the Bank has taken an impression of the First Button, in case it's stolen. There are nine wax discs, each with the same star.", "You hold one up to the light. Your hand goes to your own coat, and then you can't think why."], null, "wax"],
       ],
       choice: ["A hundred and fifty people are looking into an empty room. Dame Prudence has shut her eyes. It's so quiet you can hear the kettle start to think about it.", [
         ["Tell them what she told you", 1, 1, ["You tell them. The roof on the school. The plow. The bakery, twice. You say: it isn't gone. You're standing in it.", "Nobody cheers. But nobody leaves, either. Someone asks if there's any more of that tea."]],

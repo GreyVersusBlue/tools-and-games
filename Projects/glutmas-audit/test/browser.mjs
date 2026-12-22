@@ -91,10 +91,21 @@ try {
   { // every hotspot can be hit with a real pointer somewhere inside it
     const g = await open({ width: 1366, height: 768, dsf: 1 });
     const { HOTSPOTS } = await import("../js/hotspots.js"), { LOCATIONS } = await import("../js/locations.js");
-    for (const l of LOCATIONS) for (const v of ["before", "after"]) {
-      const k = `loc_${String(l.n).padStart(2, "0")}_${l.id}_${v}`; if (!HOTSPOTS[k]) continue;
+    const { ALLIES, objectsNow } = await import("../js/engine.js"), scenes = [];
+    for (const l of LOCATIONS) for (const v of ["before", "after"]) scenes.push({ l, v, k: `loc_${String(l.n).padStart(2, "0")}_${l.id}_${v}` });
+    ALLIES.forEach((ally, i) => { for (const p of ["mid", "climax"]) scenes.push({ ally, p, k: `track_${i + 1}_${ally}_${p === "mid" ? "midpoint" : p}` }); });
+    for (const { l, v, k, ally, p } of scenes) {
+      if (!HOTSPOTS[k]) continue;
+      if (p) {
+        const visits = ["pub", "bank", "baths", "enough"].map(id => ({ id, v: "before", pick: 0 })).concat((p === "mid" ? ["pub"] : ["pub", "bank", "common"]).map(id => ({ id, v: "after", pick: 0 })));
+        const r = { day: p === "mid" ? 3 : 4, ally, phase: p, visits }; r.clicked = [objectsNow({ ...run, ...r })[0][0]];
+        await hit(k, seed(r)); continue;
+      }
       const visits = v === "before" ? [{ id: l.id, v, pick: null }] : [...["pub", "bank", "baths", "enough"].map(id => ({ id, v: "before", pick: 0 })), { id: l.id, v, pick: null }];
-      const h = await open({ width: 1366, height: 768, dsf: 1 }, seed({ day: v === "before" ? 1 : 3, ally: v === "before" ? null : "guild", phase: "loc", loc: l.id, visits, clicked: [l.before.objects[0][0]] }));
+      await hit(k, seed({ day: v === "before" ? 1 : 3, ally: v === "before" ? null : "guild", phase: "loc", loc: l.id, visits, clicked: [l.before.objects[0][0]] }));
+    }
+    async function hit(k, save) {
+      const h = await open({ width: 1366, height: 768, dsf: 1 }, save);
       await h.click("Continue"); await sleep(60);
       const blocked = await h.page.evaluate(() => [...document.querySelectorAll(".spot")].filter(b => { const r = b.getBoundingClientRect(); for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) if (document.elementFromPoint(r.left + r.width * i / 8, r.top + r.height * j / 8) === b) return false; return true; }).map(b => b.dataset.id));
       ok(blocked.length === 0, `${k}: hotspots buried under others: ${blocked}`);
