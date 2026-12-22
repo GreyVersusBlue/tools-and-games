@@ -75,6 +75,19 @@ function knock(x,y,f0,f1,body,nf,nq,nv,ndur,lv){if(!AC||!audioOn||sfxN>5)return;
 const thock=(x,y)=>knock(x,y,190,68,.13,1500,1.2,.1,.1,.15);      // the axe going in
 const hammer=(x,y)=>knock(x,y,340,150,.05,2700,1.6,.07,.06,.1);   // a nail, or something like one
 const stoneTap=(x,y)=>knock(x,y,520,230,.09,850,2.4,.045,.11,.08); // stone set on stone, or something small left on it
+/* AU25: the cue for a birth. A small marimba: each note is a sine with a quick-fading partial at four times its pitch (a bar's second mode), struck
+   in 3 ms and let go in about half a second, four notes up the season's own key (root, third-ish, fifth, octave). It is called from newDay() on the
+   birth itself and from nowhere else, so a loaded save, which runs no day, makes none. Presentation only: no R(), no Math.random, and nothing here
+   writes anything the simulation reads (sea() and the clock are read). One at a time: births on one morning, or a run of years going by, give one cue
+   per BIRTH_GAP seconds of the audio clock; cueQuiet is set by live.js while that page catches up or looks back, which are not births happening now. */
+let cueQuiet=false,lastBirthCue=-1e9;
+const BIRTH_GAP=12,BIRTH_STEP=.15,BIRTH_VOL=.04;
+function birthCue(){if(!AC||!audioOn||cueQuiet)return;const t=AC.currentTime;if(t-lastBirthCue<BIRTH_GAP)return;lastBirthCue=t;
+  const k=KEYS[sea()],f0=k[0]*2;                                         // an octave above the season's root, where a marimba speaks
+  [0,2,3,0].forEach((d,i)=>{const f=f0*Math.pow(2,(k[1][d]+(i===3?12:0))/12),at=t+.02+i*BIRTH_STEP,last=i===3,vol=BIRTH_VOL*(last?1:.85);
+    for(const [m,v,dur] of [[1,1,last?.9:.55],[4,.22,.12]]){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f*m;
+      g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(vol*v,at+.003);g.gain.exponentialRampToValueAtTime(.0004,at+dur);
+      o.connect(g).connect(sfxG);o.start(at);o.stop(at+dur+.05)}})}
 function wayTune(){if(!AC||!audioOn)return;const k=KEYS[sea()],t=AC.currentTime; // three rising notes, once, the day a way is worked out
   [0,2,4].forEach((d,i)=>note(k[0]*Math.pow(2,k[1][d]/12),1.4,.05,'triangle',0,sfxG,t+i*.36))}
 function creak(x,y){if(!AC||!audioOn||sfxN>5)return;sfxN++;const P=place(x,y),t=AC.currentTime;
@@ -207,7 +220,7 @@ function thunder(d){if(!AC||!audioOn)return;const t=AC.currentTime+d*.9;const sr
   const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.setValueAtTime(160,t);lp.frequency.exponentialRampToValueAtTime(50,t+1.6+d*.4);
   const gn=AC.createGain();const v=.5/(1+d*.5);gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(v,t+.05+d*.03);gn.gain.exponentialRampToValueAtTime(.001,t+1.8+d*.5);
   src.connect(lp).connect(gn).connect(master);src.start(t);src.stop(t+2.2+d*.5)}
-function audioTick(dt){sfxN=0;if(!AC||!audioOn)return;const t=AC.currentTime,s=sea(),night=isNight();
+function audioTick(dt){offerTick(dt);sfxN=0;if(!AC||!audioOn)return;const t=AC.currentTime,s=sea(),night=isNight();
   const duck=storm?.4:rain?.62:wx==='snow'?.85:1;                        // everything steps back under rain
   ambG.gain.setTargetAtTime(duck,t,1.2);sfxG.gain.setTargetAtTime(.5+.5*duck,t,.7);
   rainG.gain.setTargetAtTime(rain?(storm?.14:.09):0,t,1.5);

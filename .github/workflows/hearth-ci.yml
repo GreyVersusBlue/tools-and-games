@@ -133,6 +133,15 @@ jobs:
       - name: Look rig (drawing is off the stream; eight scenes timed at two zooms)
         run: node look.mjs
 
+      # AU25: the one-time offer of sound (once, each answer kept across a reload, nothing played and no AudioContext before the yes,
+      # waits for a panel, fits at 1280 and 375, takes no focus) and the birth cue called once per birth in the real page; then the
+      # cue's level measured offline against the existing cues. The cue's notes themselves are counted in unit.mjs (section 30).
+      - name: Offer of sound and the birth cue's wiring (test/offer.mjs)
+        run: node offer.mjs
+
+      - name: Birth cue level (test/levels.mjs; peak at or below -3 dBFS, within 3 dB of the existing cues)
+        run: node levels.mjs
+
       # The public island's page (C4): live.html against server/live.mjs on a clock at 60 times speed. Its own hash equals the
       # server's at three epoch boundaries, hearth.auto is untouched, a click on water skips nothing, a stopped server shows the
       # breath line and a missing route shows the offline line.

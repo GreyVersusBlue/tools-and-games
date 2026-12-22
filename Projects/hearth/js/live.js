@@ -2,6 +2,7 @@
    a step the wall clock names and publishes a snapshot at every epoch; this page takes the current snapshot, steps the same island forward at the
    server's own pace with the same fixed dt, and at each epoch compares its own pack() with the snapshot's hash before taking the server's. It never
    sends anything and never writes hearth.auto (autoSave() returns at once when LIVE). Every name here starts lv so none can meet another file's. */
+const LV_QUIET=12;                              /* AU25: more steps than this in one frame is catching up, and a birth in it is not cheered */
 const LV_BOOT_STEPS=600;                       /* the most steps a frame while catching up: an island day is 2,800, so a day is five frames */
 const LV_FIRST=2240;                           /* global step of epoch 1; epoch k is LV_FIRST+epochSteps*(k-1), and epoch 0 is the founding (server/world.mjs epochStep) */
 const lvTune=window.HEARTH_LIVE_TUNE||{};      /* test/live.mjs sets the two waits short; nothing on the site sets it */
@@ -106,13 +107,13 @@ function liveFrame(now){
   const rdt=lvLast?Math.max(0,Math.min(.05,(now-lvLast)/1000)):0;lvLast=now;
   if(!lvReady||lvDead)return;
   animT+=rdt;
-  if(lvBack&&!lvHold){const m=Math.max(0,Math.min(lvBackRate,lvBack.to-lvStep));for(let i=0;i<m;i++)step(lvCfg.dt);lvStep+=m;if(lvStep>=lvBack.to)lvBackEnd()}
+  if(lvBack&&!lvHold){const m=Math.max(0,Math.min(lvBackRate,lvBack.to-lvStep));cueQuiet=true;for(let i=0;i<m;i++)step(lvCfg.dt);cueQuiet=false;lvStep+=m;if(lvStep>=lvBack.to)lvBackEnd()}
   else if(!lvHold){
     const due=lvCfg.clock.step+Math.max(0,Math.floor((Date.now()+lvOff-lvCfg.clock.at)/lvCfg.clock.stepMs));
     if(due-lvStep>lvCfg.epochSteps&&performance.now()-lvRebootAt>10000)lvReboot();
     else{
       const next=lvEpochStep(lvEpoch+1),n=Math.max(0,Math.min(due-lvStep,LV_BOOT_STEPS,next-lvStep));
-      for(let i=0;i<n;i++)step(lvCfg.dt);
+      cueQuiet=n>LV_QUIET;for(let i=0;i<n;i++)step(lvCfg.dt);cueQuiet=false;   /* AU25: catching up is not a birth happening now, and says nothing */
       lvStep+=n;
       if(lvStep===next)lvBoundary(lvEpoch+1)}}
   audioTick(rdt);cardT-=rdt;renderCard(false);timedDraw(rdt);lvStat()}
