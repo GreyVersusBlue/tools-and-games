@@ -19,7 +19,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, '..', 'src');
 const PORT = 8184;
 const BASE = `http://127.0.0.1:${PORT}`;
-const PAGE = `${BASE}/Projects/skywings64/index.html?quality=low&touch=1`;
+const PAGE = `${BASE}/Projects/skywings64/index.html?quality=low&touch=1&models=0`;   // no GLBs: the reloads below would cut their blob textures off mid-load (CI page errors)
 const KEY = 'skywings64.settings.v1';
 
 let passed = 0, failed = 0;
