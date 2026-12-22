@@ -37,6 +37,7 @@ async function update() {
 }
 export const music = {
   unlock() { if (!ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ctx = new A(); update(); } if (ctx.state === "suspended") ctx.resume(); },
+  pause(away) { if (ctx) away ? ctx.suspend() : ctx.resume(); },
   play(cue) { if (cue && !CUES[cue]) throw new Error("no cue " + cue); want = cue; update(); },
   setEnabled(v) { on = v; update(); },
   // Four rising celesta-ish notes when something is found.

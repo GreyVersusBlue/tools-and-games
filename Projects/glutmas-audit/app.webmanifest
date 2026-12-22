@@ -1,0 +1,14 @@
+{
+  "name": "The Glutmas Audit",
+  "short_name": "Glutmas",
+  "description": "A holiday comedy about money, in which everybody is wrong.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b2120",
+  "theme_color": "#0b2120",
+  "icons": [
+    { "src": "art/icon_192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "art/icon_512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

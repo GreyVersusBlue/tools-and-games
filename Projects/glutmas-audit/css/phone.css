@@ -1,0 +1,82 @@
+/* The Glutmas Audit on a phone. One screen, no page scrolling: a picture you
+   slide sideways, the ledger page, and the buttons under your thumb.
+   Upright stacks them; sideways puts the page beside the picture. */
+html { overscroll-behavior: none; }
+@media (max-width: 720px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  body { font-size: 1.125rem; -webkit-tap-highlight-color: transparent; }
+  .bar { display: none; }
+  .menu-btn { display: block; position: fixed; z-index: 15; top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px); height: 48px; padding: 0 16px; border: 0; background: none; color: var(--brass); font: 400 1.125rem var(--display); }
+  main { width: 100%; max-width: none; margin: 0; padding: 0; }
+  .stage, .panel, .sheet { border-radius: 0; }
+
+  .status { flex-wrap: nowrap; gap: 14px; height: 48px; min-height: 48px; padding: 0 84px 0 14px; line-height: 1.2; }
+  .status .day { display: flex; flex-direction: column; font-size: 1.0625rem; }
+  .status .left { font-size: .9375rem; }
+  .status .meters { display: grid; gap: 2px; }
+  .meter { display: grid; grid-template-columns: 62px auto; gap: 6px; font-size: .8125rem; }
+  .pips { gap: 2px; } .pip { width: 8px; height: 8px; } .pip.on { background: var(--brass); }
+
+  .scroller { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .scene { aspect-ratio: 16 / 9; min-width: 100%; }
+  .pic { pointer-events: none; }
+  /* A shadow on the side where there is more to see. */
+  .stage::before, .stage::after { content: ""; position: absolute; z-index: 4; top: 0; bottom: 0; width: 26px; pointer-events: none; opacity: 0; transition: opacity .2s; }
+  .stage::before { left: 0; background: linear-gradient(90deg, rgba(6, 20, 20, .75), transparent); }
+  .stage::after { right: 0; background: linear-gradient(270deg, rgba(6, 20, 20, .75), transparent); }
+  .stage.more-left::before, .stage.more-right::after { opacity: 1; }
+  .swipe { display: block; position: absolute; z-index: 5; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 5px 16px; border-radius: 4px; background: var(--felt-deep); color: var(--paper); font-size: 1rem; white-space: nowrap; pointer-events: none; }
+  .stage.talking .swipe { display: none; }
+  /* Nothing to tap is smaller than a fingertip. */
+  .spot { min-width: 44px; min-height: 44px; }
+  .spot.secret::after { content: ""; position: absolute; inset: -6px; }
+  .spot[data-label]::after { display: none; }
+  .pin span { font-size: .875rem; padding: 4px 8px; }
+
+  .panel { min-height: 0; padding: 14px 14px 0 32px; gap: 10px; background: linear-gradient(90deg, transparent 19px, rgba(143, 33, 54, .4) 19px 20px, transparent 20px), var(--paper); overflow-y: auto; overscroll-behavior: contain; }
+  .panel .log { flex: none; }
+  .acts { position: sticky; bottom: 0; z-index: 2; margin-inline: -4px; padding: 8px 4px max(12px, env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--paper) 10px); }
+  .acts:empty { display: none; }
+  .acts.stack, .sheet .acts { position: static; }
+  .btn { min-height: 46px; padding: 8px 14px; }
+  .acts:not(.stack) .btn.go { flex: 1 1 auto; text-align: center; }
+  .acts.stack .btn { width: 100%; }
+  .chip { min-height: 44px; padding: 6px; }
+  .looks { gap: 2px 8px; }
+  .said { grid-template-columns: 58px minmax(0, 1fr); gap: 12px; } .face { width: 58px; height: 58px; }
+  .old .face { width: 36px; height: 36px; }
+  .allies { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding-bottom: 12px; }
+  .ally { padding: 4px 2px; font-size: .9375rem; line-height: 1.15; } .ally .face { width: 64px; height: 64px; margin-bottom: 3px; }
+
+  .toasts { top: 54px; right: 8px; left: auto; } .toast:not(:last-child) { display: none; } .toast img { width: 48px; height: 48px; } .star { width: 44px; height: 44px; }
+  dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }
+  #dlg-body { padding-inline: 18px; }
+  .close { min-height: 44px; }
+  .menu { display: grid; margin-top: 14px; }
+  .menu-row { display: flex; justify-content: space-between; align-items: center; min-height: 58px; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font-size: 1.25rem; text-decoration: none; }
+
+  /* An ending is a letter: it scrolls like a page. */
+  .ended .scene { min-width: 0; width: 100%; height: auto; } .ended .stage { height: auto; aspect-ratio: 16 / 9; }
+  .sheet { padding: 24px 18px 0 34px; background: linear-gradient(90deg, transparent 19px, rgba(143, 33, 54, .4) 19px 20px, transparent 20px), var(--paper); }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  body:not(.ended) { height: 100dvh; min-height: 0; overflow: hidden; }
+  body:not(.ended) main { display: grid; height: 100dvh; padding-top: env(safe-area-inset-top, 0px); grid-template-rows: auto minmax(200px, 53dvh) minmax(0, 1fr); }
+  body:not(.ended) .stage { aspect-ratio: auto; height: 100%; }
+  body.title .status { display: none; }
+  body.title main { grid-template-rows: minmax(200px, 1fr) auto; }
+  body.title .menu-btn { text-shadow: 0 1px 6px #000; }
+  .title-card { inset: 54px 12px auto; } .title-card h1 { font-size: clamp(2.5rem, 13vw, 4rem); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  body:not(.ended) { height: 100dvh; min-height: 0; overflow: hidden; }
+  body:not(.ended) main { display: grid; height: 100dvh; grid-template-columns: minmax(0, 1fr) clamp(270px, 36vw, 340px); grid-template-rows: 48px minmax(0, 1fr); padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+  body:not(.ended) .stage { grid-column: 1; grid-row: 1 / -1; aspect-ratio: auto; height: 100%; }
+  body:not(.ended) .status { grid-column: 2; grid-row: 1; padding: 0 70px 0 12px; gap: 8px; }
+  body:not(.ended) .panel { grid-column: 2; grid-row: 2; }
+  .menu-btn { padding: 0 12px; }
+  .toasts { left: 8px; right: auto; top: 8px; }
+  .meter { grid-template-columns: 55px auto; gap: 4px; font-size: .75rem; } .pip { width: 6px; height: 6px; }
+  .ally .face { width: 56px; height: 56px; }
+  .ended main { max-width: 760px; margin: 0 auto; }
+}

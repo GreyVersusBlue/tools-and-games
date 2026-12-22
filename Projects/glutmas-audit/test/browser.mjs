@@ -18,6 +18,7 @@ async function open(view, seed) {
   page.on("pageerror", e => errors.push(String(e.message ?? e)));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto(GAME, { waitUntil: "load" });
+  if (!seed) { await page.evaluate(() => localStorage.clear()); await page.goto(GAME, { waitUntil: "load" }); }
   if (seed) { await page.evaluate(async s => { const { createSaveSlot } = await import("/assets/js/gvb-save.js"); createSaveSlot({ game: "glutmas-audit", key: "glutmas-audit-save", version: 1, validate: () => true, repair: x => x, defaults: () => ({}) }).save(s); }, seed); await page.goto(GAME, { waitUntil: "load" }); }
   await sleep(300);
   const t = {
@@ -75,12 +76,34 @@ try {
   }
   const run = { day: 1, used: 0, visits: [], sol: 10, mer: 10, ally: null, phase: "map", loc: null, clicked: [], telegrams: [], picks: {}, ruling: null };
   const seed = (r, more = {}) => ({ run: { ...run, ...r }, orns: [], clues: [], ends: [], geese: [], places: [], coat: false, audits: 1, ...more });
-  { // a phone: the map falls back to a list, and nothing overflows
-    const g = await open({ width: 390, height: 844, dsf: 2 }, seed({}));
-    await g.click("Continue Monday"); await g.shot("m-01-map"); ok((await g.wide()) <= 0, "the map fits a phone");
-    await g.page.evaluate(() => [...document.querySelectorAll(".places .chip")].find(b => b.textContent === "Pudding Exchange").click()); await sleep(30);
-    await g.shot("m-02-speech"); await g.talk(); await g.shot("m-03-explore"); ok((await g.wide()) <= 0, "a location fits a phone");
-    ok(g.errors.length === 0, "no errors on a phone: " + g.errors.join(" | ")); await g.page.close();
+  // A phone, upright and sideways: one whole audit each. The page itself never
+  // scrolls, and the button that moves things on is always on the screen.
+  for (const [tag, view] of [["p", { width: 412, height: 780, dsf: 2, mobile: true }], ["l", { width: 860, height: 372, dsf: 2, mobile: true }], ["s", { width: 360, height: 600, dsf: 2, mobile: true }]]) {
+    const g = await open(view);
+    await g.shot(tag + "-01-title"); await g.click("Begin the audit");
+    g.talk = () => g.page.evaluate(() => { let n = 0; while (document.querySelector("#stage.talking") && n < 80) { const b = document.querySelector("#panel .go"), r = b.getBoundingClientRect(); if (r.bottom > innerHeight + 1 || r.top < 0 || r.height < 44) (window.__off ??= []).push(b.textContent + " " + Math.round(r.top) + "-" + Math.round(r.bottom)); if (document.documentElement.scrollHeight > innerHeight + 1) (window.__tall ??= []).push(document.documentElement.scrollHeight); b.click(); n++; } return n; });
+    await audit(g, "wick", "Stamp it: REFUSED", tag + "-");
+    const bad = await g.page.evaluate(() => [window.__off ?? [], window.__tall ?? []]);
+    ok(bad[0].length === 0, `${tag}: the way on is always on screen: ${bad[0].slice(0, 3)}`); ok(bad[1].length === 0, `${tag}: the page never scrolls during play: ${bad[1].slice(0, 3)}`);
+    ok(await g.page.evaluate(() => document.documentElement.scrollHeight > innerHeight), `${tag}: an ending does scroll`);
+    ok(g.errors.length === 0, `${tag}: no errors: ` + g.errors.join(" | ")); await g.page.close();
+  }
+  { // fingers: a swipe slides the picture without tapping anything, a tap taps
+    const at = seed({ phase: "loc", loc: "exchange", visits: [{ id: "exchange", v: "before", pick: null }], clicked: ["bell"] });
+    const g = await open({ width: 412, height: 780, dsf: 2, mobile: true }, at); await g.click("Continue Monday"); await sleep(200);
+    const x = () => g.page.evaluate(() => Math.round(document.querySelector(".scroller").scrollLeft)), was = await x(), before = await g.text("#panel");
+    ok(await g.has(".swipe"), "a first-timer is told to swipe"); await g.shot("p-20-swipe");
+    const cdp = await (g.page.createCDPSession?.() ?? g.page.context().newCDPSession(g.page));
+    const touch = (type, tx) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: tx === null ? [] : [{ x: tx, y: 250 }] });
+    await touch("touchStart", 320); for (let t = 310; t >= 140; t -= 10) { await touch("touchMove", t); await sleep(16); } await touch("touchEnd", null); await sleep(500);
+    ok((await x()) > was + 80, `a swipe slides the picture (${was} to ${await x()})`); ok((await g.text("#panel")) === before, "a swipe taps nothing"); ok(!(await g.has(".swipe")), "the hint goes once you've swiped");
+    const small = await g.page.evaluate(() => [...document.querySelectorAll(".spot, .chip, .btn, .menu-btn")].filter(b => b.offsetParent && (b.offsetWidth < 44 || b.offsetHeight < 44)).map(b => b.dataset.id ?? b.textContent + b.offsetWidth + "x" + b.offsetHeight));
+    ok(small.length === 0, "nothing to tap is under 44 pixels: " + small);
+    const p = await g.page.evaluate(() => { const s = document.querySelector(".scroller"), b = document.querySelector('.spot[data-id="goose"]'); s.scrollLeft = b.offsetLeft - 150; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await sleep(100); await g.page.touchscreen.tap(...p); await sleep(200); ok((await g.text("#panel")).includes("balcony rail"), "a tap finds the goose");
+    await g.page.touchscreen.tap(206, 700); await sleep(100); await g.page.evaluate(() => document.querySelector(".menu-btn").click()); await sleep(100); await g.shot("p-21-menu"); ok(await g.has("[data-menu]"), "the menu opens");
+    await g.page.evaluate(() => document.querySelector('[data-menu] [data-do="music"]').click()); ok((await g.text('[data-menu] [data-do="music"]')).endsWith("Off"), "the menu turns the music off");
+    ok(g.errors.length === 0, "no errors with fingers: " + g.errors.join(" | ")); await g.page.close();
   }
   { // the secret ending, from a save with the clues and the coat
     const visits = ["pub", "bank", "baths", "enough"].map(id => ({ id, v: "before", pick: 0 })).concat(["pub", "bank", "common"].map(id => ({ id, v: "after", pick: 0 })));

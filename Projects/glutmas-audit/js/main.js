@@ -10,7 +10,7 @@ import { music } from "./music.js";
 
 // Never change these two keys (#36).
 const slot = createSaveSlot({ game: "glutmas-audit", key: "glutmas-audit-save", version: E.SAVE_VERSION, validate: s => s && typeof s === "object", repair: E.repair, defaults: E.freshState });
-const fixSettings = s => ({ music: s?.music !== false, spots: typeof s?.spots === "boolean" ? s.spots : matchMedia("(pointer: coarse)").matches });
+const fixSettings = s => ({ music: s?.music !== false, spots: typeof s?.spots === "boolean" ? s.spots : matchMedia("(pointer: coarse)").matches, swiped: s?.swiped === true });
 const settingsSlot = createSaveSlot({ game: "glutmas-audit-settings", key: "glutmas-audit-settings", version: 1, validate: s => s && typeof s === "object", repair: fixSettings, defaults: () => fixSettings({}) });
 let state = E.repair(slot.load());
 const settings = fixSettings(settingsSlot.load() ?? {});
@@ -29,8 +29,32 @@ const asked = new Set();
 let advance = null; // the pending "continue", so a click on the picture or Enter can call it
 
 // ---------------------------------------------------------------- the picture
-function setStage({ art, name, alt, spots = [], big = null }) {
-  stage.className = "stage"; stage.replaceChildren();
+// On a phone the picture is wider than the screen and slides sideways. The
+// browser's own scrolling does it, so it already knows a swipe from a tap.
+let scroller = null, shown = null;
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const room = () => (scroller ? scroller.scrollWidth - scroller.clientWidth : 0);
+function panTo(id, smooth = true) {
+  const box = typeof id === "number" ? [id, 0, 0, 0] : (HOTSPOTS[shown] ?? {})[id]; if (!box || room() < 2) return;
+  scroller.scrollTo({ left: (box[0] + box[2] / 2) / 100 * scroller.scrollWidth - scroller.clientWidth / 2, behavior: smooth && !calm() ? "smooth" : "auto" });
+}
+function edges() {
+  if (!scroller) return;
+  const x = scroller.scrollLeft, r = room();
+  stage.classList.toggle("more-left", x > 4); stage.classList.toggle("more-right", r - x > 4);
+}
+function setStage({ art, name, alt, spots = [], big = null, focus = null }) {
+  const same = art && art === shown, was = same && scroller ? scroller.scrollLeft : null;
+  stage.className = "stage"; shown = art ?? null;
+  const scene = el("div", "scene"); scroller = el("div", "scroller"); scroller.append(scene); stage.replaceChildren(scroller);
+  drawScene(scene, { art, name, alt, spots, big });
+  if (was !== null) scroller.scrollLeft = was; else if (focus) panTo(focus, false); else scroller.scrollLeft = room() / 2;
+  let finger = false; scroller.addEventListener("touchmove", () => { finger = true; }, { passive: true });
+  scroller.addEventListener("scroll", () => { edges(); if (finger && !settings.swiped) { settings.swiped = true; settingsSlot.save(settings); stage.querySelector(".swipe")?.remove(); } }, { passive: true });
+  if (!settings.swiped && (spots.length || art === "01_map")) stage.append(el("p", "swipe", "Swipe to look around"));
+  edges();
+}
+function drawScene(stage, { art, name, alt, spots, big }) {
   if (art && ART.has(art)) {
     const img = el("img", "pic"); img.src = `art/${art}.webp`; img.alt = alt ?? name; img.width = 1344; img.height = 756; stage.append(img);
   } else {
@@ -50,6 +74,8 @@ function setStage({ art, name, alt, spots = [], big = null }) {
   }
 }
 stage.addEventListener("click", () => advance?.());
+panel.addEventListener("click", e => { if (!e.target.closest("button,a")) advance?.(); });
+addEventListener("resize", edges);
 
 function setStatus() {
   const run = state.run;
@@ -58,7 +84,7 @@ function setStatus() {
   const left = E.visitsLeft(run), free = ["room", "map", "square", "loc"].includes(run.phase) && run.day < 5;
   const pips = n => Array.from({ length: 10 }, (_, i) => `<i class="pip${i < n ? " on" : ""}"></i>`).join("");
   const meter = (label, raw) => { const n = Math.round(raw / 2); return `<span class="meter" role="img" aria-label="${label}: ${n} out of 10"><span>${label}</span><span class="pips">${pips(n)}</span></span>`; };
-  status.innerHTML = `<span class="day"><b>${DAYS[run.day]}</b>${free ? ` ${left === 1 ? "1 visit" : left + " visits"} left` : ""}</span>${meter("Solvency", run.sol)}${meter("Merriment", run.mer)}`;
+  status.innerHTML = `<span class="day"><b>${DAYS[run.day]}</b><span class="left">${free ? ` ${left === 1 ? "1 visit" : left + " visits"} left` : ""}</span></span><span class="meters">${meter("Solvency", run.sol)}${meter("Merriment", run.mer)}</span>`;
 }
 
 // ---------------------------------------------------------------- the panel
@@ -76,11 +102,11 @@ function say(lines, done, { last = "Continue" } = {}) {
     for (const e of log.children) e.classList.add("old");
     log.append(lineEl(lines[i++])); while (log.children.length > 3) log.firstChild.remove();
     const b = button(i < lines.length ? "Continue" : last, step, "btn go"); bar.replaceChildren(b); b.focus({ preventScroll: true });
-    keepInView();
+    log.scrollTop = log.scrollHeight; keepInView();
   };
   advance = step; step();
 }
-function keepInView() { const r = panel.getBoundingClientRect(); if (r.bottom > innerHeight) panel.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
+function keepInView() { if (getComputedStyle(document.body).overflowY === "hidden") return; const r = panel.getBoundingClientRect(); if (r.bottom > innerHeight) panel.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
 // Replaces only the panel's buttons, keeping whatever was last said.
 function menu({ text = null, looks = [], acts = [], stack = false }) {
   advance = null; stage.classList.remove("talking");
@@ -109,13 +135,13 @@ const commit = () => { save(); announce(); };
 // ---------------------------------------------------------------- screens
 const DRAW = { arrival: drawArrival, room: drawRoom, map: drawMap, square: drawSquare, loc: drawLoc, pitch: drawPitch, mid: drawTrack, climax: drawTrack, hearing: drawHearing, ending: drawEnding };
 function render() {
-  document.body.className = "playing"; $("#sheet").hidden = true; panel.hidden = false; stage.hidden = false;
+  document.body.className = state.run.phase === "ending" ? "playing ended" : "playing"; $("#sheet").hidden = true; panel.hidden = false; stage.hidden = false;
   setStatus(); scrollTo(0, 0); DRAW[state.run.phase]();
 }
 
 function drawTitle() {
   document.body.className = "title"; $("#sheet").hidden = true; panel.hidden = false; stage.hidden = false; status.replaceChildren();
-  setStage({ art: "00_title", name: TITLE.name, alt: "A snowbound town at dusk. A white goose in a red scarf stands on a wall, unimpressed." });
+  setStage({ art: "00_title", name: TITLE.name, alt: "A snowbound town at dusk. A white goose in a red scarf stands on a wall, unimpressed.", focus: 39 });
   stage.append(el("div", "title-card", `<h1>${esc(TITLE.name)}</h1>`));
   const acts = []; const live = state.run && state.run.phase !== "ending";
   if (live) acts.push([`Continue ${DAYS[state.run.day]}'s audit`, () => { music.unlock(); render(); }, "btn go"]);
@@ -127,9 +153,9 @@ function start() { asked.clear(); E.newRun(state); save(); render(); }
 function confirmNew() { menu({ text: "This ends the audit you're in the middle of. Ornaments, clues and endings are kept.", acts: [["Start a new audit", start, "btn go"], ["Never mind", drawTitle]] }); }
 
 // A place with things to click. `extra` adds buttons under the list.
-function explore({ art, name, alt, objects, seen, onLook, extraSpots = [], acts, text = null, big = null }) {
-  const spots = objects.map(o => ({ id: o[0], label: o[1], seen: seen.has(o[0]), go: () => onLook(o) }));
-  setStage({ art, name, alt, big, spots: [...spots, ...extraSpots] });
+function explore({ art, name, alt, objects, seen, onLook, extraSpots = [], acts, text = null, big = null, focus = null }) {
+  const spots = objects.map(o => ({ id: o[0], label: o[1], seen: seen.has(o[0]), go: () => { panTo(o[0]); onLook(o); } }));
+  setStage({ art, name, alt, big, focus, spots: [...spots, ...extraSpots] });
   menu({ text, looks: [...spots, ...extraSpots.filter(s => s.listed)], acts });
 }
 
@@ -138,7 +164,7 @@ function drawArrival() {
   const seen = new Set();
   const show = text => explore({ art: "02_arrival", name: "The road into Nether Wobbling", alt: "A traveler in a green coat, seen from behind, faces a snowy street. A goose blocks the way.", objects: ARRIVAL.objects, seen, text,
     onLook: o => { seen.add(o[0]); say(o[2], () => show(null)); }, acts: [[ARRIVAL.leave, () => { E.go(state, "room"); commit(); render(); }, "btn go"]] });
-  setStage({ art: "02_arrival", name: "The road into Nether Wobbling" });
+  setStage({ art: "02_arrival", name: "The road into Nether Wobbling", focus: "goose" });
   say(ARRIVAL.lines, () => show(null));
 }
 
@@ -171,17 +197,15 @@ function telegram(lines, done) {
 const SHORT = { pub: "The pub", exchange: "Pudding Exchange", candleworks: "Wick & Daughters", mistletoe: "Mistletoe Brokerage", bank: "Button Bank", enough: "Enough", sleighs: "Honest Odd's", returns: "Returns", planning: "Forward Planning", toyworks: "Toyworks", baths: "Thermal Baths", common: "Goose Common", square: "Town square" };
 function drawMap() {
   const run = state.run; music.play("square_" + E.mood(run)); stage.className = "stage map"; stage.replaceChildren();
-  setStage({ art: "01_map", name: "Nether Wobbling" }); stage.classList.add("map");
+  setStage({ art: "01_map", name: "Nether Wobbling" }); stage.classList.add("map"); const scene = stage.querySelector(".scene");
   const go = id => { if (id === "square") E.go(state, "square"); else if (!E.visit(state, id)) return; asked.clear(); commit(); render(); };
   const items = Object.keys(MAP).map(id => ({ id, short: SHORT[id], label: id === "square" ? "Town square" : E.LOC[id].name, done: id !== "square" && E.visited(run, id), fresh: id !== "square" && !state.places.includes(id) }));
   for (const it of items) {
     const [x, y, w, h] = MAP[it.id], b = button("", () => go(it.id), "pin" + (it.done ? " done" : "") + (it.fresh ? " fresh" : ""));
-    b.innerHTML = `<span>${esc(it.short)}</span>`; b.setAttribute("aria-label", it.label); b.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${h}%`; b.disabled = it.done; b.dataset.id = it.id; stage.append(b);
+    b.innerHTML = `<span>${esc(it.short)}</span>`; b.setAttribute("aria-label", it.label); b.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${h}%`; b.disabled = it.done; b.dataset.id = it.id; scene.append(b);
   }
   const left = E.visitsLeft(run);
   menu({ text: left === 1 ? "One visit left today. Wherever you go, you won't be going somewhere else." : "Two visits today. Where to first?", acts: [["Back to your room", () => { E.go(state, "room"); commit(); render(); }]] });
-  // On a phone the pins overlap, so the same places are listed too.
-  const list = el("div", "looks places"); for (const it of items) { const b = button(it.short, () => go(it.id), "chip" + (it.fresh ? " fresh" : "")); b.disabled = it.done; list.append(b); } panel.insertBefore(list, panel.lastChild);
 }
 
 function drawSquare() {
@@ -194,16 +218,16 @@ function drawLoc() {
   const run = state.run, L = E.LOC[run.loc], cur = E.currentVisit(run), V = L[cur.v], who = CAST[L.keeper]; music.play(L.id);
   const art = locArt(L, cur.v), alt = `${L.name}. ${who} is here.`;
   const out = () => menu({ acts: [["Leave", () => { E.leave(state); commit(); render(); }, "btn go"]], text: "That's all you can do here today." });
-  const talk = () => menu({ text: `@${L.keeper} ${asked.size ? "Anything else?" : "Go on, then. Ask."}`, stack: true,
-    acts: [...V.asks.map(([q, a], i) => [q, () => { asked.add(i); say(a, talk); }, "btn ask" + (asked.has(i) ? " seen" : "")]), ["Look around", () => show(null)]] });
+  const talk = () => { panTo("keeper"); menu({ text: `@${L.keeper} ${asked.size ? "Anything else?" : "Go on, then. Ask."}`, stack: true,
+    acts: [...V.asks.map(([q, a], i) => [q, () => { asked.add(i); say(a, talk); }, "btn ask" + (asked.has(i) ? " seen" : "")]), ["Look around", () => show(null)]] }); };
   const wrap = () => menu({ text: V.choice[0], stack: true, acts: [...V.choice[1].map((o, i) => [o[0], () => { E.choose(state, i); commit(); say(o[3], out); }, "btn ask"]), ["Wait, keep looking", () => show(null), "btn quiet"]] });
   const goose = { id: "goose", label: "Something white", secret: true, go: () => { const g = E.findGoose(state); commit(); say([L.goose, g.first ? `You've found Dividend in ${g.count} of 12 places.` : "She's still there. She was always going to be."], () => show(null)); } };
   const keeper = { id: "keeper", label: `Talk to ${who}`, go: talk };
-  const show = text => explore({ art, name: L.name, alt, big: L.keeper, objects: V.objects, seen: new Set(run.clicked), text, extraSpots: [keeper, goose],
+  const show = text => explore({ art, name: L.name, alt, big: L.keeper, focus: "keeper", objects: V.objects, seen: new Set(run.clicked), text, extraSpots: [keeper, goose],
     onLook: o => { E.look(state, o[0]); commit(); say(o[2], () => show(null)); }, acts: [[`Talk to ${who}`, talk], ["Finish up here", wrap, "btn go"]] });
-  if (cur.pick !== null) { setStage({ art, name: L.name, alt, big: L.keeper }); out(); }
+  if (cur.pick !== null) { setStage({ art, name: L.name, alt, big: L.keeper, focus: "keeper" }); out(); }
   else if (run.clicked.length) show(null);
-  else { setStage({ art, name: L.name, alt, big: L.keeper }); say(V.intro, () => show(null)); }
+  else { setStage({ art, name: L.name, alt, big: L.keeper, focus: "keeper" }); say(V.intro, () => show(null)); }
 }
 
 function drawPitch() {
@@ -255,6 +279,12 @@ function drawEnding() {
 }
 
 // ---------------------------------------------------------------- the drawers
+// The phone's one menu button. Desktop shows these as links along the top.
+const canFill = () => !!document.documentElement.requestFullscreen && !matchMedia("(display-mode: standalone)").matches;
+function showMenu() {
+  const row = (act, label, note = "") => `<button type="button" class="menu-row" data-do="${act}"><span>${label}</span><small>${note}</small></button>`;
+  open(`<h2 id="dlg-title">Menu</h2><div class="menu" data-menu>${row("notebook", "Notebook", `${state.clues.length} of 6 clues`)}${row("ornaments", "Ornaments", `${state.orns.length} of 36`)}${row("spots", "Mark things to tap", settings.spots ? "On" : "Off")}${row("music", "Music", settings.music ? "On" : "Off")}${canFill() ? row("full", "Full screen", document.fullscreenElement ? "On" : "Off") : ""}${row("title", "Title page")}<a class="menu-row" href="../../"><span>Leave for the board</span></a></div>`);
+}
 function open(html) { dlgBody.innerHTML = html; if (!dlg.open) dlg.showModal(); dlgBody.scrollTop = 0; }
 const WHERE = n => n <= 12 ? `Somewhere in ${E.LOC_IDS.map(i => E.LOC[i]).find(l => l.orn === n).name}.` : n <= 30 ? `With an ally: ${TRACKS[E.ALLIES[Math.floor((n - 13) / 3)]].name}.` : n === 33 ? "Waste some time." : n === 36 ? "You'll know." : EARNED[n];
 function showOrnaments() {
@@ -278,15 +308,20 @@ function applySettings() {
   const m = $("#music-btn"), s = $("#spots-btn");
   m.setAttribute("aria-pressed", settings.music); m.querySelector(".label").textContent = settings.music ? "Music on" : "Music off";
   s.setAttribute("aria-pressed", settings.spots); music.setEnabled(settings.music); settingsSlot.save(settings);
+  if (dlg.open && dlg.querySelector("[data-menu]")) showMenu();
 }
 document.addEventListener("click", e => {
   music.unlock(); const a = e.target.closest("[data-do]")?.dataset.do; if (!a) return;
-  if (a === "title") drawTitle();
+  if (a === "menu") showMenu();
+  if (a === "full") (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}).then(() => { if (dlg.open) showMenu(); });
+  if (a === "title") { dlg.close(); drawTitle(); }
   if (a === "ornaments") showOrnaments();
   if (a === "notebook") showNotebook();
   if (a === "music") { settings.music = !settings.music; applySettings(); }
   if (a === "spots") { settings.spots = !settings.spots; applySettings(); }
 });
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+// A phone in a pocket shouldn't keep playing the waltz.
+document.addEventListener("visibilitychange", () => music.pause(document.hidden));
 document.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && advance && !dlg.open && !e.target.closest("button,a")) { e.preventDefault(); advance(); } });
 applySettings(); setStatus(); drawTitle();
