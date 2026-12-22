@@ -1394,6 +1394,12 @@ try {
     ok(errors.length === 0, 'and with nothing on the console', errors.join(' | '));
   });
 
+  /* Wait for the page's own car sheet before leaving the page. A navigation cuts
+     off a fetch in flight, and the old page then logs "the car sheet did not
+     load" into the list the next section has just cleared (red on CI,
+     2026-12-22). A sheet that never comes is the section above's to report. */
+  const sheetIn = () => waitFor(page, () => window.__sheetProbe === true || (import('./js/sprites.js').then(m => { if (m.hasSheet()) window.__sheetProbe = true; }), false), { timeout: 15000 }).catch(() => {});
+
   // R7: the switch is settings.sound, written at once and read back on a
   // reload; the context waits for an input (whether it sounds right is H3).
   await section('the sound switch (R7)', async () => {
@@ -1406,6 +1412,7 @@ try {
     await page.click('#soundBtn');
     const off = await page.evaluate(k => ({ saved: (s => (s.data || s).settings.sound)(JSON.parse(localStorage.getItem(k))), text: document.getElementById('soundBtn').textContent, pressed: document.getElementById('soundBtn').getAttribute('aria-pressed'), live: window.__signalCity.sound.live }), KEY);
     ok(off.saved === false && off.text === 'Sound off' && off.pressed === 'false' && !off.live, 'the switch writes settings.sound false into the save at once and silences the game', JSON.stringify(off));
+    await sheetIn();
     await page.reload({ waitUntil: 'load' });
     await waitFor(page, () => !!window.__signalCity, { timeout: 15000 });
     const kept = await page.evaluate(() => ({ text: document.getElementById('soundBtn').textContent, enabled: window.__signalCity.sound.enabled }));
@@ -1421,6 +1428,7 @@ try {
   // cues are spied on at the Sound object (what the page asked for, not what
   // a speaker did): the page's own end() and buy() and playDay() call them.
   await section('the day-end jingle and the unlock ping (AU14)', async () => {
+    await sheetIn();
     errors.length = 0;
     await page.goto(`${BASE}/Projects/signal-city/?debug`, { waitUntil: 'load', timeout: 45000 });
     await waitFor(page, () => !!window.__signalCity, { timeout: 15000 });
