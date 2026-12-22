@@ -102,7 +102,7 @@ function rawCue(id, rate, freq) {
           const t = i / rate;
           let v = 0;
           for (let h = 1; h <= 8; h++) v += Math.sin(TAU * 98 * h * t) / h;
-          raw[i0 + i] += v * Math.min(1, t / 0.008) * Math.min(1, (dur - t) / 0.02);
+          raw[i0 + i] += v * Math.min(1, t / 0.006) * Math.exp(-t / 0.04) * Math.min(1, (dur - t) / 0.02);
         }
       }
       let y = 0; const a = 1 - Math.exp(-TAU * 520 / rate);   // one pole at about 520 Hz
