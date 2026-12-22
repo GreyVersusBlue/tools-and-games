@@ -58,7 +58,7 @@ const TRACKS = {
     variation: [
       "B5:2 r:1 F#5:1 G5:2 D5:2", "E5:1 G5:1 r:1 D5:1 B4:4", "G5:1 r:1 E5:1 C5:1 D5:2 E5:2", "A4:2 D5:3 E5:1 F#5:2",
       "B5:2 r:1 F#5:1 G5:2 A5:2", "F#5:1 r:1 A5:1 B5:1 D#5:4", "E5:2 r:1 D5:1 C5:2 G4:2", "A4:1 C5:1 D5:1 F#5:1 A5:2 r:2",
-      "G5:3 E5:1 C5:2 E5:2", "D5:3 B4:1 G4:4", "A4:1 B4:1 C5:1 E5:1 A5:2 E5:2", "F#5:2 D5:1 E5:1 A4:4",
+      "C5:2 r:1 G5:1 E5:2 A5:2", "G5:2 r:1 D5:1 B4:4", "A4:1 B4:1 C5:1 E5:1 A5:2 E5:2", "F#5:2 D5:1 E5:1 A4:4",
       "B5:2 r:1 F#5:1 G5:2 D5:2", "B5:1 r:1 G5:1 E5:1 F#5:2 E5:2", "C5:2 A4:2 F#5:1 E5:1 D5:2", "G5:1 r:1 D5:1 B4:1 G4:4",
     ],
   },
@@ -92,7 +92,7 @@ const TRACKS = {
     variation: [
       "r:2 F5:2 D5:4", "r:2 F5:2 Bb4:4", "A4:3 C5:1 A5:4", "G5:3 E5:1 C5:4",
       "r:2 D5:1 E5:1 F5:4", "D5:3 Bb4:1 G4:4", "A4:2 C#5:2 G5:2 E5:2", "E5:6 r:2",
-      "F5:2 D5:2 Bb5:4", "C6:3 A5:1 F5:4", "D5:2 G5:2 Bb5:3 A5:1", "A5:6 r:2",
+      "F5:2 D5:2 Bb5:4", "A5:1 C6:3 F5:4", "D5:2 G5:2 Bb5:3 A5:1", "A5:6 r:2",
       "r:2 D5:2 F5:4", "G5:2 E5:4 D5:2", "C#5:3 E5:1 A5:4", "F5:2 E5:2 D5:4",
     ],
   },
@@ -131,8 +131,8 @@ for (const t of Object.values(TRACKS)) {
 // Lengths in steps of 0.15 s; the last note is held over a chord.
 const STING_UNIT = 0.15;
 const STINGS = {
-  bright: { line: "F5:1 A5:1 C6:2 B5:1 G5:1 D6:2 E6:6", chord: ["C5", "G5", "C6"] },
-  warm: { line: "A4:2 C5:1 D5:1 F5:2 D5:2 E5:6", chord: ["C5", "G5"] },
+  bright: { line: "F5:2 A5:1 C6:1 B5:1 G5:1 D6:2 E6:6", chord: ["C5", "G5", "C6"] },
+  warm: { line: "A4:2 D5:1 C5:1 F5:2 D5:2 E5:6", chord: ["C5", "G5"] },
   gentle: { line: "G5:3 F5:1 D5:2 A4:2 C5:6", chord: ["E4", "G4"] },
 };
 for (const s of Object.values(STINGS)) s.notes = parseLine(s.line);
@@ -205,7 +205,8 @@ export class Music {
     if (this.playing) {
       const old = this.playing;
       old.bus.gain.cancelScheduledValues(now);
-      old.bus.gain.setTargetAtTime(0, now, 0.6);
+      // With a sting on its way in, keep its fast fade: this one replaces it.
+      old.bus.gain.setTargetAtTime(0, now, this.holdUntil > now ? 0.08 : 0.6);
       old.stopAt = now + 3;
       if (old.rain) old.rain.stop(now + 3);
       setTimeout(() => old.bus.disconnect(), 3500);

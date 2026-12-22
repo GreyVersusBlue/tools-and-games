@@ -4,7 +4,7 @@
 // Needs Tools/board-check's npm install. Lines and holds are in audio.mjs.
 
 import { serve, launch, prepPage, settle } from "../../../Tools/board-check/harness.mjs";
-import { openStudio, peakDb, lufs, SFX } from "../tools/render-cues.mjs";
+import { openStudio, peakDb, rmsDb, lufs, SFX } from "../tools/render-cues.mjs";
 import { TRACK_NAMES, STING_NAMES } from "../js/music.js";
 
 let pass = 0, fail = 0;
@@ -137,6 +137,21 @@ try {
   ok(tap.ch.every((d, c) => d.every((x, i) => x === again.ch[c][i])) && peakDb(tap.ch) > -60, "every tap is the same samples, with nothing random in it");
   const near = (name, p) => ok(Math.abs(p - mid) <= 3 && p <= -3, `${name} peaks within 3 dB of the older effects' median (${p.toFixed(1)} dBFS)`);
   near("the tap", peakDb(tap.ch));
+  // The page calls sting() and then play("home") in one click, and both fade the
+  // night track. From the sting's first note (0.3 s) on, what is left of the
+  // night, reverb and all, has to be out of its way. Two moments in the tune.
+  const night = [];
+  for (const at of [8, 11]) night.push([at, (await studio.render({ leave: "night", at, sting: "gentle" })).ch]);
+  for (const s of STING_NAMES) {
+    const { ch } = await studio.render({ sting: s });
+    for (const [at, old] of night) {
+      ok(rmsDb(old, at - 1, at) > -40, `the night track is sounding before the ending (${rmsDb(old, at - 1, at).toFixed(1)} dBFS)`);
+      for (const [a, b] of [[0.3, 0.9], [0.9, 2.1]]) {
+        const over = rmsDb(ch, a, b) - rmsDb(old, at + a, at + b);
+        ok(over >= 20, `left at ${at} s, the night is 20 dB under the ${s} sting from ${a} to ${b} s (${over.toFixed(1)})`);
+      }
+    }
+  }
   for (const s of STING_NAMES) {
     const { ch, hold } = await studio.render({ sting: s });
     near(`the ${s} sting`, peakDb(ch));

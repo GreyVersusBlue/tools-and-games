@@ -17,7 +17,10 @@ export async function openStudio(browser, base) {
   const page = await prepPage(browser, base, { width: 400, height: 300, dsf: 1 });
   await page.goto(`${base}/Projects/pelican-cay/README.md`, { waitUntil: "load" });
   // what: { track, chorus } for one whole chorus (0 original, 1 variation, 2
-  // original in the answer voice), or { sfx }, or { sting }. "seed" sets the
+  // original in the answer voice), or { sfx }, or { sting }, or { leave, at,
+  // sting }: that track playing, then at "at" seconds the page's own two calls,
+  // sting() and play("home"), with the sting itself silenced so that what is
+  // left is the old track dying away. "seed" sets the
   // noise, for asking whether a cue uses any.
   async function render(what) {
     const info = await page.evaluate(async ({ what, RATE }) => {
@@ -25,7 +28,7 @@ export async function openStudio(browser, base) {
       let seed = what.seed ?? 1; // the reverb and the noise are random: same ones every render
       Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       const t = what.track && mod._TRACKS[what.track];
-      const seconds = t ? (t.chords.length * 4 * 60) / t.bpm + 0.15 : 5;
+      const seconds = t ? (t.chords.length * 4 * 60) / t.bpm + 0.15 : what.leave ? what.at + 5 : 5;
       const ctx = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
       window.AudioContext = function () { return ctx; };
       const m = new mod.Music();
@@ -40,6 +43,17 @@ export async function openStudio(browser, base) {
         m.tick(1.1);
         for (let at = 1; at < end; at++) {
           ctx.suspend(at).then(() => { m.tick(Math.min(at + 1.1, end)); return ctx.resume(); });
+        }
+      } else if (what.leave) {
+        m.play(what.leave);
+        clearInterval(m.timer);
+        m.tick(1.1);
+        for (let at = 1; at <= what.at; at++) {
+          ctx.suspend(at).then(() => {
+            if (at < what.at) m.tick(at + (at + 1 === what.at ? 1.15 : 1.1));
+            else { m.sfxBus.gain.value = 0; m.sting(what.sting); m.play("home"); }
+            return ctx.resume();
+          });
         }
       } else if (what.sfx) m.sfx(what.sfx);
       else m.sting(what.sting);
@@ -72,6 +86,14 @@ export function peakDb(ch, from = 0) {
   let p = 0;
   for (const d of ch) for (let i = Math.floor(from * RATE); i < d.length; i++) p = Math.max(p, Math.abs(d[i]));
   return db(p);
+}
+
+// Loudness of a stretch of the render, both channels together.
+export function rmsDb(ch, from, to) {
+  let sum = 0;
+  const a = Math.round(from * RATE), b = Math.round(to * RATE);
+  for (const d of ch) for (let i = a; i < b; i++) sum += d[i] * d[i];
+  return db(Math.sqrt(sum / (ch.length * (b - a))));
 }
 
 export function lufs(ch) {
