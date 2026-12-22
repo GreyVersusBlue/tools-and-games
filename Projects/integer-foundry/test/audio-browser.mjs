@@ -101,7 +101,7 @@ const ac = p => p.evaluate(() => ({ made: window.__ac.made, resumed: window.__ac
 const pump = (p, n, stepMs) => p.evaluate((n, stepMs) => { for (let i = 0; i < n; i++) { window.__t += stepMs; for (const f of window.__tickFns) f(); } }, n, stepMs);
 const stat = (p, id) => p.$eval(id, e => e.textContent.trim());
 const btn = p => p.$eval('#sound-btn', e => ({ text: e.textContent.trim(), pressed: e.getAttribute('aria-pressed'), visible: !!e.offsetParent }));
-const busiest = times => { let m = 0; for (let i = 0; i < times.length; i++) { let n = 0; for (let j = i; j < times.length && times[j] - times[i] <= 1000; j++) n++; m = Math.max(m, n); } return m; };
+const busiest = times => { let m = 0, j = 0; for (let i = 0; i < times.length; i++) { while (times[i] - times[j] > 1000) j++; m = Math.max(m, i - j + 1); } return m; };
 
 /* ------------------------------------------------------------- seeded states */
 const mem = () => { const m = {}; return { m, getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };

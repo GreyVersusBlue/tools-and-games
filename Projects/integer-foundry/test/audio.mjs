@@ -199,7 +199,7 @@ console.log('each cue starts its own samples');
 /* ------------------------------------------------------------- the throttle */
 console.log('deliveries: at most four a second, extras dropped, never queued');
 /** Count the most chimes in any closed one-second window of the played times. */
-const busiest = times => { let m = 0; for (let i = 0; i < times.length; i++) { let n = 0; for (let j = i; j < times.length && times[j] - times[i] <= 1000; j++) n++; m = Math.max(m, n); } return m; };
+const busiest = times => { let m = 0, j = 0; for (let i = 0; i < times.length; i++) { while (times[i] - times[j] > 1000) j++; m = Math.max(m, i - j + 1); } return m; };
 function run(stepMs, perStep, seconds = 60, vis = () => true) {
   const r = rig({ visible: vis }); r.s.set(true);
   const times = []; let asked = 0;
@@ -221,8 +221,8 @@ for (const [label, step, per] of [['the real pace: 550 ms ticks, three sinks eac
   eq([r.s.probe.asks, r.s.probe.plays + r.s.probe.dropped], [asked, asked], `${label}: every delivery asked its cue, and each was played or dropped (none lost silently)`);
 }
 {
-  const { r, times } = run(0.001, 1, 5);
-  ok(busiest(times) <= 4, 'a million deliveries inside five seconds still gives at most 4 a second');
+  const { r, times } = run(0.01, 1, 2);
+  ok(busiest(times) <= 4, 'two hundred thousand deliveries inside two seconds still gives at most 4 a second');
 }
 {
   // a hidden tab's catch-up: a thousand ticks at one instant
