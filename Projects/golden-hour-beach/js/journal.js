@@ -51,6 +51,7 @@ export function buildJournal(controls) {
   let open = false;
 
   function setOpen(v) {
+    api.onTurn?.(v);   // AU23: a page turn on each open and each close
     open = v;
     panel.classList.toggle('show', open);
     controls.frozen = open;
@@ -104,8 +105,12 @@ export function buildJournal(controls) {
     });
   }
 
-  return {
+  const api = {
     state,
+    // main.js hooks the page-turn sound in here (AU23): called with the new
+    // open state each time the notebook really opens or closes.
+    onTurn: null,
+    isOpen: () => open,
 
     // Per-frame attention check for a visible creature. Cheap: one dot per
     // caller per frame, and the timer map is tiny.
@@ -157,4 +162,5 @@ export function buildJournal(controls) {
       }
     },
   };
+  return api;
 }

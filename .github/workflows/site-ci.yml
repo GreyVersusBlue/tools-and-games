@@ -317,6 +317,8 @@ jobs:
               node test/animals.mjs
               node test/props.mjs
               node test/mute.mjs
+              node test/audio.mjs
+              node test/audio-browser.mjs
               node tools/blender/validate.mjs
 
           - name: Integer Foundry

@@ -366,6 +366,11 @@ skynight.journal = journal;
 shells.onExamine = shell => journal.foundShell(shell.name);
 const regions = buildRegions(controls, journal);
 const events = buildEvents(scene, audio, skynight, journal);
+// AU23: the journal's page turn and the lighthouse's horn, each on its own event.
+journal.onTurn = () => audio.pageTurn();
+lighthouse.onHorn = near => audio.lighthouseHorn(near);
+// A hidden tab has no frames, so nothing owes the night line a note when it comes back.
+document.addEventListener('visibilitychange', () => { if (document.hidden) audio.pauseNight(); });
 const sandcastles = buildSandcastles(scene, interact, controls, camera, audio, ocean, pieces);
 
 // Photo mode: H hides every piece of chrome. The journal frames what you saw;
@@ -464,6 +469,10 @@ if (new URLSearchParams(location.search).has('debug')) {
     // The remembered mute (AU16): the soundscape's own flag, for test/mute.mjs.
     muted: () => audio.muted,
     masterGain: () => (audio.master ? audio.master.gain.value : null),
+    // AU23: the soundscape and lighthouse, so test/audio-browser.mjs can spy on the cues.
+    audio,
+    lighthouse,
+    shells: shells.shells.map(s => ({ x: s.home.x, z: s.home.z, kind: s.kind, name: s.name })),
     setSunT(s) {
       sunT = THREE.MathUtils.clamp(s, 0, SUN_TOTAL);
       // The moon crosses nightT 0.25 around t=840 in real play; give the scrub

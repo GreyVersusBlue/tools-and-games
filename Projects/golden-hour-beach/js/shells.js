@@ -71,6 +71,7 @@ export function buildShells(scene, interact, controls, camera, audio, pieces) {
       available: () => !examining && !returning && mesh.visible,
       label: () => 'look closer · E',
       use: () => {
+        audio.shellTink(shell.kind);   // AU23: the find's tink, on the event itself
         examining = shell;
         interact.setOverride(examineOverride);
         caption.textContent = name;
