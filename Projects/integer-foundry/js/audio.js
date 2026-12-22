@@ -202,6 +202,7 @@ export function createFoundrySound({ storage, makeContext, now, visible = () => 
   const api = {
     probe,
     get enabled() { return enabled; },
+    get running() { return !!ctx && ctx.state === 'running'; },
     /** The switch. Turning on is called from the click, which is the gesture. */
     set(on) {
       enabled = !!on;

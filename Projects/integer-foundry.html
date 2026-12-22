@@ -385,6 +385,8 @@ function mountSoundSwitch(){
   if(sound.enabled){
     const first = ()=>{
       try{ sound.unlock(); }catch(e){}
+      // iOS does not count a pointerdown as the gesture: keep asking until it runs.
+      if(!sound.running) return;
       ['pointerdown','keydown','touchend'].forEach(ev=>document.removeEventListener(ev, first, true));
     };
     ['pointerdown','keydown','touchend'].forEach(ev=>document.addEventListener(ev, first, true));

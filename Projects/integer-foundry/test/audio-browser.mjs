@@ -58,7 +58,7 @@ function initScript(opts) {
   const ac = window.__ac = { made: 0, resumed: 0, started: [], gains: 0 };
   window.AudioContext = window.webkitAudioContext = class {
     constructor() { ac.made++; this.state = 'suspended'; this.sampleRate = 44100; this.destination = {}; }
-    resume() { ac.resumed++; this.state = 'running'; return Promise.resolve(); }
+    resume() { ac.resumed++; if (ac.resumed > (opts.refuseResumes || 0)) this.state = 'running'; return Promise.resolve(); }
     createGain() { ac.gains++; return { gain: { value: 1 }, connect() {} }; }
     createBuffer(c, len) { const d = new Float32Array(len); return { length: len, getChannelData: () => d, copyToChannel: x => d.set(x) }; }
     createBufferSource() { return { buffer: null, connect() {}, start() { ac.started.push({ at: performance.now(), len: this.buffer.length }); } }; }
@@ -174,6 +174,15 @@ try {
     await p.waitForSelector('#sound-btn');
     eq((await btn(p)).pressed, 'false', 'and a reload keeps it off');
     await p.close();
+    // iOS refuses resume() on a pointerdown: a stored "on" asks again at the next gesture, then stops asking
+    const r = await openPage(browser, { refuseResumes: 1 }, { [SOUND_KEY]: '1' });
+    await click(r, '#topbar h1');
+    await click(r, '#topbar h1');
+    eq((await ac(r)).resumed, 2, 'a refused resume() is asked again at the next gesture');
+    const asked = 2;
+    await click(r, '#topbar h1');
+    eq([(await ac(r)).made, (await ac(r)).resumed], [1, asked], 'and once the context runs it is not asked again');
+    await r.close();
     // storage the browser refuses: the page loads, the switch still works for the visit, nothing throws
     const q = await openPage(browser, { denyStorage: true }, null);
     eq((await btn(q)).pressed, 'false', 'with localStorage blocked the page loads and the switch reads off');
