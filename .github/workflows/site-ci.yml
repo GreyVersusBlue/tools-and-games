@@ -396,6 +396,7 @@ jobs:
             install: Tools/board-check
             commands: |
               node test/browser.mjs
+              node test/audio.mjs
 
           - name: The Fracture Cycle
             dir: Projects/the-fracture-cycle

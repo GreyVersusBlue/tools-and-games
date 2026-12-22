@@ -7,6 +7,7 @@ import { lockedSet, isUnlocked, newlyUnlocked, requirementText } from './progres
 import { FlightHints } from './hints.js';
 import { FlightRecorder, ReplayDirector } from './replay.js';
 import { TouchControls } from '../core/touch.js';
+import { getSettings, setSetting, applyAudio } from '../core/settings.js';
 
 const V3 = THREE.Vector3;
 const KEYMAP = {
@@ -68,7 +69,21 @@ export class Game {
       }
     });
     window.addEventListener('keydown', (e) => this.onKey(e));
-    window.addEventListener('pointerdown', () => this.resumeAudio(), { once: false });
+    // AU26: any first input wakes the sound, and keeps asking until the context is running. iOS does not count a
+    // pointerdown as the gesture (it wants touchend or click), and a key in flight never reached onKey, so every
+    // kind of input asks. resume() is a no-op once the context runs, so the listeners stay (iOS can interrupt it again).
+    const wake = () => this.resumeAudio();
+    for (const t of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup']) {
+      window.addEventListener(t, wake, { capture: true, passive: true });
+    }
+    // the mute hotkey (KeyN, free in KEYMAP, input.js and the settings panel); a held key repeats keydown, so it toggles once
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyN' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'range'))) return;
+      this.toggleMute();
+    });
+    applyAudio(); // a remembered mute reaches the bus before the first sound
 
     this.enterTitle();
     this.installDebug();
@@ -139,6 +154,26 @@ export class Game {
 
   // ------------------------------------------------------------------ helpers
   resumeAudio() { try { this.audio && this.audio.resume && this.audio.resume(); } catch (e) { /* ignore */ } }
+  toggleMute() {
+    const muted = !getSettings().muted;
+    setSetting('muted', muted); // persists in skywings64.settings.v1 and calls audio.setMuted through applyAudio
+    this.toast(muted ? 'Sound off' : 'Sound on');
+    return muted;
+  }
+  toast(text) {
+    try {
+      let el = document.getElementById('sw-toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'sw-toast'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+        document.body.appendChild(el);
+      }
+      el.textContent = text;
+      el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+      clearTimeout(this._toastT);
+      this._toastT = setTimeout(() => el.classList.remove('show'), 1400);
+    } catch (e) { /* ignore */ }
+  }
   sfx(n, pos) { try { this.audio && this.audio.playSfx && this.audio.playSfx(n, pos ? { position: pos } : undefined); } catch (e) { /* ignore */ } }
   music(n) { try { this.audio && this.audio.startMusic && this.audio.startMusic(n); } catch (e) { /* ignore */ } }
   cool(name, secs) {
@@ -166,6 +201,7 @@ export class Game {
     if (!pad) return;
     const b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
     const ax = pad.axes || [];
+    if (pad.buttons.some((x) => x && x.pressed) || ax.some((v) => Math.abs(v) > 0.5)) this.resumeAudio(); // AU26: a gamepad is input too
     const cur = {
       confirm: b(0) || b(9), back: b(1), up: b(12) || (ax[1] || 0) < -0.6, down: b(13) || (ax[1] || 0) > 0.6,
       left: b(14) || (ax[0] || 0) < -0.6, right: b(15) || (ax[0] || 0) > 0.6,

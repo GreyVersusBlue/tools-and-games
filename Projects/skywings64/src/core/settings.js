@@ -12,13 +12,14 @@ export const DEFAULTS = Object.freeze({
   invertPitch: false,
   units: 'metric',       // 'metric' (km/h, m) | 'imperial' (mph, ft) | 'aviation' (kt, ft)
   cinematic: false,      // include cinematic camera-cut mode in the C-key camera cycle
+  muted: false,          // the N key (AU26): silences the master bus; the volume values above are left alone so unmuting restores them
 });
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const SANITIZE = {
   quality: (v) => (['low', 'medium', 'high'].includes(v) ? v : 'high'),
   master: (v) => clamp01(+v || 0), music: (v) => clamp01(+v || 0), sfx: (v) => clamp01(+v || 0), shake: (v) => clamp01(+v || 0),
-  invertPitch: (v) => !!v, cinematic: (v) => !!v,
+  invertPitch: (v) => !!v, cinematic: (v) => !!v, muted: (v) => v === true,
   units: (v) => (['metric', 'imperial', 'aviation'].includes(v) ? v : 'metric'),
 };
 
@@ -66,6 +67,7 @@ export function applyAudio() {
     const a = window.__game && window.__game.audio;
     if (!a) return false;
     const s = snapshot;
+    a.setMuted && a.setMuted(s.muted);
     a.setVolume && a.setVolume(s.master);
     a.setMusicVolume && a.setMusicVolume(s.music * 0.625);
     a.setSfxVolume && a.setSfxVolume(Math.min(1, s.sfx * 1.125));
