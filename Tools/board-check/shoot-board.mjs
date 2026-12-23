@@ -1,17 +1,16 @@
-// shoot-board.mjs — render the board to PNGs you can actually look at.
+// shoot-board.mjs — render the homepage to PNGs you can actually look at.
 //
-// Writes into ./shots/ (gitignored). Covers the states that are easy to break
-// and impossible to check by reading CSS:
+// Writes into ./shots/ (gitignored). check-inn.mjs holds what can be measured;
+// this is for the rest:
 //
-//   board-<w>.png     full page at each breakpoint
-//   cards-new.png     the four data-new cards, where three corner elements meet
-//   services.png      Town Services stamps
-//   filter-sim.png    ledger rail with a tag active
-//   suite-lit.png     the PF2e cross-link lit
-//   nojs.png          JS disabled: no rail, no ribbons, no flags, still usable
+//   inn-<w>.png       the first screen at each breakpoint
+//   inn-in-<w>.png    inside a room, wide and on a phone
+//   book-1280.png     the whole page, guest book and all
+//   nojs.png          JS disabled: the picture and the guest book, no card
+//   tavern-<w>.png    the old tavern
 //   404.png           served for a subpath, which is how Pages serves it
 //
-// Also prints any offsite URL the page tried to reach. Those are real runtime
+// Also prints any offsite URL a page tried to reach. Those are real runtime
 // dependencies on somebody else's uptime.
 
 import fs from 'node:fs';
@@ -23,120 +22,33 @@ const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 const PORT = 8123;
 const BASE = `http://127.0.0.1:${PORT}`;
-const pause = ms => new Promise(r => setTimeout(r, ms));
 
 const server = await serve(PORT);
 const browser = await launch();
 const offsite = new Set();
-const note = [];
 
-/* --- full page at each breakpoint ---------------------------------------- */
-for (const w of [390, 700, 1024, 1280]) {
-  const page = await prepPage(browser, BASE, { width: w, height: 1000, dsf: 2, mobile: w < 500 });
-  await page.goto(BASE + '/', { waitUntil: 'load' });
-  await settle(page);
-  await page.screenshot({ path: `${OUT}/board-${w}.png`, fullPage: true });
-  const overflow = await page.evaluate(() =>
-    document.documentElement.scrollWidth > document.documentElement.clientWidth);
-  note.push(`board-${w}.png  horizontal overflow: ${overflow}`);
+const shot = async (name, width, height, { url = '/', before, full = false, ...o } = {}) => {
+  const page = await prepPage(browser, BASE, { width, height, dsf: 1, mobile: width < 500, ...o });
+  await page.goto(BASE + url, { waitUntil: 'load' });
+  await settle(page, 2500);
+  if (before) { await before(page); await settle(page, 1500); }
+  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
   page.__blocked.forEach(u => offsite.add(u));
   await page.close();
-}
+  console.log(`  ${name}.png`);
+};
+const enter = id => page => page.evaluate(i => document.querySelector(`.rm[data-id="${i}"]`).click(), id);
 
-/* --- detail states -------------------------------------------------------- */
-const page = await prepPage(browser, BASE, { width: 1024, height: 1100, dsf: 3 });
-await page.goto(BASE + '/', { waitUntil: 'load' });
-await settle(page);
+for (const [w, h] of [[390, 844], [768, 1024], [1024, 768], [1440, 900], [2560, 1080]]) await shot(`inn-${w}`, w, h);
+await shot('inn-in-1440', 1440, 900, { before: enter('golden-hour') });
+await shot('inn-in-390', 390, 844, { before: enter('merchant') });
+await shot('book-1280', 1280, 800, { full: true });
+await shot('nojs', 1024, 1000, { jsEnabled: false, full: true });
+await shot('tavern-1440', 1440, 900, { url: '/tavern.html' });
+await shot('tavern-390', 390, 844, { url: '/tavern.html' });
+await shot('404', 1024, 900, { url: '/Projects/nope/' });
 
-// the four data-new cards in one frame
-const band = await page.evaluate(() => {
-  const ns = [...document.querySelectorAll('.notice[data-new]')];
-  const boxes = ns.map(n => n.getBoundingClientRect());
-  const top = Math.min(...boxes.map(b => b.top)) + window.scrollY;
-  const bot = Math.max(...boxes.map(b => b.bottom)) + window.scrollY;
-  return { top: top - 30, height: bot - top + 60, count: ns.length };
-});
-await page.screenshot({ path: `${OUT}/cards-new.png`,
-  clip: { x: 0, y: band.top, width: 1024, height: band.height } });
-note.push(`cards-new.png  ${band.count} data-new cards`);
-
-// ledger filter
-const filt = await page.evaluate(() => {
-  const chips = [...document.querySelectorAll('#ledger button')];
-  const sim = chips.find(c => /SIM/i.test(c.textContent));
-  sim.click();
-  return {
-    visible: [...document.querySelectorAll('#quest-board .notice')].filter(n => !n.classList.contains('filtered-out')).length,
-    live: document.querySelector('#ledger [aria-live]')?.textContent.trim(),
-    pressed: chips.filter(c => c.getAttribute('aria-pressed') === 'true').length,
-  };
-});
-await pause(400);
-await page.screenshot({ path: `${OUT}/filter-sim.png` });
-note.push(`filter-sim.png  ${filt.visible} visible, ${filt.pressed} chip pressed, live="${filt.live}"`);
-await page.evaluate(() => [...document.querySelectorAll('#ledger button')].find(c => /ALL/i.test(c.textContent)).click());
-
-// suite cross-link
-const suite = await page.evaluate(() => {
-  const m = document.querySelector('.suite');
-  m?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-  return { marks: document.querySelectorAll('.suite').length, lit: document.querySelectorAll('.suite-lit').length };
-});
-await pause(500);
-await page.screenshot({ path: `${OUT}/suite-lit.png` });
-note.push(`suite-lit.png  ${suite.lit} of ${suite.marks} lit`);
-await page.evaluate(() => document.querySelector('.suite')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
-
-// town services
-const svc = await page.evaluate(() => {
-  const b = [...document.querySelectorAll('.board')].pop();
-  const r = b.getBoundingClientRect();
-  window.scrollTo(0, r.top + window.scrollY - 110);
-  return b.querySelectorAll('.notice').length;
-});
-await pause(400);
-await page.screenshot({ path: `${OUT}/services.png` });
-note.push(`services.png  ${svc} service cards`);
-
-// hover unfurl, if any preview images exist yet
-const unfurl = await page.evaluate(() => document.querySelectorAll('.unfurl').length);
-if (unfurl) {
-  const el = await page.$('.notice[data-preview]');
-  await el.hover();
-  await pause(700);
-  const b = await el.boundingBox();
-  await page.screenshot({ path: `${OUT}/hover-unfurl.png`,
-    clip: { x: Math.max(0, b.x - 60), y: Math.max(0, b.y - 60), width: b.width + 260, height: b.height + 160 } });
-}
-note.push(`.unfurl elements attached: ${unfurl}  (0 means no preview JPEGs exist yet)`);
-page.__blocked.forEach(u => offsite.add(u));
-await page.close();
-
-/* --- no JS ---------------------------------------------------------------- */
-{
-  const p = await prepPage(browser, BASE, { width: 1024, height: 1000, dsf: 2, jsEnabled: false });
-  await p.goto(BASE + '/', { waitUntil: 'load' });
-  await pause(900);
-  await p.screenshot({ path: `${OUT}/nojs.png`, fullPage: true });
-  note.push('nojs.png  rail, ribbons and flags should all be absent; seals and cards should not be');
-  await p.close();
-}
-
-/* --- 404 on a subpath ----------------------------------------------------- */
-{
-  const p = await prepPage(browser, BASE, { width: 1024, height: 900, dsf: 2 });
-  await p.goto(BASE + '/Projects/nope/', { waitUntil: 'load' });
-  await settle(p);
-  await p.screenshot({ path: `${OUT}/404.png` });
-  const links = await p.evaluate(() => [...document.querySelectorAll('a')].map(a => a.getAttribute('href')));
-  const relative = links.filter(h => h && !h.startsWith('/'));
-  note.push(`404.png  links ${links.join(' ')}${relative.length ? '   RELATIVE LINKS WILL BREAK: ' + relative.join(' ') : ''}`);
-  await p.close();
-}
-
-console.log(note.join('\n'));
 console.log('\noffsite requests attempted:', offsite.size ? '\n  ' + [...offsite].join('\n  ') : 'none');
-console.log('\nwrote', fs.readdirSync(OUT).length, 'files to', OUT);
-
+console.log('wrote to', OUT);
 await browser.close();
 server.close();

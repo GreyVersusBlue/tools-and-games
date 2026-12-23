@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="The common room under the inn. The fire, the dog, the cat, the door and the barkeep all notice you.">
+<title>The old tavern: greyversusblue</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="greyversusblue">
+<meta property="og:url" content="https://greyversusblue.com/tavern.html">
+<link rel="canonical" href="https://greyversusblue.com/tavern.html">
+<meta property="og:title" content="The old tavern: greyversusblue">
+<meta property="og:description" content="The common room under the inn. The fire, the dog, the cat, the door and the barkeep all notice you.">
+<meta property="og:image" content="https://greyversusblue.com/assets/og/the-inn.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A crooked inn at night, cut open like a dollhouse, with a different game in every lit room.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The old tavern: greyversusblue">
+<meta name="twitter:description" content="The common room under the inn. The fire, the dog, the cat, the door and the barkeep all notice you.">
+<meta name="twitter:image" content="https://greyversusblue.com/assets/og/the-inn.jpg">
+<meta name="theme-color" content="#140E07">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%233B2A1A'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%237E2A20'/%3E%3Ccircle cx='13' cy='13' r='3.5' fill='%23A8443A'/%3E%3C/svg%3E">
+
+<style>
+  @font-face{font-family:'Grenze Gotisch';font-weight:700;font-display:swap;src:url('assets/fonts/grenze-gotisch-latin-700-normal.woff2') format('woff2');}
+  @font-face{font-family:'Alegreya Sans';font-weight:400;font-display:swap;src:url('assets/fonts/alegreya-sans-latin-400-normal.woff2') format('woff2');}
+  /* The homepage until 2026-12-23, when the inn went over it. The five click targets are TavernScene.poke()'s, and
+     Tools/board-check/check-tavern-clicks.mjs holds them. */
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{height:100svh;min-height:420px;overflow:hidden;background:#0d0904;color:#f0dcb4;font:400 1.25rem/1.4 'Alegreya Sans',sans-serif;}
+  #room{position:absolute;inset:0;}
+  header.sign{position:absolute;left:clamp(16px,4vw,64px);top:clamp(14px,4vh,44px);text-shadow:0 2px 8px #000,0 0 30px #000;}
+  h1{font:700 clamp(40px,6vw,92px)/.86 'Grenze Gotisch',serif;color:#ffd9a0;}
+  header a{display:inline-block;color:inherit;padding:10px 0;text-underline-offset:.25em;}
+  :focus-visible{outline:3px solid #ff9d3f;outline-offset:3px;}
+  #flavor{position:absolute;left:0;right:0;bottom:0;padding:70px 20px 26px;text-align:center;pointer-events:none;background:linear-gradient(#0d090400,#0d0904 62%);min-height:7.4rem;}
+  /* upright, the room is a band across the middle, so the door and the barkeep are not cropped away */
+  @media (max-aspect-ratio:1/1){#room{inset:50% 0 auto;height:max(270px,58vw);translate:0 -50%;}#flavor{background:none;}}
+</style>
+</head>
+<body>
+<main>
+<div id="room"><tavern-scene crowd="0.8" intensity="0.9" view="room"></tavern-scene></div>
+<header class="sign"><h1>The old tavern</h1><a href="/">Back outside</a></header>
+<p id="flavor" aria-live="polite">Take any room you like. The barkeep vouches for every one.</p>
+</main>
+
+<script>
+/* <tavern-scene> — a procedurally animated medieval tavern common room.
+   Canvas, with one same-origin image: the room plate, which paintRoom()
+   falls back from to its own rectangles. Silhouettes lit by a hearth.
+   Attributes:
+     crowd     0..1   how many people are milling about (default .6)
+     intensity 0..1   how strong the firelight / overall warmth is (default .7)
+     view      room | hearth | doorway   camera framing
+     still     present -> render one frame, no animation
+   Events: 'tavern-egg' {detail:{what:'fire'|'dog'|'cat'|'door'|'barkeep'}}
+*/
+(function () {
+  "use strict";
+
+  var W = 1600, H = 900;          // room coordinates
+  var FLOOR = 618;                // back wall / floor seam
+  var HEARTH = { x: 330, y: 470 };
+  // The room plate: Blender's render of the set paintRoom() draws
+  // (Tools/board-check/blender/tavern.py), 3200 by 1800 pixels over room x
+  // -200..1800 and y -200..1100, so its pixels are drawn 1.156 times taller
+  // than wide. The walls, hearth, door, bar, floor and the three tables are
+  // in it, lit by a fire that is not; everything that moves or glows stays
+  // canvas and goes on top.
+  var PLATE = { src: "assets/tavern/room.webp", x: -200, y: -200, w: 2000, h: 1300 };
+  // The walker sheet: one row a TYPE in this order, WALK.frames walk frames
+  // and then the standing frame, each in a cell of WALK.cell pixels with the
+  // feet at WALK.anchor, at WALK.ppu pixels a room unit. Blender's
+  // (Tools/board-check/blender/walkers.py); budget.json holds the same numbers
+  // and validate.mjs holds the two to each other.
+  var WALK = { src: "assets/tavern/walkers.webp", frames: 12, cell: [200, 250], anchor: [100, 231], ppu: 1.25,
+    types: ["traveler", "dwarf", "ranger", "rogue", "server", "patron", "child", "knight"] };
+  // The tables, cut out of the plate's own frame (3200 by 1800 over PLATE's
+  // rect): x, y, w, h in room units, as Blender cropped them, and the table
+  // each one is (x, y, r) so paintTable() can find it.
+  var TABLEIMG = [
+    { src: "assets/tavern/table-0.webp", x: 602, y: 674, w: 208, h: 117.76, at: [706, 720, 92] },
+    { src: "assets/tavern/table-1.webp", x: 960, y: 733, w: 236, h: 135.68, at: [1078, 786, 106] },
+    { src: "assets/tavern/table-2.webp", x: 322, y: 803, w: 260, h: 151.04, at: [452, 862, 118] }
+  ];
+
+  // The cast sheet: the seated patrons, the dog, the cat and the barkeep, one
+  // row a value the canvas varies continuously and one column a step of it
+  // (Tools/board-check/blender/cast.py; budget.json's `cast` plate holds the
+  // same numbers and validate.mjs holds the two to each other). Every cell is
+  // CASTSHEET.cell pixels at CASTSHEET.ppu pixels a figure unit; `ax` is the pixel
+  // column in it where the figure's origin stands, and CASTSHEET.ay the row.
+  //   seat-<hat>-<food>  the drink cycle, 0 to 1, in 6 steps
+  //   dog-<head lift>    the tail's angle, -1.35 to 0.35, in 6 steps
+  //   cat-sit-<stretch>  the tail's curl, -0.5 to 1.5, in 6 steps
+  //   cat-walk           the stride, one turn of the phase, in 6 steps
+  //   keep               wipe, pour, idle
+  var CASTSHEET = { src: "assets/tavern/cast.webp", cell: [160, 184], ppu: 1.25, ay: 172, rows: [
+    { id: "seat-none-mug", frames: 6, ax: 40 },
+    { id: "seat-none-bread", frames: 6, ax: 40 },
+    { id: "seat-hood-mug", frames: 6, ax: 40 },
+    { id: "seat-hood-bread", frames: 6, ax: 40 },
+    { id: "seat-bun-mug", frames: 6, ax: 40 },
+    { id: "seat-bun-bread", frames: 6, ax: 40 },
+    { id: "seat-beard-mug", frames: 6, ax: 40 },
+    { id: "seat-beard-bread", frames: 6, ax: 40 },
+    { id: "dog-0", frames: 6, ax: 72 },
+    { id: "dog-5", frames: 6, ax: 72 },
+    { id: "dog-10", frames: 6, ax: 72 },
+    { id: "dog-15", frames: 6, ax: 72 },
+    { id: "cat-sit-0", frames: 6, ax: 22 },
+    { id: "cat-sit-1", frames: 6, ax: 22 },
+    { id: "cat-walk", frames: 6, ax: 36 },
+    { id: "keep", frames: 3, ax: 33 }
+  ] };
+  var CASTROW = {};
+  CASTSHEET.rows.forEach(function (r, i) { CASTROW[r.id] = { row: i, frames: r.frames, ax: r.ax }; });
+
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function pick(a) { return a[(Math.random() * a.length) | 0]; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  // cheap smooth pseudo-noise
+  function noise(t) {
+    return (Math.sin(t) + Math.sin(t * 2.31 + 1.7) * 0.5 + Math.sin(t * 5.13 + 0.3) * 0.25) / 1.75;
+  }
+
+  var DARK = "#0c0803";
+  var PAINT = DARK;
+  var DARKER = "#070502";
+
+  /* ---------------- figures ---------------- */
+
+  // A warm edge on the side facing the fire. Strokes, so it never floods the canvas.
+  function rimLight(ctx, dir, hy, hr, ty) {
+    hy = hy || -117; hr = hr || 11.8; ty = ty || -48;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(255,146,62,0.42)";
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(dir * 10.6, ty);
+    ctx.quadraticCurveTo(dir * 13.2, (ty + hy) / 2, dir * 9.6, hy + hr);
+    ctx.stroke();
+    ctx.beginPath();
+    if (dir > 0) ctx.arc(0, hy, hr, -1.45, 0.5);
+    else ctx.arc(0, hy, hr, 2.64, 4.59);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ---- articulated silhouette figures ----------------------------------
+     Two-bone limbs with real knees and elbows, a tapered torso, and gear
+     that reads in pure black: cloaks, hoods, packs, staves, axes, quivers.
+     Local space: feet at y=0, figure faces +x (caller mirrors for -x). */
+
+  function bone(ctx, x, y, a1, l1, a2, l2, w1, w2, w3) {
+    var kx = x + Math.sin(a1) * l1, ky = y + Math.cos(a1) * l1;
+    var b = a1 + a2;
+    var ex = kx + Math.sin(b) * l2, ey = ky + Math.cos(b) * l2;
+    var n1x = Math.cos(a1), n1y = -Math.sin(a1);
+    var n2x = Math.cos(b), n2y = -Math.sin(b);
+    ctx.beginPath();
+    ctx.moveTo(x + n1x * w1, y + n1y * w1);
+    ctx.lineTo(kx + n1x * w2, ky + n1y * w2);
+    ctx.lineTo(ex + n2x * w3, ey + n2y * w3);
+    ctx.lineTo(ex - n2x * w3, ey - n2y * w3);
+    ctx.lineTo(kx - n1x * w2, ky - n1y * w2);
+    ctx.lineTo(x - n1x * w1, y - n1y * w1);
+    ctx.closePath();
+    ctx.fill();
+    return { x: ex, y: ey, a: b, kx: kx, ky: ky };
+  }
+
+  function ik(sx, sy, tx, ty, l1, l2, sign) {
+    var dx = tx - sx, dy = ty - sy;
+    var D = Math.min(l1 + l2 - 0.001, Math.max(Math.abs(l1 - l2) + 0.001, Math.hypot(dx, dy)));
+    var base = Math.atan2(dx, dy);
+    var alpha = Math.acos(clamp((D * D + l1 * l1 - l2 * l2) / (2 * D * l1), -1, 1));
+    var a1 = base + sign * alpha;
+    var kx = sx + Math.sin(a1) * l1, ky = sy + Math.cos(a1) * l1;
+    var b = Math.atan2(tx - kx, ty - ky);
+    return { a1: a1, a2: b - a1 };
+  }
+
+  function boot(ctx, e, ang, sz) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(ang * 0.35);
+    ctx.beginPath();
+    ctx.moveTo(-sz * 0.55, -sz * 0.9);
+    ctx.lineTo(sz * 0.5, -sz * 0.95);
+    ctx.quadraticCurveTo(sz * 1.5, -sz * 0.2, sz * 1.35, sz * 0.25);
+    ctx.lineTo(-sz * 0.7, sz * 0.25);
+    ctx.quadraticCurveTo(-sz * 1.0, -sz * 0.3, -sz * 0.55, -sz * 0.9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // p.type: traveler | dwarf | ranger | rogue | server | patron | child | knight
+  var TYPE = {
+    traveler: { h: 1.00, cloak: 1, hood: 1, staff: 1, pack: 1 },
+    dwarf:    { h: 0.76, wide: 1.5, beard: 1, axe: 1, stout: 1 },
+    ranger:   { h: 0.98, quiver: 1, bow: 1, tail: 1, cloakS: 1 },
+    rogue:    { h: 0.97, cape: 1, hood: 1, sword: 1 },
+    server:   { h: 0.95, skirt: 1, tray: 1, bun: 1 },
+    patron:   { h: 0.99, mug: 1, cap: 1 },
+    child:    { h: 0.62, run: 1 },
+    knight:   { h: 1.04, wide: 1.18, sword: 1, pauldron: 1, helm: 1 }
+  };
+
+  // A walker from the sheet: the frame the phase is at, or the standing frame,
+  // at the feet. `rim` is the alpha of the firelit pass (the tinted copy of
+  // the sheet), or 0 for the black pass. Standing adds drawPerson()'s own idle
+  // bob and lean from the clock, since the sheet's standing frame has neither.
+  function drawSprite(ctx, p, t, sp, rim) {
+    var row = WALK.types.indexOf(p.type);
+    if (row < 0) row = WALK.types.indexOf("patron");
+    var n = WALK.frames, col = n, next = -1, mix = 0;
+    if (p.moving) {
+      var pos = (((p.phase % 6.283185) + 6.283185) % 6.283185) / 6.283185 * n;
+      col = Math.floor(pos) % n; next = (col + 1) % n; mix = pos - Math.floor(pos);
+    } else {
+      var u = (TYPE[p.type] || TYPE.patron).h;
+      ctx.translate(0, -Math.sin(t * 1.2 + p.seed) * 0.8 * u);
+      ctx.rotate(Math.sin(t * 0.7 + p.seed) * 0.02);
+    }
+    var cw = WALK.cell[0], ch = WALK.cell[1], r = WALK.ppu, img = rim ? sp.tint : sp.img;
+    var a = rim || 1;
+    // the frame the phase has passed at full strength, the next one fading in
+    // over it: twelve frames a stride step in whole cells, and a silhouette
+    // that only ever changes between cells reads as a flicker at 60 Hz
+    ctx.globalAlpha = a;
+    ctx.drawImage(img, col * cw, row * ch, cw, ch, -WALK.anchor[0] / r, -WALK.anchor[1] / r, cw / r, ch / r);
+    if (next >= 0 && mix > 0.02) {
+      ctx.globalAlpha = a * mix;
+      ctx.drawImage(img, next * cw, row * ch, cw, ch, -WALK.anchor[0] / r, -WALK.anchor[1] / r, cw / r, ch / r);
+    }
+  }
+
+  // One cell of the cast sheet at the origin: `id` the row, `v` 0 to 1 along
+  // it (a blend of the two steps either side). `rim` is the alpha of the firelit pass, 0 for
+  // the black one, as drawSprite() takes it. The caller has saved the context.
+  function drawCast(ctx, cs, rim, id, v) {
+    var r = CASTROW[id], cw = CASTSHEET.cell[0], ch = CASTSHEET.cell[1], k = CASTSHEET.ppu;
+    var pos = clamp(v, 0, 1) * (r.frames - 1), lo = Math.floor(pos), mix = pos - lo;
+    var img = rim ? cs.tint : cs.img;
+    // neighbouring steps crossfaded, so a slow wag or a breath is not six jumps
+    ctx.globalAlpha = rim || 1;
+    ctx.drawImage(img, lo * cw, r.row * ch, cw, ch, -r.ax / k, -CASTSHEET.ay / k, cw / k, ch / k);
+    if (mix > 0.02 && lo < r.frames - 1) {
+      ctx.globalAlpha = (rim || 1) * mix;
+      ctx.drawImage(img, (lo + 1) * cw, r.row * ch, cw, ch, -r.ax / k, -CASTSHEET.ay / k, cw / k, ch / k);
+    }
+  }
+
+  // rim: alpha of the firelit pass when a sheet draws, 0 for the black one;
+  // sp: the loaded sheet, or null for the vector figure below
+  function drawPerson(ctx, p, t, sp, rim) {
+    if (sp) { drawSprite(ctx, p, t, sp, rim); return; }
+    var k = TYPE[p.type] || TYPE.patron;
+    var H = 150 * k.h;
+    var u = H / 150;
+    var wide = (k.wide || 1);
+    var hipY = (k.stout ? -60 : -74) * u, shY = -124 * u, headY = -140 * u, headR = (k.stout ? 12.6 : 11.6) * u;
+    var lf = k.stout ? 0.78 : 1;
+    var thigh = 39 * u * lf, shin = 36 * u * lf, uArm = 30 * u * (k.stout ? 0.86 : 1), fArm = 27 * u * (k.stout ? 0.86 : 1);
+
+    var ph = p.phase;
+    var moving = p.moving;
+    var sw = moving ? 1 : 0.06;
+    var bob = moving ? (Math.abs(Math.sin(ph)) * 2.4 + 1) * u : Math.sin(t * 1.2 + p.seed) * 0.8 * u;
+    var lean = moving ? (k.run ? 0.16 : 0.04) : Math.sin(t * 0.7 + p.seed) * 0.02;
+
+    ctx.save();
+    ctx.translate(0, -bob);
+    ctx.rotate(lean);
+    ctx.fillStyle = PAINT;
+
+    // ---- cloak / cape behind everything
+    if (k.cloak || k.cape) {
+      var flare = (k.cape ? 1.5 : 1) * (moving ? 1 : 0.45);
+      var wob = Math.sin(t * 2.2 + p.seed) * 3 * u;
+      ctx.beginPath();
+      ctx.moveTo(-3 * u, shY - 6 * u);
+      ctx.quadraticCurveTo(-26 * u * wide, shY + 30 * u, (-30 - 10 * flare) * u - wob, hipY + (k.cape ? 62 : 42) * u);
+      ctx.quadraticCurveTo(-8 * u, hipY + (k.cape ? 72 : 52) * u, 6 * u, hipY + (k.cape ? 46 : 30) * u);
+      ctx.quadraticCurveTo(12 * u, shY + 20 * u, 8 * u, shY - 6 * u);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (k.cloakS) {                                  // short shoulder cape
+      ctx.beginPath();
+      ctx.moveTo(-15 * u, shY - 2 * u);
+      ctx.quadraticCurveTo(-22 * u, shY + 22 * u, -10 * u, shY + 30 * u);
+      ctx.lineTo(14 * u, shY + 26 * u);
+      ctx.quadraticCurveTo(19 * u, shY + 6 * u, 14 * u, shY - 4 * u);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (k.pack) {
+      ctx.save();
+      ctx.translate(-16 * u, shY + 26 * u);
+      ctx.rotate(-0.12);
+      ctx.beginPath();
+      ctx.moveTo(-9 * u, -13 * u); ctx.lineTo(9 * u, -15 * u);
+      ctx.quadraticCurveTo(13 * u, 0, 8 * u, 14 * u);
+      ctx.lineTo(-8 * u, 12 * u);
+      ctx.quadraticCurveTo(-12 * u, 0, -9 * u, -13 * u);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    if (k.quiver) {
+      ctx.save();
+      ctx.translate(-12 * u, shY + 16 * u);
+      ctx.rotate(0.34);
+      ctx.fillRect(-6 * u, -18 * u, 12 * u, 34 * u);
+      for (var q = 0; q < 4; q++) {                  // arrow shafts + flights
+        ctx.fillRect((-5 + q * 3.2) * u, -40 * u, 1.6 * u, 24 * u);
+        ctx.beginPath();
+        ctx.moveTo((-5.5 + q * 3.2) * u, -40 * u);
+        ctx.lineTo((-2.2 + q * 3.2) * u, -36 * u);
+        ctx.lineTo((-5.5 + q * 3.2) * u, -32 * u);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ---- far leg then near leg
+    var legs = [{ p: ph + Math.PI, back: 1 }, { p: ph, back: 0 }];
+    legs.forEach(function (L) {
+      var th = 0.52 * sw * Math.sin(L.p) * (k.stout ? 0.7 : 1) - (k.run ? 0.1 : 0);
+      var sr = -(0.12 + 0.66 * Math.max(0, Math.cos(L.p))) * sw - (k.run ? 0.3 : 0);
+      var e = bone(ctx, 0, hipY, th, thigh, sr, shin, 7.6 * u * wide, 5.8 * u, 4.4 * u);
+      boot(ctx, e, th + sr, 5.6 * u * wide);
+    });
+
+    // ---- torso: shoulders -> waist -> hips, plus tunic skirt
+    ctx.beginPath();
+    ctx.moveTo(-17 * u * wide, shY + 2 * u);
+    ctx.quadraticCurveTo(-12 * u * wide, shY + 30 * u, -10.5 * u * wide, hipY + 4 * u);
+    ctx.lineTo(11 * u * wide, hipY + 4 * u);
+    ctx.quadraticCurveTo(13 * u * wide, shY + 26 * u, 17 * u * wide, shY + 2 * u);
+    ctx.quadraticCurveTo(6 * u, shY - 8 * u, 0, shY - 8 * u);
+    ctx.quadraticCurveTo(-6 * u, shY - 8 * u, -17 * u * wide, shY + 2 * u);
+    ctx.closePath();
+    ctx.fill();
+    if (k.skirt) {
+      var sway = Math.sin(ph) * 4 * u;
+      ctx.beginPath();
+      ctx.moveTo(-13 * u, hipY - 2 * u);
+      ctx.quadraticCurveTo(-22 * u - sway, hipY + 22 * u, -20 * u - sway, hipY + 44 * u);
+      ctx.quadraticCurveTo(0, hipY + 52 * u, 20 * u - sway, hipY + 42 * u);
+      ctx.quadraticCurveTo(21 * u, hipY + 20 * u, 13 * u, hipY - 2 * u);
+      ctx.closePath(); ctx.fill();
+    } else if (!k.run) {
+      ctx.beginPath();                               // short tunic hem
+      ctx.moveTo(-13 * u * wide, hipY - 4 * u);
+      ctx.quadraticCurveTo(-15 * u * wide, hipY + 14 * u, -11 * u * wide, hipY + 20 * u);
+      ctx.lineTo(11 * u * wide, hipY + 20 * u);
+      ctx.quadraticCurveTo(15 * u * wide, hipY + 12 * u, 13 * u * wide, hipY - 4 * u);
+      ctx.closePath(); ctx.fill();
+    }
+    if (k.pauldron) {
+      ctx.beginPath();
+      ctx.ellipse(-15 * u, shY + 3 * u, 9 * u, 6.5 * u, -0.3, 0, 6.284); ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(15 * u, shY + 3 * u, 9 * u, 6.5 * u, 0.3, 0, 6.284); ctx.fill();
+    }
+    if (k.beard) {                                   // braided beard, over the chest
+      ctx.beginPath();
+      ctx.moveTo(-11 * u, headY + 2 * u);
+      ctx.quadraticCurveTo(-19 * u, headY + 30 * u, -6 * u, headY + 52 * u);
+      ctx.quadraticCurveTo(0, headY + 58 * u, 5 * u, headY + 50 * u);
+      ctx.quadraticCurveTo(17 * u, headY + 26 * u, 12 * u, headY + 1 * u);
+      ctx.quadraticCurveTo(0, headY + 12 * u, -11 * u, headY + 2 * u);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();                               // braid tips
+      ctx.moveTo(-7 * u, headY + 48 * u); ctx.lineTo(-4 * u, headY + 62 * u);
+      ctx.lineTo(0, headY + 50 * u); ctx.closePath(); ctx.fill();
+    }
+
+    // ---- far arm
+    var aSw = moving ? 1 : 0.12;
+    var farA = -0.44 * aSw * Math.sin(ph) - (k.run ? 0.5 : 0);
+    bone(ctx, -13 * u * wide, shY + 5 * u, farA, uArm, -0.42 - (k.run ? 0.5 : 0), fArm, 5.6 * u, 4.4 * u, 3.4 * u);
+
+    // ---- head, hair, headgear
+    ctx.beginPath();
+    ctx.ellipse(1 * u, headY, headR * 0.92, headR, 0.1, 0, 6.284); ctx.fill();
+    ctx.beginPath();                                 // neck
+    ctx.moveTo(-4 * u, headY + 8 * u); ctx.lineTo(5 * u, headY + 8 * u);
+    ctx.lineTo(4 * u, shY - 2 * u); ctx.lineTo(-4 * u, shY - 2 * u);
+    ctx.closePath(); ctx.fill();
+    if (k.hood) {
+      ctx.beginPath();
+      ctx.moveTo(-13 * u, headY + 12 * u);
+      ctx.quadraticCurveTo(-17 * u, headY - 16 * u, 2 * u, headY - 15 * u);
+      ctx.quadraticCurveTo(15 * u, headY - 13 * u, 15 * u, headY + 2 * u);
+      ctx.quadraticCurveTo(9 * u, headY + 4 * u, 6 * u, headY + 14 * u);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();                               // peak falling back
+      ctx.moveTo(-11 * u, headY - 6 * u);
+      ctx.quadraticCurveTo(-24 * u, headY + 2 * u, -22 * u, headY + 20 * u);
+      ctx.quadraticCurveTo(-14 * u, headY + 10 * u, -8 * u, headY + 8 * u);
+      ctx.closePath(); ctx.fill();
+    } else if (k.helm) {
+      ctx.beginPath();
+      ctx.arc(1 * u, headY - 1 * u, headR * 1.16, Math.PI * 1.02, Math.PI * 2.02);
+      ctx.lineTo(headR * 1.2, headY + 5 * u);
+      ctx.lineTo(-headR * 1.1, headY + 5 * u);
+      ctx.closePath(); ctx.fill();
+      ctx.fillRect(-2 * u, headY - 16 * u, 4 * u, 8 * u);
+    } else if (k.cap) {
+      ctx.beginPath();
+      ctx.ellipse(0, headY - 8 * u, headR * 1.5, headR * 0.5, -0.12, 0, 6.284); ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(-1 * u, headY - 13 * u, headR * 0.85, headR * 0.6, 0, 0, 6.284); ctx.fill();
+    } else if (k.tail) {
+      ctx.beginPath();
+      ctx.moveTo(-8 * u, headY - 8 * u);
+      ctx.quadraticCurveTo(-22 * u, headY - 2 * u, -20 * u + Math.sin(t * 3 + p.seed) * 3 * u, headY + 22 * u);
+      ctx.quadraticCurveTo(-10 * u, headY + 8 * u, -4 * u, headY - 2 * u);
+      ctx.closePath(); ctx.fill();
+    } else if (k.bun) {
+      ctx.beginPath();
+      ctx.arc(-11 * u, headY - 7 * u, 6.2 * u, 0, 6.284); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-11 * u, headY - 10 * u);
+      ctx.quadraticCurveTo(-2 * u, headY - 16 * u, 9 * u, headY - 6 * u);
+      ctx.quadraticCurveTo(0, headY - 9 * u, -11 * u, headY - 10 * u);
+      ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath();                               // plain hair
+      ctx.moveTo(-11 * u, headY + 4 * u);
+      ctx.quadraticCurveTo(-13 * u, headY - 14 * u, 3 * u, headY - 12 * u);
+      ctx.quadraticCurveTo(12 * u, headY - 10 * u, 12 * u, headY - 2 * u);
+      ctx.quadraticCurveTo(2 * u, headY - 8 * u, -11 * u, headY + 4 * u);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // ---- near arm + what it carries
+    var nearShX = 13 * u * wide, nearShY = shY + 5 * u;
+    var hold = null;
+    if (k.tray || k.mug || k.staff || k.axe || k.bow) {
+      var a1 = k.tray ? -1.05 : k.staff ? -0.42 : k.mug ? -0.72 : k.axe ? -1.5 : -0.9;
+      var a2 = k.tray ? -0.95 : k.staff ? -0.5 : k.mug ? -1.35 : k.axe ? 0.5 : -1.1;
+      hold = bone(ctx, nearShX, nearShY, a1, uArm, a2, fArm, 5.8 * u, 4.5 * u, 3.4 * u);
+    } else {
+      var na = 0.4 * aSw * Math.sin(ph) + (k.run ? 0.55 : 0);
+      hold = bone(ctx, nearShX, nearShY, na, uArm, -0.44 - (k.run ? 0.6 : 0), fArm, 5.8 * u, 4.5 * u, 3.4 * u);
+    }
+
+    if (k.staff) {
+      ctx.save();
+      ctx.translate(hold.x, hold.y);
+      ctx.rotate(0.06 + Math.sin(ph) * 0.05);
+      ctx.fillRect(-1.7 * u, -96 * u, 3.4 * u, 168 * u);
+      ctx.beginPath(); ctx.arc(0, -96 * u, 4.2 * u, 0, 6.284); ctx.fill();
+      ctx.restore();
+    }
+    if (k.axe) {
+      ctx.save();
+      ctx.translate(hold.x, hold.y);
+      ctx.rotate(-0.5);
+      ctx.fillRect(-2.6 * u, -34 * u, 5.2 * u, 96 * u);
+      ctx.beginPath();                               // bearded axe head
+      ctx.moveTo(0, -28 * u);
+      ctx.quadraticCurveTo(30 * u, -34 * u, 40 * u, -4 * u);
+      ctx.quadraticCurveTo(28 * u, 22 * u, 1 * u, 12 * u);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    if (k.bow) {
+      ctx.save();
+      ctx.translate(hold.x, hold.y + 12 * u);
+      ctx.rotate(0.32);
+      ctx.lineWidth = 2.6 * u;
+      ctx.strokeStyle = PAINT;
+      ctx.beginPath();
+      ctx.moveTo(0, -52 * u);
+      ctx.quadraticCurveTo(26 * u, 0, 0, 52 * u);
+      ctx.stroke();
+      ctx.lineWidth = 1.1 * u;
+      ctx.beginPath();
+      ctx.moveTo(0, -52 * u); ctx.lineTo(0, 52 * u); ctx.stroke();
+      ctx.restore();
+    }
+    if (k.mug) {
+      ctx.save();
+      ctx.translate(hold.x + 2 * u, hold.y);
+      ctx.fillRect(-5 * u, -9 * u, 10 * u, 13 * u);
+      ctx.fillRect(5 * u, -6 * u, 3.4 * u, 6 * u);
+      ctx.restore();
+    }
+    if (k.tray) {
+      ctx.save();
+      ctx.translate(hold.x + 6 * u, hold.y - 2 * u);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 19 * u, 5 * u, 0, 0, 6.284); ctx.fill();
+      ctx.fillRect(-11 * u, -12 * u, 7 * u, 12 * u);
+      ctx.fillRect(0 * u, -14 * u, 7 * u, 14 * u);
+      ctx.fillRect(8 * u, -9 * u, 5 * u, 9 * u);
+      ctx.restore();
+    }
+    if (k.sword) {                                   // scabbard at the hip
+      ctx.save();
+      ctx.translate(-9 * u, hipY + 8 * u);
+      ctx.rotate(0.55);
+      ctx.fillRect(-2.4 * u, 0, 4.8 * u, 46 * u);
+      ctx.fillRect(-6 * u, -5 * u, 12 * u, 4 * u);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Seated at a table. The tabletop covers the lap, so the read is all in the
+  // shoulders, the lean, and the hand bringing a tankard up to the beard.
+  // cs: the loaded cast sheet, or null for the vector figure below; rim as
+  // drawSprite() takes it. The sheet's cell has the rest lean and the page adds
+  // the talk, about the hip, as it adds the idle bob to a standing walker.
+  function drawSeated(ctx, s, t, cs, rim) {
+    var cyc = Math.sin(t * 0.6 + s.seed);
+    var eat = Math.max(0, cyc - 0.5) * 2;
+    var talk = Math.sin(t * 1.5 + s.seed) * 0.045;
+    var hipY = -52, lean = -0.15 + talk;
+    if (cs) {
+      ctx.save();
+      ctx.translate(0, hipY); ctx.rotate(talk); ctx.translate(0, -hipY);
+      drawCast(ctx, cs, rim, "seat-" + (s.hat || "none") + "-" + s.food, eat);
+      ctx.restore();
+      return;
+    }
+
+    ctx.save();
+    ctx.fillStyle = PAINT;
+
+    // bench
+    ctx.fillRect(-22, hipY + 4, 46, 8);
+    ctx.fillRect(-19, hipY + 12, 6, 40);
+
+    // near leg: knee forward under the table, shin down to the floor
+    var leg = ik(4, hipY, 30, -3, 30, 32, -1);
+    var lend = bone(ctx, 4, hipY, leg.a1, 30, leg.a2, 32, 9, 7, 5.4);
+    boot(ctx, lend, 0.05, 6);
+
+    ctx.save();
+    ctx.translate(0, hipY);
+    ctx.rotate(lean);
+
+    // torso, shoulders sloping forward over the table
+    ctx.beginPath();
+    ctx.moveTo(-16, -44);
+    ctx.quadraticCurveTo(-13, -22, -12, 2);
+    ctx.lineTo(12, 2);
+    ctx.quadraticCurveTo(15, -24, 16, -44);
+    ctx.quadraticCurveTo(6, -52, 0, -52);
+    ctx.quadraticCurveTo(-6, -52, -16, -44);
+    ctx.closePath(); ctx.fill();
+
+    // far arm resting on the tabletop
+    var far = ik(-12, -40, 30, -26, 25, 23, -1);
+    bone(ctx, -12, -40, far.a1, 25, far.a2, 23, 5.6, 4.4, 3.4);
+    // near arm: down on the table at rest, up to the mouth mid-pull
+    var tx = 26 - eat * 12, ty = -26 - eat * 30;
+    var near = ik(13, -40, tx, ty, 25, 23, 1);
+    var h = bone(ctx, 13, -40, near.a1, 25, near.a2, 23, 5.8, 4.6, 3.6);
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    if (s.food === "mug") {
+      ctx.fillRect(-5.5, -11, 11, 14);
+      ctx.fillRect(5.5, -8, 3.6, 7);
+    } else {
+      ctx.beginPath(); ctx.ellipse(0, -3, 7, 5.2, 0.35, 0, 6.284); ctx.fill();
+    }
+    ctx.restore();
+
+    // head, tipping back a little with each pull on the drink
+    ctx.save();
+    ctx.translate(2, -56);
+    ctx.rotate(-eat * 0.22);
+    ctx.beginPath(); ctx.ellipse(0, -10, 10.4, 11.4, 0.08, 0, 6.284); ctx.fill();
+    ctx.fillRect(-4.5, -3, 9, 8);
+    if (s.hat === "hood") {
+      ctx.beginPath();
+      ctx.moveTo(-12, 2);
+      ctx.quadraticCurveTo(-17, -26, 1, -25);
+      ctx.quadraticCurveTo(14, -23, 14, -8);
+      ctx.quadraticCurveTo(8, -6, 6, 3);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-10, -16); ctx.quadraticCurveTo(-22, -8, -20, 8);
+      ctx.quadraticCurveTo(-13, -2, -7, -4); ctx.closePath(); ctx.fill();
+    } else if (s.hat === "bun") {
+      ctx.beginPath(); ctx.arc(-10, -16, 6, 0, 6.284); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-10, -19); ctx.quadraticCurveTo(-1, -26, 9, -15);
+      ctx.quadraticCurveTo(0, -19, -10, -19); ctx.closePath(); ctx.fill();
+    } else if (s.hat === "beard") {
+      ctx.beginPath();
+      ctx.moveTo(-9, -8); ctx.quadraticCurveTo(-14, 12, -2, 20);
+      ctx.quadraticCurveTo(11, 12, 10, -9);
+      ctx.quadraticCurveTo(0, 0, -9, -8); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-10, -7); ctx.quadraticCurveTo(-12, -23, 3, -21);
+      ctx.quadraticCurveTo(11, -19, 11, -12);
+      ctx.quadraticCurveTo(2, -17, -10, -7); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawDog(ctx, d, t, cs) {
+    var wag = Math.sin(t * (3 + d.excite * 9)) * (0.35 + d.excite * 0.5);
+    var head = Math.max(0, Math.sin(t * 0.31) - 0.82) * 26 + d.excite * 10;
+    if (cs) {
+      ctx.save();
+      drawCast(ctx, cs, 0, "dog-" + clamp(Math.round(head / 5), 0, 3) * 5, (wag - 0.5 + 1.35) / 1.7);
+      ctx.restore();
+      return;
+    }
+    ctx.save();
+    ctx.fillStyle = PAINT;
+    ctx.beginPath();                        // body
+    ctx.ellipse(0, -12, 34, 13, 0, 0, 6.284); ctx.fill();
+    ctx.save();                             // tail
+    ctx.translate(31, -16); ctx.rotate(-0.5 + wag);
+    ctx.beginPath();
+    ctx.moveTo(0, -2.5); ctx.quadraticCurveTo(16, -8, 24, -18);
+    ctx.lineTo(26, -14); ctx.quadraticCurveTo(17, -2, 0, 2.5);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.save();                             // head
+    ctx.translate(-30, -16 - head * 0.5);
+    ctx.beginPath(); ctx.ellipse(0, 0, 13, 10.5, -0.15 - head * 0.02, 0, 6.284); ctx.fill();
+    ctx.beginPath();                        // snout
+    ctx.moveTo(-8, 1); ctx.lineTo(-20, 4 - head * 0.15); ctx.lineTo(-19, 8 - head * 0.15); ctx.lineTo(-6, 7);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();                        // ear
+    ctx.moveTo(4, -7); ctx.lineTo(11, -20 - d.excite * 5); ctx.lineTo(13, -5);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.beginPath(); ctx.ellipse(-14, 1, 8, 4, 0, 0, 6.284); ctx.fill();  // paws
+    ctx.beginPath(); ctx.ellipse(12, 1, 9, 4, 0, 0, 6.284); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCat(ctx, c, t, cs) {
+    var tail = Math.sin(t * 1.6 + c.seed) * 0.5 + c.excite;
+    ctx.save();
+    ctx.scale(c.dir, 1);
+    if (cs) {
+      if (c.mode === "sit") drawCast(ctx, cs, 0, "cat-sit-" + clamp(Math.round(c.stretch), 0, 1), (tail + 0.5) / 2);
+      else drawCast(ctx, cs, 0, "cat-walk",
+        (Math.round((((c.phase % 6.283185) + 6.283185) % 6.283185) / 6.283185 * 6) % 6) / 5);
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = DARKER;
+    if (c.mode === "sit") {
+      ctx.beginPath();                     // haunches
+      ctx.moveTo(-11, 0);
+      ctx.quadraticCurveTo(-14, -18, -6, -22);
+      ctx.quadraticCurveTo(2, -25, 6, -14);
+      ctx.quadraticCurveTo(9, -4, 11, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-2, -28 - c.stretch * 4, 7.5, 6.5, 0, 0, 6.284); ctx.fill();
+      ctx.beginPath();                     // ears
+      ctx.moveTo(-8, -32 - c.stretch * 4); ctx.lineTo(-6, -40 - c.stretch * 4); ctx.lineTo(-2, -33 - c.stretch * 4);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(3, -33 - c.stretch * 4); ctx.lineTo(6, -40 - c.stretch * 4); ctx.lineTo(8, -32 - c.stretch * 4);
+      ctx.closePath(); ctx.fill();
+      ctx.save();                          // tail curl
+      ctx.translate(9, -3); ctx.rotate(tail * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(0, -2); ctx.quadraticCurveTo(16, -4, 18, -20);
+      ctx.lineTo(21, -19); ctx.quadraticCurveTo(21, 2, 0, 2);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else {
+      var step = Math.sin(c.phase) * 3;
+      ctx.beginPath();
+      ctx.ellipse(0, -12, 17, 6.5, 0, 0, 6.284); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-17, -16, 7, 6, 0, 0, 6.284); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-22, -21); ctx.lineTo(-21, -28); ctx.lineTo(-16, -21); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-14, -21); ctx.lineTo(-11, -28); ctx.lineTo(-9, -21); ctx.closePath(); ctx.fill();
+      ctx.fillRect(-11 + step, -8, 2.6, 8);
+      ctx.fillRect(9 - step, -8, 2.6, 8);
+      ctx.save();
+      ctx.translate(15, -14); ctx.rotate(-0.6 + tail * 0.3);
+      ctx.beginPath();
+      ctx.moveTo(0, -1.6); ctx.quadraticCurveTo(14, -6, 19, -16);
+      ctx.lineTo(21, -13); ctx.quadraticCurveTo(16, 0, 0, 1.6);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /* ---------------- the element ---------------- */
+
+  var VIEWS = {
+    room:    { zoom: 1.00, fx: 740, fy: 520 },
+    hearth:  { zoom: 1.85, fx: 400, fy: 480 },
+    doorway: { zoom: 1.55, fx: 520, fy: 500 }
+  };
+
+  var TavernScene = function () {
+    return Reflect.construct(HTMLElement, [], TavernScene);
+  };
+  TavernScene.prototype = Object.create(HTMLElement.prototype);
+  TavernScene.prototype.constructor = TavernScene;
+  Object.setPrototypeOf(TavernScene, HTMLElement);
+
+  TavernScene.prototype.connectedCallback = function () {
+    if (this._up) return;
+    this._up = true;
+    var el = this;
+    el.style.display = "block";
+    el.style.position = el.style.position || "absolute";
+    el.style.inset = el.style.inset || "0";
+    el.style.overflow = "hidden";
+    el.style.background = "#0d0904";
+
+    var cv = document.createElement("canvas");
+    cv.style.cssText = "display:block;width:100%;height:100%";
+    el.appendChild(cv);
+    this.cv = cv;
+    this.ctx = cv.getContext("2d");
+
+    this.t = 0;
+    this.flare = 0;
+    this.reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.build();
+    this.resize();
+    this.loadPlate();
+    this.loadSprites();
+
+    this._ro = new ResizeObserver(function () { el.resize(); });
+    this._ro.observe(el);
+    cv.addEventListener("pointerdown", function (e) { el.poke(e); });
+    cv.style.cursor = "pointer";
+
+    if (this.hasAttribute("still") || this.reduce) { this.frame(0); return; }
+    var last = 0;
+    var loop = function (ts) {
+      el._raf = requestAnimationFrame(loop);
+      if (document.hidden) { last = ts; return; }
+      var dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
+      last = ts;
+      el.frame(dt);
+    };
+    this._raf = requestAnimationFrame(loop);
+  };
+
+  TavernScene.prototype.disconnectedCallback = function () {
+    if (this._raf) cancelAnimationFrame(this._raf);
+    if (this._ro) this._ro.disconnect();
+    this._up = false;
+  };
+
+  TavernScene.prototype.build = function () {
+    var crowd = parseFloat(this.getAttribute("crowd"));
+    if (isNaN(crowd)) crowd = 0.6;
+    this.crowd = crowd;
+    var inten = parseFloat(this.getAttribute("intensity"));
+    this.inten = isNaN(inten) ? 0.7 : inten;
+    this.view = VIEWS[this.getAttribute("view")] || VIEWS.room;
+
+    var n = Math.round(2 + crowd * 5);
+    this.walkers = [];
+    for (var i = 0; i < n; i++) this.walkers.push(this.newWalker(true));
+
+    this.tables = [
+      { x: 706, y: 720, r: 92, seats: [-1, 1] },
+      { x: 1078, y: 786, r: 106, seats: [-1, 1] },
+      { x: 452, y: 862, r: 118, seats: [1] }
+    ];
+    var self = this;
+    this.seated = [];
+    this.tables.forEach(function (tb) {
+      tb.seats.forEach(function (d) {
+        if (Math.random() < 0.45 + self.crowd * 0.45) {
+          self.seated.push({
+            x: tb.x + d * (tb.r * 0.92), y: tb.y + tb.r * 0.1, dir: -d,
+            seed: rnd(0, 9),
+            hat: pick([null, "hood", "bun", "beard"]),
+            food: Math.random() < 0.6 ? "mug" : "bread",
+            s: 1.2 + (tb.y - 700) / 800
+          });
+        }
+      });
+    });
+
+    this.embers = [];
+    this.motes = [];
+    for (var m = 0; m < 46; m++) this.motes.push({ x: rnd(0, W), y: rnd(260, 880), r: rnd(0.7, 2.2), sp: rnd(4, 16), ph: rnd(0, 9) });
+
+    this.dog = { x: 176, y: 700, excite: 0 };
+    this.cat = { x: 1240, y: 512, dir: 1, mode: "walk", phase: 0, seed: rnd(0, 9), excite: 0, stretch: 0, timer: rnd(3, 7) };
+    this.keep = { mode: "wipe", timer: 4, seed: rnd(0, 9), pour: 0 };
+    this.door = { open: 0, timer: rnd(8, 18) };
+    this.lantern = { ph: rnd(0, 9) };
+  };
+
+  var CAST = ["traveler", "patron", "patron", "dwarf", "ranger", "rogue", "server", "knight", "child"];
+
+  TavernScene.prototype.newWalker = function (anywhere, type) {
+    var dir = Math.random() < 0.5 ? -1 : 1;
+    var y = Math.random() < 0.46 ? rnd(FLOOR + 26, FLOOR + 54) : rnd(818, 848);
+    var ty = type || pick(CAST);
+    var sp = ty === "child" ? rnd(74, 104) : ty === "dwarf" ? rnd(20, 32) : ty === "server" ? rnd(40, 60) : rnd(24, 48);
+    return {
+      x: anywhere ? rnd(0, W) : (dir > 0 ? -110 : W + 110),
+      y: y, dir: dir, moving: true, type: ty,
+      speed: sp, phase: rnd(0, 9), seed: rnd(0, 9),
+      pause: 0, nextPause: ty === "server" ? rnd(6, 16) : rnd(3, 11)
+    };
+  };
+
+  TavernScene.prototype.resize = function () {
+    var r = this.getBoundingClientRect();
+    var w = Math.max(1, r.width), h = Math.max(1, r.height);
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.cv.width = Math.round(w * dpr);
+    this.cv.height = Math.round(h * dpr);
+    this.vw = w; this.vh = h; this.dpr = dpr;
+    var v = this.view;
+    this.scale = Math.max(w / W, h / H) * v.zoom;
+    this.ox = w / 2 - v.fx * this.scale;
+    this.oy = h / 2 - v.fy * this.scale;
+    this.still = null;
+    if (this.hasAttribute("still") || this.reduce) this.frame(0);
+  };
+
+  // this.plate stays null until the image has decoded, and for good if it
+  // fails, so paintRoom() never draws a half-loaded plate or a blank room.
+  TavernScene.prototype.loadPlate = function () {
+    var el = this, img = new Image();
+    this.plate = null;
+    img.src = PLATE.src;
+    img.decode().then(function () {
+      el.plate = img;
+      if (el.hasAttribute("still") || el.reduce) el.frame(0);
+    }, function () {});
+  };
+
+  // The sheet and the tables load the way the plate does: null until every
+  // image has decoded, and for good if one fails, so the page keeps the
+  // vector figures and tables rather than draw half of either. The firelit
+  // pass draws a copy of the sheet filled with the rim colour, made once here
+  // (source-in keeps the alpha and swaps the colour), because a sprite cannot
+  // be filled with a fillStyle the way a path is.
+  TavernScene.prototype.loadSprites = function () {
+    var el = this;
+    this.sheet = null; this.cast = null; this.tableImgs = null;
+    function load(src) { var im = new Image(); im.src = src; return im.decode().then(function () { return im; }); }
+    function tinted(img) {
+      var tint = document.createElement("canvas");
+      tint.width = img.naturalWidth; tint.height = img.naturalHeight;
+      var c = tint.getContext("2d");
+      c.drawImage(img, 0, 0);
+      c.globalCompositeOperation = "source-in";
+      c.fillStyle = "rgb(255,148,62)";
+      c.fillRect(0, 0, tint.width, tint.height);
+      return { img: img, tint: tint };
+    }
+    load(WALK.src).then(function (img) {
+      el.sheet = tinted(img);
+      if (el.hasAttribute("still") || el.reduce) el.frame(0);
+    }, function () {});
+    load(CASTSHEET.src).then(function (img) {
+      el.cast = tinted(img);
+      if (el.hasAttribute("still") || el.reduce) el.frame(0);
+    }, function () {});
+    Promise.all(TABLEIMG.map(function (t) { return load(t.src); })).then(function (imgs) {
+      el.tableImgs = imgs;
+      if (el.hasAttribute("still") || el.reduce) el.frame(0);
+    }, function () {});
+  };
+
+  TavernScene.prototype.toRoom = function (cx, cy) {
+    return { x: (cx - this.ox) / this.scale, y: (cy - this.oy) / this.scale };
+  };
+
+  TavernScene.prototype.poke = function (e) {
+    var r = this.cv.getBoundingClientRect();
+    var p = this.toRoom(e.clientX - r.left, e.clientY - r.top);
+    var what = null;
+    if (Math.abs(p.x - this.dog.x) < 78 && Math.abs(p.y - this.dog.y) < 62) {
+      what = "dog"; this.dog.excite = 1;
+    } else if (Math.abs(p.x - HEARTH.x) < 130 && p.y > 330 && p.y < 640) {
+      what = "fire"; this.flare = 1;
+      for (var i = 0; i < 26; i++) this.embers.push(this.newEmber());
+    } else if (Math.abs(p.x - this.cat.x) < 60 && Math.abs(p.y - this.cat.y) < 70) {
+      what = "cat"; this.cat.excite = 1; this.cat.mode = "sit"; this.cat.stretch = 1; this.cat.timer = 4;
+    } else if (p.x > 880 && p.x < 1030 && p.y > 330 && p.y < 630) {
+      what = "door"; this.door.timer = 0.1;
+    } else if (p.x > 1080 && p.y > 400 && p.y < 560) {
+      what = "barkeep"; this.keep.mode = "pour"; this.keep.timer = 3.4;
+    }
+    if (what) this.dispatchEvent(new CustomEvent("tavern-egg", { bubbles: true, detail: { what: what } }));
+  };
+
+  TavernScene.prototype.newEmber = function () {
+    return { x: HEARTH.x + rnd(-64, 64), y: 596 + rnd(-8, 8), vx: rnd(-14, 14), vy: rnd(-70, -26),
+      life: rnd(0.8, 2.4), age: 0, r: rnd(0.8, 2.3) };
+  };
+
+  /* ---------------- static layers ---------------- */
+
+  TavernScene.prototype.paintRoom = function (ctx) {
+    if (this.plate) { ctx.drawImage(this.plate, PLATE.x, PLATE.y, PLATE.w, PLATE.h); return; }
+    // everything below is the fallback while the plate loads or if it fails
+    // back wall: plaster between dark timber studs
+    var wall = ctx.createLinearGradient(0, 60, 0, FLOOR);
+    wall.addColorStop(0, "#120c06");
+    wall.addColorStop(0.5, "#2b1e11");
+    wall.addColorStop(1, "#1c1309");
+    ctx.fillStyle = wall;
+    ctx.fillRect(-200, -200, W + 400, FLOOR + 200);
+
+    ctx.fillStyle = "rgba(12,8,4,0.55)";
+    for (var x = -100; x < W + 200; x += 176) ctx.fillRect(x, -200, 22, FLOOR + 200);
+    ctx.fillRect(-200, 96, W + 400, 26);            // top plate beam
+
+    // ceiling beams
+    ctx.fillStyle = "#150e06";
+    ctx.fillRect(-200, -200, W + 400, 130);
+    for (var b = -60; b < W + 200; b += 300) {
+      ctx.fillStyle = "#1d1409";
+      ctx.fillRect(b, 96, 46, 34);
+    }
+
+    // stone hearth surround
+    var hx = HEARTH.x;
+    ctx.fillStyle = "#211a10";
+    ctx.beginPath();
+    ctx.moveTo(hx - 190, FLOOR);
+    ctx.lineTo(hx - 190, 300);
+    ctx.lineTo(hx - 150, 246);
+    ctx.lineTo(hx + 150, 246);
+    ctx.lineTo(hx + 190, 300);
+    ctx.lineTo(hx + 190, FLOOR);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    for (var sy = 262; sy < FLOOR; sy += 42) {
+      var off = ((sy / 42) | 0) % 2 ? 26 : 0;
+      for (var sx = hx - 186 + off; sx < hx + 186; sx += 52) ctx.fillRect(sx, sy, 48, 3);
+    }
+    // firebox opening (black arch)
+    ctx.fillStyle = "#0a0703";
+    ctx.beginPath();
+    ctx.moveTo(hx - 112, FLOOR);
+    ctx.lineTo(hx - 112, 412);
+    ctx.quadraticCurveTo(hx, 322, hx + 112, 412);
+    ctx.lineTo(hx + 112, FLOOR);
+    ctx.closePath(); ctx.fill();
+    // lit lip around the firebox arch
+    ctx.strokeStyle = "rgba(255,150,70,0.16)";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(hx - 112, FLOOR); ctx.lineTo(hx - 112, 412);
+    ctx.quadraticCurveTo(hx, 322, hx + 112, 412);
+    ctx.lineTo(hx + 112, FLOOR);
+    ctx.stroke();
+    // mantel
+    ctx.fillStyle = "#1a1208";
+    ctx.fillRect(hx - 206, 228, 412, 26);
+    ctx.fillStyle = "rgba(255,160,80,0.07)";
+    ctx.fillRect(hx - 206, 228, 412, 4);
+
+    // plank door with an arched frame, on the back wall
+    ctx.fillStyle = "#0e0904";
+    ctx.beginPath();
+    ctx.moveTo(872, FLOOR); ctx.lineTo(872, 392);
+    ctx.quadraticCurveTo(956, 322, 1040, 392);
+    ctx.lineTo(1040, FLOOR); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#241809";
+    ctx.beginPath();
+    ctx.moveTo(890, FLOOR); ctx.lineTo(890, 400);
+    ctx.quadraticCurveTo(956, 342, 1022, 400);
+    ctx.lineTo(1022, FLOOR); ctx.closePath(); ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(890, FLOOR); ctx.lineTo(890, 400);
+    ctx.quadraticCurveTo(956, 342, 1022, 400);
+    ctx.lineTo(1022, FLOOR); ctx.closePath(); ctx.clip();
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
+    for (var dvx = 902; dvx < 1022; dvx += 30) ctx.fillRect(dvx, 330, 3, 300);
+    ctx.fillStyle = "#120c05";
+    ctx.fillRect(884, 424, 150, 12);
+    ctx.fillRect(884, 556, 150, 12);
+    ctx.restore();
+    ctx.fillStyle = "#0a0703";
+    ctx.beginPath(); ctx.arc(1006, 500, 6, 0, 6.284); ctx.fill();
+
+    // bar counter, right
+    ctx.fillStyle = "#1c1308";
+    ctx.fillRect(1096, 470, W + 200 - 1096, 26);          // counter top
+    ctx.fillStyle = "#0e0904";
+    ctx.fillRect(1096, 496, W + 200 - 1096, 150);         // front panel
+    ctx.fillStyle = "rgba(255,180,90,0.05)";
+    ctx.fillRect(1096, 470, W + 200 - 1096, 5);
+    // shelf + bottles behind the bar
+    ctx.fillStyle = "#1a1207";
+    ctx.fillRect(1180, 300, W + 200 - 1180, 16);
+    for (var i = 0; i < 12; i++) {
+      var bx = 1210 + i * 34 + (i % 3) * 4;
+      var bh = 30 + (i % 4) * 12;
+      ctx.fillStyle = i % 3 === 0 ? "#3a2a12" : "#241a0c";
+      ctx.fillRect(bx, 300 - bh, 13, bh);
+      ctx.fillRect(bx + 4, 300 - bh - 9, 5, 9);
+    }
+    // hanging mugs over the bar
+    ctx.fillStyle = "#191106";
+    for (var m = 0; m < 7; m++) {
+      var mx = 1170 + m * 58;
+      ctx.fillRect(mx, 176, 3, 22);
+      ctx.fillRect(mx - 8, 198, 20, 24);
+      ctx.fillRect(mx + 12, 204, 6, 10);
+    }
+
+    // floorboards, receding
+    var fl = ctx.createLinearGradient(0, FLOOR, 0, H + 120);
+    fl.addColorStop(0, "#1a1208");
+    fl.addColorStop(1, "#0a0703");
+    ctx.fillStyle = fl;
+    ctx.fillRect(-200, FLOOR, W + 400, H + 200 - FLOOR);
+    var seam = ctx.createLinearGradient(0, FLOOR - 26, 0, FLOOR + 40);
+    seam.addColorStop(0, "rgba(0,0,0,0)");
+    seam.addColorStop(0.45, "rgba(0,0,0,0.62)");
+    seam.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = seam;
+    ctx.fillRect(-200, FLOOR - 26, W + 400, 66);
+    ctx.strokeStyle = "rgba(0,0,0,0.45)";
+    for (var f = 0, yy = FLOOR; yy < H + 200; f++) {
+      yy += 22 + f * 9;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-200, yy); ctx.lineTo(W + 200, yy); ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(0,0,0,0.28)";
+    for (var v = -400; v < W + 600; v += 150) {
+      ctx.beginPath();
+      ctx.moveTo(800 + (v - 800) * 0.55, FLOOR);
+      ctx.lineTo(v, H + 200); ctx.stroke();
+    }
+  };
+
+  TavernScene.prototype.paintTable = function (ctx, tb) {
+    if (this.tableImgs) { this.spriteTable(ctx, tb); return; }
+    ctx.save();
+    ctx.translate(tb.x, tb.y);
+    ctx.fillStyle = "#0d0904";
+    ctx.beginPath(); ctx.ellipse(0, tb.r * 0.55, tb.r * 0.9, tb.r * 0.2, 0, 0, 6.284); ctx.fill();
+    ctx.fillStyle = "#191105";
+    ctx.fillRect(-tb.r * 0.12, -tb.r * 0.1, tb.r * 0.24, tb.r * 0.62);
+    ctx.fillStyle = "#170f06";
+    ctx.beginPath(); ctx.ellipse(0, -tb.r * 0.1, tb.r, tb.r * 0.28, 0, 0, 6.284); ctx.fill();
+    ctx.fillStyle = "rgba(255,170,80,0.05)";
+    ctx.beginPath(); ctx.ellipse(0, -tb.r * 0.14, tb.r * 0.94, tb.r * 0.24, 0, 0, 6.284); ctx.fill();
+    // plates, bread, tankards
+    ctx.fillStyle = "#0b0703";
+    var R2 = tb.r;
+    ctx.beginPath(); ctx.ellipse(-R2 * 0.42, -R2 * 0.14, R2 * 0.2, R2 * 0.07, 0, 0, 6.284); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(R2 * 0.44, -R2 * 0.1, R2 * 0.17, R2 * 0.06, 0, 0, 6.284); ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-R2 * 0.42, -R2 * 0.2, R2 * 0.11, R2 * 0.07, -0.2, 0, 6.284); ctx.fill();
+    ctx.fillRect(-R2 * 0.12, -R2 * 0.34, R2 * 0.11, R2 * 0.2);
+    ctx.fillRect(-R2 * 0.02, -R2 * 0.28, R2 * 0.04, R2 * 0.09);
+    ctx.fillRect(R2 * 0.12, -R2 * 0.32, R2 * 0.1, R2 * 0.19);
+    ctx.restore();
+  };
+
+  // The table's own alpha crop, at the pixels Blender cut it from, so it
+  // lands on the plate's floor (and its shadow) without a seam and a walker
+  // drawn before it in the depth sort goes behind it.
+  TavernScene.prototype.spriteTable = function (ctx, tb) {
+    for (var i = 0; i < TABLEIMG.length; i++) {
+      var T = TABLEIMG[i];
+      if (T.at[0] !== tb.x || T.at[1] !== tb.y) continue;
+      var img = this.tableImgs[i], kx = 3200 / PLATE.w, ky = 1800 / PLATE.h;
+      // Blender cut it at a whole plate pixel, so it is drawn from that pixel
+      ctx.drawImage(img, Math.round((T.x - PLATE.x) * kx) / kx + PLATE.x, Math.round((T.y - PLATE.y) * ky) / ky + PLATE.y,
+        img.naturalWidth / kx, img.naturalHeight / ky);
+      return;
+    }
+  };
+
+  /* ---------------- fire ---------------- */
+
+  TavernScene.prototype.paintFire = function (ctx, t, f) {
+    var hx = HEARTH.x, base = 600;
+    ctx.save();
+    ctx.translate(hx, base);
+    // logs
+    ctx.fillStyle = "#1a1006";
+    ctx.save(); ctx.rotate(-0.18);
+    ctx.fillRect(-72, -12, 140, 20); ctx.restore();
+    ctx.save(); ctx.rotate(0.15);
+    ctx.fillRect(-60, -22, 132, 18); ctx.restore();
+
+    ctx.globalCompositeOperation = "lighter";
+    var layers = [
+      { w: 74, h: 190, c: "rgba(150,44,20,0.55)", s: 0.9 },
+      { w: 56, h: 158, c: "rgba(214,96,26,0.55)", s: 1.35 },
+      { w: 38, h: 118, c: "rgba(247,166,54,0.6)", s: 1.9 },
+      { w: 21, h: 74,  c: "rgba(255,226,150,0.7)", s: 2.6 }
+    ];
+    layers.forEach(function (L, i) {
+      var n1 = noise(t * L.s + i * 2.1), n2 = noise(t * L.s * 1.4 + i * 5.3);
+      var h = L.h * (0.72 + 0.24 * f) * (1 + n1 * 0.12);
+      var w = L.w * (0.9 + n2 * 0.14);
+      ctx.fillStyle = L.c;
+      ctx.beginPath();
+      ctx.moveTo(-w, -6);
+      ctx.quadraticCurveTo(-w * 1.15, -h * 0.45, -w * 0.28 + n1 * w * 0.5, -h * 0.72);
+      ctx.quadraticCurveTo(n2 * w * 0.6, -h * 1.02, n1 * w * 0.35, -h);
+      ctx.quadraticCurveTo(w * 0.5 + n2 * w * 0.3, -h * 0.7, w * 1.1, -h * 0.4);
+      ctx.quadraticCurveTo(w * 1.1, -h * 0.1, w, -6);
+      ctx.closePath(); ctx.fill();
+    });
+    // ember bed
+    var eb = ctx.createRadialGradient(0, -4, 2, 0, -4, 96);
+    eb.addColorStop(0, "rgba(255,150,60," + (0.5 + f * 0.3) + ")");
+    eb.addColorStop(1, "rgba(255,90,20,0)");
+    ctx.fillStyle = eb;
+    ctx.beginPath(); ctx.ellipse(0, -4, 96, 26, 0, 0, 6.284); ctx.fill();
+    ctx.restore();
+  };
+
+  // What hangs on the walls and stands about, drawn over the plate so it can
+  // move: a banner, a shield, a torch, herb bunches, barrels, mugs on the bar
+  // and smoke off the hearth. The page shows room x -60 to 1530 and y 217 on
+  // down, and the sign hides x 385 to 1090 above y 445, so nothing here that
+  // wants to be seen sits behind it. Everything is flat dark like the figures,
+  // with a thin orange edge toward the fire.
+  var Y = function (py) { return -200 + py * 1.4444; };
+  var X = function (px) { return -200 + px * 1.25; };
+  TavernScene.prototype.paintDecor = function (ctx, t, f) {
+    var inten = this.inten, hx = HEARTH.x;
+    // the fire's edge on a shape, by how near it is
+    var edge = function (x) { return "rgba(255,150,64," + (clamp(1 - Math.abs(x - hx) / 1100, 0.05, 1) * (0.25 + f * 0.25) * inten).toFixed(3) + ")"; };
+
+    // banner on the panel right of the hearth
+    ctx.save();
+    ctx.translate(540, 456);
+    ctx.rotate(Math.sin(t * 0.55 + 1.3) * 0.012);
+    ctx.fillStyle = "#1e0e08";
+    ctx.fillRect(-34, -6, 68, 5);
+    ctx.beginPath();
+    ctx.moveTo(-28, 0); ctx.lineTo(28, 0); ctx.lineTo(28, 118);
+    ctx.lineTo(0, 98 + Math.sin(t * 0.9) * 3); ctx.lineTo(-28, 118);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = edge(540); ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = "rgba(180,138,62,0.34)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 42, 13, 0, 6.284); ctx.moveTo(0, 29); ctx.lineTo(0, 55); ctx.moveTo(-11, 42); ctx.lineTo(11, 42); ctx.stroke();
+    ctx.fillStyle = "#0d0703";
+    ctx.fillRect(-37, -9, 7, 11); ctx.fillRect(30, -9, 7, 11);
+    ctx.restore();
+
+    // shield and crossed swords on the panel by the door
+    ctx.save();
+    ctx.translate(764, 524);
+    ctx.strokeStyle = "#120b05"; ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-40, -34); ctx.lineTo(40, 36); ctx.moveTo(40, -34); ctx.lineTo(-40, 36); ctx.stroke();
+    ctx.fillStyle = "#170e07";
+    ctx.beginPath(); ctx.moveTo(-24, -26); ctx.lineTo(24, -26); ctx.quadraticCurveTo(26, 12, 0, 34); ctx.quadraticCurveTo(-26, 12, -24, -26); ctx.fill();
+    ctx.strokeStyle = edge(764); ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = "rgba(170,132,64,0.3)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(0, 24); ctx.moveTo(-16, -6); ctx.lineTo(16, -6); ctx.stroke();
+    ctx.restore();
+
+    // torch in a bracket by the bar post, throwing its own light on the shelf
+    var tx = 1136, ty = 392, tf = 0.72 + noise(t * 6.3 + 5) * 0.28;
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.fillStyle = "#110a05";
+    ctx.fillRect(-3, 0, 6, 40); ctx.fillRect(-9, 36, 18, 5); ctx.fillRect(-4, 40, 8, 14);
+    ctx.globalCompositeOperation = "lighter";
+    var tg = ctx.createRadialGradient(0, -8, 2, 0, -8, 190 * tf);
+    tg.addColorStop(0, "rgba(255,170,84," + (0.38 * inten) + ")");
+    tg.addColorStop(1, "rgba(255,140,60,0)");
+    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(0, -8, 190 * tf, 0, 6.284); ctx.fill();
+    ctx.fillStyle = "rgba(255,208,124,0.95)";
+    ctx.beginPath(); ctx.ellipse(Math.sin(t * 9) * 1.2, -10, 5 * tf, 13 * tf, 0, 0, 6.284); ctx.fill();
+    ctx.restore();
+
+    // herb bunches on long cords from the beam, and a pair of hanging pans
+    [[1190, 0.6, 1], [1262, 2.0, 0.8], [1420, 0.2, 1], [1490, 1.4, 0.9]].forEach(function (h) {
+      ctx.save();
+      ctx.translate(h[0], 100);
+      ctx.rotate(Math.sin(t * 0.8 + h[1] * 4) * 0.025);
+      ctx.strokeStyle = "#100a04"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 150 * h[2]); ctx.stroke();
+      ctx.translate(0, 148 * h[2]);
+      ctx.fillStyle = "#13100a";
+      ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(-22, 34, -11, 66); ctx.lineTo(11, 66);
+      ctx.quadraticCurveTo(22, 34, 5, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(100,116,54,0.26)"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-6, 12); ctx.lineTo(-8, 60); ctx.moveTo(5, 12); ctx.lineTo(7, 62); ctx.stroke();
+      ctx.restore();
+    });
+    [[1340, 3.1, 1.1], [1380, 0.7, 0.8]].forEach(function (pn) {
+      ctx.save();
+      ctx.translate(pn[0], 100);
+      ctx.rotate(Math.sin(t * 0.6 + pn[1]) * 0.02);
+      ctx.strokeStyle = "#100a04"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 150 * pn[2]); ctx.stroke();
+      ctx.translate(0, 150 * pn[2]);
+      ctx.fillStyle = "#15100a";
+      ctx.beginPath(); ctx.ellipse(0, 18, 20, 20, 0, 0, 6.284); ctx.fill();
+      ctx.fillRect(-3, -4, 6, 6);
+      ctx.fillStyle = "rgba(255,170,84," + (0.2 * inten).toFixed(3) + ")";
+      ctx.beginPath(); ctx.ellipse(-8, 12, 4, 7, -0.5, 0, 6.284); ctx.fill();
+      ctx.restore();
+    });
+
+    // barrels and a crate along the back wall, left of the door
+    var barrel = function (bx, by, k) {
+      ctx.save();
+      ctx.translate(bx, by); ctx.scale(k, k);
+      ctx.fillStyle = "#150d06";
+      ctx.beginPath(); ctx.moveTo(-22, 0); ctx.quadraticCurveTo(-30, -36, -22, -72); ctx.lineTo(22, -72);
+      ctx.quadraticCurveTo(30, -36, 22, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = edge(bx); ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = "rgba(10,6,3,0.9)";
+      ctx.fillRect(-27, -58, 54, 4); ctx.fillRect(-27, -16, 54, 4);
+      ctx.fillStyle = "rgba(255,170,84," + (0.14 * inten).toFixed(3) + ")";
+      ctx.fillRect(-19, -70, 3, 66);
+      ctx.restore();
+    };
+    barrel(800, 622, 1); barrel(850, 622, 0.9);
+    ctx.save();
+    ctx.fillStyle = "#130c06"; ctx.fillRect(634, 568, 62, 54);
+    ctx.strokeStyle = edge(660); ctx.lineWidth = 1.5; ctx.strokeRect(634, 568, 62, 54);
+    ctx.fillStyle = "rgba(255,170,84," + (0.1 * inten).toFixed(3) + ")";
+    ctx.fillRect(634, 568, 62, 3); ctx.fillRect(661, 571, 4, 51);
+    ctx.restore();
+
+    // mugs, a bottle and a plate stack on the bar top
+    var barY = Y(463);
+    ctx.save();
+    ctx.fillStyle = "#120b05";
+    [[1062, 1], [1094, 0.9], [1470, 1], [1526, 0.85]].forEach(function (m) {
+      var mx = X(m[0]), k = m[1] * 1.3;
+      ctx.fillRect(mx - 7 * k, barY - 17 * k, 14 * k, 17 * k);
+      ctx.strokeStyle = "#120b05"; ctx.lineWidth = 2.4 * k;
+      ctx.beginPath(); ctx.arc(mx + 8 * k, barY - 9 * k, 4.5 * k, -1.5, 1.5); ctx.stroke();
+      ctx.fillStyle = "rgba(255,190,110," + (0.22 * inten) + ")";
+      ctx.fillRect(mx - 5.5 * k, barY - 15 * k, 1.8 * k, 12 * k);
+      ctx.fillStyle = "#120b05";
+    });
+    var bx = X(1180);
+    ctx.fillRect(bx - 5, barY - 24, 10, 24); ctx.fillRect(bx - 2, barY - 36, 4, 14);
+    for (var pl = 0; pl < 4; pl++) ctx.fillRect(X(1560) - 20, barY - 5 - pl * 4, 40, 3);
+    ctx.restore();
+
+    // smoke curling off the fire up the stonework, thinning as it climbs
+    ctx.save();
+    for (var sm = 0; sm < 4; sm++) {
+      var age = ((t * 0.05 + sm * 0.25) % 1), sx = hx + 10 + Math.sin(t * 0.35 + sm * 2.1) * 22 + age * 90;
+      var sy = 470 - age * 250;
+      ctx.fillStyle = "rgba(78,56,36," + (0.16 * (1 - age) * Math.min(1, age * 6) * inten).toFixed(3) + ")";
+      ctx.beginPath(); ctx.ellipse(sx, sy, 30 + age * 70, 18 + age * 40, 0, 0, 6.284); ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  TavernScene.prototype.paintGlow = function (ctx, f) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    var R = (620 + f * 190) * (0.7 + this.inten * 0.6);
+    var g = ctx.createRadialGradient(HEARTH.x, 540, 24, HEARTH.x, 540, R);
+    g.addColorStop(0, "rgba(255,176,92," + (0.30 + f * 0.13) * this.inten + ")");
+    g.addColorStop(0.42, "rgba(214,110,40," + 0.1 * this.inten + ")");
+    g.addColorStop(1, "rgba(120,40,10,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(-300, -300, W + 600, H + 600);
+    // lantern pool over the bar
+    var lg = ctx.createRadialGradient(1230, 300, 10, 1230, 300, 460);
+    lg.addColorStop(0, "rgba(255,190,110," + 0.16 * this.inten + ")");
+    lg.addColorStop(1, "rgba(255,160,80,0)");
+    ctx.fillStyle = lg;
+    ctx.fillRect(820, -100, 1100, 900);
+    ctx.restore();
+  };
+
+  /* ---------------- frame ---------------- */
+
+  TavernScene.prototype.frame = function (dt) {
+    var ctx = this.ctx, self = this;
+    this.t += dt;
+    var t = this.t;
+    this.flare = Math.max(0, this.flare - dt * 0.7);
+    var f = clamp(0.55 + noise(t * 2.4) * 0.3 + noise(t * 7.1) * 0.12 + this.flare * 0.9, 0, 1.6);
+    this.f = f;
+    // the flame core wanders; every rim light reads from here
+    this.lightX = HEARTH.x + noise(t * 1.7 + 3.1) * 26 - 13;
+    this.lightY = 540 + noise(t * 1.3 + 8.4) * 16 - 8;
+
+    /* --- update --- */
+    if (dt) {
+      this.walkers.forEach(function (p) {
+        if (p.pause > 0) { p.pause -= dt; p.moving = false; return; }
+        p.moving = true;
+        p.x += p.dir * p.speed * dt;
+        // one half-cycle must cover one step: keeps the feet from skating
+        var kk = TYPE[p.type] || TYPE.patron;
+        var depth = 0.95 + (p.y - FLOOR) / 300 * 0.52;
+        var step = 74 * kk.h * depth * (kk.stout ? 0.72 : 1) * (kk.run ? 1.3 : 1);
+        p.phase += dt * Math.PI * p.speed / step;
+        p.nextPause -= dt;
+        if (p.nextPause <= 0) { p.pause = rnd(1.5, 4.5); p.nextPause = rnd(5, 14); }
+        if (p.x < -140 || p.x > W + 140) {
+          var np = self.newWalker(false);
+          for (var k in np) p[k] = np[k];
+        }
+      });
+
+      // embers
+      if (Math.random() < 0.55 + this.flare) this.embers.push(this.newEmber());
+      this.embers = this.embers.filter(function (e) {
+        e.age += dt;
+        e.x += (e.vx + Math.sin(e.age * 3 + e.life) * 12) * dt;
+        e.y += e.vy * dt;
+        e.vy += 4 * dt;
+        return e.age < e.life;
+      });
+
+      this.dog.excite = Math.max(0, this.dog.excite - dt * 0.35);
+      var c = this.cat;
+      c.excite = Math.max(0, c.excite - dt * 0.5);
+      c.stretch = Math.max(0, c.stretch - dt * 0.6);
+      c.timer -= dt;
+      if (c.timer <= 0) {
+        c.mode = c.mode === "walk" ? "sit" : "walk";
+        c.timer = c.mode === "walk" ? rnd(5, 10) : rnd(4, 9);
+        if (c.mode === "walk" && Math.random() < 0.5) c.dir *= -1;
+      }
+      if (c.mode === "walk") {
+        c.x += c.dir * 22 * dt;
+        c.phase += dt * 5;
+        if (c.x > 1520) { c.x = 1520; c.dir = -1; }
+        if (c.x < 1150) { c.x = 1150; c.dir = 1; }
+      }
+      var kp = this.keep;
+      kp.timer -= dt;
+      if (kp.timer <= 0) { kp.mode = pick(["wipe", "pour", "idle", "wipe"]); kp.timer = rnd(3.5, 8); }
+      var dr = this.door;
+      dr.timer -= dt;
+      if (dr.timer <= 0) {
+        dr.open = Math.min(1, dr.open + dt * 1.6);
+        if (dr.open >= 1) {
+          dr.timer = rnd(14, 30); dr.open = 0.999;
+          var w = this.newWalker(false);
+          w.x = 956; w.y = FLOOR + 46; w.dir = Math.random() < 0.5 ? -1 : 1;
+          this.walkers.push(w);
+          if (this.walkers.length > 12) this.walkers.shift();
+        }
+      } else if (dr.open > 0) {
+        dr.open = Math.max(0, dr.open - dt * 1.1);
+      }
+      this.motes.forEach(function (m) {
+        m.y -= m.sp * dt * 0.35;
+        m.x += Math.sin(t * 0.4 + m.ph) * 6 * dt;
+        if (m.y < 180) { m.y = rnd(760, 900); m.x = rnd(0, W); }
+      });
+    }
+
+    /* --- draw --- */
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.vw, this.vh);
+    ctx.save();
+    ctx.translate(this.ox, this.oy);
+    ctx.scale(this.scale, this.scale);
+
+    this.paintRoom(ctx);
+    this.paintDecor(ctx, t, f);
+
+    // night spilling through the open door
+    if (this.door.open > 0.02) {
+      ctx.save();
+      var o = this.door.open;
+      ctx.fillStyle = "rgba(96,124,168," + (0.5 * o) + ")";
+      ctx.fillRect(892, 360, 128 * Math.min(1, o * 1.2), FLOOR - 364);
+      var sg = ctx.createLinearGradient(956, FLOOR, 956, 830);
+      sg.addColorStop(0, "rgba(120,150,200," + (0.22 * o) + ")");
+      sg.addColorStop(1, "rgba(120,150,200,0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(896, FLOOR); ctx.lineTo(1020, FLOOR);
+      ctx.lineTo(1090, 840); ctx.lineTo(826, 840);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    this.paintGlow(ctx, f);
+    this.paintFire(ctx, t, f);
+
+    // firelit pool on the floorboards
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.translate(HEARTH.x, 730);
+    ctx.scale(1, 0.46);
+    var pool = ctx.createRadialGradient(0, 0, 20, 0, 0, 660);
+    pool.addColorStop(0, "rgba(255,164,80," + (0.16 + f * 0.08) * this.inten + ")");
+    pool.addColorStop(0.55, "rgba(255,134,52," + 0.07 * this.inten + ")");
+    pool.addColorStop(1, "rgba(255,120,40,0)");
+    ctx.fillStyle = pool;
+    ctx.fillRect(-1400, -900, 2800, 1800);
+    ctx.restore();
+
+    // hanging lantern
+    ctx.save();
+    ctx.translate(1230, 130);
+    ctx.rotate(Math.sin(t * 0.5 + this.lantern.ph) * 0.045);
+    ctx.strokeStyle = "#120c05"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, -140); ctx.lineTo(0, 0); ctx.stroke();
+    ctx.fillStyle = "#170f06";
+    ctx.fillRect(-22, 0, 44, 8);
+    ctx.fillRect(-18, 8, 36, 40);
+    ctx.fillStyle = "rgba(255,196,110," + (0.55 + f * 0.2) + ")";
+    ctx.fillRect(-13, 12, 26, 32);
+    ctx.fillStyle = "#170f06";
+    ctx.fillRect(-24, 48, 48, 7);
+    ctx.restore();
+
+    // barkeep behind the bar
+    ctx.save();
+    ctx.translate(1330, 476);
+    ctx.scale(1.5, 1.5);
+    var kmode = this.keep.mode;
+    var kx = kmode === "wipe" ? Math.sin(t * 2.2) * 26 : 0;
+    ctx.translate(kx, 0);
+    ctx.fillStyle = PAINT;
+    var cs = this.cast;
+    if (cs) {
+      ctx.save();
+      drawCast(ctx, cs, 0, "keep", kmode === "wipe" ? 0 : kmode === "pour" ? 0.5 : 1);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-20, 0); ctx.quadraticCurveTo(-24, -60, -15, -96);
+      ctx.lineTo(15, -96); ctx.quadraticCurveTo(24, -60, 20, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -110, 13, 0, 6.284); ctx.fill();
+    }
+    ctx.save();
+    ctx.translate(14, -90);
+    ctx.rotate(kmode === "pour" ? -1.35 : (kmode === "wipe" ? -0.9 : -0.15));
+    if (!cs) {
+      ctx.beginPath();
+      ctx.moveTo(-4, 0); ctx.lineTo(4, 0); ctx.lineTo(3, 40); ctx.lineTo(-3, 40);
+      ctx.closePath(); ctx.fill();
+    }
+    if (kmode === "pour") {
+      if (!cs) ctx.fillRect(-6, 36, 12, 26);
+      ctx.strokeStyle = "rgba(226,170,86,0.6)"; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(0, 60); ctx.lineTo(2, 90); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+
+    // seated patrons behind their tables
+    this.seated.forEach(function (s) {
+      var lx = self.lightX - s.x, ly = self.lightY - s.y;
+      var ln = Math.hypot(lx, ly) || 1;
+      var lit = clamp(1 - ln / 1150, 0.1, 1) * (0.72 + self.f * 0.36);
+      ctx.save();
+      PAINT = "rgba(255,148,62," + (0.4 * clamp(lit, 0, 1)).toFixed(3) + ")";
+      ctx.translate(s.x + (lx / ln) * (2.6 + self.f * 1.3) * s.s, s.y + (ly / ln) * 1.5 * s.s);
+      ctx.scale(s.s * s.dir, s.s);
+      drawSeated(ctx, s, t, self.cast, 0.4 * clamp(lit, 0, 1));
+      ctx.restore();
+      PAINT = DARK;
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.scale(s.s * s.dir, s.s);
+      drawSeated(ctx, s, t, self.cast, 0);
+      ctx.restore();
+    });
+
+    // cat on the bar
+    ctx.save();
+    ctx.translate(this.cat.x, this.cat.y);
+    ctx.scale(1.35, 1.35);
+    drawCat(ctx, this.cat, t, this.cast);
+    ctx.restore();
+
+    // dog by the fire
+    ctx.save();
+    ctx.translate(this.dog.x, this.dog.y);
+    ctx.scale(1.6, 1.6);
+    drawDog(ctx, this.dog, t, this.cast);
+    ctx.restore();
+
+    // walkers + tables interleaved by depth
+    var items = [];
+    this.walkers.forEach(function (p) { items.push({ y: p.y, kind: "p", o: p }); });
+    this.tables.forEach(function (tb) { items.push({ y: tb.y + tb.r * 0.5, kind: "t", o: tb }); });
+    items.sort(function (a, b) { return a.y - b.y; });
+    items.forEach(function (it) {
+      if (it.kind === "t") { self.paintTable(ctx, it.o); return; }
+      var p = it.o;
+      var s = 0.95 + (p.y - FLOOR) / 300 * 0.52;
+      ctx.save();
+      // contact shadow
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 24 * s, 6 * s, 0, 0, 6.284); ctx.fill();
+      var lx = self.lightX - p.x, ly = self.lightY - p.y;
+      var ln = Math.hypot(lx, ly) || 1;
+      var lit = clamp(1 - ln / 1150, 0.12, 1) * (0.72 + self.f * 0.36);
+      ctx.save();
+      var rim = 0.42 * clamp(lit, 0, 1);
+      PAINT = "rgba(255,148,62," + rim.toFixed(3) + ")";
+      ctx.translate(p.x + (lx / ln) * (2.8 + self.f * 1.4) * s, p.y + (ly / ln) * 1.6 * s);
+      ctx.scale(s * (p.dir < 0 ? -1 : 1), s);
+      drawPerson(ctx, p, t, self.sheet, rim);
+      ctx.restore();
+      PAINT = DARK;
+      ctx.translate(p.x, p.y);
+      ctx.scale(s * (p.dir < 0 ? -1 : 1), s);
+      drawPerson(ctx, p, t, self.sheet, 0);
+      ctx.restore();
+    });
+
+    // candles on the tables
+    this.tables.forEach(function (tb, i) {
+      var cf = 0.7 + noise(t * 5 + i * 3) * 0.3;
+      ctx.save();
+      ctx.translate(tb.x + tb.r * 0.18, tb.y - tb.r * 0.16);
+      ctx.fillStyle = "#2a1e0d";
+      ctx.fillRect(-4, -22, 8, 22);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = "rgba(255,214,140,0.9)";
+      ctx.beginPath();
+      ctx.ellipse(0, -28, 3.4 * cf, 8 * cf, 0, 0, 6.284); ctx.fill();
+      var cg = ctx.createRadialGradient(0, -26, 2, 0, -26, 70 * cf);
+      cg.addColorStop(0, "rgba(255,186,104,0.28)");
+      cg.addColorStop(1, "rgba(255,150,70,0)");
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.arc(0, -26, 70 * cf, 0, 6.284); ctx.fill();
+      ctx.restore();
+    });
+
+    // embers
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    this.embers.forEach(function (e) {
+      var k = 1 - e.age / e.life;
+      ctx.fillStyle = "rgba(255," + (140 + 90 * k | 0) + "," + (60 * k | 0) + "," + (0.75 * k) + ")";
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.5 + k), 0, 6.284); ctx.fill();
+    });
+    // dust motes in the firelight
+    this.motes.forEach(function (m) {
+      var d = Math.hypot(m.x - HEARTH.x, m.y - 520);
+      var a = clamp(1 - d / 760, 0, 1) * 0.4;
+      if (a <= 0.01) return;
+      ctx.fillStyle = "rgba(255,206,150," + a + ")";
+      ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.284); ctx.fill();
+    });
+    ctx.restore();
+
+    // foreground: near beams and a table edge, unlit
+    ctx.fillStyle = "#0a0703";
+    ctx.fillRect(-40, -200, 96, H + 400);
+    ctx.fillRect(W - 70, -200, 120, H + 400);
+    ctx.restore();
+
+    // vignette in screen space
+    var vg = ctx.createRadialGradient(this.vw * 0.5, this.vh * 0.48, Math.min(this.vw, this.vh) * 0.28,
+      this.vw * 0.5, this.vh * 0.5, Math.max(this.vw, this.vh) * 0.82);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,0,0,0.6)");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, this.vw, this.vh);
+  };
+
+  if (!window.customElements.get("tavern-scene")) {
+    window.customElements.define("tavern-scene", TavernScene);
+  }
+})();
+</script>
+
+<script>
+(function () {
+  "use strict";
+  /* The keeper's idle line, and the room talking back. */
+  var LINES = [
+    "Take any room you like. The barkeep vouches for every one.",
+    "Half of these have no ending written yet. Take one anyway.",
+    "The barkeep asks that you put the room back how you found it.",
+    "No refunds, no respawns, and no promises about the save file.",
+    "A great many of these were built by the same fellow. He gets around.",
+    "If a door opens on a room that isn't there, tell the barkeep and he'll re-hang it.",
+    "Rewards as listed are aspirational. The work is real.",
+    "Adventurers wanted. Experience preferred. Experience not required.",
+    "Yes, that is a dragon under the garden. No, he won't discuss it.",
+    "The inn fills faster than it empties. That is simply the job."
+  ];
+  var EGG = {
+    fire: "The barkeep drops another log on. Sparks go up the chimney and somebody cheers.",
+    dog: "The dog thumps his tail twice and goes back to sleep. His name is Ledger.",
+    cat: "The cat allows it. Briefly.",
+    door: "The door bangs open. Cold air, and one more adventurer who can't read.",
+    barkeep: "The barkeep pours without being asked. He has seen your kind before."
+  };
+
+  var flavor = document.getElementById("flavor");
+  var idleLine = LINES[Math.floor(Math.random() * LINES.length)];
+  if (flavor) flavor.textContent = idleLine;
+  var eggTimer;
+  document.addEventListener("tavern-egg", function (e) {
+    var line = EGG[e.detail && e.detail.what];
+    if (!line || !flavor) return;
+    flavor.textContent = line;
+    clearTimeout(eggTimer);
+    eggTimer = setTimeout(function () { flavor.textContent = idleLine; }, 5200);
+  });
+
+})();
+</script>
+</body>
+</html>

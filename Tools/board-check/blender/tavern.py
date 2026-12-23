@@ -1,5 +1,5 @@
 # The tavern set: the room behind the Guild Board, built at paintRoom()'s
-# numbers (index.html, <tavern-scene>) and rendered through the room camera
+# numbers (tavern.html, <tavern-scene>) and rendered through the room camera
 # to assets/tavern/room.webp. The canvas draws the fire, its glow, the
 # embers, the motes, the candles, the lantern, the door's night wash and every
 # silhouette on top of this; the plate is the walls, the beams, the hearth,

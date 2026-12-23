@@ -56,6 +56,11 @@ notice. The two images are still served from here and
 capture taken in the other repo can be dropped into `candidates/` and promoted
 from here.
 
+**The homepage is an inn** (2026-12-23): one Blender picture, cut open, with a room for every game, built from the
+notices in `index.html`'s guest book. Those notices are still the one list: the share cards, the sitemap and the rooms
+all come from them. A new game needs a notice, and a room or a place in `check-inn.mjs`'s `WAITING`;
+`Tools/board-check/README.md` has the steps. The tavern scene lives at `tavern.html`.
+
 ## House rules for every file in this repo
 
 - **No build step.** Static files served from the repo root. Plain ES modules,
@@ -129,7 +134,7 @@ There is no root `package.json`. Six `package.json` files exist, and only
 
 | Where | Scripts |
 | --- | --- |
-| `Tools/board-check/` | `check` (integrity + collisions), `integrity`, `collisions`, `games`, `tools`, `shoot`, `previews`, `promote`, `social`, `social:check` |
+| `Tools/board-check/` | `check` (integrity + the inn), `integrity`, `inn`, `inn:render`, `inn:plates`, `games`, `tools`, `shoot`, `previews`, `promote`, `social`, `social:check` |
 | `Numina/` | `build`, `clean`, `serve`, `test` |
 | `Numina/test/a11y/` | none — run `node axe.mjs` and `node layout.mjs` directly, after `npm install && npx playwright install chromium` in that folder |
 | `Projects/Ren-Faire-Claude/` | `test`, `shoot` (the layout camera), `touch` (the readout on a real touchscreen) |

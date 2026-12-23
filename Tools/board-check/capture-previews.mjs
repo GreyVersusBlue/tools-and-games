@@ -53,7 +53,7 @@ import { GAMES, enter } from './games.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'candidates');
-const PORT = 8125; // 8123 is check-collisions/shoot, 8126 is play-games
+const PORT = 8125; // 8123 is check-inn/shoot, 8126 is play-games
 const BASE = `http://127.0.0.1:${PORT}`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 

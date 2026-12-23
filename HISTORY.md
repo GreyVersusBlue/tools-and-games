@@ -4102,3 +4102,22 @@ TG-106 on Sonnet 5.5 on main, `Projects/{integer-foundry.html,Ren-Faire-Claude,f
 ## Bruiser's Bone Hunt, photo-real rooms, 2026-12-08 (Devon's request, not a backlog row)
 
 Devon asked (2026-12-08) for his schedule browser's point-and-click mystery to become a new quest with photo-real rooms made in Blender, real stand-in photos for the people instead of emoji, the school renamed to something generic, and the tracker kept as a schedule browser. New project `Projects/bruisers-bone/`, branch `bruisers-bone`, Opus 5.5 on Huginn. The single 270 KB HTML file is split into `index.html`, `style.css`, `fonts.css`, `tracker.js`, `game.js`, `photo.css` and a generated `art.js`. Sanitized: East Middle became Maple Hollow, the school's green became navy, the "EMS" lettering was cut from the bulldog logo (the dog stays, Devon's call), the district's calendar became a sample calendar, storage keys are new (`mhms-*`, a new project so #36 does not bite), and the Google Fonts request is vendored Barlow. The 15 physical rooms are Blender 5.2 Cycles renders at 1920x1080 built from code with Poly Haven CC0 assets (`tools/`); the 11 screen scenes (BulldogOS, SquirrelNet and the rest) stay HTML. Each clickable prop is a cut-out of the same render taken through a cryptomatte mask, laid over the background and hit-tested by its alpha, so hover lights the prop itself; squirrels and the ladle are painted out of the background by a cropped re-render of just their box. People and squirrels are Pexels and Unsplash photos cut out with BiRefNet and placed in the scenes as lit cards that cast shadows; sources in `credits.html` and `tools/PHOTO-SOURCES.md`. Exits and anything off camera fall back to edge arrows. Guard: `node Projects/bruisers-bone/test/art.mjs` fails when a mapped prop has no box or cut-out; it caught the cafeteria trash can rendered out of frame (a red-herring clue) before the fix.
+
+## The site: the inn (2026-12-23)
+
+The homepage is a crooked inn at night, cut open to show 27 rooms, one a game. Devon asked for a redesign that does not
+look machine-made, then how it would be done with no asset constraints and Blender, and approved the inn in chat. It
+is two renders of one scene (`assets/inn/dim.webp` and `lit.webp`, 2880 by 1800) and a close-up a room; a room fades
+from one plate to the other when it is pointed at, the first click goes in and the second plays. Nothing is 3D in the
+browser. Smoke, two fires and travellers are a canvas over the picture, off under reduced motion. `inn.py` builds the
+scene, `inn-plates.py` grades it, `check-inn.mjs` replaced `check-collisions.mjs`, whose cards are gone.
+
+**The notices are still the one list.** They are the guest book under the inn, with the same markup, so
+`sync-social-tags.mjs` and the links-home check did not change and no game page did either. `data-room` puts one in
+the picture. The genre filter, the hover previews and the PF2e cross-link went with the cards.
+
+**The tavern moved, whole, to `tavern.html`**, reached by the inn's hanging sign and the footer; its five click targets
+and `validate.mjs` moved with it. The archive's wax seal kept its joke, and the bones under the garden tell it too.
+
+**What a test caught.** Stepping out with Escape slid the set under a still mouse, and the room that landed there took
+the selection; pointing now needs the mouse to have moved.

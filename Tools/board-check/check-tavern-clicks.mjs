@@ -2,8 +2,8 @@
 //
 // TavernScene.poke() raises a `tavern-egg` for the dog, the fire, the cat, the
 // door and the barkeep, and it listens on the scene's own canvas. The page
-// (#page, z-index 2) sits over the room (z-index 0), so a click only gets there
-// where #page lets it through. Dispatching pointerdown on the canvas passes
+// used to sit over the room, so a click only got there where it was let through.
+// The tavern has its own page since the inn took index.html (2026-12-23). Dispatching pointerdown on the canvas passes
 // either way, which is how HISTORY #759 found the boxes held and the page did
 // not: this one moves a real mouse to each target's screen point, asks
 // elementFromPoint who is there, clicks, and waits for the event.
@@ -33,7 +33,7 @@ try {
   for (const [width, height] of VIEWPORTS) {
     console.log(`\n${width} x ${height}`);
     const page = await prepPage(browser, BASE, { width, height, dsf: 1 });
-    await page.goto(BASE + '/', { waitUntil: 'load' });
+    await page.goto(BASE + '/tavern.html', { waitUntil: 'load' });
     await settle(page, 1200);
     await page.evaluate(() => {
       window.__eggs = [];

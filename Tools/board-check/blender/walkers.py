@@ -1,5 +1,5 @@
 # The tavern's walkers: eight silhouette figures on a hand-built armature,
-# keyed from drawPerson()'s own formulas (index.html, <tavern-scene>) and
+# keyed from drawPerson()'s own formulas (tavern.html, <tavern-scene>) and
 # rendered to one sheet, assets/tavern/walkers.webp: a row a type, twelve
 # frames of the walk cycle and then a standing frame, Workbench flat
 # #0c0803 on alpha at a slight three-quarter turn.

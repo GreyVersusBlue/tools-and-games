@@ -9,7 +9,8 @@
 // order; with names it runs those. Anything after `--` goes to each script
 // (tavern.py takes --preview and --samples N; diorama.py takes card names,
 // --preview and --samples N). A run of diorama.py alone (`npm run dioramas`)
-// is checked by dioramas.mjs --rendered, with the same cards and --preview;
+// is checked by dioramas.mjs --rendered; inn.py starts its own Blenders and is
+// checked by check-inn.mjs once inn-plates.py has graded it, with the same cards and --preview;
 // anything else by validate.mjs --rendered. Exits with the first non-zero
 // status it meets (#13).
 
@@ -64,6 +65,10 @@ for (const s of runs) {
   const r = spawnSync(blender, ['-b', '--factory-startup', '-t', threads, '-P', file, ...extra], { stdio: 'inherit' });
   console.log(`== ${path.basename(file)}: ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   if (r.status !== 0) process.exit(r.status ?? 1);
+}
+if (runs.every(s => path.basename(s, '.py') === 'inn')) {
+  console.log('\nNow: python3 blender/inn-plates.py, then node check-inn.mjs');
+  process.exit(0);
 }
 const dioramas = runs.every(s => path.basename(s, '.py') === 'diorama');
 const check = dioramas

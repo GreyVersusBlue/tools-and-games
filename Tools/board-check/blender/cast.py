@@ -2,7 +2,7 @@
 # silhouette cells on one sheet, assets/tavern/cast.webp, built the way
 # walkers.py builds the walkers (its Rig, path() and key(), its flat Workbench
 # render with no anti-aliasing, the same ppu and yaw) from drawSeated(),
-# drawDog(), drawCat() and the barkeep block of frame() in index.html.
+# drawDog(), drawCat() and the barkeep block of frame() in tavern.html.
 #
 #   blender -b --factory-startup -t 4 -P blender/cast.py -- [--only seat-hood-mug,keep] [--png]
 #
@@ -55,7 +55,7 @@ PNG = '--png' in W.ARGS
 
 
 def ik(sx, sy, tx, ty, l1, l2, sign):
-    """index.html's ik(): the two angles of a two-bone limb reaching (tx, ty)."""
+    """tavern.html's ik(): the two angles of a two-bone limb reaching (tx, ty)."""
     dx, dy = tx - sx, ty - sy
     d = min(l1 + l2 - 0.001, max(abs(l1 - l2) + 0.001, math.hypot(dx, dy)))
     base = math.atan2(dx, dy)
