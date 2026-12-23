@@ -26,6 +26,11 @@
   #log p.h{color:var(--dim);font-style:italic}
   #log b{font-weight:normal;color:var(--gold)}
   #b-help{display:none}
+  /* AU25: the one-time offer of sound. Bottom centre, clear of the HUD, the log (left) and the hint (right) at 1280; under 900px the log and the hint step up past it. */
+  #snd-offer{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 16px);padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:3px;font-size:13px;white-space:nowrap}
+  #snd-offer[hidden]{display:none}
+  #snd-offer button{min-height:28px;min-width:44px}
+  @media (max-width:900px){#snd-offer:not([hidden])~#log,#snd-offer:not([hidden])~#hint{bottom:66px}}
   @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   #hint{position:fixed;right:14px;bottom:14px;max-width:min(430px,42vw);font-size:12px;line-height:1.5;color:var(--dim);font-style:italic;text-align:right;text-shadow:0 1px 3px #000}
   /* islander card */

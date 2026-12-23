@@ -119,10 +119,31 @@ document.getElementById('b-share').onclick=saveHash;
 document.getElementById('b-new').onclick=()=>{try{history.replaceState(null,'',location.pathname+location.search)}catch(err){}
   try{localStorage.removeItem('hearth.auto')}catch(e){} // a new island is chosen on purpose; the old one must not come back at the next boot
   newWorld((Math.random()*1e9)|0)};
-document.getElementById('b-audio').onclick=e=>{if(!AC)startAudio();audioOn=!audioOn;if(AC.state==='suspended')AC.resume();
+document.getElementById('b-audio').onclick=e=>{if(offerOpen)offerClose();if(!AC)startAudio();audioOn=!audioOn;if(AC.state==='suspended')AC.resume();
   master.gain.setTargetAtTime(audioOn?1:0,AC.currentTime,.12);
   e.target.textContent=audioOn?'sound on':'sound off';e.target.classList.toggle('on',audioOn);store('snd',audioOn?'1':'0');
   document.getElementById('b-music').classList.toggle('dim',!audioOn)};
+/* AU25: the offer of sound, once. A first visit gets a small "Play with sound?" a few seconds in; Yes is the sound button's own click (so hearth.snd is written
+   by the code that has always written it, and the click is the gesture that makes the context), No, Escape and the sound button used some other way
+   write only hearth.sndAsked. Nobody who has hearth.snd, hearth.mus, hearth.hints or hearth.auto stored (they have played here) and nobody who was asked is asked,
+   and with storage blocked the question is still put at most once a page load (offerShown). It waits while the card, the chronicle, the help panel or one of the
+   live page's panels is up, sits clear of the controls, takes no focus and traps none. Nothing here touches the simulation or R(). */
+const OFFER_DELAY=3;                                           /* real seconds of frames before the question may appear */
+let offerEl=null,offerT=0,offerShown=false,offerOpen=false,offerOver=false;
+const offerBusy=()=>{const up=id=>{const e=document.getElementById(id);return !!e&&!e.hidden};
+  return up('card')||up('chron')||up('live-away')||up('live-eras')||up('live-back')||(document.getElementById('hint')||{classList:{contains:()=>false}}).classList.contains('show')};
+function offerWanted(){return !offerOver&&!offerShown&&pref('snd')===null&&pref('mus')===null&&pref('hints')===null&&pref('auto')===null&&pref('sndAsked')===null}
+function offerClose(){offerOver=true;offerOpen=false;if(offerEl)offerEl.hidden=true;store('sndAsked','1')}
+function offerTick(dt){if(offerOver)return;
+  if(!offerEl){offerEl=document.getElementById('snd-offer');if(!offerEl)return}
+  if(offerOpen){offerEl.hidden=offerBusy();                                          /* up, but out of the way of a panel that has opened since */
+    const q=document.getElementById('snd-offer-q');if(q&&!offerEl.hidden&&!q.textContent)q.textContent='Play with sound?';return}   /* the words arrive a frame after the box, so a screen reader that watches the status line says them */
+  offerT+=dt;if(offerT<OFFER_DELAY||offerBusy())return;
+  if(!offerWanted()){offerOver=true;return}
+  offerShown=true;offerOpen=true;offerEl.hidden=false}
+if(document.getElementById('snd-yes'))document.getElementById('snd-yes').onclick=()=>{offerClose();if(!audioOn)document.getElementById('b-audio').click()};
+if(document.getElementById('snd-no'))document.getElementById('snd-no').onclick=offerClose;
+addEventListener('keydown',e=>{if(e.key==='Escape'&&offerOpen&&offerEl&&!offerEl.hidden)offerClose()});
 document.getElementById('b-music').onclick=e=>{musOn=!musOn;e.target.textContent=musOn?'music on':'music off';e.target.classList.toggle('on',musOn);store('mus',musOn?'1':'0');
   if(AC&&!musOn)musG.gain.setTargetAtTime(0,AC.currentTime,.5)};
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;

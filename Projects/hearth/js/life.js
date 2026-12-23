@@ -151,7 +151,7 @@ function newDay(){saidToday=new Set();pullsNow();
       const k=addPerson(a.home.x+1,a.home.y+2.4,{child:true,age:0,name:nm,parents:[a.name,b.name],how:`born in the ${seasonOf(dayCount)} of year ${yearOf(dayCount)}, to ${a.name} and ${b.name}`+(nm?`, and named for ${nm} who came before`:'')});
       relate(a,k,'child');relate(b,k,'child');k.home=a.home;k.col=R()<.5?a.col:b.col;k.hair=R()<.5?a.hair:b.hair;k.fSk=R()<.5?skinOf(a):skinOf(b); /* sprint 16: the face carries the family */
       const s=`a child, ${k.name}, was born`;a.hist.push({d:dayCount,s});b.hist.push({d:dayCount,s});
-      say(`A child is born to ${B(a)} and ${B(b)}. They call the child ${B(k)}${nm?', after '+nm:''}.`);addEvent('birth',`the ${seasonOf(dayCount)} ${k.name} was born`,`A child, ${k.name}, was born to ${a.name} and ${b.name} in the ${seasonOf(dayCount)}.`)}}
+      say(`A child is born to ${B(a)} and ${B(b)}. They call the child ${B(k)}${nm?', after '+nm:''}.`);addEvent('birth',`the ${seasonOf(dayCount)} ${k.name} was born`,`A child, ${k.name}, was born to ${a.name} and ${b.name} in the ${seasonOf(dayCount)}.`);birthCue()}}
   // old age
   for(const p of alive){const a=ageOf(p);if(a<55)continue;const u=(a-54)/18,chance=u*u*u;if(R()<chance)die(p)}
   feudDay(); /* TG-48: and again, because the old die after the first call at the top of this day, and a feud naming somebody just buried is not one for another day. No draw is made here. */

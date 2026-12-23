@@ -707,5 +707,66 @@ section(29, () => {
   check('tiers: no simulation file reads the tier', hits.length === 0, hits.join(', '));
 });
 
+// ---- AU25: the birth cue ----
+// birthCue() is called from newDay() on the birth itself. A fake audio context stands in for the real one (a node that answers what the cue
+// asks of it and counts what it was asked for), so the notes can be counted in Node. Each check was broken once and watched fail (#34):
+//   - delete `;birthCue()` from the birth branch in life.js: the count of cues is 0 against N births (checks 1 and 2).
+//   - drop `||cueQuiet` from birthCue: 'quiet' makes oscillators. Drop `!audioOn||`: 'sound off' makes oscillators.
+//   - drop the BIRTH_GAP line: the second cue at once makes oscillators. Put `Math.random()` in the cue: 'no Math.random' fails.
+//   - call birthCue() from unpack(): the loaded-save check counts a cue.
+section(30, () => {
+  const rig = (spy) => {
+    const h = fresh(7), { ev } = h;
+    ev('popCap=function(){return 99}');
+    ev(`globalThis.__births=0;globalThis.__cues=0;{const ae=addEvent;addEvent=function(k,...r){if(k==='birth')__births++;return ae.call(this,k,...r)}
+        const bc=birthCue;birthCue=function(){__cues++;return bc.apply(this,arguments)}}`);
+    ev(`(()=>{const al=people.filter(p=>!p.dead);const hs={x:center.x,y:center.y,owners:[]};
+      const mk=(a,b)=>{a.home=b.home=hs;a.partner=b.name;b.partner=a.name;a.age0=b.age0=24;a.born=b.born=dayCount};
+      const s=al.slice(0,4).sort((x,y)=>x.name<y.name?-1:1);mk(s[0],s[1]);mk(s[2],s[3])})()`);
+    return h;
+  };
+  const days = (h, n) => h.ev(`for(let i=0;i<${n};i++){food=1e6;dayCount++;newDay()}`);
+  const a = rig(), b = rig();
+  // the first island has a fake context with the sound on; the second has none (the page before anyone says yes)
+  const fake = () => ({ currentTime: 0, oscs: [], createOscillator() { const o = { type: '', frequency: { value: 0 }, connect: x => x, start() {}, stop() {} }; this.oscs.push(o); return o; },
+    createGain() { const p = () => {}; return { gain: { setValueAtTime: p, linearRampToValueAtTime: p, exponentialRampToValueAtTime: p }, connect: x => x }; } });
+  const fk = fake();
+  // the fake stands in for the context only while birthCue runs: the rest of newDay (the songs at a fire) wants a whole audio graph, and with no context it stays silent as it does before a yes
+  a.ctx.__fk = fk; a.ev('sfxG={connect(x){return x}};audioOn=true;{const bc=birthCue;birthCue=function(){AC=__fk;try{return bc.apply(this,arguments)}finally{AC=null}}}');
+  days(a, 500); days(b, 500);
+  const births = a.ev('__births'), cues = a.ev('__cues');
+  check('birth cue: the rig makes at least three births', births >= 3, `births ${births}`);
+  check('birth cue: birthCue() is called once per birth event, no more and no fewer', cues === births, `${cues} cues for ${births} births`);
+  check('birth cue: the island with the sound on and the island with none are the same island (the cue draws nothing and writes nothing)',
+    JSON.stringify(a.H.pack()) === JSON.stringify(b.H.pack()));
+  check('birth cue: the island with no context made no cue and no error', b.ev('__cues') === b.ev('__births') && b.ev('AC') === null);
+  // the cue on its own
+  const c = fresh(7); const f2 = fake(); c.ctx.__fk = f2; c.ev('AC=__fk;sfxG={connect(x){return x}}');
+  const made = () => f2.oscs.length;
+  c.ev('audioOn=false;birthCue()');
+  check('birth cue: sound off, no oscillator is made', made() === 0, `${made()}`);
+  c.ev('audioOn=true;cueQuiet=true;birthCue();cueQuiet=false');
+  check('birth cue: quiet (catching up, looking back), no oscillator is made', made() === 0, `${made()}`);
+  c.ev("Math.random=()=>{throw new Error('Math.random called')}");
+  let threw = '';
+  try { c.ev('birthCue()'); } catch (e) { threw = String(e.message); }
+  check('birth cue: no Math.random (and the stream is not R() either: the two islands above match)', threw === '', threw);
+  const mains = f2.oscs.filter((_, i) => i % 2 === 0);
+  check('birth cue: one cue is four notes (3 to 5), each a note and a quick partial', made() === 8 && mains.length === 4, `${made()} oscillators`);
+  const fs = mains.map(o => o.frequency.value);
+  check('birth cue: the four notes rise, root to octave', fs.every((x, i) => i === 0 || x > fs[i - 1]) && Math.abs(fs[3] / fs[0] - 2) < 1e-9, fs.join(' '));
+  c.ev('birthCue()');
+  check('birth cue: a second birth the same moment makes no second cue', made() === 8, `${made()}`);
+  f2.currentTime = 5; c.ev('birthCue()');
+  check('birth cue: nor five seconds later (a run of years gives one)', made() === 8, `${made()}`);
+  f2.currentTime = 13; c.ev('birthCue()');
+  check('birth cue: and the next one, after the gap, sounds', made() === 16, `${made()}`);
+  // a loaded save is not a birth
+  const d = fresh(7); d.ctx.__fk = fake(); d.ev('AC=__fk;sfxG={connect(x){return x}};audioOn=true;globalThis.__cues=0;{const bc=birthCue;birthCue=function(){__cues++;return bc.apply(this,arguments)}}');
+  const save = JSON.stringify(a.H.pack());
+  d.H.unpack(JSON.parse(save));
+  check('birth cue: loading a save makes no cue', d.ev('__cues') === 0 && d.ctx.__fk.oscs.length === 0, `${d.ev('__cues')}`);
+});
+
 console.log(`${fail ? 'FAIL' : 'PASS'}: ${pass} of ${pass + fail} unit checks`);
 process.exit(fail ? 1 : 0);
