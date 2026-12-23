@@ -23,6 +23,8 @@ ending is a clean win, innuendo always has an innocent reading, no rhyme.
 | `js/locations.js`, `js/story.js`, `js/collect.js` | The canon, hand-written. `@name ` at the start of a line means it is spoken. |
 | `js/engine.js` | The rules with no DOM: days, visits, finds, rulings, `repair`. |
 | `js/main.js`, `css/style.css` | The page. |
+| `css/phone.css` | The phone layout, loaded after `style.css`. Upright: a picture that slides sideways, the text, the buttons. Sideways: the text beside the picture. The page never scrolls during play. |
+| `app.webmanifest` | Lets a phone add the game to its home screen. No service worker, so nothing is cached past an update. |
 | `js/hotspots.js` | Where each object is in each picture, in percent. |
 | `js/art.js`, `js/cues.js` | Generated lists of the pictures and music that exist. A missing picture shows a placeholder and stays playable. |
 | `tools/make-art.py` | Full-size PNGs to WebP; cuts faces from the character sheets and ornaments from their grids. |
@@ -30,7 +32,7 @@ ending is a clean win, innuendo always has an innocent reading, no rhyme.
 | `tools/check-script.mjs` | Every ornament, clue and ending can be reached; with a file name, also writes a readable script. |
 | Saves | `glutmas-audit-save` and `glutmas-audit-settings`. Never change either key (#36). |
 | `test/smoke.mjs` | Words, files, hotspots, and thirteen whole audits played through the rules, each step surviving a save and reload. In Site CI. |
-| `test/browser.mjs` | A whole audit clicked through in Chromium, a phone, the secret ending, and every hotspot hit. `SHOTS=<folder>` saves pictures. In Site CI. |
+| `test/browser.mjs` | A whole audit clicked through in Chromium on a desktop, a phone upright, a phone sideways and a small phone; real touch swipes and taps; the secret ending; and every hotspot hit. `SHOTS=<folder>` saves pictures. In Site CI. |
 
 ## Adding pictures
 

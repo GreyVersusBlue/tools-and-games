@@ -32,6 +32,7 @@ main { width: max(var(--w), min(640px, 100vw - 32px)); max-width: calc(100vw - 3
 
 .status { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; min-height: 32px; padding-bottom: 6px; font-size: 1.0625rem; }
 .status .day { margin-right: auto; }
+.status .left { white-space: pre; }
 .meter { display: inline-flex; align-items: center; gap: 8px; }
 .pips { display: inline-flex; gap: 3px; }
 /* The meters count in buttons. */
@@ -39,6 +40,10 @@ main { width: max(var(--w), min(640px, 100vw - 32px)); max-width: calc(100vw - 3
 .pip.on { border-color: #f0cf8b; background: radial-gradient(circle at 36% 40%, #5a3f12 0 9%, transparent 11%), radial-gradient(circle at 64% 40%, #5a3f12 0 9%, transparent 11%), radial-gradient(circle at 36% 64%, #5a3f12 0 9%, transparent 11%), radial-gradient(circle at 64% 64%, #5a3f12 0 9%, transparent 11%), var(--brass); }
 
 .stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px 6px 0 0; background: var(--felt); box-shadow: 0 0 80px rgba(217, 172, 82, .14); }
+.scroller, .scene { height: 100%; }
+.scene { position: relative; }
+.swipe, .menu-btn { display: none; }
+.status .meters { display: contents; }
 .stage.talking { cursor: pointer; }
 .stage.talking .spot { pointer-events: none; }
 .pic { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -64,7 +69,6 @@ main { width: max(var(--w), min(640px, 100vw - 32px)); max-width: calc(100vw - 3
 .pin:hover span, .pin:focus-visible span { background: var(--brass); }
 .pin:disabled { cursor: default; }
 .pin:disabled span { background: var(--felt-deep); color: #a9b8b0; }
-.places.places { display: none; }
 
 /* The ledger page: ruled paper with a red margin line. */
 .panel, .sheet { background: linear-gradient(90deg, transparent 27px, rgba(143, 33, 54, .4) 27px 28px, transparent 28px), var(--paper); color: var(--ink); border-radius: 0 0 6px 6px; padding: 18px 24px 18px 48px; }
@@ -140,19 +144,4 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: flex-end
 .hole { width: 60px; height: 60px; border-radius: 50%; border: 2px dashed #a8a78f; justify-self: center; }
 .none { color: var(--ink-soft); }
 
-@media (max-width: 720px) {
-  :root { --w: calc(100vw - 32px); }
-  main { max-width: none; width: 100%; }
-  .status { padding-inline: 16px; gap: 2px 16px; font-size: 1rem; }
-  .status .day { width: 100%; }
-  .pip { width: 9px; height: 9px; background-image: none; } .pip.on { background: var(--brass); } .pips { gap: 2px; } .meter { gap: 6px; }
-  .bar { padding-block: 4px; } .bar nav { gap: 0; margin-left: -6px; }
-  .stage, .panel, .sheet { border-radius: 0; }
-  .panel, .sheet { padding-inline: 34px 16px; background: linear-gradient(90deg, transparent 19px, rgba(143, 33, 54, .4) 19px 20px, transparent 20px), var(--paper); }
-  .tool { padding: 7px 6px; font-size: .9375rem; }
-  .said { grid-template-columns: 56px minmax(0, 1fr); } .face { width: 56px; height: 56px; }
-  .allies { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pin { display: none; } .places.places { display: grid; grid-template-columns: 1fr 1fr; } .places .chip { text-align: left; }
-  .chip { padding: 8px 6px; }
-}
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
