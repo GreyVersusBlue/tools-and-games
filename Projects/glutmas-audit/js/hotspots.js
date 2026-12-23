@@ -32,19 +32,19 @@ export const HOTSPOTS = {
 "loc_08_planning_after": { keeper:[69,32,15,62], charts:[15,8,40,32], model:[40,49,27,19], tubes:[43.5,33,12,23], trays:[23,34,14,57], mitten:[3,62,21,28], goose:[25,16,11.5,19] },
 "loc_09_enough_before": { keeper:[31.5,40,17,48], wheel:[5,30,17,57], cauldron:[21,39,14,25], greenhouse:[75,17,15,64], mugs:[53,28,14,17], gourd:[55,49,7,28], goose:[79,45,8.5,17] },
 "loc_09_enough_after": { keeper:[32,40,18,47], wheel:[4.5,30,16.5,55], cauldron:[21,38,14,25], greenhouse:[75,17,15,53], mugs:[53,28,13.5,16], gourd:[54.5,48,7.5,28], goose:[79,45,8.5,16] },
-// Track scenes. An object the picture doesn't show is left out here and stays in the list.
+// Track scenes
 "track_1_exchange_midpoint": { tape:[25,0,45,18], nib:[50,22,17,55], crowd:[70,51,30,33] },
 "track_1_exchange_climax": { half:[35,35,10,27], inside:[55,35,10,27], crowd:[0,46,22,40] },
 "track_2_guild_midpoint": { brazier:[44,42,8,35], soldiers:[58,43,8,33], machine:[50,30,9,13] },
-"track_2_guild_climax": { biscuit:[44,62,11,13], minutes:[32,66,9,11], patterns:[31,80,9,9] },
-"track_3_bank_midpoint": { band:[49,43,19,32], queue:[3,50,38,34] },
+"track_2_guild_climax": { biscuit:[44,60,11,13], minutes:[31.5,66,9.5,12], patterns:[56,66,9.5,12] },
+"track_3_bank_midpoint": { band:[49,43,19,32], queue:[3,50,38,34], barrow:[44.5,58,7,29] },
 "track_3_bank_climax": { painting:[62,36,13,19], kettle:[53,42,6,26], wax:[59,52,8,16] },
 "track_4_council_midpoint": { soldier:[41,13,34,72], nail:[60,34,8,12], child:[20,52,8,32] },
-"track_4_council_climax": { clerk:[6,30,13,57], minutes:[19,51,12,14] },
-"track_5_wick_midpoint": { buffet:[38,50,12,26], statue:[52,34,5.5,23] },
-"track_5_wick_climax": { ray:[46,46,23,24], bulb:[19,50,9,14], letter:[0,54,11,24] },
+"track_4_council_climax": { smile:[40.5,30,13,58], clerk:[6,30,13,57], minutes:[19,51,12,14], rat:[72,45,13,44] },
+"track_5_wick_midpoint": { buffet:[38,50,12,26], statue:[52,34,6,23], model:[62.5,35,13.5,45] },
+"track_5_wick_climax": { ray:[46,46,23,24], bulb:[19,41,11,34], letter:[0,54,11.5,25] },
 "track_6_commune_midpoint": { jacket:[51,64,18,20], sleeper:[16,35,22,40], babysit:[7,48,8,14] },
-"track_6_commune_climax": { spoons:[43,37,20,18], quilt:[55,60,8,12] },
+"track_6_commune_climax": { spoons:[43,37,20,18], quilt:[55,60,8.5,12], pot:[39,58,10,27] },
 };
 // The town map: every landmark, plus the square.
 export const MAP = { pub:[17,9,11,24], exchange:[27.5,13,17,33], candleworks:[39.5,2,11,24], mistletoe:[52.5,9,8.5,27], bank:[58.5,24,14.5,25], enough:[66,7,23,22], sleighs:[73,31,24,28], returns:[3.5,30,24.5,31], planning:[26,46,19,41], toyworks:[55,47.5,19.5,38], baths:[79.5,60,18.5,32], common:[4,70,21,27], square:[45,30,9.5,30] };

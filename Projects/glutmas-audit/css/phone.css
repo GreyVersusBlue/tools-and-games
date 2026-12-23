@@ -33,8 +33,9 @@ html { overscroll-behavior: none; }
   .spot[data-label]::after { display: none; }
   .pin span { font-size: .875rem; padding: 4px 8px; }
 
-  .panel { min-height: 0; padding: 14px 14px 0 32px; gap: 10px; background: linear-gradient(90deg, transparent 19px, rgba(143, 33, 54, .4) 19px 20px, transparent 20px), var(--paper); overflow-y: auto; overscroll-behavior: contain; }
-  .panel .log { flex: none; }
+  .panel { min-height: 0; height: auto; padding: 14px 14px 0 32px; gap: 10px; background: linear-gradient(90deg, transparent 19px, rgba(143, 33, 54, .4) 19px 20px, transparent 20px), var(--paper); overflow-y: auto; overscroll-behavior: contain; }
+  .panel .log { flex: none; overflow: visible; }
+  .panel .acts.on { align-self: stretch; }
   .acts { position: sticky; bottom: 0; z-index: 2; margin-inline: -4px; padding: 8px 4px max(12px, env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--paper) 10px); }
   .acts:empty { display: none; }
   .acts.stack, .sheet .acts { position: static; }

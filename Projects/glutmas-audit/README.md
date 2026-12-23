@@ -34,6 +34,15 @@ ending is a clean win, innuendo always has an innocent reading, no rhyme.
 | `test/smoke.mjs` | Words, files, hotspots, and thirteen whole audits played through the rules, each step surviving a save and reload. In Site CI. |
 | `test/browser.mjs` | A whole audit clicked through in Chromium on a desktop, a phone upright, a phone sideways and a small phone; real touch swipes and taps; the secret ending; and every hotspot hit. `SHOTS=<folder>` saves pictures. In Site CI. |
 
+## Clicking and reading (Devon's notes, 2026-12-22)
+
+- With a mouse, an item's text opens on a card beside it and goes when the mouse
+  leaves. On a touchscreen it goes in the panel.
+- The panel has one height and Continue has one corner, with no other button
+  ever put there, so clicking through never needs aim or overshoots.
+- Every clickable item is something the picture shows. `smoke.mjs` fails on one
+  with no place in the picture.
+
 ## Adding pictures
 
 `python3 tools/make-art.py <folder>`, then add the picture to `js/hotspots.js`

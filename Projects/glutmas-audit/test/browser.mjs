@@ -17,17 +17,25 @@ async function open(view, seed) {
   const page = await prepPage(browser, base, view), errors = [];
   page.on("pageerror", e => errors.push(String(e.message ?? e)));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+  // Headless Chromium says it has no mouse. A desktop has one.
+  if (!view.mobile) await (page.evaluateOnNewDocument ?? page.addInitScript).call(page, () => { const real = matchMedia.bind(window); window.matchMedia = q => /hover: hover/.test(q) ? { matches: true, addEventListener() {} } : /pointer: coarse/.test(q) ? { matches: false, addEventListener() {} } : real(q); });
   await page.goto(GAME, { waitUntil: "load" });
   if (!seed) { await page.evaluate(() => localStorage.clear()); await page.goto(GAME, { waitUntil: "load" }); }
   if (seed) { await page.evaluate(async s => { const { createSaveSlot } = await import("/assets/js/gvb-save.js"); createSaveSlot({ game: "glutmas-audit", key: "glutmas-audit-save", version: 1, validate: () => true, repair: x => x, defaults: () => ({}) }).save(s); }, seed); await page.goto(GAME, { waitUntil: "load" }); }
   await sleep(300);
   const t = {
-    page, errors,
+    page, errors, phone: !!view.mobile,
     shot: async n => { if (SHOTS) { await sleep(350); await page.screenshot({ path: path.join(SHOTS, n + ".png") }); } },
     has: s => page.evaluate(s => !!document.querySelector(s), s),
     text: s => page.evaluate(s => document.querySelector(s)?.textContent ?? "", s),
     click: async label => { const hit = await page.evaluate(l => { const b = [...document.querySelectorAll("main button")].find(b => !b.disabled && b.offsetParent && b.textContent.trim().startsWith(l)); b?.click(); return !!b; }, label); ok(hit, `a button says "${label}"`); await sleep(20); },
-    talk: () => page.evaluate(() => { let n = 0; while (document.querySelector("#stage.talking") && n < 80) { document.querySelector("#panel .go").click(); n++; } return n; }),
+    talk: () => page.evaluate(() => { let n = 0; while (document.querySelector("#stage.talking") && n < 80) { const b = document.querySelector("#panel .go"), r = b.getBoundingClientRect(); (window.__at ??= new Set()).add([r.left, r.top + scrollY, r.right, r.bottom + scrollY].map(Math.round).join()); const log = document.querySelector("#panel .log"), now = log.lastChild.getBoundingClientRect(), box = log.getBoundingClientRect(); if (now.top < box.top - 1 || now.bottom > box.bottom + 1) (window.__cut ??= []).push(log.lastChild.textContent.slice(0, 40)); b.click(); n++; } return n; }),
+    // Clicks an item in the picture with a real mouse, wherever it isn't covered.
+    point: async id => {
+      const p = await page.evaluate(id => { const b = document.querySelector(`.spot[data-id="${id}"]`), r = b.getBoundingClientRect(); for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) { const x = r.left + r.width * i / 10, y = r.top + r.height * j / 10; if (document.elementFromPoint(x, y) === b) return [x, y]; } return null; }, id);
+      ok(p, `${id} can be pointed at`); if (p) await page.mouse.click(...p); await sleep(30); return p;
+    },
+    card: () => page.evaluate(() => { const c = document.querySelector(".card"); if (!c) return null; const r = c.getBoundingClientRect(), s = document.querySelector("#stage").getBoundingClientRect(); return { text: c.textContent, inside: r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1, cut: c.scrollHeight - c.clientHeight }; }),
     phase: () => page.evaluate(() => { const o = JSON.parse(localStorage.getItem("glutmas-audit-save")); return (o.state ?? o.data ?? o).run?.phase; }),
     wide: () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   };
@@ -42,20 +50,29 @@ async function audit(g, ally, ruling, shots) {
     const p = await g.phase();
     ok((await g.wide()) <= 0, `nothing scrolls sideways in ${p}`);
     if (p === "room") { 
-      await g.page.evaluate(() => [...document.querySelectorAll(".chip")].find(b => b.textContent === "The telegraph").click()); await sleep(20);
-      if (v === 0) await s("04-telegram"); ok(await g.has(".telegram"), "the telegram opens"); await g.click("Fold it away");
+      if (await g.has(".chip")) {
+        await g.page.evaluate(() => [...document.querySelectorAll(".chip")].find(b => b.textContent === "The telegraph").click()); await sleep(20);
+        if (v === 0) await s("04-telegram"); ok(await g.has(".telegram"), "the telegram opens"); await g.click("Fold it away");
+      } else { await g.page.mouse.move(2, 2); await g.point("telegraph"); if (v === 0) await s("04-telegram"); ok((await g.card())?.text.includes("STOP"), "the telegram opens on a card"); }
       await g.click((await g.page.evaluate(() => document.body.innerText.includes("Go to the hearing"))) ? "Go to the hearing" : "Go out");
       if ((await g.phase()) === "map" && v === 0) await s("05-map");
     } else if (p === "map") { const id = route[v++]; await g.page.evaluate(i => document.querySelector(`.pin[data-id="${i}"]`).click(), id); await sleep(20); ok((await g.phase()) === "loc", "went to " + id); }
     else if (p === "loc" || p === "mid" || p === "climax") {
       if (v === 2) await s("06-speech"); await g.talk(); const loc = p === "loc";
       if (v === 2) await s("07-explore"); if (!loc) await s("08-" + p);
+      const byMouse = !(await g.has(".chip"));
+      if (byMouse) for (const id of await g.page.evaluate(() => [...document.querySelectorAll(".spot[data-label]")].map(b => b.dataset.id).filter(i => i !== "keeper"))) {
+        await g.page.mouse.move(2, 2); await sleep(520); ok(!(await g.card()), `the card goes when the mouse leaves (before ${id})`);
+        await g.point(id); const c = await g.card(); ok(c?.text.length > 10, `${id} speaks up in the picture`); ok(c?.inside && c.cut <= 1, `${id}'s card fits in the picture: ${JSON.stringify(c && [c.inside, c.cut])}`);
+        if (v === 2 && loc) await s("09-card-" + id); if (!loc) await s(`08-${p}-card-${id}`);
+      }
       for (const c of await g.page.evaluate(() => [...document.querySelectorAll(".looks .chip")].map(b => b.textContent).filter(t => !t.startsWith("Talk")))) { await g.click(c); if (v === 2 && c === "Rolling ladder") await s("09-found"); await g.talk(); }
       if (loc && await g.has('.spot[data-id="goose"]')) { await g.page.evaluate(() => document.querySelector('.spot[data-id="goose"]').click()); await sleep(20); await g.talk(); }
+      if (byMouse) { await g.page.mouse.move(2, 2); ok((await g.text(".tally-line")).includes("everything"), "the panel knows you have seen everything"); }
       if (loc) { await g.click("Talk to"); if (v === 2) await s("10-talk"); await g.page.evaluate(() => document.querySelector(".ask").click()); await g.talk(); await g.click("Look around"); }
       await g.click(loc ? "Finish up here" : "Step in"); if (v === 2) await s("11-choice");
       await g.page.evaluate(() => document.querySelector(".ask").click()); await sleep(20); await g.talk(); await g.click(loc ? "Leave" : "Go to bed");
-    } else if (p === "pitch") { await g.talk(); await s("12-allies"); await g.page.evaluate(k => [...document.querySelectorAll(".ally")].find(b => b.dataset.ally === k).click(), ally); await sleep(20); await g.talk(); await g.click("Side with"); await g.talk(); }
+    } else if (p === "pitch") { await g.talk(); await s("12-allies"); if (!g.phone) ok(await g.page.evaluate(() => { const p = document.querySelector("#panel").getBoundingClientRect(); return [...document.querySelectorAll(".ally")].every(a => a.getBoundingClientRect().bottom <= p.bottom) && document.querySelector("#panel .log").scrollHeight <= document.querySelector("#panel .log").clientHeight + 1; }), "all six allies fit"); await g.page.evaluate(k => [...document.querySelectorAll(".ally")].find(b => b.dataset.ally === k).click(), ally); await sleep(20); await g.talk(); await g.click("Side with"); await g.talk(); }
     else if (p === "hearing") { await g.talk(); await s("13-ruling"); await g.click(ruling); await sleep(50); }
   }
   ok((await g.phase()) === "ending", "the audit ends"); await s("14-ending");
@@ -65,6 +82,8 @@ try {
   { // a whole audit on a desktop, with a reload in the middle
     const g = await open({ width: 1366, height: 768, dsf: 1 });
     await g.shot("d-01-title"); await g.click("Begin the audit"); await audit(g, "bank", "Stamp it: APPROVED", "d-");
+    const spots = await g.page.evaluate(() => [...window.__at]); ok(spots.length === 1, `Continue never moves on a desktop: ${spots}`);
+    const cut = await g.page.evaluate(() => window.__cut ?? []); ok(cut.length === 0, `every line shows in full: ${cut}`);
     ok((await g.text("#sheet h1")) === "The Long Thaw", "endorsing the Bank gives The Long Thaw");
     ok(await g.page.evaluate(() => document.querySelectorAll("#sheet section li").length === 12), "the summary lists all twelve places, been or missed");
     await g.page.evaluate(() => document.querySelector('[data-do="ornaments"]').click()); await g.shot("d-15-ornaments");
