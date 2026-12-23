@@ -33,7 +33,7 @@ So `harness.mjs`'s `launch()` picks per platform: Linux uses
 `'msedge'`) is already installed on the machine, so there's still no browser
 download required. If neither channel is found, install Google Chrome or
 Microsoft Edge, or run `npx playwright install chromium` inside
-`Tools/board-check`. Every script (`check-collisions.mjs`, `shoot-board.mjs`,
+`Tools/board-check`. Every script (`check-inn.mjs`, `shoot-board.mjs`,
 `capture-previews.mjs`) is written against `launch()`/`prepPage()` and doesn't
 care which engine is actually driving the page.
 
@@ -139,18 +139,19 @@ on its loading screen. (That was Castle Conundrum, which is its own repository
 now (#491); the reason it left behind is still the reason this check exists.) It went unnoticed because the previous check verified
 that files *resolved*, not that they *parsed*. Resolving is not enough.
 
-### `check-collisions.mjs`
+### `check-inn.mjs`
 
-The pin, the genre ribbon and the NEW POSTING flag all occupy the top ~22px of a
-quest card, and the eyebrow is centred text that grows toward both corners as
-the string lengthens. Version 2 had 10 real overlaps across nine viewport
-widths. Version 3 reserves a band with `#quest-board .notice { padding-top:
-2.15rem }`.
+The homepage is an inn with a room for each game (`npm run inn`). This holds
+every `Projects/` notice in `index.html` to a room in `assets/inn/rooms.json`
+and a close-up, and every room to a notice; then opens the page at nine sizes
+and checks that each room is on screen, clickable and clear of the words, and
+that pointing, going in, stepping out, the arrow keys, a phone's tap and no
+JavaScript all work. A game that ships before its room goes in `WAITING`.
 
-The measurement is **true 2D rectangle intersection** against the eyebrow's
-actual glyph run, obtained with a `Range` rather than the block box. Horizontal
-proximity is not a collision. Measuring only the horizontal axis produced a
-much scarier and entirely wrong number once already, so do not simplify it back.
+**Adding a game to the inn:** add its notice to a floor in the guest book, give
+it a room in `blender/inn.py` (the header says how), run `npm run inn:render`
+(about 70 minutes on huginn) and `npm run inn:plates`, and paste the
+`data-room` values it prints. Until then, `WAITING`.
 
 ### `shoot-board.mjs`
 
@@ -369,7 +370,7 @@ taking a new one.
 
 | Port | Who |
 | --- | --- |
-| 8123 | `check-collisions.mjs`, `shoot-board.mjs` |
+| 8123 | `check-inn.mjs`, `shoot-board.mjs` |
 | 8125 | `capture-previews.mjs` |
 | 8126 | `play-games.mjs` |
 | 8127 | `tools.mjs`, `Projects/integer-foundry/test/browser.mjs`, `capture-hearth.mjs` |

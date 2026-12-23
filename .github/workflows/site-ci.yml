@@ -70,7 +70,7 @@ concurrency:
 
 jobs:
   board-check:
-    name: board-check (integrity, collisions, social) against known-failures.json
+    name: board-check (integrity, inn, social) against known-failures.json
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

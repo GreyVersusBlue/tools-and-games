@@ -1,13 +1,15 @@
 # The site's own fonts
 
-Ten woff2 files, 176.6 KB total, backing the six typefaces `index.html`,
+Twelve woff2 files backing the seven typefaces `index.html`, `tavern.html`,
 `404.html`, `newindex.html`, and `landing.html` share between them:
 
 | File | Weight / style | Used by |
 | --- | --- | --- |
-| `alegreya-latin-400-normal.woff2` | Alegreya 400 normal | index.html, 404.html, landing.html |
-| `alegreya-latin-400-italic.woff2` | Alegreya 400 italic | index.html, 404.html, landing.html |
-| `alegreya-sc-latin-400-normal.woff2` | Alegreya SC 400 normal | index.html, 404.html, landing.html |
+| `alegreya-sans-latin-400-normal.woff2` | Alegreya Sans 400 normal | index.html, tavern.html |
+| `alegreya-sans-latin-700-normal.woff2` | Alegreya Sans 700 normal | index.html |
+| `alegreya-latin-400-normal.woff2` | Alegreya 400 normal | 404.html, landing.html |
+| `alegreya-latin-400-italic.woff2` | Alegreya 400 italic | 404.html, landing.html |
+| `alegreya-sc-latin-400-normal.woff2` | Alegreya SC 400 normal | 404.html, landing.html |
 | `grenze-gotisch-latin-500-normal.woff2` | Grenze Gotisch 500 normal | index.html, 404.html, landing.html |
 | `grenze-gotisch-latin-700-normal.woff2` | Grenze Gotisch 700 normal | index.html, 404.html, landing.html |
 | `space-grotesk-latin-600-normal.woff2` | Space Grotesk 600 normal | newindex.html, landing.html |
@@ -16,8 +18,9 @@ Ten woff2 files, 176.6 KB total, backing the six typefaces `index.html`,
 | `ibm-plex-mono-latin-400-normal.woff2` | IBM Plex Mono 400 normal | newindex.html, landing.html |
 | `ibm-plex-mono-latin-500-normal.woff2` | IBM Plex Mono 500 normal | newindex.html, landing.html |
 
-Alegreya/Alegreya SC/Grenze Gotisch's five combinations are read from
-`index.html`/`404.html`'s CSS, not from the old hotlink, which asked for more
+Alegreya Sans (npm `@fontsource/alegreya-sans` 5.3.1, SIL OFL 1.1, Huerta
+Tipografica) came with the inn on 2026-12-23. Alegreya/Alegreya SC/Grenze Gotisch's five combinations are read from
+`404.html`'s CSS, not from the old hotlink, which asked for more
 than either page uses (Alegreya SC 500, an extra Alegreya italic weight).
 Space Grotesk/Public Sans/IBM Plex Mono's five combinations are the same:
 read from `newindex.html`'s CSS (only `.name`/`h1` use Space Grotesk, and only

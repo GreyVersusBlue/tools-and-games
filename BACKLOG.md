@@ -120,7 +120,7 @@ row ranks above every other row.
 
 ## Where things stand — start here
 
-**The site is at version 16** (`index.html:584`, and `landing.html:849,870`).
+**The site is at version 17**, the inn (`index.html`'s footer; `landing.html:849,870` still say 16).
 **The last batch of ranked work that shipped** is **rank 22, The Fracture
 Cycle's fourth prong** (#958, 2026-10-12; committed locally on huginn for the
 landing, so its PR number is the landing's): 2+, naming Fable 5.1, run under

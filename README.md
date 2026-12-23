@@ -63,7 +63,7 @@ standalone utility.
 
 | Path | What it is |
 | --- | --- |
-| `index.html`, `404.html` | The board: every project as a pinned notice |
+| `index.html`, `tavern.html`, `404.html` | The homepage: an inn with a room for every game, and a guest book listing them all. The old tavern has its own page |
 | `Projects/` | The games |
 | `Pathfinder/`, `Numina/` | The TTRPG and LARP pages |
 | `Tools/` | Archived classroom tools, plus `board-check/` |

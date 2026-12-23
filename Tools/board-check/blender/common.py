@@ -24,7 +24,7 @@
 # --factory-startup keeps the machine's preferences and add-ons out, and
 # reset() empties the scene again before anything is built.
 #
-# The room frame. index.html's <tavern-scene> draws in a fixed 1600 by 900
+# The room frame. tavern.html's <tavern-scene> draws in a fixed 1600 by 900
 # space, y down, with the floor seam at y 618 and the hearth centred on x 330.
 # Everything here is built in that frame: rx() and rz() turn a room x and a
 # room y into Blender metres (budget.json's `unit` per room unit), with the

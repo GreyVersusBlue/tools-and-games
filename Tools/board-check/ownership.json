@@ -105,7 +105,7 @@
 
     "The site": {
       "owns": [
-        "index.html", "404.html", "newindex.html", "landing.html",
+        "index.html", "tavern.html", "404.html", "newindex.html", "landing.html",
         "assets/", "CNAME", "Tools/board-check/", ".github/workflows/site-ci.yml",
         ".github/workflows/suite.yml"
       ],

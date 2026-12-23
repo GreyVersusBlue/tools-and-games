@@ -22,8 +22,8 @@
 //
 // It does not re-implement any check. It reads what they print.
 //
-// collisions runs even when integrity is red. Under `npm run check` the `&&`
-// meant nobody had seen collisions' result in CI-shaped conditions at all.
+// the inn check runs even when integrity is red. Under `npm run check` the `&&`
+// meant nobody had seen the inn check' result in CI-shaped conditions at all.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -35,7 +35,7 @@ const known = JSON.parse(readFileSync(join(HERE, 'known-failures.json'), 'utf8')
 
 const CHECKS = [
   ['integrity', ['check-integrity.mjs']],
-  ['collisions', ['check-collisions.mjs']],
+  ['inn', ['check-inn.mjs']],
   ['social', ['sync-social-tags.mjs', '--check']],
 ];
 

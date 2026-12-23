@@ -5,9 +5,9 @@
   "type": "module",
   "description": "Offline render + integrity checks for greyversusblue.com. Dev-only; nothing here is linked from the board.",
   "scripts": {
-    "check": "node check-integrity.mjs && node check-collisions.mjs",
+    "check": "node check-integrity.mjs && node check-inn.mjs",
     "integrity": "node check-integrity.mjs",
-    "collisions": "node check-collisions.mjs",
+    "inn": "node check-inn.mjs",
     "games": "node play-games.mjs",
     "tools": "node tools.mjs",
     "shoot": "node shoot-board.mjs",
@@ -22,6 +22,8 @@
     "tavern:check": "node blender/validate.mjs",
     "tavern:clicks": "node check-tavern-clicks.mjs",
     "dioramas": "node blender/run.mjs diorama",
+    "inn:render": "node blender/run.mjs inn",
+    "inn:plates": "python3 blender/inn-plates.py",
     "dioramas:check": "node blender/dioramas.mjs",
     "postinstall": "npm i --prefix three-0.160.0 three@0.160.0 && npm i --prefix three-0.169.0 three@0.169.0"
   },

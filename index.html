@@ -2,2453 +2,555 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- push test, 2026-10-07 -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="greyversusblue — Browser games and a few classroom tools, free, nothing to install. Quests posted, services offered.">
-<title>greyversusblue — The Guild Board</title>
-
-<!-- ---------- Open Graph / social preview ---------- -->
+<meta name="description" content="An inn with 27 rooms and a browser game in every one. Free, nothing to install.">
+<title>greyversusblue: an inn with 27 games in it</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="greyversusblue">
 <meta property="og:url" content="https://greyversusblue.com/">
 <link rel="canonical" href="https://greyversusblue.com/">
-<meta property="og:title" content="The Guild Board of greyversusblue">
-<meta property="og:description" content="Browser games and a few classroom tools, free, nothing to install. Quests posted, services offered.">
-<meta property="og:image" content="https://greyversusblue.com/assets/og/guild-board.png">
+<meta property="og:title" content="greyversusblue: an inn with 27 games in it">
+<meta property="og:description" content="An inn with 27 rooms and a browser game in every one. Free, nothing to install.">
+<meta property="og:image" content="https://greyversusblue.com/assets/og/the-inn.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A tavern notice board headed 'The Guild Board of greyversusblue'.">
+<meta property="og:image:alt" content="A crooked inn at night, cut open like a dollhouse, with a different game in every lit room.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="The Guild Board of greyversusblue">
-<meta name="twitter:description" content="Browser games and a few classroom tools, free, nothing to install. Quests posted, services offered.">
-<meta name="twitter:image" content="https://greyversusblue.com/assets/og/guild-board.png">
-<meta name="theme-color" content="#140E07">
-
+<meta name="twitter:title" content="greyversusblue: an inn with 27 games in it">
+<meta name="twitter:description" content="An inn with 27 rooms and a browser game in every one. Free, nothing to install.">
+<meta name="twitter:image" content="https://greyversusblue.com/assets/og/the-inn.jpg">
+<meta name="theme-color" content="#06182d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%233B2A1A'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%237E2A20'/%3E%3Ccircle cx='13' cy='13' r='3.5' fill='%23A8443A'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="assets/inn/dim.webp" fetchpriority="high">
 
 <style>
-  /* Vendored — see assets/fonts/README.md. Was a fonts.googleapis.com hotlink;
-     page.__blocked never caught it because harness.mjs's prepPage() fulfils a
-     Google Fonts request locally before its blocked-list check runs. */
-  @font-face {
-    font-family: 'Alegreya'; font-style: normal; font-weight: 400; font-display: swap;
-    src: url('assets/fonts/alegreya-latin-400-normal.woff2') format('woff2');
-  }
-  @font-face {
-    font-family: 'Alegreya'; font-style: italic; font-weight: 400; font-display: swap;
-    src: url('assets/fonts/alegreya-latin-400-italic.woff2') format('woff2');
-  }
-  @font-face {
-    font-family: 'Alegreya SC'; font-style: normal; font-weight: 400; font-display: swap;
-    src: url('assets/fonts/alegreya-sc-latin-400-normal.woff2') format('woff2');
-  }
-  @font-face {
-    font-family: 'Grenze Gotisch'; font-style: normal; font-weight: 500; font-display: swap;
-    src: url('assets/fonts/grenze-gotisch-latin-500-normal.woff2') format('woff2');
-  }
-  @font-face {
-    font-family: 'Grenze Gotisch'; font-style: normal; font-weight: 700; font-display: swap;
-    src: url('assets/fonts/grenze-gotisch-latin-700-normal.woff2') format('woff2');
-  }
+  @font-face{font-family:'Grenze Gotisch';font-weight:500;font-display:swap;src:url('assets/fonts/grenze-gotisch-latin-500-normal.woff2') format('woff2');}
+  @font-face{font-family:'Grenze Gotisch';font-weight:700;font-display:swap;src:url('assets/fonts/grenze-gotisch-latin-700-normal.woff2') format('woff2');}
+  @font-face{font-family:'Alegreya Sans';font-weight:400;font-display:swap;src:url('assets/fonts/alegreya-sans-latin-400-normal.woff2') format('woff2');}
+  @font-face{font-family:'Alegreya Sans';font-weight:700;font-display:swap;src:url('assets/fonts/alegreya-sans-latin-700-normal.woff2') format('woff2');}
 
-  :root {
-    --wood: #241a10; --wood-light: #2e2114; --wood-dark: #160f08;
-    --parchment: #F1E6C8; --parchment-edge: #D9C79A;
-    --ink: #33291B; --ink-soft: #5E5138;
-    --wax: #7E2A20; --brass: #B08D3E; --gold: #E8D5A3;
-    --band: 600px;
+  /* The inn is one still picture, twice: assets/inn/dim.webp, and lit.webp with every lamp up. A room is a link laid
+     over its rectangle that fades in its piece of the lit one, and going in scales the whole set and swaps in that
+     room's close-up. Blender scene, plates and how to add a room: Tools/board-check/blender/inn.py. */
+  :root{--night:#06182d;--dirt:#120e10;--moon:#f3ecd9;--lamp:#ffb454;--w:max(100vw,160svh);--edge:clamp(16px,4vw,64px);}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--dirt);color:var(--moon);font:400 1.19rem/1.4 'Alegreya Sans',sans-serif;}
+  a{color:inherit;}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;}
+  :focus-visible{outline:3px solid var(--lamp);outline-offset:3px;}
+  #view{position:relative;height:100svh;min-height:520px;overflow:hidden;background:var(--night);}
+  #set{position:absolute;right:0;bottom:0;width:var(--w);aspect-ratio:1.6;transform-origin:0 0;transition:transform .95s cubic-bezier(.6,0,.15,1);}
+  #set>img,#air{position:absolute;inset:0;width:100%;height:100%;display:block;}
+  #air{z-index:1;pointer-events:none;transition:opacity .4s;}
+  .in #air{opacity:0;}
+  .rm{
+    position:absolute;display:block;opacity:0;transition:opacity .45s;
+    background-image:url('assets/inn/lit.webp');background-size:calc(100%/var(--fw)) calc(100%/var(--fh));
+    background-position:calc(var(--fx)/(1 - var(--fw))*100%) calc(var(--fy)/(1 - var(--fh))*100%);
   }
+  .rm.on,.rm.lamp{opacity:1;}
+  .rm.on{transition-duration:.12s;box-shadow:0 0 0 2px var(--lamp),0 0 46px #ffa94070;}
+  .rm:focus-visible{outline:0;}
+  .in .rm.on{box-shadow:none;}
+  .rm img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .35s .1s;}
+  .in .rm.on img.ready{opacity:1;}
+  #sign,#bones{position:absolute;z-index:2;}
+  #sign{left:43.7%;top:76.6%;width:3.1%;height:4.2%;}
+  #bones{left:3.8%;top:91%;width:7.6%;height:9%;}
+  .in #sign,.in #bones{visibility:hidden;}
 
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .say{position:absolute;z-index:3;left:var(--edge);top:clamp(18px,5vh,54px);width:min(35vw,500px);pointer-events:none;}
+  .say>*{pointer-events:auto;}
+  h1,.phone{font:700 clamp(46px,6.3vw,104px)/.84 'Grenze Gotisch',serif;}
+  .intro{font-size:1.3rem;max-width:25em;margin-top:14px;text-wrap:pretty;}
+  h1,.intro{transition:opacity .3s;}
+  .card{margin-top:clamp(18px,4.6vh,48px);min-height:11rem;}
+  .card h2{font:700 clamp(31px,3.1vw,48px)/1 'Grenze Gotisch',serif;color:var(--lamp);}
+  .card p{max-width:30ch;text-wrap:pretty;}
+  .go{display:inline-block;font:700 1.62rem/1 'Grenze Gotisch',serif;color:#241102;background:var(--lamp);text-decoration:none;padding:12px 24px 16px;margin-top:14px;}
+  .go:hover{background:#ffd08c;}
+  #back{position:absolute;z-index:4;left:var(--edge);bottom:34px;font:500 1.5rem/1 'Grenze Gotisch',serif;padding:12px 0;text-decoration:underline;text-underline-offset:.25em;visibility:hidden;}
+  .in #back{visibility:visible;}
+  .in h1,.in .intro{opacity:0;pointer-events:none;}
+  .in .card{position:fixed;left:var(--edge);bottom:104px;margin:0;min-height:0;}
+  #view::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .6s;background:linear-gradient(90deg,#06101df2 0 24%,#06101d00 46%);}
+  #view.in::before{opacity:1;}
+  .phone{display:none;}
 
-  body {
-    background: repeating-linear-gradient(90deg, var(--wood) 0px, var(--wood-light) 58px, var(--wood) 116px, var(--wood-dark) 118px, var(--wood-dark) 121px), var(--wood);
-    color: var(--ink); font-family: 'Alegreya', serif; line-height: 1.5; min-height: 100vh; padding-bottom: 3rem;
-  }
-  a { color: var(--wax); text-decoration: none; }
-  a:hover { color: #A8443A; }
+  /* the guest book: every game in words, and the source the share cards and the sitemap are made from */
+  .book{padding:3.4rem var(--edge) 2.6rem;columns:3;column-gap:3rem;border-top:1px solid #3b2c26;}
+  .book section{margin-bottom:2.1rem;}
+  .book h2{font:500 1.8rem/1.1 'Grenze Gotisch',serif;color:var(--lamp);break-after:avoid;}
+  .book section>p{margin-bottom:.45rem;break-after:avoid;}
+  .notice{position:relative;display:block;text-decoration:none;padding:.42rem 0 .5rem;break-inside:avoid;}
+  .notice h3{font-size:1.24rem;line-height:1.2;text-decoration:underline;text-underline-offset:.18em;text-decoration-thickness:1px;}
+  .notice:hover h3{text-decoration-thickness:3px;}
+  .notice[data-new] h3::after{content:"New";display:inline-block;margin-left:.6em;font:500 1.05rem/1 'Grenze Gotisch',serif;color:var(--lamp);}
+  .desc{line-height:1.33;text-wrap:pretty;}
+  .notice:has(#p-seal){padding-right:2.6rem;}
+  #p-seal{position:absolute;right:.4rem;top:.35rem;width:27px;height:27px;border-radius:50%;cursor:pointer;background:radial-gradient(circle at 38% 32%,#b04a3e,#7e2a20 60%,#5c1d16);}
+  #p-seal:focus-visible{outline:2px solid var(--lamp);outline-offset:3px;}
+  footer{padding:1.4rem var(--edge) 2.8rem;border-top:1px solid #3b2c26;display:flex;flex-wrap:wrap;gap:.3rem 2rem;}
+  footer p{margin-right:auto;}
+  .version{display:block;color:#b8a98f;font-size:1.05rem;}
 
-  /* ---------- the living room, behind the top of the page ---------- */
-  #room { position: absolute; top: 0; left: 0; right: 0; height: var(--band); z-index: 0; background: #0d0904; }
-  #room-scrim {
-    position: absolute; top: 0; left: 0; right: 0; height: var(--band); z-index: 1; pointer-events: none;
-    background: linear-gradient(180deg, rgba(10,6,3,.5) 0%, rgba(10,6,3,0) 24%, rgba(10,6,3,0) 66%, rgba(20,14,7,.86) 90%, #140e07 100%);
+  /* wider than the picture: it keeps its height, and the night runs on past its left edge */
+  @media (min-aspect-ratio:1.95/1){
+    :root{--w:172svh;}
+    #view{background:linear-gradient(#022846,#125675 51%,#071a24 64% 83%,#0c1016 87%);}
+    #view:not(.in) #set{-webkit-mask:linear-gradient(90deg,#0000,#000 22%);mask:linear-gradient(90deg,#0000,#000 22%);}
   }
-  /* #page covers the room, so it lets pointers through where it is empty and
-     takes them back on its own children: the tavern's five click targets
-     (TavernScene.poke) only ever see the clicks the page leaves them. A direct
-     child's box is solid, so the hanging sign stays in front of the room, and
-     #flavor, a caption nothing listens to, lets the door through (guarded by
-     Tools/board-check/check-tavern-clicks.mjs). */
-  #page { position: relative; z-index: 2; pointer-events: none; }
-  #page > * { pointer-events: auto; }
-  /* <main> wraps the cards (TG-106): it must stay click-through like #page, or it covers the tavern scene. */
-  #page > main { pointer-events: none; }
-  #page > main > :not(#about):not(#flavor) { pointer-events: auto; }
-
-  /* ---------- hanging sign ---------- */
-  @keyframes sway { 0%,100% { transform: rotate(-.5deg); } 50% { transform: rotate(.5deg); } }
-  header.sign {
-    position: relative; width: min(700px, calc(100% - 2.5rem)); margin: 3.2rem auto 0; text-align: center;
-    background: linear-gradient(180deg, #4A3524, #241a10); border: 3px solid #1a1208; border-radius: 7px;
-    padding: 1.15rem 1.2rem .95rem;
-    box-shadow: inset 0 2px 0 rgba(255,235,190,.14), inset 0 -8px 18px rgba(0,0,0,.55), 0 18px 40px rgba(0,0,0,.7);
-    transform-origin: 50% -34px; animation: sway 7s ease-in-out infinite;
+  @media (min-width:761px) and (max-aspect-ratio:3/2){
+    :root{--edge:24px;}
+    .say{width:27vw;} h1{font-size:5.3vw;} .intro{font-size:1.06rem;max-width:10.6em;}
+    .book{columns:2;}
   }
-  header.sign::before, header.sign::after {
-    content: ""; position: absolute; top: -34px; width: 3px; height: 34px;
-    background: linear-gradient(180deg, #0e0a05, #6B6459);
+  @media (max-width:760px),(max-aspect-ratio:1/1){
+    :root{--edge:16px;}
+    #view{height:auto;min-height:0;display:flex;flex-direction:column;}
+    /* --u is how wide the inn itself is drawn: the screen, or on a tablet a little less, so Play stays on screen */
+    #view{--u:min(100vw,max(77vw,62svh));}
+    #stage{position:relative;height:calc(var(--u)*1.26);overflow:hidden;width:100%;}
+    #set{width:calc(var(--u)*2.06);right:calc((100vw - var(--u))/2 - var(--u)*.15);}
+    .say{position:relative;left:0;top:0;width:auto;padding:14px 16px 22px;background:var(--dirt);}
+    h1,.intro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+    .phone{display:block;position:absolute;z-index:3;left:14px;top:12px;font-size:34px;line-height:.86;pointer-events:none;}
+    .in .phone{visibility:hidden;}
+    .card,.in .card{position:static;margin:0;min-height:8.3rem;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-content:start;}
+    .card h2{grid-column:1/-1;font-size:36px;}
+    .go{grid-area:2/2/4/3;align-self:start;margin-top:6px;}
+    #back{left:14px;bottom:auto;top:8px;}
+    #view::before,#bones{display:none;}
+    .book{columns:1;padding-top:2rem;}
   }
-  header.sign::before { left: 19%; } header.sign::after { right: 19%; }
-  header.sign h1 {
-    font-family: 'Grenze Gotisch', serif; font-weight: 700; font-size: clamp(2rem, 5.4vw, 3.25rem);
-    line-height: 1.02; color: var(--gold); letter-spacing: .02em;
-    text-shadow: 0 -1px 0 rgba(0,0,0,.85), 0 2px 0 rgba(255,240,200,.16);
-  }
-  header.sign h1 .amp { color: var(--brass); }
-  header.sign .sub {
-    font-family: 'Alegreya SC', serif; font-size: clamp(.62rem, 1.5vw, .82rem);
-    letter-spacing: .26em; color: #C9B583; margin-top: .5rem;
-  }
-  #about {
-    max-width: 780px; margin: .9rem auto 0; padding: 0 1.2rem; text-align: center; pointer-events: none;
-    font-family: 'Alegreya SC', serif; font-size: 1.02rem; letter-spacing: .06em; color: #E6D3A3;
-    text-shadow: 0 2px 6px rgba(0,0,0,.9);
-  }
-  #about + #flavor { margin-top: .4rem; }
-  #flavor {
-    max-width: 640px; margin: 1rem auto 0; padding: 0 1.2rem; text-align: center; pointer-events: none;
-    font-style: italic; font-size: 1.06rem; color: #D3BE90; min-height: 1.6em;
-    text-shadow: 0 2px 6px rgba(0,0,0,.9); transition: opacity .25s ease;
-  }
-
-  /* ---------- plaques + ledger ---------- */
-  .plaque {
-    width: fit-content; max-width: calc(100% - 2.5rem); margin: 2.8rem auto 1.2rem; text-align: center;
-    font-family: 'Alegreya SC', serif; font-size: clamp(.78rem, 2vw, .95rem); letter-spacing: .22em; color: #2C1F12;
-    background: linear-gradient(180deg, #D8B968, var(--brass)); border: 1px solid #7A5E24; border-radius: 3px;
-    padding: .35rem 1.3rem; box-shadow: inset 0 1px 0 rgba(255,250,220,.6), 0 3px 8px rgba(0,0,0,.5);
-    scroll-margin-top: 1rem; font-weight: 400; /* now an h2: site sweep 2026-11-24, heading order */
-  }
-  .plaque.first { margin-top: calc(var(--band) - 34px); }
-  .ledger { max-width: 1060px; margin: 0 auto 1.3rem; padding: 0 1.2rem; display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; justify-content: center; }
-  .ledger-label { font-family: 'Alegreya SC', serif; font-size: .66rem; letter-spacing: .22em; color: #9C8A61; margin-right: .25rem; text-shadow: 0 1px 3px #000; }
-  .chip {
-    font-family: 'Alegreya SC', serif; font-size: .72rem; letter-spacing: .14em; color: var(--ink);
-    background: linear-gradient(180deg, #F7EFDA, var(--parchment)); border: 1px solid var(--parchment-edge);
-    border-bottom: 2px solid rgba(94,81,56,.4); border-radius: 2px; padding: .26rem .7rem; cursor: pointer;
-    box-shadow: 0 2px 5px rgba(0,0,0,.5); transition: transform .12s ease;
-  }
-  .chip:hover { transform: translateY(-1px); }
-  .chip:focus-visible, .tag-ribbon:focus-visible, .suite:focus-visible, #p-seal:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-  .chip .n { color: var(--ink-soft); font-size: .64rem; margin-left: .3rem; }
-  .chip[aria-pressed="true"] { color: var(--wax); border-bottom-color: var(--wax); box-shadow: inset 0 -3px 0 rgba(126,42,32,.14), 0 2px 6px rgba(0,0,0,.45); }
-  .chip[aria-pressed="true"] .n { color: var(--wax); }
-  .ledger-count { width: 100%; text-align: center; font-family: 'Alegreya SC', serif; font-size: .64rem; letter-spacing: .2em; color: #9C8A61; min-height: 1em; }
-
-  /* ---------- notices ---------- */
-  .board { max-width: 1060px; margin: 0 auto; padding: 0 1.2rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(292px, 1fr)); gap: 1.6rem; align-items: start; }
-
-  /* The parchment is painted by ::before so pins, ribbons and hover previews
-     can sit outside the torn paper edge without being clipped by it. */
-  .notice { position: relative; display: block; padding: 1.3rem 1.2rem 1.1rem; isolation: isolate; transition: transform .16s ease; }
-  .notice::before {
-    content: ""; position: absolute; inset: 0; z-index: -1;
-    background:
-      radial-gradient(ellipse at 50% 0%, rgba(255,252,238,.7) 0%, rgba(255,252,238,0) 60%),
-      radial-gradient(ellipse at 90% 100%, rgba(150,120,60,.25) 0%, rgba(150,120,60,0) 55%),
-      var(--parchment);
-    border: 1px solid var(--parchment-edge); box-shadow: 0 8px 20px rgba(0,0,0,.6);
-    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), 96% 100%, 88% calc(100% - 5px), 78% 100%, 66% calc(100% - 7px), 52% 100%, 40% calc(100% - 5px), 28% 100%, 16% calc(100% - 7px), 6% 100%, 0 calc(100% - 6px));
-    transition: box-shadow .16s ease;
-  }
-  .notice:hover::before, .notice:focus::before { box-shadow: 0 16px 32px rgba(0,0,0,.72); }
-  .notice:hover, .notice:focus {
-    transform: rotate(0deg) translateY(-5px) scale(1.015);
-    z-index: 2;
-  }
-  .notice:focus { outline: 2px solid var(--brass); outline-offset: 3px; }
-
-  .board .notice:nth-child(3n+1) { transform: rotate(-1.1deg); }
-  .board .notice:nth-child(3n+2) { transform: rotate(.8deg); }
-  .board .notice:nth-child(3n)   { transform: rotate(-.4deg); }
-  .board .notice:nth-child(3n+1):hover, .board .notice:nth-child(3n+2):hover, .board .notice:nth-child(3n):hover,
-  .board .notice:nth-child(3n+1):focus, .board .notice:nth-child(3n+2):focus, .board .notice:nth-child(3n):focus {
-    transform: rotate(0deg) translateY(-5px) scale(1.015);
-  }
-
-  .pin {
-    position: absolute; top: -8px; left: 50%; margin-left: -8px; width: 16px; height: 16px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #E8E4DC, #8A857B 55%, #4A463F); box-shadow: 0 3px 5px rgba(0,0,0,.55); z-index: 3;
-  }
-
-  .notice .eyebrow {
-    font-family: 'Alegreya SC', serif;
-    font-size: 0.72rem;
-    letter-spacing: 0.26em;
-    color: var(--wax);
-    text-align: center;
-    margin-bottom: 0.35rem;
-  }
-  .notice h3 { font-family: 'Grenze Gotisch', serif; font-weight: 500; font-size: 1.5rem; text-align: center; line-height: 1.14; color: var(--ink); margin-bottom: .35rem; }
-  .notice .desc { font-size: 1rem; text-align: center; color: var(--ink-soft); text-wrap: pretty; }
-  .notice .reward {
-    margin-top: .85rem; padding-top: .55rem; border-top: 1px solid rgba(94,81,56,.35);
-    font-family: 'Alegreya SC', serif; font-size: .72rem; letter-spacing: .1em; text-align: center; color: var(--ink-soft);
-  }
-  .notice .reward b { color: var(--wax); font-weight: 500; }
-
-  /* ---------- Wax seal + per-quest glyph ---------- */
-  .seal {
-    position: absolute; bottom: 9px; right: 11px; width: 32px; height: 32px; border-radius: 50%; z-index: 2;
-    background: radial-gradient(circle at 38% 32%, #A8443A, var(--wax) 60%, #5C1D16); color: #F2D9C6;
-    display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,.45), inset 0 0 0 3px rgba(0,0,0,.12);
-  }
-  .glyph { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-
-  #p-seal { cursor: pointer; user-select: none; }
-
-  /* ---------- Corner-ornament band -------------------------------------
-     The pin, the genre ribbon and the NEW POSTING flag all live in the top
-     ~22px of a quest card. The eyebrow is centred text that grows toward both
-     corners as the string lengthens, so it reaches into that same band.
-
-     Measured before this rule: 10 real overlaps across nine viewport widths,
-     all flag-against-eyebrow on the four data-new cards, at 700px (2 col,
-     323px cards) and 1024px (3 col, 317px cards). Worst was Integer Foundry
-     at 1024, a 4x5px overlap. After: 0 overlaps, tightest vertical gap 7.1px.
-
-     Note the measurement is true 2D rectangle intersection against the
-     eyebrow's glyph run. Horizontal proximity alone is NOT a collision, and
-     measuring only that axis once produced a much scarier and entirely wrong
-     answer. See tools/board-check/check-collisions.mjs.
-
-     Fix is a reserved band rather than per-card arithmetic, so it stays
-     correct for any eyebrow string and any tag name added later. Scoped to
-     #quest-board because only quest cards carry ribbons or flags; Pathfinder
-     and Town Services cards keep their original padding. All 13 quest cards
-     have a ribbon, so none of them gets dead space out of this. */
-  #quest-board .notice { padding-top: 2.15rem; }
-
-  /* ---------- Genre ribbon (doubles as a filter control) ---------- */
-  .tag-ribbon {
-    position: absolute; top: 0; right: 0; z-index: 3; cursor: pointer;
-    font-family: 'Alegreya SC', serif; font-size: .6rem; letter-spacing: .18em; color: #F4E6C8;
-    background: linear-gradient(180deg, #8E3A2C, var(--wax)); padding: .22rem .6rem .22rem .85rem;
-    clip-path: polygon(11px 0, 100% 0, 100% 100%, 0 100%);
-  }
-  .tag-ribbon:hover { background: linear-gradient(180deg, #A04434, #8E3025); }
-
-  /* ---------- Torn "new posting" corner flag ---------- */
-  .new-flag {
-    position: absolute; top: 0; left: 0; z-index: 3;
-    font-family: 'Alegreya SC', serif; font-size: .58rem; letter-spacing: .2em; color: #3A2A12;
-    background: linear-gradient(180deg, #E7CE73, var(--brass)); padding: .22rem .85rem .22rem .5rem;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 34%, 100% 58%, calc(100% - 9px) 100%, 0 100%);
-  }
-
-  /* ---------- Archived posting (kept pinned, visibly older) ---------- */
-  .notice.archived::before { filter: saturate(0.72) brightness(0.95); }
-  .notice.archived .eyebrow { color: var(--ink-soft); }
-  .notice.archived .seal { filter: grayscale(0.45) brightness(0.9); }
-
-  /* ---------- PF2e suite cross-link ---------- */
-  .notice.has-suite { padding-bottom: 2.4rem; }
-  .suite {
-    position: absolute; left: 1.2rem; bottom: .8rem; z-index: 2; cursor: pointer;
-    font-family: 'Alegreya SC', serif; font-size: .6rem; letter-spacing: .16em; color: var(--ink-soft);
-  }
-  .suite:hover { color: var(--wax); }
-  .notice.suite-lit::before { box-shadow: 0 0 0 2px var(--brass), 0 16px 32px rgba(0,0,0,.7); }
-
-  /* ---------- Hover unfurl (screenshot peeking out from behind) ---------- */
-  .unfurl {
-    position: absolute;
-    z-index: -2;
-    top: -6px; right: -10px;
-    width: 165px;
-    border: 1px solid var(--parchment-edge);
-    box-shadow: 0 6px 14px rgba(0,0,0,0.5);
-    opacity: 0;
-    transform: translate(-10px, 6px) rotate(3deg);
-    transition: opacity 0.18s ease, transform 0.18s ease;
-    pointer-events: none;
-  }
-  @media (hover: hover) and (min-width: 760px) {
-    .notice:hover .unfurl, .notice:focus .unfurl {
-      opacity: 1;
-      transform: translate(46px, -26px) rotate(5deg);
-    }
-  }
-  @media (max-width: 759px) { .unfurl { display: none; } }
-
-  /* ---------- Town services (straight, clerkly notices) ---------- */
-  /* the bottom strip is the filing margin the stamp sits in */
-  .services .notice { padding: 1rem 1.1rem 2.5rem; }
-  .services .notice::before { clip-path: none; border-left: 4px solid var(--brass); }
-  .services .notice h3 { font-size: 1.28rem; }
-  .services .notice, .services .notice:nth-child(3n+1),
-  .services .notice:nth-child(3n+2), .services .notice:nth-child(3n) { transform: rotate(0deg); }
-  .services .notice:hover, .services .notice:focus { transform: translateY(-3px); }
-  .services .eyebrow { color: var(--ink-soft); }
-
-  /* Schoolhouse stamp — the clerkly cousin of the wax seal */
-  .stamp {
-    position: absolute; bottom: 8px; right: 10px; width: 34px; height: 34px; z-index: 2;
-    display: flex; align-items: center; justify-content: center;
-    border: 1.5px dashed rgba(58,74,96,.55); border-radius: 4px; color: #3A4A60;
-    opacity: .5; transform: rotate(-7deg);
-  }
-  .stamp .glyph { stroke-width: 1.4; }
-  .services .notice:hover .stamp { opacity: 0.72; }
-
-  .filtered-out { display: none !important; }
-
-  footer {
-    text-align: center; margin-top: 3rem; padding: 0 1rem;
-    font-family: 'Alegreya SC', serif; font-size: .78rem; letter-spacing: .22em; color: #C9B583;
-    text-shadow: 0 1px 3px rgba(0,0,0,.7);
-  }
-  footer .version { display: block; margin-top: .5rem; font-size: .62rem; letter-spacing: .3em; color: #9C8A61; }
-
-  @media (max-width: 860px) {
-    :root { --band: 330px; }
-    header.sign { margin-top: 2rem; }
-    #flavor { font-size: .98rem; }
-    #about { font-size: .95rem; }
-    .plaque.first { margin-top: calc(var(--band) - 26px); }
-    .board { grid-template-columns: 1fr; gap: 1.3rem; }
-    .board .notice, .board .notice:nth-child(3n+1), .board .notice:nth-child(3n+2), .board .notice:nth-child(3n) { transform: none; }
-  }
-  @media (max-width: 520px) {
-    :root { --band: 268px; }
-    header.sign { margin-top: 1.4rem; }
-    #flavor { font-size: .92rem; padding: 0 1rem; }
-    #about { font-size: .88rem; padding: 0 1rem; }
-    .plaque { margin: 2rem auto 1rem; letter-spacing: .16em; }
-    .plaque.first { margin-top: calc(var(--band) - 20px); }
-    .ledger { padding: 0 .8rem; gap: .4rem; }
-    .ledger-label { width: 100%; text-align: center; margin: 0 0 .2rem; }
-    .board { padding: 0 .8rem; gap: 1.1rem; }
-    .notice { padding: 1.9rem 1rem 1.3rem; }
-    #quest-board .notice { padding-top: 2.6rem; }
-    .notice h3 { font-size: 1.34rem; }
-    .notice .desc { font-size: .97rem; }
-    .services .notice { padding: 1rem 1rem 2.6rem; }
-  }
-  /* touch: give the small type real hit targets */
-  @media (hover: none) {
-    .chip { padding: .48rem .8rem; }
-    .tag-ribbon { padding: .42rem .7rem; }
-    .suite { padding: .3rem 0; }
-    .notice:hover, .board .notice:nth-child(3n+1):hover, .board .notice:nth-child(3n+2):hover, .board .notice:nth-child(3n):hover { transform: none; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    header.sign { animation: none; }
-    .notice, .notice::before, .unfurl, .chip { transition: none; }
-  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;}}
 </style>
 </head>
 <body>
 
-<!-- ---------- Seal glyph sprite ---------- -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
-  <symbol id="g-sword" viewBox="0 0 24 24"><path d="M12 2.5 14 6v7h-4V6z"/><path d="M7.5 13h9"/><path d="M12 13v6.5"/><path d="M10 19.5h4"/></symbol>
-  <symbol id="g-cup" viewBox="0 0 24 24"><path d="M5.5 8.5h11V15a4 4 0 0 1-4 4h-3a4 4 0 0 1-4-4z"/><path d="M16.5 10.5h1.8a2.2 2.2 0 0 1 0 4.4h-1.8"/><path d="M9 6.2c0-1 1-1.3 1-2.4M12.2 6.2c0-1 1-1.3 1-2.4"/></symbol>
-  <symbol id="g-mug" viewBox="0 0 24 24"><path d="M5.5 9h10v9.5A1.5 1.5 0 0 1 14 20H7a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M15.5 11h2.2a1.8 1.8 0 0 1 0 4.2h-2.2"/><path d="M5.5 9c.9-1.9 2.4-1.9 3.2-.9.8-1.6 2.5-1.6 3.3 0 .8-1 2.2-1 2.7.9"/></symbol>
-  <symbol id="g-flame" viewBox="0 0 24 24"><path d="M12 3c3 3.6 5 6.1 5 9a5 5 0 0 1-10 0c0-2 1-3.6 2.2-4.9.3 1.3.9 2 1.6 2.3C11 7.6 11.3 5.3 12 3z"/></symbol>
-  <symbol id="g-torch" viewBox="0 0 24 24"><path d="M12 3c1.9 2 3 3.7 3 5.5a3 3 0 0 1-6 0C9 6.7 10.1 5 12 3z"/><path d="M9.4 11.5h5.2l-.8 2H10.2z"/><path d="M11.1 13.5h1.8l.5 7h-2.8z"/></symbol>
-  <symbol id="g-book" viewBox="0 0 24 24"><path d="M3.5 5.5h6A2.5 2.5 0 0 1 12 8v11a2 2 0 0 0-2-2H3.5z"/><path d="M20.5 5.5h-6A2.5 2.5 0 0 0 12 8v11a2 2 0 0 1 2-2h6.5z"/></symbol>
-  <symbol id="g-house" viewBox="0 0 24 24"><path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M5.8 10.6v9h12.4v-9"/><path d="M10 19.6v-5h4v5"/></symbol>
-  <symbol id="g-anvil" viewBox="0 0 24 24"><path d="M3.5 9.5h17c-.7 2.7-2.8 4.5-5.4 4.5H9.9c-2.7 0-4.9-1.8-6.4-4.5z"/><path d="M10.4 14v3.6H8v3h8v-3h-2.4V14"/></symbol>
-  <symbol id="g-star" viewBox="0 0 24 24"><path d="M12 2.5 13.8 9.4 20.5 12l-6.7 2.6L12 21.5l-1.8-6.9L3.5 12l6.7-2.6z"/></symbol>
-  <symbol id="g-key" viewBox="0 0 24 24"><circle cx="8.5" cy="8.5" r="4.2"/><path d="M11.5 11.5 20 20"/><path d="m17.2 17.2-2 2"/><path d="m14.4 14.4-2 2"/></symbol>
-  <symbol id="g-sun" viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.6"/><path d="M12 2.4v2M5 9H3M21 9h-2M6.8 3.8 8.2 5.2M17.2 3.8 15.8 5.2"/><path d="M3 18.5c1.5-1.2 3-1.2 4.5 0s3 1.2 4.5 0 3-1.2 4.5 0 3 1.2 4.5 0"/></symbol>
-  <symbol id="g-moon" viewBox="0 0 24 24"><path d="M15.5 3.2a8.8 8.8 0 1 0 5.3 11.5A7 7 0 0 1 15.5 3.2z"/><circle cx="18.2" cy="6.4" r=".9"/><circle cx="19.6" cy="10.1" r=".6"/></symbol>
-  <symbol id="g-pennant" viewBox="0 0 24 24"><path d="M6 3v18"/><path d="M6 4.5h12l-3 3.6 3 3.6H6z"/></symbol>
-  <symbol id="g-scroll" viewBox="0 0 24 24"><path d="M8.5 4.5h9a2 2 0 0 1 2 2v13h-9a2 2 0 0 1-2-2z"/><path d="M8.5 4.5a2 2 0 0 0-2 2v2h4"/><path d="M11 9.5h5.5M11 13h5.5M11 16.5h3.5"/></symbol>
-  <symbol id="g-d20" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9z"/><path d="m12 2.5 4.6 10.5L12 21.5 7.4 13z"/><path d="M7.4 13h9.2"/></symbol>
-  <symbol id="g-helm" viewBox="0 0 24 24"><path d="M5.5 11.5a6.5 6.5 0 0 1 13 0V19h-13z"/><path d="M5.5 13.2h13"/><path d="M12 13.2V19"/></symbol>
-  <symbol id="g-school" viewBox="0 0 24 24"><path d="M3 12.2 12 5.2l9 7"/><path d="M5.6 11.2v8.6h12.8v-8.6"/><path d="M10.1 19.8v-4.6h3.8v4.6"/><path d="M11 5.4V2.8h2"/></symbol>
-  <symbol id="g-orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2"/><ellipse cx="12" cy="12" rx="9.2" ry="4"/><circle cx="20.5" cy="10.6" r="1.3"/></symbol>
-  <symbol id="g-signal" viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="16" rx="2"/><circle cx="12" cy="6.3" r="1.5"/><circle cx="12" cy="10.5" r="1.5"/><circle cx="12" cy="14.7" r="1.5"/><path d="M12 18.5v3M9.5 21.5h5"/></symbol>
-  <symbol id="g-wing" viewBox="0 0 24 24"><path d="M2.5 13.5 12 5.5l9.5 8L12 11z"/><path d="M12 11v4.5"/><path d="M9 19.5l3-4 3 4z"/></symbol>
-  <symbol id="g-campfire" viewBox="0 0 24 24"><path d="M12 4c2.4 3 4 5.3 4 7.6a4 4 0 0 1-8 0C8 9.3 9.6 7 12 4z"/><path d="M5 19.5 12 15l7 4.5"/><path d="M6.5 21 12 17.5 17.5 21"/></symbol>
-  <symbol id="g-shard" viewBox="0 0 24 24"><path d="M12 2.5 17 9l-5 12.5L7 9z"/><path d="M7 9h10"/><path d="M12 2.5 10.2 9 12 21.5 13.8 9z"/><path d="M4 20.5h16"/></symbol>
-  <symbol id="g-scales" viewBox="0 0 24 24"><path d="M12 3.5v16"/><path d="M8 20.5h8"/><path d="M4.5 6.5h15"/><path d="M6.5 6.5 3.5 13h6z"/><path d="M17.5 6.5 14.5 13h6z"/><path d="M3.5 13a3 3 0 0 0 6 0M14.5 13a3 3 0 0 0 6 0"/></symbol>
-</defs></svg>
+<main>
+<section id="view" aria-label="The inn">
+  <div id="stage"><div class="phone" aria-hidden="true">greyversus<br>blue</div>
+    <div id="set"><img src="assets/inn/dim.webp" width="2880" height="1800" alt="A crooked inn at night, cut open like a dollhouse to show a different game in each of 27 rooms."><canvas id="air" aria-hidden="true"></canvas>
+      <a id="sign" href="tavern.html" aria-label="The inn's sign: go into the old tavern"></a>
+      <button type="button" id="bones" aria-label="Something large is buried here"></button></div></div>
+  <div class="say">
+    <h1>greyversus<br>blue</h1>
+    <p class="intro">An inn with 27 rooms, and a game in every one. They&rsquo;re all free. Mind the scaffolding.</p>
+    <div class="card" id="card" aria-live="polite" hidden><h2 id="nm"></h2><b id="kd"></b><p id="ds"></p><a class="go" id="go">Play</a></div>
+  </div>
+  <button type="button" id="back">Back outside</button>
+</section>
 
-<div id="room"><tavern-scene crowd="0.8" intensity="0.9" view="room"></tavern-scene></div>
-<div id="room-scrim"></div>
-
-<div id="page">
-  <header class="sign">
-    <h1>The Guild Board <span class="amp">of</span> greyversusblue</h1>
-    <div class="sub">QUESTS POSTED · SERVICES OFFERED · ALL COMERS WELCOME</div>
-  </header>
-  <main>
-  <p id="about">Browser games and a few classroom tools, free to play, nothing to install.</p>
-  <p id="flavor">Take a notice down to accept the job. The barkeep vouches for every posting.</p>
-
-  <h2 class="plaque first" id="quests">QUESTS</h2>
-  <div class="ledger" id="ledger" aria-label="Filter quests by kind"></div>
-<div class="board" id="quest-board">
-  <a class="notice has-suite" data-tags="CRPG" data-preview="assets/previews/absalom-inheritance.jpg" href="Projects/absalom_inheritance.html">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>The Absalom Inheritance</h3>
-    <p class="desc">An isometric crawler built on PF2e Remaster rules.</p>
-    <div class="reward">REWARD: <b>A DUNGEON'S WORTH OF LOOT</b> · CRPG</div>
-    <span class="suite" data-suite tabindex="0" role="button" title="Light up the other PF2e Remaster notices">◆ PF2E REMASTER SUITE</span>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-sword"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-preview="assets/previews/corner-and-kettle.jpg" href="Projects/corner-and-kettle/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Corner &amp; Kettle</h3>
-    <p class="desc">Run your own coffee shop, one order at a time.</p>
-    <div class="reward">REWARD: <b>A PERFECT MORNING RUSH</b> · SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-cup"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Narrative" data-preview="assets/previews/daredevil.jpg" href="Projects/daredevil/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Daredevil</h3>
-    <p class="desc">Stuntman Duke Harlan chases the next big stunt.</p>
-    <div class="reward">REWARD: <b>GLORY, IF YOU LAND IT</b> · NARRATIVE RPG</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-flame"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Puzzle Explore" data-preview="assets/previews/bruisers-bone.jpg" href="Projects/bruisers-bone/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Bruiser's Bone Hunt</h3>
-    <p class="desc">A bulldog's bone is missing. A schedule browser is hiding a whole school.</p>
-    <div class="reward">REWARD: <b>ONE (1) LICK</b> · POINT-AND-CLICK</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-key"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Narrative" data-preview="assets/previews/knights-journey.jpg" href="Projects/knights-journey/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Knight's Journey</h3>
-    <p class="desc">A twelve-year-old at Blackthorn Castle, working toward knighthood one choice at a time.</p>
-    <div class="reward">REWARD: <b>A KNIGHT'S TITLE</b> · CYOA</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-helm"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Narrative" data-preview="assets/previews/pelican-cay.jpg" href="Projects/pelican-cay/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Pelican Cay</h3>
-    <p class="desc">Forty castaways, one island, and three ways to run its economy. Share, trade, or plan.</p>
-    <div class="reward">REWARD: <b>AN ISLAND THAT WORKS</b> · CYOA</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-scales"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Narrative" data-preview="assets/previews/glutmas-audit.jpg" href="Projects/glutmas-audit/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>The Glutmas Audit</h3>
-    <p class="desc">A holiday comedy about money, in which everybody is wrong. Point, click, and audit a town. For grown-ups, mostly.</p>
-    <div class="reward">REWARD: <b>ONE MISSING BUTTON</b> · POINT AND CLICK</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-star"/></svg></span>
-  </a>
-  <a class="notice has-suite" data-tags="CRPG" data-preview="assets/previews/torchbearer.jpg" href="Projects/torchbearer.html">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Torchbearer</h3>
-    <p class="desc">A Pathfinder 2e Remaster adventure, playable solo.</p>
-    <div class="reward">REWARD: <b>NO PARTY REQUIRED</b> · ADVENTURE ENGINE</div>
-    <span class="suite" data-suite tabindex="0" role="button" title="Light up the other PF2e Remaster notices">◆ PF2E REMASTER SUITE</span>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-torch"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Narrative" data-preview="assets/previews/fracture-cycle.jpg" href="Projects/the-fracture-cycle.html">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>The Fracture Cycle</h3>
-    <p class="desc">A choose-your-own-adventure through Dota 2's lore.</p>
-    <div class="reward">REWARD: <b>THE ANCIENTS' SECRETS</b> · LORE CYOA</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-book"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-preview="assets/previews/closing-time.jpg" href="Projects/Closing Time/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Closing Time</h3>
-    <p class="desc">Climb the ranks as a real estate agent, one deal at a time.</p>
-    <div class="reward">REWARD: <b>THE CORNER OFFICE</b> · SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-house"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Puzzle" data-preview="assets/previews/integer-foundry.jpg" href="Projects/integer-foundry.html">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Integer Foundry</h3>
-    <p class="desc">Route numbers through belts and forges to fill every order.</p>
-    <div class="reward">REWARD: <b>INGOTS BEYOND COUNTING</b> · FACTORY PUZZLE</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-anvil"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-preview="assets/previews/aphelion.jpg" href="Projects/aphelion/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Aphelion</h3>
-    <p class="desc">A lone astronaut keeps the ship alive, one quiet shift at a time.</p>
-    <div class="reward">REWARD: <b>SILENCE, AND A WORKING HULL</b> · SPACE SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-star"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Narrative Explore" data-preview="assets/previews/castle-conundrum.jpg" href="https://greyversusblue.github.io/castle-conundrum/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Castle Conundrum</h3>
-    <p class="desc">The master mason is dead at the stair foot. Twelve suspects, four bells, one accusation.</p>
-    <div class="reward">REWARD: <b>A NAME, OR A CLEAN SHEET</b> · FIRST-PERSON MYSTERY</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-key"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-preview="assets/previews/fourth-quarter.jpg" href="Projects/fourth-quarter/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>The Fourth Quarter</h3>
-    <p class="desc">The sports bar sim, rebuilt in three dimensions.</p>
-    <div class="reward">REWARD: <b>A PACKED HOUSE, NOW IN 3D</b> · MANAGEMENT SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-mug"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Explore" data-preview="assets/previews/golden-hour.jpg" href="Projects/golden-hour-beach/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Golden Hour</h3>
-    <p class="desc">Walk a mile of coast from sunset into night: a tide that comes and goes, a lighthouse on the headland, stones to skip, and a field journal that remembers what you found.</p>
-    <div class="reward">REWARD: <b>SAND IN YOUR BOOTS</b> · WALKING SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-sun"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Explore" data-preview="assets/previews/blue-hour.jpg" href="Projects/blue-hour-trail/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Blue Hour</h3>
-    <p class="desc">Climb a fog-bound switchback trail after dark — the cold dusk that follows Golden Hour — to a fire lookout that isn't empty.</p>
-    <div class="reward">REWARD: <b>WHATEVER'S WATCHING FROM THE TOWER</b> · WALKING SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-moon"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-preview="assets/previews/faire-weekend.jpg" href="Projects/Ren-Faire-Claude/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Faire Weekend</h3>
-    <p class="desc">Build the grounds, book the acts, and run a renaissance faire weekend by weekend.</p>
-    <div class="reward">REWARD: <b>A FULL HOUSE AT EVERY STAGE</b> · MANAGEMENT SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-pennant"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Puzzle" data-preview="assets/previews/orbital.jpg" href="Projects/orbital/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Orbital</h3>
-    <p class="desc">Launch a probe and let gravity do the flying — thread the wells, reach the marker.</p>
-    <div class="reward">REWARD: <b>A CLEAN INSERTION</b> · GRAVITY PUZZLE</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-orbit"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-preview="assets/previews/bell-to-bell.jpg" href="Projects/bell-to-bell/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Bell to Bell</h3>
-    <p class="desc">Forty-seven minutes, twelve kids, one period. Teach it — don't just survive it.</p>
-    <div class="reward">REWARD: <b>A CLEAN OBSERVATION</b> · CLASSROOM SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-school"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-new data-preview="assets/previews/hearth.jpg" href="Projects/hearth/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Hearth</h3>
-    <p class="desc">A small island grows a village of its own — settlers named, seasons turned, years lived without you lifting a finger.</p>
-    <div class="reward">REWARD: <b>A LIFE YOU ONLY EVER WATCHED</b> · LIFE SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-campfire"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-new data-preview="assets/previews/school-generator.jpg" href="Projects/school-generator/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>School Generator</h3>
-    <p class="desc">Draw a school — or generate one from a brief — then read the code report and walk its halls in first person.</p>
-    <div class="reward">REWARD: <b>A BUILDING THAT PASSES</b> · DESIGN TOOL</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-house"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-preview="assets/previews/signal-city.jpg" href="Projects/signal-city/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Signal City</h3>
-    <p class="desc">Program the traffic lights, never the cars: eight kinds of driver, a district of twelve boxes, and an endless city that grows a box every day you hold it.</p>
-    <div class="reward">REWARD: <b>A GREEN WAVE</b> · SIGNAL SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-signal"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim Explore" data-preview="assets/previews/skywings64.jpg" href="Projects/skywings64/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>SkyWings 64</h3>
-    <p class="desc">Hang glider, gyrocopter and rocket belt over a holiday island: thread the rings, ride the thermals, bomb the targets, stick the landing.</p>
-    <div class="reward">REWARD: <b>SIX GOLD MEDALS</b> · FLIGHT SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-wing"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Action" data-preview="assets/previews/throneshard.jpg" href="Projects/throneshard/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Throneshard</h3>
-    <p class="desc">Three lanes, two thrones, ten heroes. Pick one of sixteen, farm your lane, buy your build and break the enemy's Throneshard before the bots break yours.</p>
-    <div class="reward">REWARD: <b>A SHATTERED THRONE</b> · 3D ARENA BATTLER</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-shard"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-new data-preview="assets/previews/schedule-visualizer-2.jpg" href="Projects/schedule-visualizer-2/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Schedule Visualizer 2</h3>
-    <p class="desc">Draw the school, enter who is where each period, and watch the hallways: where the crowds form, who cannot make it in time, and how every room gets out. Publishes a staff lookup for phones.</p>
-    <div class="reward">REWARD: <b>A HALLWAY THAT FLOWS</b> · PLANNING TOOL</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-school"/></svg></span>
-  </a>
-  <a class="notice" data-tags="Sim" data-new data-preview="assets/previews/merchant.jpg" href="Projects/Merchant/">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">QUEST POSTED</div>
-    <h3>Merchant</h3>
-    <p class="desc">Run a trading house in Cairo in 1324. Send your agents by sea and desert, answer their late letters, and bring your people home. Being built in the open.</p>
-    <div class="reward">REWARD: <b>A NAME IN EVERY PORT</b> · TRADING SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-scales"/></svg></span>
-  </a>
-  <a class="notice archived" data-tags="Sim" data-preview="assets/previews/sports-bar-sim.jpg" href="Projects/The-Fourth-Quarter.html">
-    <span class="pin" aria-hidden="true"></span>
-    <div class="eyebrow">OLD NOTICE — STILL PINNED</div>
-    <h3>Sports Bar Sim</h3>
-    <p class="desc">The original flat build of the bar, kept up for anyone who liked it better in two dimensions.</p>
-    <div class="reward">REWARD: <b>THE WAY IT USED TO RUN</b> · MANAGEMENT SIM</div>
-    <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-mug"/></svg></span>
-  </a>
-</div>
-
-  <h2 class="plaque" id="pathfinder">PATHFINDER — CHRONICLES OF THE TABLE</h2>
-  <div class="board">
-    <a class="notice has-suite" data-preview="assets/previews/anathema-archive.jpg" href="Pathfinder/Anathema_Archive.html">
-      <span class="pin" aria-hidden="true"></span>
-      <div class="eyebrow">QUEST POSTED</div>
+<div class="book" id="book">
+  <section>
+    <h2>The belfry</h2>
+    <p>School, but a game.</p>
+    <a class="notice" data-tags="Sim" data-new data-room="0.54935 0.25517 0.62953 0.34828" data-kind="Design tool" data-line="Draw a school, read the code report, then walk its halls." data-preview="assets/previews/school-generator.jpg" href="Projects/school-generator/">
+      <h3>School Generator</h3>
+      <p class="desc">Draw a school — or generate one from a brief — then read the code report and walk its halls in first person.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-room="0.63341 0.25517 0.72435 0.34828" data-kind="Classroom sim" data-line="Forty-seven minutes, twelve kids. Teach it, don&#x27;t just survive it." data-preview="assets/previews/bell-to-bell.jpg" href="Projects/bell-to-bell/">
+      <h3>Bell to Bell</h3>
+      <p class="desc">Forty-seven minutes, twelve kids, one period. Teach it — don't just survive it.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-new data-room="0.72823 0.25517 0.80841 0.34828" data-kind="Planning tool" data-line="Put everyone where they belong each period and see where the hallways jam." data-preview="assets/previews/schedule-visualizer-2.jpg" href="Projects/schedule-visualizer-2/">
+      <h3>Schedule Visualizer 2</h3>
+      <p class="desc">Draw the school, enter who is where each period, and watch the hallways: where the crowds form, who cannot make it in time, and how every room gets out. Publishes a staff lookup for phones.</p>
+    </a>
+  </section>
+  <section>
+    <h2>The lantern floor</h2>
+    <p>Somewhere quiet.</p>
+    <a class="notice" data-tags="Explore" data-room="0.4653 0.3569 0.56918 0.44655" data-kind="Walking sim" data-line="A mile of coast from sunset into night, with stones to skip." data-preview="assets/previews/golden-hour.jpg" href="Projects/golden-hour-beach/">
+      <h3>Golden Hour</h3>
+      <p class="desc">Walk a mile of coast from sunset into night: a tide that comes and goes, a lighthouse on the headland, stones to skip, and a field journal that remembers what you found.</p>
+    </a>
+    <a class="notice" data-tags="Explore" data-room="0.57306 0.3569 0.67694 0.44655" data-kind="Walking sim" data-line="A foggy switchback trail after dark, up to a fire lookout that isn&#x27;t empty." data-preview="assets/previews/blue-hour.jpg" href="Projects/blue-hour-trail/">
+      <h3>Blue Hour</h3>
+      <p class="desc">Climb a fog-bound switchback trail after dark — the cold dusk that follows Golden Hour — to a fire lookout that isn't empty.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-new data-room="0.68082 0.3569 0.7847 0.44655" data-kind="Life sim" data-line="A small island grows its own village while you watch." data-preview="assets/previews/hearth.jpg" href="Projects/hearth/">
+      <h3>Hearth</h3>
+      <p class="desc">A small island grows a village of its own — settlers named, seasons turned, years lived without you lifting a finger.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-room="0.78858 0.3569 0.89246 0.44655" data-kind="Space sim" data-line="One astronaut keeps one ship alive, one quiet shift at a time." data-preview="assets/previews/aphelion.jpg" href="Projects/aphelion/">
+      <h3>Aphelion</h3>
+      <p class="desc">A lone astronaut keeps the ship alive, one quiet shift at a time.</p>
+    </a>
+  </section>
+  <section>
+    <h2>The library</h2>
+    <p>Your choices, your fault.</p>
+    <a class="notice" data-tags="Narrative" data-room="0.4653 0.45517 0.61659 0.54655" data-kind="Choose your path" data-line="You are twelve, you live at Blackthorn Castle, and you want to be a knight." data-preview="assets/previews/knights-journey.jpg" href="Projects/knights-journey/">
+      <h3>Knight's Journey</h3>
+      <p class="desc">A twelve-year-old at Blackthorn Castle, working toward knighthood one choice at a time.</p>
+    </a>
+    <a class="notice" data-tags="Narrative" data-room="0.62047 0.45517 0.74591 0.54655" data-kind="Choose your path" data-line="Forty castaways, one island, three ways to run its economy." data-preview="assets/previews/pelican-cay.jpg" href="Projects/pelican-cay/">
+      <h3>Pelican Cay</h3>
+      <p class="desc">Forty castaways, one island, and three ways to run its economy. Share, trade, or plan.</p>
+    </a>
+    <a class="notice" data-tags="Narrative" data-room="0.74978 0.45517 0.89246 0.54655" data-kind="Choose your path" data-line="A long walk through Dota 2&#x27;s lore, with choices." data-preview="assets/previews/fracture-cycle.jpg" href="Projects/the-fracture-cycle.html">
+      <h3>The Fracture Cycle</h3>
+      <p class="desc">A choose-your-own-adventure through Dota 2's lore.</p>
+    </a>
+  </section>
+  <section>
+    <h2>The locked floor</h2>
+    <p>Something to solve.</p>
+    <a class="notice" data-tags="Narrative" data-room="0.47069 0.55517 0.54871 0.64483" data-kind="Point and click" data-line="A holiday comedy about money in which everybody is wrong. For grown-ups, mostly." data-preview="assets/previews/glutmas-audit.jpg" href="Projects/glutmas-audit/">
+      <h3>The Glutmas Audit</h3>
+      <p class="desc">A holiday comedy about money, in which everybody is wrong. Point, click, and audit a town. For grown-ups, mostly.</p>
+    </a>
+    <a class="notice" data-tags="Puzzle Explore" data-room="0.55259 0.55517 0.63922 0.64483" data-kind="Point and click" data-line="A bulldog&#x27;s bone is missing, and a schedule browser is hiding a whole school." data-preview="assets/previews/bruisers-bone.jpg" href="Projects/bruisers-bone/">
+      <h3>Bruiser's Bone Hunt</h3>
+      <p class="desc">A bulldog's bone is missing. A schedule browser is hiding a whole school.</p>
+    </a>
+    <a class="notice" data-tags="Narrative Explore" data-room="0.6431 0.55517 0.72328 0.64483" data-kind="First-person mystery" data-line="The master mason is dead at the stair foot. Twelve suspects, four bells, one accusation." data-preview="assets/previews/castle-conundrum.jpg" href="https://greyversusblue.github.io/castle-conundrum/">
+      <h3>Castle Conundrum</h3>
+      <p class="desc">The master mason is dead at the stair foot. Twelve suspects, four bells, one accusation.</p>
+    </a>
+    <a class="notice" data-tags="Puzzle" data-room="0.72716 0.55517 0.80948 0.64483" data-kind="Factory puzzle" data-line="Route numbers through belts and forges to fill every order." data-preview="assets/previews/integer-foundry.jpg" href="Projects/integer-foundry.html">
+      <h3>Integer Foundry</h3>
+      <p class="desc">Route numbers through belts and forges to fill every order.</p>
+    </a>
+    <a class="notice" data-tags="Puzzle" data-room="0.81336 0.55517 0.88707 0.64483" data-kind="Gravity puzzle" data-line="Launch a probe and let gravity do the flying." data-preview="assets/previews/orbital.jpg" href="Projects/orbital/">
+      <h3>Orbital</h3>
+      <p class="desc">Launch a probe and let gravity do the flying — thread the wells, reach the marker.</p>
+    </a>
+  </section>
+  <section>
+    <h2>The market floor</h2>
+    <p>A place to run.</p>
+    <a class="notice" data-tags="Sim" data-new data-room="0.47608 0.65345 0.57565 0.74483" data-kind="Trading sim" data-line="Run a trading house in Cairo in 1324. Your agents write back late, if at all." data-preview="assets/previews/merchant.jpg" href="Projects/Merchant/">
+      <h3>Merchant</h3>
+      <p class="desc">Run a trading house in Cairo in 1324. Send your agents by sea and desert, answer their late letters, and bring your people home. Being built in the open.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-room="0.57953 0.65345 0.67478 0.74483" data-kind="Coffee shop sim" data-line="Run the counter, one order at a time." data-preview="assets/previews/corner-and-kettle.jpg" href="Projects/corner-and-kettle/">
+      <h3>Corner &amp; Kettle</h3>
+      <p class="desc">Run your own coffee shop, one order at a time.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-room="0.67866 0.65345 0.77608 0.74483" data-kind="Management sim" data-line="Build the grounds, book the acts, survive the weekend." data-preview="assets/previews/faire-weekend.jpg" href="Projects/Ren-Faire-Claude/">
+      <h3>Faire Weekend</h3>
+      <p class="desc">Build the grounds, book the acts, and run a renaissance faire weekend by weekend.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-room="0.77996 0.65345 0.88168 0.74483" data-kind="Real estate sim" data-line="Climb the ranks as an agent, one deal at a time." data-preview="assets/previews/closing-time.jpg" href="Projects/Closing Time/">
+      <h3>Closing Time</h3>
+      <p class="desc">Climb the ranks as a real estate agent, one deal at a time.</p>
+    </a>
+  </section>
+  <section>
+    <h2>The taproom</h2>
+    <p>Where the noise is.</p>
+    <a class="notice" data-tags="Sim" data-room="0.48685 0.75345 0.55841 0.85517" data-kind="The flat original" data-line="The first version of The Fourth Quarter, for anyone who liked it better in 2D." data-preview="assets/previews/sports-bar-sim.jpg" href="Projects/The-Fourth-Quarter.html">
+      <h3>Sports Bar Sim</h3>
+      <p class="desc">The original flat build of the bar, kept up for anyone who liked it better in two dimensions.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-room="0.56228 0.75345 0.75884 0.85517" data-kind="Sports bar sim" data-line="Run the bar on game night, in three dimensions." data-preview="assets/previews/fourth-quarter.jpg" href="Projects/fourth-quarter/">
+      <h3>The Fourth Quarter</h3>
+      <p class="desc">The sports bar sim, rebuilt in three dimensions.</p>
+    </a>
+    <a class="notice" data-tags="Sim" data-room="0.76272 0.75345 0.87091 0.85517" data-kind="Traffic sim" data-line="You program the lights. You never touch the cars." data-preview="assets/previews/signal-city.jpg" href="Projects/signal-city/">
+      <h3>Signal City</h3>
+      <p class="desc">Program the traffic lights, never the cars: eight kinds of driver, a district of twelve boxes, and an endless city that grows a box every day you hold it.</p>
+    </a>
+  </section>
+  <section>
+    <h2>The cellar</h2>
+    <p>Dungeons, duels and bad landings.</p>
+    <a class="notice" data-tags="CRPG" data-room="0.45453 0.86379 0.54116 0.96207" data-kind="Isometric RPG" data-line="A dungeon crawler on the Pathfinder 2e Remaster rules." data-preview="assets/previews/absalom-inheritance.jpg" href="Projects/absalom_inheritance.html">
+      <h3>The Absalom Inheritance</h3>
+      <p class="desc">An isometric crawler built on PF2e Remaster rules.</p>
+    </a>
+    <a class="notice" data-tags="CRPG" data-room="0.54504 0.86379 0.62737 0.96207" data-kind="Solo RPG" data-line="A Pathfinder 2e Remaster adventure. No party required." data-preview="assets/previews/torchbearer.jpg" href="Projects/torchbearer.html">
+      <h3>Torchbearer</h3>
+      <p class="desc">A Pathfinder 2e Remaster adventure, playable solo.</p>
+    </a>
+    <a class="notice" data-tags="Action" data-room="0.63125 0.86379 0.71789 0.96207" data-kind="3D arena battler" data-line="Three lanes, two thrones, ten heroes. Break theirs before the bots break yours." data-preview="assets/previews/throneshard.jpg" href="Projects/throneshard/">
+      <h3>Throneshard</h3>
+      <p class="desc">Three lanes, two thrones, ten heroes. Pick one of sixteen, farm your lane, buy your build and break the enemy's Throneshard before the bots break yours.</p>
+    </a>
+    <a class="notice" data-tags="Sim Explore" data-room="0.72177 0.86379 0.81272 0.96207" data-kind="Flight sim" data-line="Hang glider, gyrocopter and rocket belt over a holiday island." data-preview="assets/previews/skywings64.jpg" href="Projects/skywings64/">
+      <h3>SkyWings 64</h3>
+      <p class="desc">Hang glider, gyrocopter and rocket belt over a holiday island: thread the rings, ride the thermals, bomb the targets, stick the landing.</p>
+    </a>
+    <a class="notice" data-tags="Narrative" data-room="0.81659 0.86379 0.90323 0.96207" data-kind="Narrative RPG" data-line="Stuntman Duke Harlan chases the next big stunt." data-preview="assets/previews/daredevil.jpg" href="Projects/daredevil/">
+      <h3>Daredevil</h3>
+      <p class="desc">Stuntman Duke Harlan chases the next big stunt.</p>
+    </a>
+  </section>
+  <section>
+    <h2>The table in the corner</h2>
+    <p>Pathfinder, and a game you play in person.</p>
+    <a class="notice" data-preview="assets/previews/anathema-archive.jpg" href="Pathfinder/Anathema_Archive.html">
       <h3>Anathema Archive</h3>
       <p class="desc">A quick search tool to look up Pathfinder rules and details.</p>
-      <div class="reward">REWARD: <b>KNOWLEDGE &amp; CLARITY</b> · UTILITY</div>
-      <span class="suite" data-suite tabindex="0" role="button" title="Light up the other PF2e Remaster notices">◆ PF2E REMASTER SUITE</span>
-      <span class="seal" id="p-seal" tabindex="0" role="button" aria-label="Wax seal: play or stop a short sound"><svg class="glyph"><use href="#g-scroll"/></svg></span>
+      <span id="p-seal" tabindex="0" role="button" aria-label="Wax seal: play or stop a short sound"></span>
     </a>
     <a class="notice" data-preview="assets/previews/campaigns.jpg" href="Pathfinder/campaigns.html">
-      <span class="pin" aria-hidden="true"></span>
-      <div class="eyebrow">QUEST POSTED</div>
       <h3>Campaigns &amp; Scenarios</h3>
       <p class="desc">A record of campaigns run and Organized Play scenarios played.</p>
-      <div class="reward">REWARD: <b>TALES WORTH THE TELLING</b> · CV</div>
-      <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-d20"/></svg></span>
     </a>
     <a class="notice" data-preview="assets/previews/characters.jpg" href="Pathfinder/characters.html">
-      <span class="pin" aria-hidden="true"></span>
-      <div class="eyebrow">QUEST POSTED</div>
       <h3>Characters</h3>
       <p class="desc">A showcase of the characters built for PFS and casual games.</p>
-      <div class="reward">REWARD: <b>A ROSTER WORTH BOASTING OF</b> · CV</div>
-      <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-helm"/></svg></span>
     </a>
     <a class="notice" data-preview="assets/previews/converter.jpg" href="Pathfinder/converter.html">
-      <span class="pin" aria-hidden="true"></span>
-      <div class="eyebrow">QUEST POSTED</div>
       <h3>Conversion Codex</h3>
       <p class="desc">Paste a First Edition stat block and get a Remaster creature back, or look up any 1e spell's 2e equivalent.</p>
-      <div class="reward">REWARD: <b>OLD MONSTERS, NEW MATH</b> · UTILITY</div>
-      <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-book"/></svg></span>
     </a>
-
-    <audio id="easter-egg-audio" src="Audio/thepwhatnow.mp3" preload="none"></audio>
-
-  </div>
-
-  <h2 class="plaque" id="numina">NUMINA — A LARP IN THE WORLD OF AELEDD</h2>
-  <div class="board">
     <a class="notice" href="Numina/">
-      <span class="pin" aria-hidden="true"></span>
-      <div class="eyebrow">QUEST POSTED</div>
       <h3>Numina</h3>
       <p class="desc">Lore, rules, and player guides for a live-action roleplay campaign in the world of Aeledd.</p>
-      <div class="reward">REWARD: <b>FORTUNE'S BEND, ONCE MORE</b> · LARP</div>
-      <span class="seal" aria-hidden="true"><svg class="glyph"><use href="#g-sun"/></svg></span>
     </a>
-  </div>
-
-  <h2 class="plaque" id="services">TOWN SERVICES — POSTED BY THE SCHOOLHOUSE</h2>
-  <div class="board services">
+  </section>
+  <section>
+    <h2>The day job</h2>
+    <p>Down the road, at the schoolhouse.</p>
     <a class="notice" href="https://aspermylessonplan.com/">
-      <div class="eyebrow">SERVICE</div>
       <h3>School Tools</h3>
       <p class="desc">Schedule browsers, grade checkers, seating charts, and more — built for the classroom.</p>
-      <span class="stamp" aria-hidden="true"><svg class="glyph"><use href="#g-school"/></svg></span>
     </a>
-  </div>
-
-  </main>
-
-  <footer>
-    GREYVERSUSBLUE.COM — EVERY QUEST HERE IS NOT ACTUALLY FINISHED
-    <!-- Bump this each working session. -->
-    <span class="version">version 16 · a city that only ever sees its lights</span>
-  </footer>
+  </section>
 </div>
-
-<script>
-/* <tavern-scene> — a procedurally animated medieval tavern common room.
-   Canvas, with one same-origin image: the room plate, which paintRoom()
-   falls back from to its own rectangles. Silhouettes lit by a hearth.
-   Attributes:
-     crowd     0..1   how many people are milling about (default .6)
-     intensity 0..1   how strong the firelight / overall warmth is (default .7)
-     view      room | hearth | doorway   camera framing
-     still     present -> render one frame, no animation
-   Events: 'tavern-egg' {detail:{what:'fire'|'dog'|'cat'|'door'|'barkeep'}}
-*/
-(function () {
-  "use strict";
-
-  var W = 1600, H = 900;          // room coordinates
-  var FLOOR = 618;                // back wall / floor seam
-  var HEARTH = { x: 330, y: 470 };
-  // The room plate: Blender's render of the set paintRoom() draws
-  // (Tools/board-check/blender/tavern.py), 3200 by 1800 pixels over room x
-  // -200..1800 and y -200..1100, so its pixels are drawn 1.156 times taller
-  // than wide. The walls, hearth, door, bar, floor and the three tables are
-  // in it, lit by a fire that is not; everything that moves or glows stays
-  // canvas and goes on top.
-  var PLATE = { src: "assets/tavern/room.webp", x: -200, y: -200, w: 2000, h: 1300 };
-  // The walker sheet: one row a TYPE in this order, WALK.frames walk frames
-  // and then the standing frame, each in a cell of WALK.cell pixels with the
-  // feet at WALK.anchor, at WALK.ppu pixels a room unit. Blender's
-  // (Tools/board-check/blender/walkers.py); budget.json holds the same numbers
-  // and validate.mjs holds the two to each other.
-  var WALK = { src: "assets/tavern/walkers.webp", frames: 12, cell: [200, 250], anchor: [100, 231], ppu: 1.25,
-    types: ["traveler", "dwarf", "ranger", "rogue", "server", "patron", "child", "knight"] };
-  // The tables, cut out of the plate's own frame (3200 by 1800 over PLATE's
-  // rect): x, y, w, h in room units, as Blender cropped them, and the table
-  // each one is (x, y, r) so paintTable() can find it.
-  var TABLEIMG = [
-    { src: "assets/tavern/table-0.webp", x: 602, y: 674, w: 208, h: 117.76, at: [706, 720, 92] },
-    { src: "assets/tavern/table-1.webp", x: 960, y: 733, w: 236, h: 135.68, at: [1078, 786, 106] },
-    { src: "assets/tavern/table-2.webp", x: 322, y: 803, w: 260, h: 151.04, at: [452, 862, 118] }
-  ];
-
-  // The cast sheet: the seated patrons, the dog, the cat and the barkeep, one
-  // row a value the canvas varies continuously and one column a step of it
-  // (Tools/board-check/blender/cast.py; budget.json's `cast` plate holds the
-  // same numbers and validate.mjs holds the two to each other). Every cell is
-  // CASTSHEET.cell pixels at CASTSHEET.ppu pixels a figure unit; `ax` is the pixel
-  // column in it where the figure's origin stands, and CASTSHEET.ay the row.
-  //   seat-<hat>-<food>  the drink cycle, 0 to 1, in 6 steps
-  //   dog-<head lift>    the tail's angle, -1.35 to 0.35, in 6 steps
-  //   cat-sit-<stretch>  the tail's curl, -0.5 to 1.5, in 6 steps
-  //   cat-walk           the stride, one turn of the phase, in 6 steps
-  //   keep               wipe, pour, idle
-  var CASTSHEET = { src: "assets/tavern/cast.webp", cell: [160, 184], ppu: 1.25, ay: 172, rows: [
-    { id: "seat-none-mug", frames: 6, ax: 40 },
-    { id: "seat-none-bread", frames: 6, ax: 40 },
-    { id: "seat-hood-mug", frames: 6, ax: 40 },
-    { id: "seat-hood-bread", frames: 6, ax: 40 },
-    { id: "seat-bun-mug", frames: 6, ax: 40 },
-    { id: "seat-bun-bread", frames: 6, ax: 40 },
-    { id: "seat-beard-mug", frames: 6, ax: 40 },
-    { id: "seat-beard-bread", frames: 6, ax: 40 },
-    { id: "dog-0", frames: 6, ax: 72 },
-    { id: "dog-5", frames: 6, ax: 72 },
-    { id: "dog-10", frames: 6, ax: 72 },
-    { id: "dog-15", frames: 6, ax: 72 },
-    { id: "cat-sit-0", frames: 6, ax: 22 },
-    { id: "cat-sit-1", frames: 6, ax: 22 },
-    { id: "cat-walk", frames: 6, ax: 36 },
-    { id: "keep", frames: 3, ax: 33 }
-  ] };
-  var CASTROW = {};
-  CASTSHEET.rows.forEach(function (r, i) { CASTROW[r.id] = { row: i, frames: r.frames, ax: r.ax }; });
-
-  function rnd(a, b) { return a + Math.random() * (b - a); }
-  function pick(a) { return a[(Math.random() * a.length) | 0]; }
-  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-  // cheap smooth pseudo-noise
-  function noise(t) {
-    return (Math.sin(t) + Math.sin(t * 2.31 + 1.7) * 0.5 + Math.sin(t * 5.13 + 0.3) * 0.25) / 1.75;
-  }
-
-  var DARK = "#0c0803";
-  var PAINT = DARK;
-  var DARKER = "#070502";
-
-  /* ---------------- figures ---------------- */
-
-  // A warm edge on the side facing the fire. Strokes, so it never floods the canvas.
-  function rimLight(ctx, dir, hy, hr, ty) {
-    hy = hy || -117; hr = hr || 11.8; ty = ty || -48;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = "rgba(255,146,62,0.42)";
-    ctx.lineWidth = 2.1;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(dir * 10.6, ty);
-    ctx.quadraticCurveTo(dir * 13.2, (ty + hy) / 2, dir * 9.6, hy + hr);
-    ctx.stroke();
-    ctx.beginPath();
-    if (dir > 0) ctx.arc(0, hy, hr, -1.45, 0.5);
-    else ctx.arc(0, hy, hr, 2.64, 4.59);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  /* ---- articulated silhouette figures ----------------------------------
-     Two-bone limbs with real knees and elbows, a tapered torso, and gear
-     that reads in pure black: cloaks, hoods, packs, staves, axes, quivers.
-     Local space: feet at y=0, figure faces +x (caller mirrors for -x). */
-
-  function bone(ctx, x, y, a1, l1, a2, l2, w1, w2, w3) {
-    var kx = x + Math.sin(a1) * l1, ky = y + Math.cos(a1) * l1;
-    var b = a1 + a2;
-    var ex = kx + Math.sin(b) * l2, ey = ky + Math.cos(b) * l2;
-    var n1x = Math.cos(a1), n1y = -Math.sin(a1);
-    var n2x = Math.cos(b), n2y = -Math.sin(b);
-    ctx.beginPath();
-    ctx.moveTo(x + n1x * w1, y + n1y * w1);
-    ctx.lineTo(kx + n1x * w2, ky + n1y * w2);
-    ctx.lineTo(ex + n2x * w3, ey + n2y * w3);
-    ctx.lineTo(ex - n2x * w3, ey - n2y * w3);
-    ctx.lineTo(kx - n1x * w2, ky - n1y * w2);
-    ctx.lineTo(x - n1x * w1, y - n1y * w1);
-    ctx.closePath();
-    ctx.fill();
-    return { x: ex, y: ey, a: b, kx: kx, ky: ky };
-  }
-
-  function ik(sx, sy, tx, ty, l1, l2, sign) {
-    var dx = tx - sx, dy = ty - sy;
-    var D = Math.min(l1 + l2 - 0.001, Math.max(Math.abs(l1 - l2) + 0.001, Math.hypot(dx, dy)));
-    var base = Math.atan2(dx, dy);
-    var alpha = Math.acos(clamp((D * D + l1 * l1 - l2 * l2) / (2 * D * l1), -1, 1));
-    var a1 = base + sign * alpha;
-    var kx = sx + Math.sin(a1) * l1, ky = sy + Math.cos(a1) * l1;
-    var b = Math.atan2(tx - kx, ty - ky);
-    return { a1: a1, a2: b - a1 };
-  }
-
-  function boot(ctx, e, ang, sz) {
-    ctx.save();
-    ctx.translate(e.x, e.y);
-    ctx.rotate(ang * 0.35);
-    ctx.beginPath();
-    ctx.moveTo(-sz * 0.55, -sz * 0.9);
-    ctx.lineTo(sz * 0.5, -sz * 0.95);
-    ctx.quadraticCurveTo(sz * 1.5, -sz * 0.2, sz * 1.35, sz * 0.25);
-    ctx.lineTo(-sz * 0.7, sz * 0.25);
-    ctx.quadraticCurveTo(-sz * 1.0, -sz * 0.3, -sz * 0.55, -sz * 0.9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // p.type: traveler | dwarf | ranger | rogue | server | patron | child | knight
-  var TYPE = {
-    traveler: { h: 1.00, cloak: 1, hood: 1, staff: 1, pack: 1 },
-    dwarf:    { h: 0.76, wide: 1.5, beard: 1, axe: 1, stout: 1 },
-    ranger:   { h: 0.98, quiver: 1, bow: 1, tail: 1, cloakS: 1 },
-    rogue:    { h: 0.97, cape: 1, hood: 1, sword: 1 },
-    server:   { h: 0.95, skirt: 1, tray: 1, bun: 1 },
-    patron:   { h: 0.99, mug: 1, cap: 1 },
-    child:    { h: 0.62, run: 1 },
-    knight:   { h: 1.04, wide: 1.18, sword: 1, pauldron: 1, helm: 1 }
-  };
-
-  // A walker from the sheet: the frame the phase is at, or the standing frame,
-  // at the feet. `rim` is the alpha of the firelit pass (the tinted copy of
-  // the sheet), or 0 for the black pass. Standing adds drawPerson()'s own idle
-  // bob and lean from the clock, since the sheet's standing frame has neither.
-  function drawSprite(ctx, p, t, sp, rim) {
-    var row = WALK.types.indexOf(p.type);
-    if (row < 0) row = WALK.types.indexOf("patron");
-    var n = WALK.frames, col = n, next = -1, mix = 0;
-    if (p.moving) {
-      var pos = (((p.phase % 6.283185) + 6.283185) % 6.283185) / 6.283185 * n;
-      col = Math.floor(pos) % n; next = (col + 1) % n; mix = pos - Math.floor(pos);
-    } else {
-      var u = (TYPE[p.type] || TYPE.patron).h;
-      ctx.translate(0, -Math.sin(t * 1.2 + p.seed) * 0.8 * u);
-      ctx.rotate(Math.sin(t * 0.7 + p.seed) * 0.02);
-    }
-    var cw = WALK.cell[0], ch = WALK.cell[1], r = WALK.ppu, img = rim ? sp.tint : sp.img;
-    var a = rim || 1;
-    // the frame the phase has passed at full strength, the next one fading in
-    // over it: twelve frames a stride step in whole cells, and a silhouette
-    // that only ever changes between cells reads as a flicker at 60 Hz
-    ctx.globalAlpha = a;
-    ctx.drawImage(img, col * cw, row * ch, cw, ch, -WALK.anchor[0] / r, -WALK.anchor[1] / r, cw / r, ch / r);
-    if (next >= 0 && mix > 0.02) {
-      ctx.globalAlpha = a * mix;
-      ctx.drawImage(img, next * cw, row * ch, cw, ch, -WALK.anchor[0] / r, -WALK.anchor[1] / r, cw / r, ch / r);
-    }
-  }
-
-  // One cell of the cast sheet at the origin: `id` the row, `v` 0 to 1 along
-  // it (a blend of the two steps either side). `rim` is the alpha of the firelit pass, 0 for
-  // the black one, as drawSprite() takes it. The caller has saved the context.
-  function drawCast(ctx, cs, rim, id, v) {
-    var r = CASTROW[id], cw = CASTSHEET.cell[0], ch = CASTSHEET.cell[1], k = CASTSHEET.ppu;
-    var pos = clamp(v, 0, 1) * (r.frames - 1), lo = Math.floor(pos), mix = pos - lo;
-    var img = rim ? cs.tint : cs.img;
-    // neighbouring steps crossfaded, so a slow wag or a breath is not six jumps
-    ctx.globalAlpha = rim || 1;
-    ctx.drawImage(img, lo * cw, r.row * ch, cw, ch, -r.ax / k, -CASTSHEET.ay / k, cw / k, ch / k);
-    if (mix > 0.02 && lo < r.frames - 1) {
-      ctx.globalAlpha = (rim || 1) * mix;
-      ctx.drawImage(img, (lo + 1) * cw, r.row * ch, cw, ch, -r.ax / k, -CASTSHEET.ay / k, cw / k, ch / k);
-    }
-  }
-
-  // rim: alpha of the firelit pass when a sheet draws, 0 for the black one;
-  // sp: the loaded sheet, or null for the vector figure below
-  function drawPerson(ctx, p, t, sp, rim) {
-    if (sp) { drawSprite(ctx, p, t, sp, rim); return; }
-    var k = TYPE[p.type] || TYPE.patron;
-    var H = 150 * k.h;
-    var u = H / 150;
-    var wide = (k.wide || 1);
-    var hipY = (k.stout ? -60 : -74) * u, shY = -124 * u, headY = -140 * u, headR = (k.stout ? 12.6 : 11.6) * u;
-    var lf = k.stout ? 0.78 : 1;
-    var thigh = 39 * u * lf, shin = 36 * u * lf, uArm = 30 * u * (k.stout ? 0.86 : 1), fArm = 27 * u * (k.stout ? 0.86 : 1);
-
-    var ph = p.phase;
-    var moving = p.moving;
-    var sw = moving ? 1 : 0.06;
-    var bob = moving ? (Math.abs(Math.sin(ph)) * 2.4 + 1) * u : Math.sin(t * 1.2 + p.seed) * 0.8 * u;
-    var lean = moving ? (k.run ? 0.16 : 0.04) : Math.sin(t * 0.7 + p.seed) * 0.02;
-
-    ctx.save();
-    ctx.translate(0, -bob);
-    ctx.rotate(lean);
-    ctx.fillStyle = PAINT;
-
-    // ---- cloak / cape behind everything
-    if (k.cloak || k.cape) {
-      var flare = (k.cape ? 1.5 : 1) * (moving ? 1 : 0.45);
-      var wob = Math.sin(t * 2.2 + p.seed) * 3 * u;
-      ctx.beginPath();
-      ctx.moveTo(-3 * u, shY - 6 * u);
-      ctx.quadraticCurveTo(-26 * u * wide, shY + 30 * u, (-30 - 10 * flare) * u - wob, hipY + (k.cape ? 62 : 42) * u);
-      ctx.quadraticCurveTo(-8 * u, hipY + (k.cape ? 72 : 52) * u, 6 * u, hipY + (k.cape ? 46 : 30) * u);
-      ctx.quadraticCurveTo(12 * u, shY + 20 * u, 8 * u, shY - 6 * u);
-      ctx.closePath();
-      ctx.fill();
-    }
-    if (k.cloakS) {                                  // short shoulder cape
-      ctx.beginPath();
-      ctx.moveTo(-15 * u, shY - 2 * u);
-      ctx.quadraticCurveTo(-22 * u, shY + 22 * u, -10 * u, shY + 30 * u);
-      ctx.lineTo(14 * u, shY + 26 * u);
-      ctx.quadraticCurveTo(19 * u, shY + 6 * u, 14 * u, shY - 4 * u);
-      ctx.closePath();
-      ctx.fill();
-    }
-    if (k.pack) {
-      ctx.save();
-      ctx.translate(-16 * u, shY + 26 * u);
-      ctx.rotate(-0.12);
-      ctx.beginPath();
-      ctx.moveTo(-9 * u, -13 * u); ctx.lineTo(9 * u, -15 * u);
-      ctx.quadraticCurveTo(13 * u, 0, 8 * u, 14 * u);
-      ctx.lineTo(-8 * u, 12 * u);
-      ctx.quadraticCurveTo(-12 * u, 0, -9 * u, -13 * u);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-    if (k.quiver) {
-      ctx.save();
-      ctx.translate(-12 * u, shY + 16 * u);
-      ctx.rotate(0.34);
-      ctx.fillRect(-6 * u, -18 * u, 12 * u, 34 * u);
-      for (var q = 0; q < 4; q++) {                  // arrow shafts + flights
-        ctx.fillRect((-5 + q * 3.2) * u, -40 * u, 1.6 * u, 24 * u);
-        ctx.beginPath();
-        ctx.moveTo((-5.5 + q * 3.2) * u, -40 * u);
-        ctx.lineTo((-2.2 + q * 3.2) * u, -36 * u);
-        ctx.lineTo((-5.5 + q * 3.2) * u, -32 * u);
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // ---- far leg then near leg
-    var legs = [{ p: ph + Math.PI, back: 1 }, { p: ph, back: 0 }];
-    legs.forEach(function (L) {
-      var th = 0.52 * sw * Math.sin(L.p) * (k.stout ? 0.7 : 1) - (k.run ? 0.1 : 0);
-      var sr = -(0.12 + 0.66 * Math.max(0, Math.cos(L.p))) * sw - (k.run ? 0.3 : 0);
-      var e = bone(ctx, 0, hipY, th, thigh, sr, shin, 7.6 * u * wide, 5.8 * u, 4.4 * u);
-      boot(ctx, e, th + sr, 5.6 * u * wide);
-    });
-
-    // ---- torso: shoulders -> waist -> hips, plus tunic skirt
-    ctx.beginPath();
-    ctx.moveTo(-17 * u * wide, shY + 2 * u);
-    ctx.quadraticCurveTo(-12 * u * wide, shY + 30 * u, -10.5 * u * wide, hipY + 4 * u);
-    ctx.lineTo(11 * u * wide, hipY + 4 * u);
-    ctx.quadraticCurveTo(13 * u * wide, shY + 26 * u, 17 * u * wide, shY + 2 * u);
-    ctx.quadraticCurveTo(6 * u, shY - 8 * u, 0, shY - 8 * u);
-    ctx.quadraticCurveTo(-6 * u, shY - 8 * u, -17 * u * wide, shY + 2 * u);
-    ctx.closePath();
-    ctx.fill();
-    if (k.skirt) {
-      var sway = Math.sin(ph) * 4 * u;
-      ctx.beginPath();
-      ctx.moveTo(-13 * u, hipY - 2 * u);
-      ctx.quadraticCurveTo(-22 * u - sway, hipY + 22 * u, -20 * u - sway, hipY + 44 * u);
-      ctx.quadraticCurveTo(0, hipY + 52 * u, 20 * u - sway, hipY + 42 * u);
-      ctx.quadraticCurveTo(21 * u, hipY + 20 * u, 13 * u, hipY - 2 * u);
-      ctx.closePath(); ctx.fill();
-    } else if (!k.run) {
-      ctx.beginPath();                               // short tunic hem
-      ctx.moveTo(-13 * u * wide, hipY - 4 * u);
-      ctx.quadraticCurveTo(-15 * u * wide, hipY + 14 * u, -11 * u * wide, hipY + 20 * u);
-      ctx.lineTo(11 * u * wide, hipY + 20 * u);
-      ctx.quadraticCurveTo(15 * u * wide, hipY + 12 * u, 13 * u * wide, hipY - 4 * u);
-      ctx.closePath(); ctx.fill();
-    }
-    if (k.pauldron) {
-      ctx.beginPath();
-      ctx.ellipse(-15 * u, shY + 3 * u, 9 * u, 6.5 * u, -0.3, 0, 6.284); ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(15 * u, shY + 3 * u, 9 * u, 6.5 * u, 0.3, 0, 6.284); ctx.fill();
-    }
-    if (k.beard) {                                   // braided beard, over the chest
-      ctx.beginPath();
-      ctx.moveTo(-11 * u, headY + 2 * u);
-      ctx.quadraticCurveTo(-19 * u, headY + 30 * u, -6 * u, headY + 52 * u);
-      ctx.quadraticCurveTo(0, headY + 58 * u, 5 * u, headY + 50 * u);
-      ctx.quadraticCurveTo(17 * u, headY + 26 * u, 12 * u, headY + 1 * u);
-      ctx.quadraticCurveTo(0, headY + 12 * u, -11 * u, headY + 2 * u);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath();                               // braid tips
-      ctx.moveTo(-7 * u, headY + 48 * u); ctx.lineTo(-4 * u, headY + 62 * u);
-      ctx.lineTo(0, headY + 50 * u); ctx.closePath(); ctx.fill();
-    }
-
-    // ---- far arm
-    var aSw = moving ? 1 : 0.12;
-    var farA = -0.44 * aSw * Math.sin(ph) - (k.run ? 0.5 : 0);
-    bone(ctx, -13 * u * wide, shY + 5 * u, farA, uArm, -0.42 - (k.run ? 0.5 : 0), fArm, 5.6 * u, 4.4 * u, 3.4 * u);
-
-    // ---- head, hair, headgear
-    ctx.beginPath();
-    ctx.ellipse(1 * u, headY, headR * 0.92, headR, 0.1, 0, 6.284); ctx.fill();
-    ctx.beginPath();                                 // neck
-    ctx.moveTo(-4 * u, headY + 8 * u); ctx.lineTo(5 * u, headY + 8 * u);
-    ctx.lineTo(4 * u, shY - 2 * u); ctx.lineTo(-4 * u, shY - 2 * u);
-    ctx.closePath(); ctx.fill();
-    if (k.hood) {
-      ctx.beginPath();
-      ctx.moveTo(-13 * u, headY + 12 * u);
-      ctx.quadraticCurveTo(-17 * u, headY - 16 * u, 2 * u, headY - 15 * u);
-      ctx.quadraticCurveTo(15 * u, headY - 13 * u, 15 * u, headY + 2 * u);
-      ctx.quadraticCurveTo(9 * u, headY + 4 * u, 6 * u, headY + 14 * u);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath();                               // peak falling back
-      ctx.moveTo(-11 * u, headY - 6 * u);
-      ctx.quadraticCurveTo(-24 * u, headY + 2 * u, -22 * u, headY + 20 * u);
-      ctx.quadraticCurveTo(-14 * u, headY + 10 * u, -8 * u, headY + 8 * u);
-      ctx.closePath(); ctx.fill();
-    } else if (k.helm) {
-      ctx.beginPath();
-      ctx.arc(1 * u, headY - 1 * u, headR * 1.16, Math.PI * 1.02, Math.PI * 2.02);
-      ctx.lineTo(headR * 1.2, headY + 5 * u);
-      ctx.lineTo(-headR * 1.1, headY + 5 * u);
-      ctx.closePath(); ctx.fill();
-      ctx.fillRect(-2 * u, headY - 16 * u, 4 * u, 8 * u);
-    } else if (k.cap) {
-      ctx.beginPath();
-      ctx.ellipse(0, headY - 8 * u, headR * 1.5, headR * 0.5, -0.12, 0, 6.284); ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(-1 * u, headY - 13 * u, headR * 0.85, headR * 0.6, 0, 0, 6.284); ctx.fill();
-    } else if (k.tail) {
-      ctx.beginPath();
-      ctx.moveTo(-8 * u, headY - 8 * u);
-      ctx.quadraticCurveTo(-22 * u, headY - 2 * u, -20 * u + Math.sin(t * 3 + p.seed) * 3 * u, headY + 22 * u);
-      ctx.quadraticCurveTo(-10 * u, headY + 8 * u, -4 * u, headY - 2 * u);
-      ctx.closePath(); ctx.fill();
-    } else if (k.bun) {
-      ctx.beginPath();
-      ctx.arc(-11 * u, headY - 7 * u, 6.2 * u, 0, 6.284); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-11 * u, headY - 10 * u);
-      ctx.quadraticCurveTo(-2 * u, headY - 16 * u, 9 * u, headY - 6 * u);
-      ctx.quadraticCurveTo(0, headY - 9 * u, -11 * u, headY - 10 * u);
-      ctx.closePath(); ctx.fill();
-    } else {
-      ctx.beginPath();                               // plain hair
-      ctx.moveTo(-11 * u, headY + 4 * u);
-      ctx.quadraticCurveTo(-13 * u, headY - 14 * u, 3 * u, headY - 12 * u);
-      ctx.quadraticCurveTo(12 * u, headY - 10 * u, 12 * u, headY - 2 * u);
-      ctx.quadraticCurveTo(2 * u, headY - 8 * u, -11 * u, headY + 4 * u);
-      ctx.closePath(); ctx.fill();
-    }
-
-    // ---- near arm + what it carries
-    var nearShX = 13 * u * wide, nearShY = shY + 5 * u;
-    var hold = null;
-    if (k.tray || k.mug || k.staff || k.axe || k.bow) {
-      var a1 = k.tray ? -1.05 : k.staff ? -0.42 : k.mug ? -0.72 : k.axe ? -1.5 : -0.9;
-      var a2 = k.tray ? -0.95 : k.staff ? -0.5 : k.mug ? -1.35 : k.axe ? 0.5 : -1.1;
-      hold = bone(ctx, nearShX, nearShY, a1, uArm, a2, fArm, 5.8 * u, 4.5 * u, 3.4 * u);
-    } else {
-      var na = 0.4 * aSw * Math.sin(ph) + (k.run ? 0.55 : 0);
-      hold = bone(ctx, nearShX, nearShY, na, uArm, -0.44 - (k.run ? 0.6 : 0), fArm, 5.8 * u, 4.5 * u, 3.4 * u);
-    }
-
-    if (k.staff) {
-      ctx.save();
-      ctx.translate(hold.x, hold.y);
-      ctx.rotate(0.06 + Math.sin(ph) * 0.05);
-      ctx.fillRect(-1.7 * u, -96 * u, 3.4 * u, 168 * u);
-      ctx.beginPath(); ctx.arc(0, -96 * u, 4.2 * u, 0, 6.284); ctx.fill();
-      ctx.restore();
-    }
-    if (k.axe) {
-      ctx.save();
-      ctx.translate(hold.x, hold.y);
-      ctx.rotate(-0.5);
-      ctx.fillRect(-2.6 * u, -34 * u, 5.2 * u, 96 * u);
-      ctx.beginPath();                               // bearded axe head
-      ctx.moveTo(0, -28 * u);
-      ctx.quadraticCurveTo(30 * u, -34 * u, 40 * u, -4 * u);
-      ctx.quadraticCurveTo(28 * u, 22 * u, 1 * u, 12 * u);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-    if (k.bow) {
-      ctx.save();
-      ctx.translate(hold.x, hold.y + 12 * u);
-      ctx.rotate(0.32);
-      ctx.lineWidth = 2.6 * u;
-      ctx.strokeStyle = PAINT;
-      ctx.beginPath();
-      ctx.moveTo(0, -52 * u);
-      ctx.quadraticCurveTo(26 * u, 0, 0, 52 * u);
-      ctx.stroke();
-      ctx.lineWidth = 1.1 * u;
-      ctx.beginPath();
-      ctx.moveTo(0, -52 * u); ctx.lineTo(0, 52 * u); ctx.stroke();
-      ctx.restore();
-    }
-    if (k.mug) {
-      ctx.save();
-      ctx.translate(hold.x + 2 * u, hold.y);
-      ctx.fillRect(-5 * u, -9 * u, 10 * u, 13 * u);
-      ctx.fillRect(5 * u, -6 * u, 3.4 * u, 6 * u);
-      ctx.restore();
-    }
-    if (k.tray) {
-      ctx.save();
-      ctx.translate(hold.x + 6 * u, hold.y - 2 * u);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 19 * u, 5 * u, 0, 0, 6.284); ctx.fill();
-      ctx.fillRect(-11 * u, -12 * u, 7 * u, 12 * u);
-      ctx.fillRect(0 * u, -14 * u, 7 * u, 14 * u);
-      ctx.fillRect(8 * u, -9 * u, 5 * u, 9 * u);
-      ctx.restore();
-    }
-    if (k.sword) {                                   // scabbard at the hip
-      ctx.save();
-      ctx.translate(-9 * u, hipY + 8 * u);
-      ctx.rotate(0.55);
-      ctx.fillRect(-2.4 * u, 0, 4.8 * u, 46 * u);
-      ctx.fillRect(-6 * u, -5 * u, 12 * u, 4 * u);
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  // Seated at a table. The tabletop covers the lap, so the read is all in the
-  // shoulders, the lean, and the hand bringing a tankard up to the beard.
-  // cs: the loaded cast sheet, or null for the vector figure below; rim as
-  // drawSprite() takes it. The sheet's cell has the rest lean and the page adds
-  // the talk, about the hip, as it adds the idle bob to a standing walker.
-  function drawSeated(ctx, s, t, cs, rim) {
-    var cyc = Math.sin(t * 0.6 + s.seed);
-    var eat = Math.max(0, cyc - 0.5) * 2;
-    var talk = Math.sin(t * 1.5 + s.seed) * 0.045;
-    var hipY = -52, lean = -0.15 + talk;
-    if (cs) {
-      ctx.save();
-      ctx.translate(0, hipY); ctx.rotate(talk); ctx.translate(0, -hipY);
-      drawCast(ctx, cs, rim, "seat-" + (s.hat || "none") + "-" + s.food, eat);
-      ctx.restore();
-      return;
-    }
-
-    ctx.save();
-    ctx.fillStyle = PAINT;
-
-    // bench
-    ctx.fillRect(-22, hipY + 4, 46, 8);
-    ctx.fillRect(-19, hipY + 12, 6, 40);
-
-    // near leg: knee forward under the table, shin down to the floor
-    var leg = ik(4, hipY, 30, -3, 30, 32, -1);
-    var lend = bone(ctx, 4, hipY, leg.a1, 30, leg.a2, 32, 9, 7, 5.4);
-    boot(ctx, lend, 0.05, 6);
-
-    ctx.save();
-    ctx.translate(0, hipY);
-    ctx.rotate(lean);
-
-    // torso, shoulders sloping forward over the table
-    ctx.beginPath();
-    ctx.moveTo(-16, -44);
-    ctx.quadraticCurveTo(-13, -22, -12, 2);
-    ctx.lineTo(12, 2);
-    ctx.quadraticCurveTo(15, -24, 16, -44);
-    ctx.quadraticCurveTo(6, -52, 0, -52);
-    ctx.quadraticCurveTo(-6, -52, -16, -44);
-    ctx.closePath(); ctx.fill();
-
-    // far arm resting on the tabletop
-    var far = ik(-12, -40, 30, -26, 25, 23, -1);
-    bone(ctx, -12, -40, far.a1, 25, far.a2, 23, 5.6, 4.4, 3.4);
-    // near arm: down on the table at rest, up to the mouth mid-pull
-    var tx = 26 - eat * 12, ty = -26 - eat * 30;
-    var near = ik(13, -40, tx, ty, 25, 23, 1);
-    var h = bone(ctx, 13, -40, near.a1, 25, near.a2, 23, 5.8, 4.6, 3.6);
-    ctx.save();
-    ctx.translate(h.x, h.y);
-    if (s.food === "mug") {
-      ctx.fillRect(-5.5, -11, 11, 14);
-      ctx.fillRect(5.5, -8, 3.6, 7);
-    } else {
-      ctx.beginPath(); ctx.ellipse(0, -3, 7, 5.2, 0.35, 0, 6.284); ctx.fill();
-    }
-    ctx.restore();
-
-    // head, tipping back a little with each pull on the drink
-    ctx.save();
-    ctx.translate(2, -56);
-    ctx.rotate(-eat * 0.22);
-    ctx.beginPath(); ctx.ellipse(0, -10, 10.4, 11.4, 0.08, 0, 6.284); ctx.fill();
-    ctx.fillRect(-4.5, -3, 9, 8);
-    if (s.hat === "hood") {
-      ctx.beginPath();
-      ctx.moveTo(-12, 2);
-      ctx.quadraticCurveTo(-17, -26, 1, -25);
-      ctx.quadraticCurveTo(14, -23, 14, -8);
-      ctx.quadraticCurveTo(8, -6, 6, 3);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-10, -16); ctx.quadraticCurveTo(-22, -8, -20, 8);
-      ctx.quadraticCurveTo(-13, -2, -7, -4); ctx.closePath(); ctx.fill();
-    } else if (s.hat === "bun") {
-      ctx.beginPath(); ctx.arc(-10, -16, 6, 0, 6.284); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-10, -19); ctx.quadraticCurveTo(-1, -26, 9, -15);
-      ctx.quadraticCurveTo(0, -19, -10, -19); ctx.closePath(); ctx.fill();
-    } else if (s.hat === "beard") {
-      ctx.beginPath();
-      ctx.moveTo(-9, -8); ctx.quadraticCurveTo(-14, 12, -2, 20);
-      ctx.quadraticCurveTo(11, 12, 10, -9);
-      ctx.quadraticCurveTo(0, 0, -9, -8); ctx.closePath(); ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(-10, -7); ctx.quadraticCurveTo(-12, -23, 3, -21);
-      ctx.quadraticCurveTo(11, -19, 11, -12);
-      ctx.quadraticCurveTo(2, -17, -10, -7); ctx.closePath(); ctx.fill();
-    }
-    ctx.restore();
-
-    ctx.restore();
-    ctx.restore();
-  }
-
-  function drawDog(ctx, d, t, cs) {
-    var wag = Math.sin(t * (3 + d.excite * 9)) * (0.35 + d.excite * 0.5);
-    var head = Math.max(0, Math.sin(t * 0.31) - 0.82) * 26 + d.excite * 10;
-    if (cs) {
-      ctx.save();
-      drawCast(ctx, cs, 0, "dog-" + clamp(Math.round(head / 5), 0, 3) * 5, (wag - 0.5 + 1.35) / 1.7);
-      ctx.restore();
-      return;
-    }
-    ctx.save();
-    ctx.fillStyle = PAINT;
-    ctx.beginPath();                        // body
-    ctx.ellipse(0, -12, 34, 13, 0, 0, 6.284); ctx.fill();
-    ctx.save();                             // tail
-    ctx.translate(31, -16); ctx.rotate(-0.5 + wag);
-    ctx.beginPath();
-    ctx.moveTo(0, -2.5); ctx.quadraticCurveTo(16, -8, 24, -18);
-    ctx.lineTo(26, -14); ctx.quadraticCurveTo(17, -2, 0, 2.5);
-    ctx.closePath(); ctx.fill();
-    ctx.restore();
-    ctx.save();                             // head
-    ctx.translate(-30, -16 - head * 0.5);
-    ctx.beginPath(); ctx.ellipse(0, 0, 13, 10.5, -0.15 - head * 0.02, 0, 6.284); ctx.fill();
-    ctx.beginPath();                        // snout
-    ctx.moveTo(-8, 1); ctx.lineTo(-20, 4 - head * 0.15); ctx.lineTo(-19, 8 - head * 0.15); ctx.lineTo(-6, 7);
-    ctx.closePath(); ctx.fill();
-    ctx.beginPath();                        // ear
-    ctx.moveTo(4, -7); ctx.lineTo(11, -20 - d.excite * 5); ctx.lineTo(13, -5);
-    ctx.closePath(); ctx.fill();
-    ctx.restore();
-    ctx.beginPath(); ctx.ellipse(-14, 1, 8, 4, 0, 0, 6.284); ctx.fill();  // paws
-    ctx.beginPath(); ctx.ellipse(12, 1, 9, 4, 0, 0, 6.284); ctx.fill();
-    ctx.restore();
-  }
-
-  function drawCat(ctx, c, t, cs) {
-    var tail = Math.sin(t * 1.6 + c.seed) * 0.5 + c.excite;
-    ctx.save();
-    ctx.scale(c.dir, 1);
-    if (cs) {
-      if (c.mode === "sit") drawCast(ctx, cs, 0, "cat-sit-" + clamp(Math.round(c.stretch), 0, 1), (tail + 0.5) / 2);
-      else drawCast(ctx, cs, 0, "cat-walk",
-        (Math.round((((c.phase % 6.283185) + 6.283185) % 6.283185) / 6.283185 * 6) % 6) / 5);
-      ctx.restore();
-      return;
-    }
-    ctx.fillStyle = DARKER;
-    if (c.mode === "sit") {
-      ctx.beginPath();                     // haunches
-      ctx.moveTo(-11, 0);
-      ctx.quadraticCurveTo(-14, -18, -6, -22);
-      ctx.quadraticCurveTo(2, -25, 6, -14);
-      ctx.quadraticCurveTo(9, -4, 11, 0);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(-2, -28 - c.stretch * 4, 7.5, 6.5, 0, 0, 6.284); ctx.fill();
-      ctx.beginPath();                     // ears
-      ctx.moveTo(-8, -32 - c.stretch * 4); ctx.lineTo(-6, -40 - c.stretch * 4); ctx.lineTo(-2, -33 - c.stretch * 4);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(3, -33 - c.stretch * 4); ctx.lineTo(6, -40 - c.stretch * 4); ctx.lineTo(8, -32 - c.stretch * 4);
-      ctx.closePath(); ctx.fill();
-      ctx.save();                          // tail curl
-      ctx.translate(9, -3); ctx.rotate(tail * 0.35);
-      ctx.beginPath();
-      ctx.moveTo(0, -2); ctx.quadraticCurveTo(16, -4, 18, -20);
-      ctx.lineTo(21, -19); ctx.quadraticCurveTo(21, 2, 0, 2);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    } else {
-      var step = Math.sin(c.phase) * 3;
-      ctx.beginPath();
-      ctx.ellipse(0, -12, 17, 6.5, 0, 0, 6.284); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(-17, -16, 7, 6, 0, 0, 6.284); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-22, -21); ctx.lineTo(-21, -28); ctx.lineTo(-16, -21); ctx.closePath(); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-14, -21); ctx.lineTo(-11, -28); ctx.lineTo(-9, -21); ctx.closePath(); ctx.fill();
-      ctx.fillRect(-11 + step, -8, 2.6, 8);
-      ctx.fillRect(9 - step, -8, 2.6, 8);
-      ctx.save();
-      ctx.translate(15, -14); ctx.rotate(-0.6 + tail * 0.3);
-      ctx.beginPath();
-      ctx.moveTo(0, -1.6); ctx.quadraticCurveTo(14, -6, 19, -16);
-      ctx.lineTo(21, -13); ctx.quadraticCurveTo(16, 0, 0, 1.6);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  /* ---------------- the element ---------------- */
-
-  var VIEWS = {
-    room:    { zoom: 1.00, fx: 740, fy: 520 },
-    hearth:  { zoom: 1.85, fx: 400, fy: 480 },
-    doorway: { zoom: 1.55, fx: 520, fy: 500 }
-  };
-
-  var TavernScene = function () {
-    return Reflect.construct(HTMLElement, [], TavernScene);
-  };
-  TavernScene.prototype = Object.create(HTMLElement.prototype);
-  TavernScene.prototype.constructor = TavernScene;
-  Object.setPrototypeOf(TavernScene, HTMLElement);
-
-  TavernScene.prototype.connectedCallback = function () {
-    if (this._up) return;
-    this._up = true;
-    var el = this;
-    el.style.display = "block";
-    el.style.position = el.style.position || "absolute";
-    el.style.inset = el.style.inset || "0";
-    el.style.overflow = "hidden";
-    el.style.background = "#0d0904";
-
-    var cv = document.createElement("canvas");
-    cv.style.cssText = "display:block;width:100%;height:100%";
-    el.appendChild(cv);
-    this.cv = cv;
-    this.ctx = cv.getContext("2d");
-
-    this.t = 0;
-    this.flare = 0;
-    this.reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    this.build();
-    this.resize();
-    this.loadPlate();
-    this.loadSprites();
-
-    this._ro = new ResizeObserver(function () { el.resize(); });
-    this._ro.observe(el);
-    cv.addEventListener("pointerdown", function (e) { el.poke(e); });
-    cv.style.cursor = "pointer";
-
-    if (this.hasAttribute("still") || this.reduce) { this.frame(0); return; }
-    var last = 0;
-    var loop = function (ts) {
-      el._raf = requestAnimationFrame(loop);
-      if (document.hidden) { last = ts; return; }
-      var dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
-      last = ts;
-      el.frame(dt);
-    };
-    this._raf = requestAnimationFrame(loop);
-  };
-
-  TavernScene.prototype.disconnectedCallback = function () {
-    if (this._raf) cancelAnimationFrame(this._raf);
-    if (this._ro) this._ro.disconnect();
-    this._up = false;
-  };
-
-  TavernScene.prototype.build = function () {
-    var crowd = parseFloat(this.getAttribute("crowd"));
-    if (isNaN(crowd)) crowd = 0.6;
-    this.crowd = crowd;
-    var inten = parseFloat(this.getAttribute("intensity"));
-    this.inten = isNaN(inten) ? 0.7 : inten;
-    this.view = VIEWS[this.getAttribute("view")] || VIEWS.room;
-
-    var n = Math.round(2 + crowd * 5);
-    this.walkers = [];
-    for (var i = 0; i < n; i++) this.walkers.push(this.newWalker(true));
-
-    this.tables = [
-      { x: 706, y: 720, r: 92, seats: [-1, 1] },
-      { x: 1078, y: 786, r: 106, seats: [-1, 1] },
-      { x: 452, y: 862, r: 118, seats: [1] }
-    ];
-    var self = this;
-    this.seated = [];
-    this.tables.forEach(function (tb) {
-      tb.seats.forEach(function (d) {
-        if (Math.random() < 0.45 + self.crowd * 0.45) {
-          self.seated.push({
-            x: tb.x + d * (tb.r * 0.92), y: tb.y + tb.r * 0.1, dir: -d,
-            seed: rnd(0, 9),
-            hat: pick([null, "hood", "bun", "beard"]),
-            food: Math.random() < 0.6 ? "mug" : "bread",
-            s: 1.2 + (tb.y - 700) / 800
-          });
-        }
-      });
-    });
-
-    this.embers = [];
-    this.motes = [];
-    for (var m = 0; m < 46; m++) this.motes.push({ x: rnd(0, W), y: rnd(260, 880), r: rnd(0.7, 2.2), sp: rnd(4, 16), ph: rnd(0, 9) });
-
-    this.dog = { x: 176, y: 700, excite: 0 };
-    this.cat = { x: 1240, y: 512, dir: 1, mode: "walk", phase: 0, seed: rnd(0, 9), excite: 0, stretch: 0, timer: rnd(3, 7) };
-    this.keep = { mode: "wipe", timer: 4, seed: rnd(0, 9), pour: 0 };
-    this.door = { open: 0, timer: rnd(8, 18) };
-    this.lantern = { ph: rnd(0, 9) };
-  };
-
-  var CAST = ["traveler", "patron", "patron", "dwarf", "ranger", "rogue", "server", "knight", "child"];
-
-  TavernScene.prototype.newWalker = function (anywhere, type) {
-    var dir = Math.random() < 0.5 ? -1 : 1;
-    var y = Math.random() < 0.46 ? rnd(FLOOR + 26, FLOOR + 54) : rnd(818, 848);
-    var ty = type || pick(CAST);
-    var sp = ty === "child" ? rnd(74, 104) : ty === "dwarf" ? rnd(20, 32) : ty === "server" ? rnd(40, 60) : rnd(24, 48);
-    return {
-      x: anywhere ? rnd(0, W) : (dir > 0 ? -110 : W + 110),
-      y: y, dir: dir, moving: true, type: ty,
-      speed: sp, phase: rnd(0, 9), seed: rnd(0, 9),
-      pause: 0, nextPause: ty === "server" ? rnd(6, 16) : rnd(3, 11)
-    };
-  };
-
-  TavernScene.prototype.resize = function () {
-    var r = this.getBoundingClientRect();
-    var w = Math.max(1, r.width), h = Math.max(1, r.height);
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.cv.width = Math.round(w * dpr);
-    this.cv.height = Math.round(h * dpr);
-    this.vw = w; this.vh = h; this.dpr = dpr;
-    var v = this.view;
-    this.scale = Math.max(w / W, h / H) * v.zoom;
-    this.ox = w / 2 - v.fx * this.scale;
-    this.oy = h / 2 - v.fy * this.scale;
-    this.still = null;
-    if (this.hasAttribute("still") || this.reduce) this.frame(0);
-  };
-
-  // this.plate stays null until the image has decoded, and for good if it
-  // fails, so paintRoom() never draws a half-loaded plate or a blank room.
-  TavernScene.prototype.loadPlate = function () {
-    var el = this, img = new Image();
-    this.plate = null;
-    img.src = PLATE.src;
-    img.decode().then(function () {
-      el.plate = img;
-      if (el.hasAttribute("still") || el.reduce) el.frame(0);
-    }, function () {});
-  };
-
-  // The sheet and the tables load the way the plate does: null until every
-  // image has decoded, and for good if one fails, so the page keeps the
-  // vector figures and tables rather than draw half of either. The firelit
-  // pass draws a copy of the sheet filled with the rim colour, made once here
-  // (source-in keeps the alpha and swaps the colour), because a sprite cannot
-  // be filled with a fillStyle the way a path is.
-  TavernScene.prototype.loadSprites = function () {
-    var el = this;
-    this.sheet = null; this.cast = null; this.tableImgs = null;
-    function load(src) { var im = new Image(); im.src = src; return im.decode().then(function () { return im; }); }
-    function tinted(img) {
-      var tint = document.createElement("canvas");
-      tint.width = img.naturalWidth; tint.height = img.naturalHeight;
-      var c = tint.getContext("2d");
-      c.drawImage(img, 0, 0);
-      c.globalCompositeOperation = "source-in";
-      c.fillStyle = "rgb(255,148,62)";
-      c.fillRect(0, 0, tint.width, tint.height);
-      return { img: img, tint: tint };
-    }
-    load(WALK.src).then(function (img) {
-      el.sheet = tinted(img);
-      if (el.hasAttribute("still") || el.reduce) el.frame(0);
-    }, function () {});
-    load(CASTSHEET.src).then(function (img) {
-      el.cast = tinted(img);
-      if (el.hasAttribute("still") || el.reduce) el.frame(0);
-    }, function () {});
-    Promise.all(TABLEIMG.map(function (t) { return load(t.src); })).then(function (imgs) {
-      el.tableImgs = imgs;
-      if (el.hasAttribute("still") || el.reduce) el.frame(0);
-    }, function () {});
-  };
-
-  TavernScene.prototype.toRoom = function (cx, cy) {
-    return { x: (cx - this.ox) / this.scale, y: (cy - this.oy) / this.scale };
-  };
-
-  TavernScene.prototype.poke = function (e) {
-    var r = this.cv.getBoundingClientRect();
-    var p = this.toRoom(e.clientX - r.left, e.clientY - r.top);
-    var what = null;
-    if (Math.abs(p.x - this.dog.x) < 78 && Math.abs(p.y - this.dog.y) < 62) {
-      what = "dog"; this.dog.excite = 1;
-    } else if (Math.abs(p.x - HEARTH.x) < 130 && p.y > 330 && p.y < 640) {
-      what = "fire"; this.flare = 1;
-      for (var i = 0; i < 26; i++) this.embers.push(this.newEmber());
-    } else if (Math.abs(p.x - this.cat.x) < 60 && Math.abs(p.y - this.cat.y) < 70) {
-      what = "cat"; this.cat.excite = 1; this.cat.mode = "sit"; this.cat.stretch = 1; this.cat.timer = 4;
-    } else if (p.x > 880 && p.x < 1030 && p.y > 330 && p.y < 630) {
-      what = "door"; this.door.timer = 0.1;
-    } else if (p.x > 1080 && p.y > 400 && p.y < 560) {
-      what = "barkeep"; this.keep.mode = "pour"; this.keep.timer = 3.4;
-    }
-    if (what) this.dispatchEvent(new CustomEvent("tavern-egg", { bubbles: true, detail: { what: what } }));
-  };
-
-  TavernScene.prototype.newEmber = function () {
-    return { x: HEARTH.x + rnd(-64, 64), y: 596 + rnd(-8, 8), vx: rnd(-14, 14), vy: rnd(-70, -26),
-      life: rnd(0.8, 2.4), age: 0, r: rnd(0.8, 2.3) };
-  };
-
-  /* ---------------- static layers ---------------- */
-
-  TavernScene.prototype.paintRoom = function (ctx) {
-    if (this.plate) { ctx.drawImage(this.plate, PLATE.x, PLATE.y, PLATE.w, PLATE.h); return; }
-    // everything below is the fallback while the plate loads or if it fails
-    // back wall: plaster between dark timber studs
-    var wall = ctx.createLinearGradient(0, 60, 0, FLOOR);
-    wall.addColorStop(0, "#120c06");
-    wall.addColorStop(0.5, "#2b1e11");
-    wall.addColorStop(1, "#1c1309");
-    ctx.fillStyle = wall;
-    ctx.fillRect(-200, -200, W + 400, FLOOR + 200);
-
-    ctx.fillStyle = "rgba(12,8,4,0.55)";
-    for (var x = -100; x < W + 200; x += 176) ctx.fillRect(x, -200, 22, FLOOR + 200);
-    ctx.fillRect(-200, 96, W + 400, 26);            // top plate beam
-
-    // ceiling beams
-    ctx.fillStyle = "#150e06";
-    ctx.fillRect(-200, -200, W + 400, 130);
-    for (var b = -60; b < W + 200; b += 300) {
-      ctx.fillStyle = "#1d1409";
-      ctx.fillRect(b, 96, 46, 34);
-    }
-
-    // stone hearth surround
-    var hx = HEARTH.x;
-    ctx.fillStyle = "#211a10";
-    ctx.beginPath();
-    ctx.moveTo(hx - 190, FLOOR);
-    ctx.lineTo(hx - 190, 300);
-    ctx.lineTo(hx - 150, 246);
-    ctx.lineTo(hx + 150, 246);
-    ctx.lineTo(hx + 190, 300);
-    ctx.lineTo(hx + 190, FLOOR);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "rgba(0,0,0,0.35)";
-    for (var sy = 262; sy < FLOOR; sy += 42) {
-      var off = ((sy / 42) | 0) % 2 ? 26 : 0;
-      for (var sx = hx - 186 + off; sx < hx + 186; sx += 52) ctx.fillRect(sx, sy, 48, 3);
-    }
-    // firebox opening (black arch)
-    ctx.fillStyle = "#0a0703";
-    ctx.beginPath();
-    ctx.moveTo(hx - 112, FLOOR);
-    ctx.lineTo(hx - 112, 412);
-    ctx.quadraticCurveTo(hx, 322, hx + 112, 412);
-    ctx.lineTo(hx + 112, FLOOR);
-    ctx.closePath(); ctx.fill();
-    // lit lip around the firebox arch
-    ctx.strokeStyle = "rgba(255,150,70,0.16)";
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(hx - 112, FLOOR); ctx.lineTo(hx - 112, 412);
-    ctx.quadraticCurveTo(hx, 322, hx + 112, 412);
-    ctx.lineTo(hx + 112, FLOOR);
-    ctx.stroke();
-    // mantel
-    ctx.fillStyle = "#1a1208";
-    ctx.fillRect(hx - 206, 228, 412, 26);
-    ctx.fillStyle = "rgba(255,160,80,0.07)";
-    ctx.fillRect(hx - 206, 228, 412, 4);
-
-    // plank door with an arched frame, on the back wall
-    ctx.fillStyle = "#0e0904";
-    ctx.beginPath();
-    ctx.moveTo(872, FLOOR); ctx.lineTo(872, 392);
-    ctx.quadraticCurveTo(956, 322, 1040, 392);
-    ctx.lineTo(1040, FLOOR); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#241809";
-    ctx.beginPath();
-    ctx.moveTo(890, FLOOR); ctx.lineTo(890, 400);
-    ctx.quadraticCurveTo(956, 342, 1022, 400);
-    ctx.lineTo(1022, FLOOR); ctx.closePath(); ctx.fill();
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(890, FLOOR); ctx.lineTo(890, 400);
-    ctx.quadraticCurveTo(956, 342, 1022, 400);
-    ctx.lineTo(1022, FLOOR); ctx.closePath(); ctx.clip();
-    ctx.fillStyle = "rgba(0,0,0,0.42)";
-    for (var dvx = 902; dvx < 1022; dvx += 30) ctx.fillRect(dvx, 330, 3, 300);
-    ctx.fillStyle = "#120c05";
-    ctx.fillRect(884, 424, 150, 12);
-    ctx.fillRect(884, 556, 150, 12);
-    ctx.restore();
-    ctx.fillStyle = "#0a0703";
-    ctx.beginPath(); ctx.arc(1006, 500, 6, 0, 6.284); ctx.fill();
-
-    // bar counter, right
-    ctx.fillStyle = "#1c1308";
-    ctx.fillRect(1096, 470, W + 200 - 1096, 26);          // counter top
-    ctx.fillStyle = "#0e0904";
-    ctx.fillRect(1096, 496, W + 200 - 1096, 150);         // front panel
-    ctx.fillStyle = "rgba(255,180,90,0.05)";
-    ctx.fillRect(1096, 470, W + 200 - 1096, 5);
-    // shelf + bottles behind the bar
-    ctx.fillStyle = "#1a1207";
-    ctx.fillRect(1180, 300, W + 200 - 1180, 16);
-    for (var i = 0; i < 12; i++) {
-      var bx = 1210 + i * 34 + (i % 3) * 4;
-      var bh = 30 + (i % 4) * 12;
-      ctx.fillStyle = i % 3 === 0 ? "#3a2a12" : "#241a0c";
-      ctx.fillRect(bx, 300 - bh, 13, bh);
-      ctx.fillRect(bx + 4, 300 - bh - 9, 5, 9);
-    }
-    // hanging mugs over the bar
-    ctx.fillStyle = "#191106";
-    for (var m = 0; m < 7; m++) {
-      var mx = 1170 + m * 58;
-      ctx.fillRect(mx, 176, 3, 22);
-      ctx.fillRect(mx - 8, 198, 20, 24);
-      ctx.fillRect(mx + 12, 204, 6, 10);
-    }
-
-    // floorboards, receding
-    var fl = ctx.createLinearGradient(0, FLOOR, 0, H + 120);
-    fl.addColorStop(0, "#1a1208");
-    fl.addColorStop(1, "#0a0703");
-    ctx.fillStyle = fl;
-    ctx.fillRect(-200, FLOOR, W + 400, H + 200 - FLOOR);
-    var seam = ctx.createLinearGradient(0, FLOOR - 26, 0, FLOOR + 40);
-    seam.addColorStop(0, "rgba(0,0,0,0)");
-    seam.addColorStop(0.45, "rgba(0,0,0,0.62)");
-    seam.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = seam;
-    ctx.fillRect(-200, FLOOR - 26, W + 400, 66);
-    ctx.strokeStyle = "rgba(0,0,0,0.45)";
-    for (var f = 0, yy = FLOOR; yy < H + 200; f++) {
-      yy += 22 + f * 9;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(-200, yy); ctx.lineTo(W + 200, yy); ctx.stroke();
-    }
-    ctx.strokeStyle = "rgba(0,0,0,0.28)";
-    for (var v = -400; v < W + 600; v += 150) {
-      ctx.beginPath();
-      ctx.moveTo(800 + (v - 800) * 0.55, FLOOR);
-      ctx.lineTo(v, H + 200); ctx.stroke();
-    }
-  };
-
-  TavernScene.prototype.paintTable = function (ctx, tb) {
-    if (this.tableImgs) { this.spriteTable(ctx, tb); return; }
-    ctx.save();
-    ctx.translate(tb.x, tb.y);
-    ctx.fillStyle = "#0d0904";
-    ctx.beginPath(); ctx.ellipse(0, tb.r * 0.55, tb.r * 0.9, tb.r * 0.2, 0, 0, 6.284); ctx.fill();
-    ctx.fillStyle = "#191105";
-    ctx.fillRect(-tb.r * 0.12, -tb.r * 0.1, tb.r * 0.24, tb.r * 0.62);
-    ctx.fillStyle = "#170f06";
-    ctx.beginPath(); ctx.ellipse(0, -tb.r * 0.1, tb.r, tb.r * 0.28, 0, 0, 6.284); ctx.fill();
-    ctx.fillStyle = "rgba(255,170,80,0.05)";
-    ctx.beginPath(); ctx.ellipse(0, -tb.r * 0.14, tb.r * 0.94, tb.r * 0.24, 0, 0, 6.284); ctx.fill();
-    // plates, bread, tankards
-    ctx.fillStyle = "#0b0703";
-    var R2 = tb.r;
-    ctx.beginPath(); ctx.ellipse(-R2 * 0.42, -R2 * 0.14, R2 * 0.2, R2 * 0.07, 0, 0, 6.284); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(R2 * 0.44, -R2 * 0.1, R2 * 0.17, R2 * 0.06, 0, 0, 6.284); ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(-R2 * 0.42, -R2 * 0.2, R2 * 0.11, R2 * 0.07, -0.2, 0, 6.284); ctx.fill();
-    ctx.fillRect(-R2 * 0.12, -R2 * 0.34, R2 * 0.11, R2 * 0.2);
-    ctx.fillRect(-R2 * 0.02, -R2 * 0.28, R2 * 0.04, R2 * 0.09);
-    ctx.fillRect(R2 * 0.12, -R2 * 0.32, R2 * 0.1, R2 * 0.19);
-    ctx.restore();
-  };
-
-  // The table's own alpha crop, at the pixels Blender cut it from, so it
-  // lands on the plate's floor (and its shadow) without a seam and a walker
-  // drawn before it in the depth sort goes behind it.
-  TavernScene.prototype.spriteTable = function (ctx, tb) {
-    for (var i = 0; i < TABLEIMG.length; i++) {
-      var T = TABLEIMG[i];
-      if (T.at[0] !== tb.x || T.at[1] !== tb.y) continue;
-      var img = this.tableImgs[i], kx = 3200 / PLATE.w, ky = 1800 / PLATE.h;
-      // Blender cut it at a whole plate pixel, so it is drawn from that pixel
-      ctx.drawImage(img, Math.round((T.x - PLATE.x) * kx) / kx + PLATE.x, Math.round((T.y - PLATE.y) * ky) / ky + PLATE.y,
-        img.naturalWidth / kx, img.naturalHeight / ky);
-      return;
-    }
-  };
-
-  /* ---------------- fire ---------------- */
-
-  TavernScene.prototype.paintFire = function (ctx, t, f) {
-    var hx = HEARTH.x, base = 600;
-    ctx.save();
-    ctx.translate(hx, base);
-    // logs
-    ctx.fillStyle = "#1a1006";
-    ctx.save(); ctx.rotate(-0.18);
-    ctx.fillRect(-72, -12, 140, 20); ctx.restore();
-    ctx.save(); ctx.rotate(0.15);
-    ctx.fillRect(-60, -22, 132, 18); ctx.restore();
-
-    ctx.globalCompositeOperation = "lighter";
-    var layers = [
-      { w: 74, h: 190, c: "rgba(150,44,20,0.55)", s: 0.9 },
-      { w: 56, h: 158, c: "rgba(214,96,26,0.55)", s: 1.35 },
-      { w: 38, h: 118, c: "rgba(247,166,54,0.6)", s: 1.9 },
-      { w: 21, h: 74,  c: "rgba(255,226,150,0.7)", s: 2.6 }
-    ];
-    layers.forEach(function (L, i) {
-      var n1 = noise(t * L.s + i * 2.1), n2 = noise(t * L.s * 1.4 + i * 5.3);
-      var h = L.h * (0.72 + 0.24 * f) * (1 + n1 * 0.12);
-      var w = L.w * (0.9 + n2 * 0.14);
-      ctx.fillStyle = L.c;
-      ctx.beginPath();
-      ctx.moveTo(-w, -6);
-      ctx.quadraticCurveTo(-w * 1.15, -h * 0.45, -w * 0.28 + n1 * w * 0.5, -h * 0.72);
-      ctx.quadraticCurveTo(n2 * w * 0.6, -h * 1.02, n1 * w * 0.35, -h);
-      ctx.quadraticCurveTo(w * 0.5 + n2 * w * 0.3, -h * 0.7, w * 1.1, -h * 0.4);
-      ctx.quadraticCurveTo(w * 1.1, -h * 0.1, w, -6);
-      ctx.closePath(); ctx.fill();
-    });
-    // ember bed
-    var eb = ctx.createRadialGradient(0, -4, 2, 0, -4, 96);
-    eb.addColorStop(0, "rgba(255,150,60," + (0.5 + f * 0.3) + ")");
-    eb.addColorStop(1, "rgba(255,90,20,0)");
-    ctx.fillStyle = eb;
-    ctx.beginPath(); ctx.ellipse(0, -4, 96, 26, 0, 0, 6.284); ctx.fill();
-    ctx.restore();
-  };
-
-  // What hangs on the walls and stands about, drawn over the plate so it can
-  // move: a banner, a shield, a torch, herb bunches, barrels, mugs on the bar
-  // and smoke off the hearth. The page shows room x -60 to 1530 and y 217 on
-  // down, and the sign hides x 385 to 1090 above y 445, so nothing here that
-  // wants to be seen sits behind it. Everything is flat dark like the figures,
-  // with a thin orange edge toward the fire.
-  var Y = function (py) { return -200 + py * 1.4444; };
-  var X = function (px) { return -200 + px * 1.25; };
-  TavernScene.prototype.paintDecor = function (ctx, t, f) {
-    var inten = this.inten, hx = HEARTH.x;
-    // the fire's edge on a shape, by how near it is
-    var edge = function (x) { return "rgba(255,150,64," + (clamp(1 - Math.abs(x - hx) / 1100, 0.05, 1) * (0.25 + f * 0.25) * inten).toFixed(3) + ")"; };
-
-    // banner on the panel right of the hearth
-    ctx.save();
-    ctx.translate(540, 456);
-    ctx.rotate(Math.sin(t * 0.55 + 1.3) * 0.012);
-    ctx.fillStyle = "#1e0e08";
-    ctx.fillRect(-34, -6, 68, 5);
-    ctx.beginPath();
-    ctx.moveTo(-28, 0); ctx.lineTo(28, 0); ctx.lineTo(28, 118);
-    ctx.lineTo(0, 98 + Math.sin(t * 0.9) * 3); ctx.lineTo(-28, 118);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = edge(540); ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.strokeStyle = "rgba(180,138,62,0.34)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 42, 13, 0, 6.284); ctx.moveTo(0, 29); ctx.lineTo(0, 55); ctx.moveTo(-11, 42); ctx.lineTo(11, 42); ctx.stroke();
-    ctx.fillStyle = "#0d0703";
-    ctx.fillRect(-37, -9, 7, 11); ctx.fillRect(30, -9, 7, 11);
-    ctx.restore();
-
-    // shield and crossed swords on the panel by the door
-    ctx.save();
-    ctx.translate(764, 524);
-    ctx.strokeStyle = "#120b05"; ctx.lineWidth = 4; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-40, -34); ctx.lineTo(40, 36); ctx.moveTo(40, -34); ctx.lineTo(-40, 36); ctx.stroke();
-    ctx.fillStyle = "#170e07";
-    ctx.beginPath(); ctx.moveTo(-24, -26); ctx.lineTo(24, -26); ctx.quadraticCurveTo(26, 12, 0, 34); ctx.quadraticCurveTo(-26, 12, -24, -26); ctx.fill();
-    ctx.strokeStyle = edge(764); ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.strokeStyle = "rgba(170,132,64,0.3)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(0, 24); ctx.moveTo(-16, -6); ctx.lineTo(16, -6); ctx.stroke();
-    ctx.restore();
-
-    // torch in a bracket by the bar post, throwing its own light on the shelf
-    var tx = 1136, ty = 392, tf = 0.72 + noise(t * 6.3 + 5) * 0.28;
-    ctx.save();
-    ctx.translate(tx, ty);
-    ctx.fillStyle = "#110a05";
-    ctx.fillRect(-3, 0, 6, 40); ctx.fillRect(-9, 36, 18, 5); ctx.fillRect(-4, 40, 8, 14);
-    ctx.globalCompositeOperation = "lighter";
-    var tg = ctx.createRadialGradient(0, -8, 2, 0, -8, 190 * tf);
-    tg.addColorStop(0, "rgba(255,170,84," + (0.38 * inten) + ")");
-    tg.addColorStop(1, "rgba(255,140,60,0)");
-    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(0, -8, 190 * tf, 0, 6.284); ctx.fill();
-    ctx.fillStyle = "rgba(255,208,124,0.95)";
-    ctx.beginPath(); ctx.ellipse(Math.sin(t * 9) * 1.2, -10, 5 * tf, 13 * tf, 0, 0, 6.284); ctx.fill();
-    ctx.restore();
-
-    // herb bunches on long cords from the beam, and a pair of hanging pans
-    [[1190, 0.6, 1], [1262, 2.0, 0.8], [1420, 0.2, 1], [1490, 1.4, 0.9]].forEach(function (h) {
-      ctx.save();
-      ctx.translate(h[0], 100);
-      ctx.rotate(Math.sin(t * 0.8 + h[1] * 4) * 0.025);
-      ctx.strokeStyle = "#100a04"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 150 * h[2]); ctx.stroke();
-      ctx.translate(0, 148 * h[2]);
-      ctx.fillStyle = "#13100a";
-      ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(-22, 34, -11, 66); ctx.lineTo(11, 66);
-      ctx.quadraticCurveTo(22, 34, 5, 0); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "rgba(100,116,54,0.26)"; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(-6, 12); ctx.lineTo(-8, 60); ctx.moveTo(5, 12); ctx.lineTo(7, 62); ctx.stroke();
-      ctx.restore();
-    });
-    [[1340, 3.1, 1.1], [1380, 0.7, 0.8]].forEach(function (pn) {
-      ctx.save();
-      ctx.translate(pn[0], 100);
-      ctx.rotate(Math.sin(t * 0.6 + pn[1]) * 0.02);
-      ctx.strokeStyle = "#100a04"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 150 * pn[2]); ctx.stroke();
-      ctx.translate(0, 150 * pn[2]);
-      ctx.fillStyle = "#15100a";
-      ctx.beginPath(); ctx.ellipse(0, 18, 20, 20, 0, 0, 6.284); ctx.fill();
-      ctx.fillRect(-3, -4, 6, 6);
-      ctx.fillStyle = "rgba(255,170,84," + (0.2 * inten).toFixed(3) + ")";
-      ctx.beginPath(); ctx.ellipse(-8, 12, 4, 7, -0.5, 0, 6.284); ctx.fill();
-      ctx.restore();
-    });
-
-    // barrels and a crate along the back wall, left of the door
-    var barrel = function (bx, by, k) {
-      ctx.save();
-      ctx.translate(bx, by); ctx.scale(k, k);
-      ctx.fillStyle = "#150d06";
-      ctx.beginPath(); ctx.moveTo(-22, 0); ctx.quadraticCurveTo(-30, -36, -22, -72); ctx.lineTo(22, -72);
-      ctx.quadraticCurveTo(30, -36, 22, 0); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = edge(bx); ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = "rgba(10,6,3,0.9)";
-      ctx.fillRect(-27, -58, 54, 4); ctx.fillRect(-27, -16, 54, 4);
-      ctx.fillStyle = "rgba(255,170,84," + (0.14 * inten).toFixed(3) + ")";
-      ctx.fillRect(-19, -70, 3, 66);
-      ctx.restore();
-    };
-    barrel(800, 622, 1); barrel(850, 622, 0.9);
-    ctx.save();
-    ctx.fillStyle = "#130c06"; ctx.fillRect(634, 568, 62, 54);
-    ctx.strokeStyle = edge(660); ctx.lineWidth = 1.5; ctx.strokeRect(634, 568, 62, 54);
-    ctx.fillStyle = "rgba(255,170,84," + (0.1 * inten).toFixed(3) + ")";
-    ctx.fillRect(634, 568, 62, 3); ctx.fillRect(661, 571, 4, 51);
-    ctx.restore();
-
-    // mugs, a bottle and a plate stack on the bar top
-    var barY = Y(463);
-    ctx.save();
-    ctx.fillStyle = "#120b05";
-    [[1062, 1], [1094, 0.9], [1470, 1], [1526, 0.85]].forEach(function (m) {
-      var mx = X(m[0]), k = m[1] * 1.3;
-      ctx.fillRect(mx - 7 * k, barY - 17 * k, 14 * k, 17 * k);
-      ctx.strokeStyle = "#120b05"; ctx.lineWidth = 2.4 * k;
-      ctx.beginPath(); ctx.arc(mx + 8 * k, barY - 9 * k, 4.5 * k, -1.5, 1.5); ctx.stroke();
-      ctx.fillStyle = "rgba(255,190,110," + (0.22 * inten) + ")";
-      ctx.fillRect(mx - 5.5 * k, barY - 15 * k, 1.8 * k, 12 * k);
-      ctx.fillStyle = "#120b05";
-    });
-    var bx = X(1180);
-    ctx.fillRect(bx - 5, barY - 24, 10, 24); ctx.fillRect(bx - 2, barY - 36, 4, 14);
-    for (var pl = 0; pl < 4; pl++) ctx.fillRect(X(1560) - 20, barY - 5 - pl * 4, 40, 3);
-    ctx.restore();
-
-    // smoke curling off the fire up the stonework, thinning as it climbs
-    ctx.save();
-    for (var sm = 0; sm < 4; sm++) {
-      var age = ((t * 0.05 + sm * 0.25) % 1), sx = hx + 10 + Math.sin(t * 0.35 + sm * 2.1) * 22 + age * 90;
-      var sy = 470 - age * 250;
-      ctx.fillStyle = "rgba(78,56,36," + (0.16 * (1 - age) * Math.min(1, age * 6) * inten).toFixed(3) + ")";
-      ctx.beginPath(); ctx.ellipse(sx, sy, 30 + age * 70, 18 + age * 40, 0, 0, 6.284); ctx.fill();
-    }
-    ctx.restore();
-  };
-
-  TavernScene.prototype.paintGlow = function (ctx, f) {
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    var R = (620 + f * 190) * (0.7 + this.inten * 0.6);
-    var g = ctx.createRadialGradient(HEARTH.x, 540, 24, HEARTH.x, 540, R);
-    g.addColorStop(0, "rgba(255,176,92," + (0.30 + f * 0.13) * this.inten + ")");
-    g.addColorStop(0.42, "rgba(214,110,40," + 0.1 * this.inten + ")");
-    g.addColorStop(1, "rgba(120,40,10,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(-300, -300, W + 600, H + 600);
-    // lantern pool over the bar
-    var lg = ctx.createRadialGradient(1230, 300, 10, 1230, 300, 460);
-    lg.addColorStop(0, "rgba(255,190,110," + 0.16 * this.inten + ")");
-    lg.addColorStop(1, "rgba(255,160,80,0)");
-    ctx.fillStyle = lg;
-    ctx.fillRect(820, -100, 1100, 900);
-    ctx.restore();
-  };
-
-  /* ---------------- frame ---------------- */
-
-  TavernScene.prototype.frame = function (dt) {
-    var ctx = this.ctx, self = this;
-    this.t += dt;
-    var t = this.t;
-    this.flare = Math.max(0, this.flare - dt * 0.7);
-    var f = clamp(0.55 + noise(t * 2.4) * 0.3 + noise(t * 7.1) * 0.12 + this.flare * 0.9, 0, 1.6);
-    this.f = f;
-    // the flame core wanders; every rim light reads from here
-    this.lightX = HEARTH.x + noise(t * 1.7 + 3.1) * 26 - 13;
-    this.lightY = 540 + noise(t * 1.3 + 8.4) * 16 - 8;
-
-    /* --- update --- */
-    if (dt) {
-      this.walkers.forEach(function (p) {
-        if (p.pause > 0) { p.pause -= dt; p.moving = false; return; }
-        p.moving = true;
-        p.x += p.dir * p.speed * dt;
-        // one half-cycle must cover one step: keeps the feet from skating
-        var kk = TYPE[p.type] || TYPE.patron;
-        var depth = 0.95 + (p.y - FLOOR) / 300 * 0.52;
-        var step = 74 * kk.h * depth * (kk.stout ? 0.72 : 1) * (kk.run ? 1.3 : 1);
-        p.phase += dt * Math.PI * p.speed / step;
-        p.nextPause -= dt;
-        if (p.nextPause <= 0) { p.pause = rnd(1.5, 4.5); p.nextPause = rnd(5, 14); }
-        if (p.x < -140 || p.x > W + 140) {
-          var np = self.newWalker(false);
-          for (var k in np) p[k] = np[k];
-        }
-      });
-
-      // embers
-      if (Math.random() < 0.55 + this.flare) this.embers.push(this.newEmber());
-      this.embers = this.embers.filter(function (e) {
-        e.age += dt;
-        e.x += (e.vx + Math.sin(e.age * 3 + e.life) * 12) * dt;
-        e.y += e.vy * dt;
-        e.vy += 4 * dt;
-        return e.age < e.life;
-      });
-
-      this.dog.excite = Math.max(0, this.dog.excite - dt * 0.35);
-      var c = this.cat;
-      c.excite = Math.max(0, c.excite - dt * 0.5);
-      c.stretch = Math.max(0, c.stretch - dt * 0.6);
-      c.timer -= dt;
-      if (c.timer <= 0) {
-        c.mode = c.mode === "walk" ? "sit" : "walk";
-        c.timer = c.mode === "walk" ? rnd(5, 10) : rnd(4, 9);
-        if (c.mode === "walk" && Math.random() < 0.5) c.dir *= -1;
-      }
-      if (c.mode === "walk") {
-        c.x += c.dir * 22 * dt;
-        c.phase += dt * 5;
-        if (c.x > 1520) { c.x = 1520; c.dir = -1; }
-        if (c.x < 1150) { c.x = 1150; c.dir = 1; }
-      }
-      var kp = this.keep;
-      kp.timer -= dt;
-      if (kp.timer <= 0) { kp.mode = pick(["wipe", "pour", "idle", "wipe"]); kp.timer = rnd(3.5, 8); }
-      var dr = this.door;
-      dr.timer -= dt;
-      if (dr.timer <= 0) {
-        dr.open = Math.min(1, dr.open + dt * 1.6);
-        if (dr.open >= 1) {
-          dr.timer = rnd(14, 30); dr.open = 0.999;
-          var w = this.newWalker(false);
-          w.x = 956; w.y = FLOOR + 46; w.dir = Math.random() < 0.5 ? -1 : 1;
-          this.walkers.push(w);
-          if (this.walkers.length > 12) this.walkers.shift();
-        }
-      } else if (dr.open > 0) {
-        dr.open = Math.max(0, dr.open - dt * 1.1);
-      }
-      this.motes.forEach(function (m) {
-        m.y -= m.sp * dt * 0.35;
-        m.x += Math.sin(t * 0.4 + m.ph) * 6 * dt;
-        if (m.y < 180) { m.y = rnd(760, 900); m.x = rnd(0, W); }
-      });
-    }
-
-    /* --- draw --- */
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.clearRect(0, 0, this.vw, this.vh);
-    ctx.save();
-    ctx.translate(this.ox, this.oy);
-    ctx.scale(this.scale, this.scale);
-
-    this.paintRoom(ctx);
-    this.paintDecor(ctx, t, f);
-
-    // night spilling through the open door
-    if (this.door.open > 0.02) {
-      ctx.save();
-      var o = this.door.open;
-      ctx.fillStyle = "rgba(96,124,168," + (0.5 * o) + ")";
-      ctx.fillRect(892, 360, 128 * Math.min(1, o * 1.2), FLOOR - 364);
-      var sg = ctx.createLinearGradient(956, FLOOR, 956, 830);
-      sg.addColorStop(0, "rgba(120,150,200," + (0.22 * o) + ")");
-      sg.addColorStop(1, "rgba(120,150,200,0)");
-      ctx.fillStyle = sg;
-      ctx.beginPath();
-      ctx.moveTo(896, FLOOR); ctx.lineTo(1020, FLOOR);
-      ctx.lineTo(1090, 840); ctx.lineTo(826, 840);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-
-    this.paintGlow(ctx, f);
-    this.paintFire(ctx, t, f);
-
-    // firelit pool on the floorboards
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.translate(HEARTH.x, 730);
-    ctx.scale(1, 0.46);
-    var pool = ctx.createRadialGradient(0, 0, 20, 0, 0, 660);
-    pool.addColorStop(0, "rgba(255,164,80," + (0.16 + f * 0.08) * this.inten + ")");
-    pool.addColorStop(0.55, "rgba(255,134,52," + 0.07 * this.inten + ")");
-    pool.addColorStop(1, "rgba(255,120,40,0)");
-    ctx.fillStyle = pool;
-    ctx.fillRect(-1400, -900, 2800, 1800);
-    ctx.restore();
-
-    // hanging lantern
-    ctx.save();
-    ctx.translate(1230, 130);
-    ctx.rotate(Math.sin(t * 0.5 + this.lantern.ph) * 0.045);
-    ctx.strokeStyle = "#120c05"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(0, -140); ctx.lineTo(0, 0); ctx.stroke();
-    ctx.fillStyle = "#170f06";
-    ctx.fillRect(-22, 0, 44, 8);
-    ctx.fillRect(-18, 8, 36, 40);
-    ctx.fillStyle = "rgba(255,196,110," + (0.55 + f * 0.2) + ")";
-    ctx.fillRect(-13, 12, 26, 32);
-    ctx.fillStyle = "#170f06";
-    ctx.fillRect(-24, 48, 48, 7);
-    ctx.restore();
-
-    // barkeep behind the bar
-    ctx.save();
-    ctx.translate(1330, 476);
-    ctx.scale(1.5, 1.5);
-    var kmode = this.keep.mode;
-    var kx = kmode === "wipe" ? Math.sin(t * 2.2) * 26 : 0;
-    ctx.translate(kx, 0);
-    ctx.fillStyle = PAINT;
-    var cs = this.cast;
-    if (cs) {
-      ctx.save();
-      drawCast(ctx, cs, 0, "keep", kmode === "wipe" ? 0 : kmode === "pour" ? 0.5 : 1);
-      ctx.restore();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(-20, 0); ctx.quadraticCurveTo(-24, -60, -15, -96);
-      ctx.lineTo(15, -96); ctx.quadraticCurveTo(24, -60, 20, 0);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.arc(0, -110, 13, 0, 6.284); ctx.fill();
-    }
-    ctx.save();
-    ctx.translate(14, -90);
-    ctx.rotate(kmode === "pour" ? -1.35 : (kmode === "wipe" ? -0.9 : -0.15));
-    if (!cs) {
-      ctx.beginPath();
-      ctx.moveTo(-4, 0); ctx.lineTo(4, 0); ctx.lineTo(3, 40); ctx.lineTo(-3, 40);
-      ctx.closePath(); ctx.fill();
-    }
-    if (kmode === "pour") {
-      if (!cs) ctx.fillRect(-6, 36, 12, 26);
-      ctx.strokeStyle = "rgba(226,170,86,0.6)"; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(0, 60); ctx.lineTo(2, 90); ctx.stroke();
-    }
-    ctx.restore();
-    ctx.restore();
-
-    // seated patrons behind their tables
-    this.seated.forEach(function (s) {
-      var lx = self.lightX - s.x, ly = self.lightY - s.y;
-      var ln = Math.hypot(lx, ly) || 1;
-      var lit = clamp(1 - ln / 1150, 0.1, 1) * (0.72 + self.f * 0.36);
-      ctx.save();
-      PAINT = "rgba(255,148,62," + (0.4 * clamp(lit, 0, 1)).toFixed(3) + ")";
-      ctx.translate(s.x + (lx / ln) * (2.6 + self.f * 1.3) * s.s, s.y + (ly / ln) * 1.5 * s.s);
-      ctx.scale(s.s * s.dir, s.s);
-      drawSeated(ctx, s, t, self.cast, 0.4 * clamp(lit, 0, 1));
-      ctx.restore();
-      PAINT = DARK;
-      ctx.save();
-      ctx.translate(s.x, s.y);
-      ctx.scale(s.s * s.dir, s.s);
-      drawSeated(ctx, s, t, self.cast, 0);
-      ctx.restore();
-    });
-
-    // cat on the bar
-    ctx.save();
-    ctx.translate(this.cat.x, this.cat.y);
-    ctx.scale(1.35, 1.35);
-    drawCat(ctx, this.cat, t, this.cast);
-    ctx.restore();
-
-    // dog by the fire
-    ctx.save();
-    ctx.translate(this.dog.x, this.dog.y);
-    ctx.scale(1.6, 1.6);
-    drawDog(ctx, this.dog, t, this.cast);
-    ctx.restore();
-
-    // walkers + tables interleaved by depth
-    var items = [];
-    this.walkers.forEach(function (p) { items.push({ y: p.y, kind: "p", o: p }); });
-    this.tables.forEach(function (tb) { items.push({ y: tb.y + tb.r * 0.5, kind: "t", o: tb }); });
-    items.sort(function (a, b) { return a.y - b.y; });
-    items.forEach(function (it) {
-      if (it.kind === "t") { self.paintTable(ctx, it.o); return; }
-      var p = it.o;
-      var s = 0.95 + (p.y - FLOOR) / 300 * 0.52;
-      ctx.save();
-      // contact shadow
-      ctx.fillStyle = "rgba(0,0,0,0.4)";
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, 24 * s, 6 * s, 0, 0, 6.284); ctx.fill();
-      var lx = self.lightX - p.x, ly = self.lightY - p.y;
-      var ln = Math.hypot(lx, ly) || 1;
-      var lit = clamp(1 - ln / 1150, 0.12, 1) * (0.72 + self.f * 0.36);
-      ctx.save();
-      var rim = 0.42 * clamp(lit, 0, 1);
-      PAINT = "rgba(255,148,62," + rim.toFixed(3) + ")";
-      ctx.translate(p.x + (lx / ln) * (2.8 + self.f * 1.4) * s, p.y + (ly / ln) * 1.6 * s);
-      ctx.scale(s * (p.dir < 0 ? -1 : 1), s);
-      drawPerson(ctx, p, t, self.sheet, rim);
-      ctx.restore();
-      PAINT = DARK;
-      ctx.translate(p.x, p.y);
-      ctx.scale(s * (p.dir < 0 ? -1 : 1), s);
-      drawPerson(ctx, p, t, self.sheet, 0);
-      ctx.restore();
-    });
-
-    // candles on the tables
-    this.tables.forEach(function (tb, i) {
-      var cf = 0.7 + noise(t * 5 + i * 3) * 0.3;
-      ctx.save();
-      ctx.translate(tb.x + tb.r * 0.18, tb.y - tb.r * 0.16);
-      ctx.fillStyle = "#2a1e0d";
-      ctx.fillRect(-4, -22, 8, 22);
-      ctx.globalCompositeOperation = "lighter";
-      ctx.fillStyle = "rgba(255,214,140,0.9)";
-      ctx.beginPath();
-      ctx.ellipse(0, -28, 3.4 * cf, 8 * cf, 0, 0, 6.284); ctx.fill();
-      var cg = ctx.createRadialGradient(0, -26, 2, 0, -26, 70 * cf);
-      cg.addColorStop(0, "rgba(255,186,104,0.28)");
-      cg.addColorStop(1, "rgba(255,150,70,0)");
-      ctx.fillStyle = cg;
-      ctx.beginPath(); ctx.arc(0, -26, 70 * cf, 0, 6.284); ctx.fill();
-      ctx.restore();
-    });
-
-    // embers
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    this.embers.forEach(function (e) {
-      var k = 1 - e.age / e.life;
-      ctx.fillStyle = "rgba(255," + (140 + 90 * k | 0) + "," + (60 * k | 0) + "," + (0.75 * k) + ")";
-      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.5 + k), 0, 6.284); ctx.fill();
-    });
-    // dust motes in the firelight
-    this.motes.forEach(function (m) {
-      var d = Math.hypot(m.x - HEARTH.x, m.y - 520);
-      var a = clamp(1 - d / 760, 0, 1) * 0.4;
-      if (a <= 0.01) return;
-      ctx.fillStyle = "rgba(255,206,150," + a + ")";
-      ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.284); ctx.fill();
-    });
-    ctx.restore();
-
-    // foreground: near beams and a table edge, unlit
-    ctx.fillStyle = "#0a0703";
-    ctx.fillRect(-40, -200, 96, H + 400);
-    ctx.fillRect(W - 70, -200, 120, H + 400);
-    ctx.restore();
-
-    // vignette in screen space
-    var vg = ctx.createRadialGradient(this.vw * 0.5, this.vh * 0.48, Math.min(this.vw, this.vh) * 0.28,
-      this.vw * 0.5, this.vh * 0.5, Math.max(this.vw, this.vh) * 0.82);
-    vg.addColorStop(0, "rgba(0,0,0,0)");
-    vg.addColorStop(1, "rgba(0,0,0,0.6)");
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, this.vw, this.vh);
-  };
-
-  if (!window.customElements.get("tavern-scene")) {
-    window.customElements.define("tavern-scene", TavernScene);
-  }
-})();
-</script>
+</main>
+<audio id="easter-egg-audio" src="Audio/thepwhatnow.mp3" preload="none"></audio>
+
+<footer>
+  <p>Not one of these rooms is finished.
+    <!-- Bump this each working session. -->
+    <span class="version">version 17 · there is an inn now</span></p>
+  <a href="tavern.html">The old tavern</a>
+  <a href="https://aspermylessonplan.com/">Teacher tools</a>
+</footer>
 
 <script>
 (function () {
-  "use strict";
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var view = $('view'), set = $('set'), stage = $('stage');
+  var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ---------- 0. Close the gap between the room and the first plaque.
-     .plaque.first's CSS margin-top (var(--band) - 34px) assumes the plaque
-     is the room's only sibling, but the hanging sign and the flavor line
-     sit in normal flow above it and push it down further than the room is
-     tall. Their combined height depends on viewport width (font clamps,
-     title wrap) and on web-font metrics, so it's measured at runtime
-     rather than guessed a second time in CSS; the CSS value stays as a
-     no-JS fallback. ---------- */
-  (function () {
-    var plaque = document.querySelector(".plaque.first");
-    var flavor = document.getElementById("flavor");
-    if (!plaque || !flavor) return;
-    function settle() {
-      var band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--band")) || 0;
-      var flavorBottom = flavor.getBoundingClientRect().bottom + window.scrollY;
-      plaque.style.marginTop = Math.max(24, band - 34 - flavorBottom) + "px";
-    }
-    settle();
-    window.addEventListener("resize", settle);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
-  })();
-
-  /* ---------- 1. Tavern-keeper flavor line, and the room talks back ---------- */
-  var LINES = [
-    "Take a notice down to accept the job. The barkeep vouches for every posting.",
-    "Half of these have no ending written yet. Take one anyway.",
-    "The barkeep asks that you pin the notice back when you are done reading.",
-    "No refunds, no respawns, and no promises about the save file.",
-    "A great many of these were posted by the same fellow. He gets around.",
-    "If a notice sends you somewhere that isn't there, tell the barkeep and he'll re-pin it.",
-    "Rewards as listed are aspirational. The work is real.",
-    "Adventurers wanted. Experience preferred. Experience not required.",
-    "Yes, the seals are real wax. No, don't lick them.",
-    "The board fills faster than it empties. That is simply the job."
-  ];
-  var EGG = {
-    fire: "The barkeep drops another log on. Sparks go up the chimney and somebody cheers.",
-    dog: "The dog thumps his tail twice and goes back to sleep. His name is Ledger.",
-    cat: "The cat allows it. Briefly.",
-    door: "The door bangs open. Cold air, and one more adventurer who can't read.",
-    barkeep: "The barkeep pours without being asked. He has seen your kind before."
-  };
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var glide = reduce ? "auto" : "smooth";
-
-  var flavor = document.getElementById("flavor");
-  var idleLine = LINES[Math.floor(Math.random() * LINES.length)];
-  if (flavor) flavor.textContent = idleLine;
-  var eggTimer;
-  document.addEventListener("tavern-egg", function (e) {
-    var line = EGG[e.detail && e.detail.what];
-    if (!line || !flavor) return;
-    flavor.textContent = line;
-    clearTimeout(eggTimer);
-    eggTimer = setTimeout(function () { flavor.textContent = idleLine; }, 5200);
+  /* ---------- the rooms, built from the notices below that name one ----------
+     data-room is left, top, right, bottom as fractions of the picture (rooms.json; check-inn.mjs compares them). */
+  var G = {}, ids = [], R = {}, cur, inside = false, idle;
+  Array.prototype.forEach.call(document.querySelectorAll('.notice[data-room]'), function (n) {
+    var id = n.getAttribute('data-preview').replace(/^.*\/|\.jpg$/g, '');
+    var r = n.getAttribute('data-room').split(' ').map(Number);
+    G[id] = { name: n.querySelector('h3').textContent, kind: n.getAttribute('data-kind'), line: n.getAttribute('data-line'), href: n.getAttribute('href'), r: r };
+    ids.push(id);
+    var a = document.createElement('a'), w = r[2] - r[0], h = r[3] - r[1];
+    a.className = 'rm';
+    a.href = G[id].href;
+    a.setAttribute('data-id', id);
+    a.setAttribute('aria-label', G[id].name);
+    a.style.cssText = 'left:' + r[0] * 100 + '%;top:' + r[1] * 100 + '%;width:' + w * 100 + '%;height:' + h * 100 + '%;--fx:' + r[0] + ';--fy:' + r[1] + ';--fw:' + w + ';--fh:' + h;
+    set.insertBefore(a, $('sign'));
+    R[id] = a;
   });
+  $('card').hidden = false;
 
-  /* ---------- 2. Ledger index: chips built from the cards themselves ---------- */
-  var board = document.getElementById("quest-board");
-  var ledger = document.getElementById("ledger");
-  var cards = board ? Array.prototype.slice.call(board.querySelectorAll(".notice")) : [];
-
-  function tagsOf(card) {
-    return (card.getAttribute("data-tags") || "").split(/\s+/).filter(Boolean);
+  function pick(id) {
+    if (id === cur) return;
+    if (cur) R[cur].classList.remove('on');
+    cur = id;
+    var g = G[id], a = R[id];
+    a.classList.add('on');
+    if (!a.firstChild) {
+      var img = new Image();
+      img.alt = '';
+      img.onload = function () { img.className = 'ready'; };
+      a.appendChild(img);
+      img.src = 'assets/inn/close/' + id + '.webp';
+    }
+    $('nm').textContent = g.name;
+    $('kd').textContent = g.kind;
+    $('ds').textContent = g.line;
+    $('go').href = g.href;
+    $('go').setAttribute('aria-label', 'Play ' + g.name);
+    if (inside) goIn();
+  }
+  function goIn() {
+    inside = true;
+    view.classList.add('in');
+    var phone = getComputedStyle(document.querySelector('.phone')).display !== 'none';
+    var W = set.offsetWidth, H = set.offsetHeight, vw = stage.clientWidth, vh = phone ? stage.clientHeight : view.clientHeight;
+    var r = G[cur].r, left = phone ? 0 : vw * .27, wide = vw - left;
+    var z = Math.min(wide * .94 / ((r[2] - r[0]) * W), vh * .8 / ((r[3] - r[1]) * H), 5.2);
+    set.style.transform = 'translate(' + (left + wide / 2 - set.offsetLeft - (r[0] + r[2]) / 2 * W * z) + 'px,' +
+      (vh / 2 - set.offsetTop - (r[1] + r[3]) / 2 * H * z) + 'px) scale(' + z + ')';
+  }
+  function goOut() {
+    inside = false;
+    view.classList.remove('in');
+    set.style.transform = '';
+    R[cur].focus({ preventScroll: true });
+  }
+  /* until somebody points at a room, someone inside keeps wandering about with a lamp */
+  function hush() {
+    if (!idle) return;
+    clearInterval(idle);
+    idle = 0;
+    ids.forEach(function (id) { R[id].classList.remove('lamp'); });
   }
 
-  var order = [], counts = {};
-  cards.forEach(function (card) {
-    tagsOf(card).forEach(function (t) {
-      if (!(t in counts)) { counts[t] = 0; order.push(t); }
-      counts[t]++;
+  /* pointing: only when the mouse itself moved. The set sliding out from under a still one is not pointing, and it
+     used to steal the room from whoever had just stepped out with Escape. */
+  var px = -1, py = -1;
+  set.addEventListener('pointermove', function (e) {
+    var a = e.target.closest('.rm'), moved = e.clientX !== px || e.clientY !== py;
+    px = e.clientX; py = e.clientY;
+    if (e.pointerType !== 'mouse' || inside || !a || !moved) return;
+    hush();
+    if (document.activeElement !== a && document.activeElement.className === 'rm on') document.activeElement.blur();
+    pick(a.getAttribute('data-id'));
+  });
+  ids.forEach(function (id) {
+    var a = R[id];
+    a.addEventListener('focus', function () { if (a.matches(':focus-visible')) { hush(); pick(id); } });
+    /* the first click goes in, the second plays; a click meant for a new tab is left alone */
+    a.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      hush();
+      if (inside && cur === id) return;
+      e.preventDefault();
+      pick(id);
+      goIn();
     });
   });
-  order.sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
-
-  var active = "All";
-  var chips = [];
-  var countLine = null;
-
-  function applyFilter(tag) {
-    active = tag;
-    var shown = 0;
-    cards.forEach(function (card) {
-      var match = tag === "All" || tagsOf(card).indexOf(tag) !== -1;
-      card.classList.toggle("filtered-out", !match);
-      if (match) shown++;
+  $('back').addEventListener('click', goOut);
+  stage.addEventListener('click', function (e) { if (inside && !e.target.closest('a,button')) goOut(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && inside) { goOut(); return; }
+    var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    var on = document.activeElement;
+    if (!d || e.metaKey || e.ctrlKey || e.altKey || !(view.contains(on) || on === document.body) || window.scrollY > 40) return;
+    var o = G[cur].r, best = null, score = 9;
+    ids.forEach(function (id) {
+      if (id === cur) return;
+      var r = G[id].r, x = (r[0] + r[2] - o[0] - o[2]) * .8, y = (r[1] + r[3] - o[1] - o[3]) / 2;
+      var along = x * d[0] + y * d[1], off = Math.abs(x * d[1]) + Math.abs(y * d[0]);
+      if (along > .03 && along + off * 1.7 < score) { score = along + off * 1.7; best = id; }
     });
-    chips.forEach(function (c) {
-      c.setAttribute("aria-pressed", c.getAttribute("data-tag") === tag ? "true" : "false");
-    });
-    if (countLine) {
-      countLine.textContent = tag === "All"
-        ? shown + " notices on the board"
-        : "showing " + shown + " " + tag.toLowerCase() + " " + (shown === 1 ? "posting" : "postings");
-    }
-  }
-
-  if (ledger && cards.length) {
-    var label = document.createElement("span");
-    label.className = "ledger-label";
-    label.textContent = "LEDGER INDEX";
-    ledger.appendChild(label);
-
-    ["All"].concat(order).forEach(function (tag) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "chip";
-      b.setAttribute("data-tag", tag);
-      b.setAttribute("aria-pressed", tag === "All" ? "true" : "false");
-      b.appendChild(document.createTextNode(tag.toUpperCase()));
-      var n = document.createElement("span");
-      n.className = "n";
-      n.textContent = tag === "All" ? cards.length : counts[tag];
-      b.appendChild(n);
-      b.addEventListener("click", function () { applyFilter(tag); });
-      ledger.appendChild(b);
-      chips.push(b);
-    });
-
-    countLine = document.createElement("div");
-    countLine.className = "ledger-count";
-    countLine.setAttribute("aria-live", "polite");
-    ledger.appendChild(countLine);
-    applyFilter("All");
-  }
-
-  /* ---------- 3. Corner ribbons: genre label that also filters ---------- */
-  cards.forEach(function (card) {
-    var primary = tagsOf(card)[0];
-    if (primary) {
-      var r = document.createElement("span");
-      r.className = "tag-ribbon";
-      r.textContent = primary.toUpperCase();
-      r.setAttribute("role", "button");
-      r.setAttribute("tabindex", "0");
-      r.title = "Show only " + primary + " postings";
-      var pick = function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        applyFilter(active === primary ? "All" : primary);
-        if (ledger) ledger.scrollIntoView({ block: "nearest", behavior: glide });
-      };
-      r.addEventListener("click", pick);
-      r.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") pick(e);
-      });
-      card.appendChild(r);
-    }
-
-    if (card.hasAttribute("data-new")) {
-      var f = document.createElement("span");
-      f.className = "new-flag";
-      f.textContent = "NEW POSTING";
-      card.appendChild(f);
-    }
+    if (!best) return; /* nothing that way: let the page scroll */
+    e.preventDefault();
+    hush();
+    pick(best);
+    R[best].focus({ preventScroll: true });
   });
+  window.addEventListener('resize', function () { if (inside) goIn(); });
 
-  /* ---------- 4. Hover unfurl: attach only previews that actually exist ---------- */
-  Array.prototype.forEach.call(document.querySelectorAll("[data-preview]"), function (card) {
-    var img = new Image();
-    img.className = "unfurl";
-    img.alt = "";
-    img.decoding = "async";
-    img.onload = function () { card.appendChild(img); };
-    img.onerror = function () { /* no screenshot yet — leave the notice bare */ };
-    img.src = card.getAttribute("data-preview");
-  });
+  pick('fourth-quarter');
+  if (!calm) idle = setInterval(function () {
+    ids.forEach(function (id) { R[id].classList.remove('lamp'); });
+    for (var i = 0; i < 3; i++) R[ids[Math.random() * ids.length | 0]].classList.add('lamp');
+  }, 1900);
 
-  /* ---------- 5. PF2e suite: light the cluster wherever it is pinned ---------- */
-  var suiteCards = Array.prototype.slice.call(document.querySelectorAll(".has-suite"));
-  function toggleSuite(e) {
+  /* ---------- the barkeep's own joke: the archive's wax seal, and the bones ----------
+     One press plays the clip, the next stops it and rewinds. The seal sits in a link, so it keeps its presses. */
+  var egg = $('easter-egg-audio');
+  egg.volume = .4;
+  egg.addEventListener('ended', function () { egg.currentTime = 0; });
+  function crack(e) {
     e.preventDefault();
     e.stopPropagation();
-    if (!suiteCards.length) return;
-    var lighting = !suiteCards[0].classList.contains("suite-lit");
-    suiteCards.forEach(function (c) { c.classList.toggle("suite-lit", lighting); });
-    if (lighting) suiteCards[0].scrollIntoView({ block: "center", behavior: glide });
+    var was = egg.paused;
+    if (!was) egg.pause();
+    egg.currentTime = 0;
+    if (!was) return;
+    var p = egg.play();
+    if (p && p.catch) p.catch(function () { /* autoplay policy; harmless */ });
   }
-  Array.prototype.forEach.call(document.querySelectorAll("[data-suite]"), function (mark) {
-    mark.addEventListener("click", toggleSuite);
-    mark.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") toggleSuite(e);
-    });
+  $('bones').addEventListener('click', crack);
+  $('p-seal').addEventListener('click', crack);
+  $('p-seal').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.repeat) { e.preventDefault(); e.stopPropagation(); } else crack(e);
   });
 
-  /* ---------- 6. The barkeep's own joke ---------- */
-  // The seal sits inside a link card, so every activation is kept off the card
-  // (as the data-suite chip does). One activation plays the clip, the next
-  // stops it and rewinds; paused is the state, so the end of the clip resets it.
-  var pSeal = document.getElementById("p-seal");
-  if (pSeal) {
-    var eggAudio = document.getElementById("easter-egg-audio");
-    if (eggAudio) {
-      eggAudio.volume = 0.4;
-      eggAudio.addEventListener("ended", function () { eggAudio.currentTime = 0; });
-    }
-    var toggleEgg = function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!eggAudio) return;
-      if (!eggAudio.paused) {
-        eggAudio.pause();
-        eggAudio.currentTime = 0;
-        return;
-      }
-      eggAudio.currentTime = 0;
-      var started = eggAudio.play();
-      if (started && started.catch) started.catch(function () { /* autoplay policy; harmless */ });
-    };
-    pSeal.addEventListener("click", toggleEgg);
-    pSeal.addEventListener("keydown", function (e) {
-      if ((e.key === "Enter" || e.key === " ") && !e.repeat) toggleEgg(e);
-      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); }
-    });
+  /* ---------- what moves: smoke, two fires, and people arriving ----------
+     Drawn over the picture in its own fractions, at 30 frames a second, and only while it can be seen. */
+  var cv = $('air'), ctx = cv.getContext('2d');
+  if (calm || !ctx) return;
+  var smoke = [], folk = [], next = 1.5, seen = true, last = 0, W, H;
+  var COATS = ['#8f2a2a', '#2d5a7a', '#3f6b4a', '#6b2f5a', '#8a5a2a', '#4a4f8a'];
+  function size() {
+    var k = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = set.offsetWidth; H = set.offsetHeight;
+    cv.width = W * k; cv.height = H * k;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
   }
+  function glow(x, y, r, c, a) {
+    var g = ctx.createRadialGradient(x * W, y * H, 0, x * W, y * H, r * W);
+    g.addColorStop(0, 'rgba(' + c + ',' + a + ')');
+    g.addColorStop(1, 'rgba(' + c + ',0)');
+    ctx.fillStyle = g;
+    ctx.fillRect((x - r) * W, y * H - r * W, 2 * r * W, 2 * r * W);
+  }
+  function tongue(x, y, s, t, c) {
+    var h = s * H * (.75 + .25 * Math.sin(t * 9 + x * 90)), w = s * H * .3, lean = Math.sin(t * 5.3 + x * 40) * w * .5;
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(x * W - w, y * H);
+    ctx.quadraticCurveTo(x * W - w, y * H - h * .5, x * W + lean, y * H - h);
+    ctx.quadraticCurveTo(x * W + w, y * H - h * .5, x * W + w, y * H);
+    ctx.fill();
+  }
+  function fire(x, y, s, t) {
+    var f = .5 + .5 * Math.sin(t * 7.1 + x * 50) * Math.sin(t * 3.7);
+    ctx.globalCompositeOperation = 'lighter';
+    glow(x, y - s * .4, s * 1.7, '255,122,40', .16 + .14 * f);
+    tongue(x - s * .11, y, s * .8, t, 'rgba(255,96,20,.5)');
+    tongue(x + s * .1, y, s * .7, t + 2, 'rgba(255,120,30,.5)');
+    tongue(x, y, s * .55, t + 4, 'rgba(255,205,110,.6)');
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  function walker(p, t) {
+    var h = .046 * H * p.h, x = p.x * W, y = .856 * H - Math.abs(Math.sin(t * 6 * p.v + p.s)) * h * .05;
+    ctx.globalAlpha = Math.max(0, Math.min(1, (p.x + .01) / .03, (.452 - p.x) / .008));
+    var lx = x + p.d * h * .34, ly = y - h * .42;
+    ctx.globalCompositeOperation = 'lighter';
+    glow(lx / W, ly / H, .022, '255,170,80', .34 + .05 * Math.sin(t * 11 + p.s));
+    ctx.globalCompositeOperation = 'source-over';
+    var g = ctx.createLinearGradient(x - h * .2, 0, x + h * .2, 0);
+    g.addColorStop(p.d > 0 ? 0 : 1, '#0c1420');
+    g.addColorStop(p.d > 0 ? 1 : 0, p.c);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x - h * .17, y); ctx.lineTo(x - h * .09, y - h * .64); ctx.lineTo(x + h * .09, y - h * .64); ctx.lineTo(x + h * .17, y);
+    ctx.fill();
+    ctx.fillStyle = '#b98a66';
+    ctx.beginPath(); ctx.arc(x, y - h * .77, h * .145, 0, 6.3); ctx.fill();
+    ctx.fillStyle = '#ffd68a';
+    ctx.fillRect(lx - h * .04, ly - h * .06, h * .08, h * .12);
+    ctx.globalAlpha = 1;
+  }
+  function frame(ms) {
+    requestAnimationFrame(frame);
+    if (document.hidden || !seen || inside || ms - last < 32) return;
+    var dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000;
+    last = ms;
+    ctx.clearRect(0, 0, W, H);
+    if (smoke.length < 26 && Math.random() < dt * 3) smoke.push({ x: .8505 + Math.random() * .01, y: .155, a: 0, s: Math.random() * 6 });
+    smoke = smoke.filter(function (p) {
+      p.a += dt; p.y -= dt * .013; p.x += dt * (.0035 + .0025 * Math.sin(t * .5 + p.s));
+      if (p.a > 9) return false;
+      glow(p.x, p.y, .006 + p.a * .0024, '176,196,220', .16 * Math.min(1, p.a) * (1 - p.a / 9));
+      return true;
+    });
+    fire(.3435, .8555, .036, t);
+    fire(.5915, .8435, .03, t);
+    if ((next -= dt) < 0 && folk.length < 3) {
+      var out = Math.random() < .3;
+      folk.push({ x: out ? .451 : 0, d: out ? -1 : 1, v: .8 + Math.random() * .5, h: .85 + Math.random() * .3, c: COATS[Math.random() * COATS.length | 0], s: Math.random() * 6 });
+      next = 6 + Math.random() * 10;
+    }
+    folk = folk.filter(function (p) { p.x += p.d * p.v * dt * .021; if (p.x < 0 || p.x > .452) return false; walker(p, t); return true; });
+  }
+  size();
+  window.addEventListener('resize', size);
+  new IntersectionObserver(function (e) { seen = e[0].isIntersecting; }).observe(view);
+  requestAnimationFrame(frame);
 })();
 </script>
 

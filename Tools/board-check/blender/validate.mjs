@@ -11,18 +11,18 @@
 //   - the room plate's walk lanes (budget.json `lanes`, room y ranges, sampled
 //     across `laneX`) have a median luminance under `luminanceFloor`, which is
 //     where a #0c0803 silhouette would stop reading against the floor
-//   - the page budget.json names for a plate (index.html) does not decode it
+//   - the page budget.json names for a plate (tavern.html) does not decode it
 //     into its element, or logs an error or asks for anything offsite
 //   - the walker sheet (a plate with a `sheet`): a cell with no figure in it,
 //     a figure that touches its cell's edge, feet that are not at the
-//     anchor, or a row order, cell size, anchor or ppu that index.html's WALK
+//     anchor, or a row order, cell size, anchor or ppu that tavern.html's WALK
 //     does not share (and TYPE's keys that WALK's types are not)
 //   - the cast sheet (a plate whose `sheet` has `rows`): a cell a row has with
 //     nothing in it, anything past a row's last frame, a figure that touches
 //     its cell's edge, feet off the anchor row, an `ax` outside the figure, a
-//     CASTSHEET in index.html that differs from budget.json's, or a hat, food,
+//     CASTSHEET in tavern.html that differs from budget.json's, or a hat, food,
 //     dog, cat or barkeep row the page can ask for that the sheet lacks
-//   - a table crop with nothing in it, or whose rect index.html's TABLEIMG
+//   - a table crop with nothing in it, or whose rect tavern.html's TABLEIMG
 //     does not share
 //   - a file under assets/tavern/ that budget.json does not name
 //   - the camera's distance does not flatten table 0's top to the 0.28 the
@@ -214,7 +214,7 @@ try {
   }
 
   // ---- the walker sheet and the table crops, cell by cell
-  const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(SITE, 'tavern.html'), 'utf8');
   for (const [name, plate] of Object.entries(budget.plates)) {
     if (!plate.sheet || plate.sheet.rows || !fs.existsSync(path.join(SITE, plate.file))) continue;
     const sh = plate.sheet, [cw, ch] = sh.cell, cols = sh.frames + 1;
@@ -237,7 +237,7 @@ try {
     const num = k => { const m = w.match(new RegExp(k + ':\\s*\\[?\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?')); return m ? m.slice(1).filter(Boolean).map(Number) : null; };
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     ok(same(num('cell'), sh.cell) && same(num('anchor'), sh.anchor) && same(num('ppu'), [sh.ppu]) && same(num('frames'), [sh.frames]),
-      `${name}: index.html's WALK has budget.json's cell, anchor, ppu and frames`, w.replace(/\s+/g, ' '));
+      `${name}: tavern.html's WALK has budget.json's cell, anchor, ppu and frames`, w.replace(/\s+/g, ' '));
     const types = (w.match(/types:\s*\[([^\]]*)\]/) || [, ''])[1].match(/"(\w+)"/g) || [];
     ok(same(types.map(t => t.replace(/"/g, '')), sh.types), `${name}: WALK's types are budget.json's, in row order`, types.join(','));
     const tbl = html.match(/var TYPE = \{([\s\S]*?)\n  \};/);
@@ -279,9 +279,9 @@ try {
       rows: [...c.matchAll(/\{ id: "([\w-]+)", frames: (\d+), ax: (\d+) \}/g)].map(x => ({ id: x[1], frames: +x[2], ax: +x[3] })),
     };
     ok(pg.src === plate.file && same3(pg.cell, sh.cell) && pg.ppu === sh.ppu && pg.ay === sh.ay,
-      `${name}: index.html's CASTSHEET has budget.json's file, cell, ppu and ay`, JSON.stringify({ ...pg, rows: pg.rows.length }));
+      `${name}: tavern.html's CASTSHEET has budget.json's file, cell, ppu and ay`, JSON.stringify({ ...pg, rows: pg.rows.length }));
     ok(same3(pg.rows, rows), `${name}: CASTSHEET's rows are budget.json's, in order, with the same frames and ax`,
-      pg.rows.map(r => r.id).join(',') || 'no CASTSHEET in index.html');
+      pg.rows.map(r => r.id).join(',') || 'no CASTSHEET in tavern.html');
     // every row the page can ask for is one the sheet has: the hats and
     // foods build() draws from, the dog's four head lifts, the cat's two
     // stretches, its walk and the barkeep
@@ -300,7 +300,7 @@ try {
     ok(got.n > plate.width * plate.height * 0.1, `${name}: the crop has a table in it`, `${got.n} opaque px`);
     const T = html.match(new RegExp(`src: "${plate.file.replace(/[.]/g, '\\.')}", x: ([\\d.]+), y: ([\\d.]+), w: ([\\d.]+), h: ([\\d.]+), at: \\[([\\d, ]+)\\]`));
     ok(T && same3(T.slice(1, 5).map(Number), plate.rect) && same3(T[5].split(',').map(Number), plate.table),
-      `${name}: index.html's TABLEIMG has budget.json's rect and table`, T ? T.slice(1).join(' ') : 'no TABLEIMG entry for it');
+      `${name}: tavern.html's TABLEIMG has budget.json's rect and table`, T ? T.slice(1).join(' ') : 'no TABLEIMG entry for it');
   }
   function same3(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
