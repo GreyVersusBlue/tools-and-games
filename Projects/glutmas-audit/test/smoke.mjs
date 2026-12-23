@@ -36,7 +36,7 @@ for (const [k, spots] of Object.entries(HOTSPOTS)) {
   ok(ART.has(k), `hotspots for ${k} have a picture`);
   const ids = want[k]?.map(o => o[0]) ?? [];
   ok(Object.keys(spots).every(id => ids.includes(id)), `${k}: every hotspot is a real object`);
-  if (!k.startsWith("track_")) ok(ids.every(id => spots[id]), `${k}: a hotspot for every object`);
+  ok(ids.every(id => spots[id]), `${k}: a hotspot for every object`);
   for (const [id, [x, y, w, h]] of Object.entries(spots)) ok(x >= 0 && y >= 0 && w >= 5 && h >= 8 && x + w <= 100.01 && y + h <= 100.01, `${k}.${id} is inside the picture and big enough`);
 }
 for (const a of ART) if (/^(02_|03_|04_|loc_|track_)/.test(a)) ok(HOTSPOTS[a], `${a} has hotspots`);

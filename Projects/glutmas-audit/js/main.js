@@ -44,6 +44,7 @@ function edges() {
   stage.classList.toggle("more-left", x > 4); stage.classList.toggle("more-right", r - x > 4);
 }
 function setStage({ art, name, alt, spots = [], big = null, focus = null }) {
+  closeCard();
   const same = art && art === shown, was = same && scroller ? scroller.scrollLeft : null;
   stage.className = "stage"; shown = art ?? null;
   const scene = el("div", "scene"); scroller = el("div", "scroller"); scroller.append(scene); stage.replaceChildren(scroller);
@@ -64,7 +65,7 @@ function drawScene(stage, { art, name, alt, spots, big }) {
   // Small things go on top, so a goose under a sofa can still be clicked.
   for (const s of spots.filter(s => where[s.id]).sort((a, b) => where[b.id][2] * where[b.id][3] - where[a.id][2] * where[a.id][3])) {
     const [x, y, w, h] = where[s.id];
-    const b = button("", s.go, "spot" + (s.secret ? " secret" : "") + (s.seen ? " seen" : ""));
+    const b = button("", e => s.go(e.currentTarget), "spot" + (s.secret ? " secret" : "") + (s.seen ? " seen" : ""));
     b.setAttribute("aria-label", s.label); b.dataset.id = s.id;
     if (!s.secret) b.dataset.label = s.label;
     if (y < 14) b.classList.add("low");
@@ -73,8 +74,30 @@ function drawScene(stage, { art, name, alt, spots, big }) {
     stage.append(b);
   }
 }
-stage.addEventListener("click", () => advance?.());
-panel.addEventListener("click", e => { if (!e.target.closest("button,a")) advance?.(); });
+stage.addEventListener("click", () => { closeCard(); advance?.(); });
+
+// With a mouse, what an item says appears on a card beside it, and goes when
+// the mouse leaves. On a touchscreen it goes in the panel, near the thumb.
+const mouse = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
+let card = null;
+function closeCard() { if (!card) return; clearTimeout(card.timer); card.box.remove(); card.by.classList.remove("open"); card = null; }
+function openCard(by, lines, cls = "") {
+  closeCard();
+  const box = el("div", "card " + cls); box.setAttribute("role", "status"); box.append(...lines.map(lineEl)); stage.append(box);
+  box.addEventListener("click", e => e.stopPropagation());
+  // Beside the item, on whichever side has more room, and always inside the picture.
+  const s = stage.getBoundingClientRect(), r = by.getBoundingClientRect(), left = r.left - s.left, right = left + r.width, gap = 8;
+  const toRight = s.width - right >= left, x = toRight ? right + gap : left - gap - box.offsetWidth;
+  box.style.left = Math.max(gap, Math.min(x, s.width - box.offsetWidth - gap)) + "px";
+  box.style.top = Math.max(gap, Math.min(r.top - s.top + r.height / 2 - box.offsetHeight / 2, s.height - box.offsetHeight - gap)) + "px";
+  by.classList.add("open"); card = { box, by, timer: 0 };
+}
+addEventListener("pointermove", e => {
+  if (!card || e.pointerType !== "mouse") return;
+  const near = [card.box, card.by].some(n => { const r = n.getBoundingClientRect(), m = 16; return e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m; });
+  if (near) { clearTimeout(card.timer); card.timer = 0; } else if (!card.timer) card.timer = setTimeout(closeCard, 450);
+});
+panel.addEventListener("click", e => { closeCard(); if (!e.target.closest("button,a")) advance?.(); });
 addEventListener("resize", edges);
 
 function setStatus() {
@@ -95,8 +118,9 @@ function lineEl(t) {
 // Shows lines one at a time, keeping the last few in view, then calls done().
 function say(lines, done, { last = "Continue" } = {}) {
   let i = 0;
+  closeCard();
   const log = el("div", "log"); log.setAttribute("role", "log");
-  const bar = el("div", "acts"); panel.replaceChildren(log, bar); stage.classList.add("talking");
+  const bar = el("div", "acts on"); panel.replaceChildren(log, bar); stage.classList.add("talking");
   const step = () => {
     if (i >= lines.length) { advance = null; stage.classList.remove("talking"); done(); return; }
     for (const e of log.children) e.classList.add("old");
@@ -108,16 +132,17 @@ function say(lines, done, { last = "Continue" } = {}) {
 }
 function keepInView() { if (getComputedStyle(document.body).overflowY === "hidden") return; const r = panel.getBoundingClientRect(); if (r.bottom > innerHeight) panel.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
 // Replaces only the panel's buttons, keeping whatever was last said.
-function menu({ text = null, looks = [], acts = [], stack = false }) {
+function menu({ text = null, looks = [], acts = [], stack = false, note = null }) {
   advance = null; stage.classList.remove("talking");
   const parts = [];
   if (text) { const log = el("div", "log"); for (const t of [].concat(text)) log.append(lineEl(t)); parts.push(log); }
+  if (note) parts.push(note);
   if (looks.length) {
     const box = el("div", "looks"); box.append(el("p", "looks-label", "Look at"));
     for (const s of looks) { const b = button(s.label, s.go, "chip" + (s.seen ? " seen" : "")); if (s.seen) b.setAttribute("aria-label", s.label + ", seen"); box.append(b); }
     parts.push(box);
   }
-  const bar = el("div", "acts" + (stack ? " stack" : "")); for (const [label, fn, cls] of acts) bar.append(button(label, fn, cls ?? "btn")); parts.push(bar);
+  const bar = el("div", "acts wake" + (stack ? " stack" : "")); for (const [label, fn, cls] of acts) bar.append(button(label, fn, cls ?? "btn")); parts.push(bar);
   panel.replaceChildren(...parts); keepInView();
 }
 function announce() {
@@ -154,16 +179,28 @@ function confirmNew() { menu({ text: "This ends the audit you're in the middle o
 
 // A place with things to click. `extra` adds buttons under the list.
 function explore({ art, name, alt, objects, seen, onLook, extraSpots = [], acts, text = null, big = null, focus = null }) {
-  const spots = objects.map(o => ({ id: o[0], label: o[1], seen: seen.has(o[0]), go: () => { panTo(o[0]); onLook(o); } }));
-  setStage({ art, name, alt, big, focus, spots: [...spots, ...extraSpots] });
-  menu({ text, looks: [...spots, ...extraSpots.filter(s => s.listed)], acts });
+  // `by` is the spot that was clicked in the picture; the list has none.
+  const tell = (o, by) => (lines, done, cls) => {
+    if (!by || !mouse()) { say(lines, done); return; }
+    seen.add(o.id); by.classList.add("seen"); openCard(by, lines, cls); draw(null);
+  };
+  const spots = objects.map(o => ({ id: o[0], label: o[1], seen: seen.has(o[0]), go: by => { panTo(o[0]); onLook(o, tell({ id: o[0] }, by), by); } }));
+  const extras = extraSpots.map(s => ({ ...s, go: by => s.go(tell(s, by)) }));
+  let listed = !mouse();
+  const draw = words => {
+    const n = objects.filter(o => seen.has(o[0])).length, note = listed ? null : el("p", "tally-line", n === objects.length ? "You've looked at everything here." : `Click things in the picture. ${n} of ${objects.length} looked at.`);
+    menu({ text: words, note, looks: listed ? spots.map(s => ({ ...s, seen: seen.has(s.id), go: () => s.go(null) })) : [], acts: listed ? acts : [...acts, ["List what's here", () => { listed = true; draw(null); }, "btn quiet"]] });
+  };
+  setStage({ art, name, alt, big, focus, spots: [...spots, ...extras] });
+  if (seen.size === 0) { stage.classList.add("hinting"); setTimeout(() => stage.classList.remove("hinting"), 2600); }
+  draw(text);
 }
 
 function drawArrival() {
   music.play("square_bright");
   const seen = new Set();
   const show = text => explore({ art: "02_arrival", name: "The road into Nether Wobbling", alt: "A traveler in a green coat, seen from behind, faces a snowy street. A goose blocks the way.", objects: ARRIVAL.objects, seen, text,
-    onLook: o => { seen.add(o[0]); say(o[2], () => show(null)); }, acts: [[ARRIVAL.leave, () => { E.go(state, "room"); commit(); render(); }, "btn go"]] });
+    onLook: (o, tell) => { seen.add(o[0]); tell(o[2], () => show(null)); }, acts: [[ARRIVAL.leave, () => { E.go(state, "room"); commit(); render(); }, "btn go"]] });
   setStage({ art: "02_arrival", name: "The road into Nether Wobbling", focus: "goose" });
   say(ARRIVAL.lines, () => show(null));
 }
@@ -178,12 +215,12 @@ function drawRoom() {
       : [["Go out", () => { E.go(state, "map"); commit(); render(); }, "btn go"], [ROOM.bed.label, inBed]];
     explore({ art: "03_your_room", name: ROOM.name, alt: "An attic bedroom. A green coat with a missing button hangs on the wall.", objects: [["coat", "Your coat", null], ...ROOM.objects], seen, acts,
       text: text ?? (run.telegrams.includes(run.day) ? "Your room over the pub." : "The telegraph is chattering."),
-      onLook: o => {
+      onLook: (o, tell, by) => {
         seen.add(o[0]);
-        if (o[0] === "coat") { const t = E.lookCoat(state); commit(); say(t, () => show("Your room over the pub.")); return; }
-        if (o[0] === "telegraph") { E.readTelegram(state); commit(); telegram(o[2], () => show("Your room over the pub.")); return; }
-        if (o[0] === "shelf") { state.orns.length ? showOrnaments() : say(o[2], () => show("Your room over the pub.")); return; }
-        say(o[2], () => show("Your room over the pub."));
+        if (o[0] === "coat") { const t = E.lookCoat(state); commit(); (t.length > 3 ? say : tell)(t, () => show("Your room over the pub.")); return; }
+        if (o[0] === "telegraph") { E.readTelegram(state); commit(); if (by && mouse()) tell(TELEGRAMS[run.day], null, "wire"); else telegram(o[2], () => show("Your room over the pub.")); return; }
+        if (o[0] === "shelf") { state.orns.length ? showOrnaments() : tell(o[2], () => show("Your room over the pub.")); return; }
+        tell(o[2], () => show("Your room over the pub."));
       } });
   };
   if (run.day === 1 && !run.visits.length && !greeted) { greeted = true; setStage({ art: "03_your_room", name: ROOM.name }); say(ROOM.first, () => show(null)); } else show(null);
@@ -210,7 +247,7 @@ function drawMap() {
 
 function drawSquare() {
   const m = E.mood(state.run), S = SQUARE[m], seen = new Set(); music.play("square_" + m);
-  const show = text => explore({ art: "04_square_" + m, name: "The town square", alt: "The town square of Nether Wobbling under snow, with its great tree.", objects: S.objects, seen, text, onLook: o => { seen.add(o[0]); say(o[2], () => show(null)); }, acts: [["Back to the map", () => { E.go(state, "map"); commit(); render(); }, "btn go"]] });
+  const show = text => explore({ art: "04_square_" + m, name: "The town square", alt: "The town square of Nether Wobbling under snow, with its great tree.", objects: S.objects, seen, text, onLook: (o, tell) => { seen.add(o[0]); tell(o[2], () => show(null)); }, acts: [["Back to the map", () => { E.go(state, "map"); commit(); render(); }, "btn go"]] });
   show(S.intro);
 }
 
@@ -221,10 +258,10 @@ function drawLoc() {
   const talk = () => { panTo("keeper"); menu({ text: `@${L.keeper} ${asked.size ? "Anything else?" : "Go on, then. Ask."}`, stack: true,
     acts: [...V.asks.map(([q, a], i) => [q, () => { asked.add(i); say(a, talk); }, "btn ask" + (asked.has(i) ? " seen" : "")]), ["Look around", () => show(null)]] }); };
   const wrap = () => menu({ text: V.choice[0], stack: true, acts: [...V.choice[1].map((o, i) => [o[0], () => { E.choose(state, i); commit(); say(o[3], out); }, "btn ask"]), ["Wait, keep looking", () => show(null), "btn quiet"]] });
-  const goose = { id: "goose", label: "Something white", secret: true, go: () => { const g = E.findGoose(state); commit(); say([L.goose, g.first ? `You've found Dividend in ${g.count} of 12 places.` : "She's still there. She was always going to be."], () => show(null)); } };
+  const goose = { id: "goose", label: "Something white", secret: true, go: tell => { const g = E.findGoose(state); commit(); tell([L.goose, g.first ? `You've found Dividend in ${g.count} of 12 places.` : "She's still there. She was always going to be."], () => show(null)); } };
   const keeper = { id: "keeper", label: `Talk to ${who}`, go: talk };
   const show = text => explore({ art, name: L.name, alt, big: L.keeper, focus: "keeper", objects: V.objects, seen: new Set(run.clicked), text, extraSpots: [keeper, goose],
-    onLook: o => { E.look(state, o[0]); commit(); say(o[2], () => show(null)); }, acts: [[`Talk to ${who}`, talk], ["Finish up here", wrap, "btn go"]] });
+    onLook: (o, tell) => { E.look(state, o[0]); commit(); tell(o[2], () => show(null)); }, acts: [[`Talk to ${who}`, talk], ["Finish up here", wrap, "btn go"]] });
   if (cur.pick !== null) { setStage({ art, name: L.name, alt, big: L.keeper, focus: "keeper" }); out(); }
   else if (run.clicked.length) show(null);
   else { setStage({ art, name: L.name, alt, big: L.keeper, focus: "keeper" }); say(V.intro, () => show(null)); }
@@ -251,7 +288,7 @@ function drawTrack() {
   const base = { art: `track_${n}_${run.ally}_${run.phase === "mid" ? "midpoint" : "climax"}`, name: S.title, big: PITCH.allies[run.ally].who };
   const out = () => menu({ text: "It's late. There's nothing more to be done tonight.", acts: [["Go to bed", () => { E.leave(state); commit(); render(); }, "btn go"]] });
   const act = () => menu({ text: S.choice[0], stack: true, acts: [...S.choice[1].map((o, i) => [o[0], () => { E.choose(state, i); commit(); say(o[3], out); }, "btn ask"]), ["Wait, keep looking", () => show(), "btn quiet"]] });
-  const show = () => explore({ ...base, objects: S.objects, seen: new Set(run.clicked), onLook: o => { E.look(state, o[0]); commit(); say(o[2], show); }, acts: [["Step in", act, "btn go"]] });
+  const show = () => explore({ ...base, objects: S.objects, seen: new Set(run.clicked), onLook: (o, tell) => { E.look(state, o[0]); commit(); tell(o[2], show); }, acts: [["Step in", act, "btn go"]] });
   setStage(base);
   if (run.picks[run.phase] !== undefined) out(); else if (run.clicked.length) show(); else say(S.lines, show);
 }
@@ -323,5 +360,5 @@ document.addEventListener("click", e => {
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 // A phone in a pocket shouldn't keep playing the waltz.
 document.addEventListener("visibilitychange", () => music.pause(document.hidden));
-document.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && advance && !dlg.open && !e.target.closest("button,a")) { e.preventDefault(); advance(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeCard(); if ((e.key === " " || e.key === "Enter") && advance && !dlg.open && !e.target.closest("button,a")) { e.preventDefault(); advance(); } });
 applySettings(); setStatus(); drawTitle();

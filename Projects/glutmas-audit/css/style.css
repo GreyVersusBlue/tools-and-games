@@ -10,7 +10,8 @@
   --paper: #f1ead6; --rule: #c9d3c4; --ink: #22261f; --ink-soft: #5b6153;
   --brass: #d9ac52; --cranberry: #8f2136;
   --display: "Radley", Georgia, serif; --body: "Alegreya", Georgia, serif; --mono: "Plex Mono", Consolas, monospace;
-  --w: min(1180px, 100vw - 32px, (100vh - 312px) * 16 / 9);
+  --w: min(1180px, 100vw - 32px, (100vh - 100px - var(--panel)) * 16 / 9);
+  --panel: 234px;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -62,6 +63,14 @@ main { width: max(var(--w), min(640px, 100vw - 32px)); max-width: calc(100vw - 3
 .spots .spot[data-label]::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--brass); border: 2px solid var(--felt-deep); }
 .spots .spot.seen::before { background: var(--paper); opacity: .55; }
 
+.hinting .spot[data-label]::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--brass); border: 2px solid var(--felt-deep); animation: hint 2.6s ease-out both; }
+@keyframes hint { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.spot.open { border-color: var(--brass); }
+.spot.open::after { display: none; }
+.card { position: absolute; z-index: 6; width: min(350px, 46%); max-height: calc(100% - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 1.0625rem; line-height: 1.38; box-shadow: 0 6px 26px rgba(0, 0, 0, .6); cursor: default; }
+.card .said { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; }
+.card .face { width: 44px; height: 44px; }
+.card.wire { background: #e6cf98; font: 500 .9375rem/1.55 var(--mono); }
 .pin { position: absolute; padding: 0; border: 0; background: none; }
 .pin span { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 2px 9px; border-radius: 4px; background: var(--paper); color: var(--ink); font-size: clamp(.8125rem, 1.3vw, 1rem); line-height: 1.35; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
 .pin.fresh span { border-bottom: 2px solid var(--brass); }
@@ -72,7 +81,17 @@ main { width: max(var(--w), min(640px, 100vw - 32px)); max-width: calc(100vw - 3
 
 /* The ledger page: ruled paper with a red margin line. */
 .panel, .sheet { background: linear-gradient(90deg, transparent 27px, rgba(143, 33, 54, .4) 27px 28px, transparent 28px), var(--paper); color: var(--ink); border-radius: 0 0 6px 6px; padding: 18px 24px 18px 48px; }
-.panel { min-height: 196px; display: flex; flex-direction: column; gap: 14px; }
+/* One height for every screen, so nothing under the picture ever moves. */
+.panel { height: var(--panel); display: flex; flex-direction: column; gap: 12px; }
+.panel .log { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* Continue has its own corner. No other button is ever put there, so one click too many does nothing. */
+.panel .acts.on { align-self: flex-end; }
+.panel .acts.on .btn { min-width: 150px; text-align: center; }
+.acts.wake { animation: wake .35s; }
+@keyframes wake { from, 99% { pointer-events: none; } }
+.panel .acts.stack { flex-flow: row wrap; }
+.acts:empty { display: none; }
+.tally-line { color: var(--ink-soft); }
 .log { display: flex; flex-direction: column; gap: 10px; max-width: 68ch; }
 .line.old { color: var(--ink-soft); }
 .said { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -96,15 +115,16 @@ main { width: max(var(--w), min(640px, 100vw - 32px)); max-width: calc(100vw - 3
 
 .telegram { align-self: flex-start; max-width: 62ch; padding: 14px 18px; background: #e6cf98; font: 500 1rem/1.6 var(--mono); }
 .tg-head { font-size: .8125rem; border-bottom: 1px solid var(--ink); padding-bottom: 4px; margin-bottom: 8px; }
-.allies { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
-.ally { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 0; border-radius: 6px; background: none; color: var(--ink); text-align: center; line-height: 1.2; font-size: 1rem; }
+.panel:has(.allies) .log { flex: none; }
+.allies { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.ally { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 6px; background: none; color: var(--ink); text-align: center; line-height: 1.15; font-size: 1rem; }
 .ally:hover { background: #e2dabf; }
-.ally .face { width: 84px; height: 84px; margin-bottom: 6px; }
+.ally .face { width: 64px; height: 64px; margin-bottom: 3px; }
 .ally.seen { color: var(--ink-soft); }
 
 .title-card { position: absolute; inset: 3.5% 5% auto; text-align: center; text-shadow: 0 2px 14px rgba(4, 16, 28, .9); pointer-events: none; }
 .title-card h1 { font-size: clamp(1.75rem, 5.2vw, 4rem); color: #fbeecb; }
-body.title .panel { min-height: 0; }
+body.title .panel { height: auto; }
 
 .sheet { padding-block: 30px 36px; }
 .sheet > *, .sheet .story { max-width: 66ch; }

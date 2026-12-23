@@ -119,7 +119,7 @@ export const TRACKS = {
     name: "Let It Ride",
     mid: { title: "The Flotation", lines: ["At dusk, on the steps of the Exchange, Vane-Sloop rings the bell. Glutmas PLC opens at ten buttons. By the time the echo dies, it's at thirty.", "@vane You there! Gooseherd! You've made four thousand!", "@nib Where is it?", "@vane It's on paper!", "@nib Hm. I've a goose that does that."],
       objects: [
-        ["tape", "Ticker tape", ["It's falling so thickly that nobody can read it. This is helping.", "Something drifts down with the paper: an ornament, a ship sailing along inside a soap bubble. The crew looks delighted."], 13],
+        ["tape", "The ticker tape", ["It's falling so thickly that nobody can read it. This is helping.", "Something drifts down with the paper: an ornament, a ship sailing along inside a soap bubble. The crew looks delighted."], 13],
         ["nib", "Gaffer Nib's new coat", ["Fur. Four hundred buttons, on credit, against the four thousand. The geese don't recognize him. One of them salutes."]],
         ["crowd", "The crowd", ["You ask nine people what Glutmas PLC actually does. You get nine smiles."]],
       ],
@@ -145,7 +145,7 @@ export const TRACKS = {
       objects: [
         ["brazier", "The brazier", ["They're burning last year's offer. It's keeping forty people warm, which is more than it would have done if they'd signed it."]],
         ["soldiers", "The toy soldiers", ["Someone's put them in the line to make it look longer. The owner has already offered to negotiate with one."]],
-        ["machine", "The machine by the gate", ["There's a clog jammed in the gears. Nobody knows who did it. Forty people are standing in the snow with one shoe on.", "It's a hand-carved clog. It's an ornament, actually. You ease it out. Forty people thank you with their eyes."], 16],
+        ["machine", "The factory gate", ["It won't open. There's a clog jammed in the works. Nobody knows who did it. Forty people are standing in the snow with one shoe on.", "It's a hand-carved clog. It's an ornament, actually. You ease it out. Forty people thank you with their eyes."], 16],
       ],
       choice: ["Three apprentices come to the gate, stamping their feet. They'd like to join the line. They'd also like to work. They'd take half the wage.", [
         ["Bring them into the line", 1, 1, ["@bettina It's not in the rules.", "You look at her. She looks at the children, who aren't children, quite, but aren't warm either.", "@bettina ...I'll have a word with the rules."]],
@@ -155,7 +155,7 @@ export const TRACKS = {
       objects: [
         ["biscuit", "The last biscuit", ["Plain. Slightly soft. It's now been handled by both sides, and nobody in the world could possibly want to eat it."]],
         ["minutes", "The strike fund accounts", ["Dues in, dues out. The biggest line isn't strike pay. It's a roof, a jetty, and a rowing boat called Solidarity.", "Tucked into the pages is an ornament: a crescent moon in a nightcap, with a wrench. It looks tired."], 18],
-        ["patterns", "Old papers under the table leg", ["Someone's used them to stop the table wobbling. They're tailor's patterns, a century old.", "One is for a greatcoat, by order of the Ministry. Six buttons down the front. Someone has marked each with a neat little star."], null, "pattern"],
+        ["patterns", "The paper place mats", ["Mags is out of place mats, so she's put out some old paper from the attic. They're tailor's patterns, a century old.", "One is for a greatcoat, by order of the Ministry. Six buttons down the front. Someone has marked each with a neat little star."], null, "pattern"],
       ],
       choice: ["It's quarter past three. Nobody can remember who started the biscuit thing. They look at you, both of them, with one hand each on the crumbs.", [
         ["Break it in half", 1, 1, ["Snap.", "They stare at it. It's so obviously fair that they're both furious. They sign at twenty past."]],
@@ -169,7 +169,7 @@ export const TRACKS = {
       objects: [
         ["band", "The brass band", ["They're playing something jaunty. They've been paid in advance. In sausages. They insisted."]],
         ["queue", "The queue", ["Everyone here knows the Bank would be fine if they all went home. Everyone here is waiting for everybody else to go home."]],
-        ["barrow", "A wheelbarrow", ["It's full of buttons. It belongs to a man who went in to buy a loaf. He left it outside for a moment, and somebody stole the wheelbarrow and left the buttons.", "He got it back. There's a tiny one tied to the handle, an ornament. He says to take it. It's worth less by the minute."], 19],
+        ["barrow", "The bandmaster", ["He was paid in buttons once. He left the wheelbarrow outside for a moment, and somebody stole the wheelbarrow and left the buttons.", "It's why he insists on sausages. He's kept a tiny one as a reminder, an ornament, full to the brim. He says to take it. It's worth less by the minute."], 19],
       ],
       choice: ["@hasp Auditor. A word. If the Ministry were to stand on these steps and look bored, I believe it would help.", [
         ["Look bored", 2, 0, ["You lean on a pillar. You yawn. You check your watch and sigh.", "It spreads. People begin to feel silly. By nine o'clock, the steps are empty. It's the finest work of your career, and it was a yawn."]],
@@ -179,7 +179,7 @@ export const TRACKS = {
       objects: [
         ["painting", "The painting", ["You step closer. It's beautifully done. He's given every single button its own small light."]],
         ["kettle", "The stove and kettle", ["@hasp I come in here in the evenings. It's the only place in town where no one asks me if everything's all right.", "On the shelf by the tea is an ornament: a punch bowl with little legs, walking away."], 20],
-        ["wax", "A tin under the armchair", ["Every keeper of the Bank has taken an impression of the First Button, in case it's stolen. There are nine wax discs, each with the same star.", "You hold one up to the light. Your hand goes to your own coat, and then you can't think why."], null, "wax"],
+        ["wax", "The armchair", ["There's a tin tucked down the side of the cushion. Every keeper of the Bank has taken an impression of the First Button, in case it's stolen. There are nine wax discs, each with the same star.", "You hold one up to the light. Your hand goes to your own coat, and then you can't think why."], null, "wax"],
       ],
       choice: ["A hundred and fifty people are looking into an empty room. Dame Prudence has shut her eyes. It's so quiet you can hear the kettle start to think about it.", [
         ["Tell them what she told you", 1, 1, ["You tell them. The roof on the school. The plow. The bakery, twice. You say: it isn't gone. You're standing in it.", "Nobody cheers. But nobody leaves, either. Someone asks if there's any more of that tea."]],
@@ -193,17 +193,18 @@ export const TRACKS = {
       objects: [
         ["soldier", "The soldier", ["It has a kind face. It's upside down, about the size of a carriage, and it seems to be sorry about all this."]],
         ["nail", "What's holding it together", ["The nail quota was also by weight. It's all held together with one nail.", "There's a scale model of it on the plinth, an ornament with a ribbon on. You take it. Nothing falls down. You wait a moment to be sure."], 22],
-        ["child", "A small girl at the front", ["She's looking up at it. She'd asked for a small one, she says. To hold."]],
+        ["child", "A woman in the front row", ["She's looking up at it, clapping slowly. Her little girl had asked for a small one, she says. To hold."]],
       ],
       choice: ["@plumb A few words from the Ministry! About how well this is going!", [
         ["Praise the weight", 0, 1, ["You say it's the heaviest toy you've ever seen. It's true. Plumb has it engraved."]],
-        ["Ask about the little girl", 1, 0, ["Plumb bends down, with difficulty. She tells him. He listens. He takes out his pencil and a form, and then he puts the form away and just writes it on his cuff."]],
+        ["Ask what the little girl wanted", 1, 0, ["Plumb goes over to the woman, with difficulty. She tells him. He listens. He takes out his pencil and a form, and then he puts the form away and just writes it on his cuff."]],
       ]] },
     climax: { title: "The Merriment Inspection", lines: ["Nine in the morning. The whole town has been lined up to be happy.", "They sing. It's compulsory. It's in unison. It sounds like a hymn to a filing cabinet.", "Plumb goes down the row with a pair of brass calipers, measuring smiles.", "@plumb Four and a quarter inches! Splendid! Four and a half! Mrs. Pell, that's a grimace. Do try to feel it more on the left.", "Then he gets to a small boy, who yawns. Plumb measures it. It's five inches. It's the best result of the day."],
       objects: [
+        ["smile", "The man being measured", ["He's been holding that smile for six minutes. It's stopped being a smile. It's just teeth, now, and hope.", "@plumb Nobody move. I'm rounding up."]],
         ["clerk", "The clerk's clipboard", ["Every citizen has reported themselves to be happy. So has a horse. So have four people who are dead."]],
-        ["rat", "The pest office stall", ["The council pays one button for each rat's tail. Business is roaring. You see a rat go by with no tail, looking prosperous.", "They're giving out ornaments: a rat in a party hat, no tail. Every one's a father of nine."], 23],
-        ["minutes", "The first minute book", ["Plumb's brought it for luck. It's the town's first meeting, 112 years ago. Item one: that the books be given a third column. Reason: we have had something come in, and it won't go in either of the others.", "Deferred to the next meeting. You turn the page. Deferred. You turn the page. It's been deferred every year since. It's on tonight's agenda."], null, "minutes"],
+        ["rat", "The yawning boy", ["He's been up all night, catching rats. The council pays one button for each tail. He doesn't hurt them. He lets them go again after, so there'll be more.", "He shows you his best one. It's an ornament, a rat in a party hat, no tail. He says the real one's a father of nine."], 23],
+        ["minutes", "The papers under Plumb's arm", ["Charts, mostly. But one roll is much older. He's brought it for luck: the minutes of the town's first meeting, 112 years ago. Item one: that the books be given a third column. Reason: we have had something come in, and it won't go in either of the others.", "Deferred to the next meeting. You unroll a bit more. Deferred. A bit more. It's been deferred every year since. It's on tonight's agenda."], null, "minutes"],
       ],
       choice: ["Plumb comes to you. He raises the calipers. You see that his own face is gray with tiredness, and that nobody has ever measured it.", [
         ["Smile", 0, 1, ["You give him a big one. Four and three quarters. He writes it down as if it were a kindness, and possibly it was."]],
@@ -217,7 +218,7 @@ export const TRACKS = {
       objects: [
         ["buffet", "The buffet", ["You reach for a vol-au-vent. It's a hand. It's holding a vol-au-vent. You both apologize and neither lets go."]],
         ["statue", "The statue", ["A man is explaining the candle tariff to it. It's going better than when he explained it to you."]],
-        ["model", "Model of the new town", ["A charming little model, by the door. Every house has its windows bricked up. It's an ornament. She's giving them to donors.", "On the bottom it says: Think Of The View. That's all. It doesn't say what about it."], 25],
+        ["model", "The baron and the coat stand", ["They're very happy. There's a party favor sticking out of the coat's pocket: a charming little model house with every window bricked up. It's an ornament. She's giving them to donors.", "On the bottom it says: Think Of The View. That's all. It doesn't say what about it."], 25],
       ],
       choice: ["@wick Say a few words, darling. Tell them that light should be earned.", [
         ["Give the speech", -1, 2, ["You give the speech. It's rather good. You're applauded, warmly, by people facing in several directions."]],
@@ -226,8 +227,8 @@ export const TRACKS = {
     climax: { title: "The Keyhole", lines: ["The council votes at dawn, by candlelight, with the shutters nailed shut.", "@wick All those in favor of abolishing windows?", "Hands go up. You can't see how many. That's rather the point.", "And then the sun comes over the hill. It comes across the square, up the steps, and in through the keyhole. One thin gold line. It crosses the whole dark room, and it lands on Lady Wick.", "Nobody's seen her in daylight for twenty years. She looks tired. She looks like someone's mother."],
       objects: [
         ["ray", "The ray of light", ["It's full of dust, all of it turning. You'd forgotten light did that. By the look of the room, so had everyone."]],
-        ["bulb", "A small box on Lady Wick's desk", ["It's a tiny coffin. In it lies a light bulb. The card says: From your friends in the electrical trade. We too believe in things not lasting.", "It's an ornament. She got it last Glutmas. It's the only one on her desk."], 26],
-        ["letter", "A letter sealed in candle wax", ["It was in the oldest candle in the building. When it burned down, there it was. It's from the town's first bookkeeper.", "It says: He had nothing to give, so he gave us that. I have written it down as owed. God forgive me, I did not know where to put it."], null, "letter"],
+        ["bulb", "Lady Wick's side table", ["Among the candles there's a tiny coffin. In it lies a light bulb. The card says: From your friends in the electrical trade. We too believe in things not lasting.", "It's an ornament. She got it last Glutmas. It's the only one she got."], 26],
+        ["letter", "The oldest candle", ["It's burned for a hundred years, and it's nearly done. Something's showing through the wax. It's a letter, from the town's first bookkeeper.", "It says: He had nothing to give, so he gave us that. I have written it down as owed. God forgive me, I did not know where to put it."], null, "letter"],
       ],
       choice: ["Tallow is at the back, in a leather apron, with her hand on the door bolt. She's looking at you, not at her mother.", [
         ["Nod", 0, 1, ["Tallow opens the door. The whole morning comes in. It's just an ordinary one. It's staggering."]],
@@ -241,7 +242,7 @@ export const TRACKS = {
       objects: [
         ["jacket", "The jacket", ["In the pocket is a note: Gone for a pie. That was five hours ago. It's possible he's living as a free man."]],
         ["sleeper", "A man asleep", ["He's been counted as abstaining. Then he snored, and it was recorded as a friendly amendment."]],
-        ["babysit", "The babysitting coupons", ["The commune's one experiment with money. You mind a child, you get a coupon. Everyone saved theirs up for a special occasion, so nobody went out, so nobody needed minding, so nobody could earn one.", "They had a full recession. It was eleven people. They have an ornament of it: a baby, holding a thick wad."], 30],
+        ["babysit", "The basket by the wall", ["It's full of babysitting coupons, the commune's one experiment with money. You mind a child, you get a coupon. Everyone saved theirs up for a special occasion, so nobody went out, so nobody needed minding, so nobody could earn one.", "They had a full recession. It was eleven people. They have an ornament of it: a baby, holding a thick wad."], 30],
       ],
       choice: ["Fennel holds out the gourd to you. Eleven pairs of eyes. It's twenty to four in the morning.", [
         ["Propose a vote", 1, -1, ["Somebody drops a mug. It's a while before anyone speaks.", "@fennel A vote. So that some people would... lose.", "But you see a woman at the back mouth the words: oh, please."]],
@@ -250,8 +251,8 @@ export const TRACKS = {
     climax: { title: "The Shared Feast", lines: ["Nobody was told what to bring. Fennel had wanted to trust the process.", "The table is lovely. It's out in the snow, a hundred feet long, all lanterns and pine. Two hundred people have come up the hill. They're smiling. Each of them is holding something behind their back.", "@fennel Together, then. On three.", "Two hundred spoons.", "Nobody says anything. You can hear the snow landing. Fennel looks into the cauldron for some time."],
       objects: [
         ["spoons", "The spoons", ["Wood, tin, silver. Someone's brought a ladle, and they're clearly feeling a bit ahead.", "One family has tied theirs together, in the shape of a heart. It's an ornament. It's also a coping mechanism."], 28],
-        ["goose", "Dividend", ["She's sitting at the head of the table. She's looked at the spoons. She's looked at the people. She has begun, very slowly, to back away."]],
-        ["quilt", "The oldest quilt", ["It's been spread on the table for a cloth. One square is much older than the rest. It's embroidered: a stranger in the snow, in an open green coat, with people running out to meet them.", "Whoever sewed it was careful. There are six buttonholes. There are five buttons."], null, "quilt"],
+        ["pot", "The cauldron", ["Empty. You can see your own face in the bottom of it. It looks hungry.", "Dividend has come to look, too. She's looked at the pot. She's looked at the people. She has begun, very slowly, to back away."]],
+        ["quilt", "The cloth on the table", ["It's the town's oldest quilt, folded into a table runner. One square is much older than the rest. It's embroidered: a stranger in the snow, in an open green coat, with people running out to meet them.", "Whoever sewed it was careful. There are six buttonholes. There are five buttons."], null, "quilt"],
       ],
       choice: ["Two hundred hungry people. Two hundred spoons. Down the hill, the lights of the town are on, and every one of them has a larder.", [
         ["Send everyone home for one thing each", 1, 2, ["It takes half an hour. They come back with cheese and pickled eggs, and half a ham, and a trifle that nobody will admit to. It's chaos. Three people have brought mustard. It's the best meal any of them have had all year."]],
